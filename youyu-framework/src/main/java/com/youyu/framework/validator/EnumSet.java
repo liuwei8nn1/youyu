@@ -3,6 +3,8 @@ package com.youyu.framework.validator;
 import java.io.Serializable;
 import java.lang.annotation.*;
 
+import com.youyu.common.enums.ValueEnum;
+import com.youyu.common.enums.ValueEnumLookup;
 
 import static java.lang.annotation.ElementType.*;
 import static java.lang.annotation.RetentionPolicy.RUNTIME;
@@ -101,6 +103,8 @@ public @interface EnumSet {
 		protected Enum<?>[] values;
 		protected boolean isValueEnum;
 		protected int valueFrom = -1;
+		@SuppressWarnings({ "unchecked", "rawtypes" })
+		protected ValueEnumLookup lookup;
 
 		@Override
 		public void init(EnumSet rule) {
@@ -113,6 +117,11 @@ public @interface EnumSet {
 			}
 			if (valueFrom == FROM_VALUE_ENUM && !isValueEnum) {
 				throw new ValidateException("@EnumSet 注解配置无效，指定枚举类必须实现 ValueEnum 接口！");
+			}
+			if (isValueEnum) {
+				@SuppressWarnings("unchecked")
+				ValueEnumLookup lookup = ValueEnumLookup.byClass((Class) enumClass);
+				this.lookup = lookup;
 			}
 		}
 
@@ -139,10 +148,7 @@ public @interface EnumSet {
 					String name = (String) value;
 					yield EnumUtil.of(values[0].getClass(), name) != null;
 				}
-				case FROM_VALUE_ENUM -> {
-					ValueEnum<?, Serializable> valueEnum = (ValueEnum<?, Serializable>) values[0];
-					yield valueEnum.getValueOf(value) != null;
-				}
+			case FROM_VALUE_ENUM -> lookup.of(value) != null;
 				default -> false;
 			};
 			return valid ? null : ValidateError.invalid;

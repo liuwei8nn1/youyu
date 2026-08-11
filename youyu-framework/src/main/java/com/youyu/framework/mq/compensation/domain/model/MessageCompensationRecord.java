@@ -1,8 +1,12 @@
 package com.youyu.framework.mq.compensation.domain.model;
 
+import com.youyu.common.enums.ValueEnum;
+import com.youyu.common.enums.ValueEnumLookup;
 import lombok.Data;
+import lombok.Getter;
 
 import java.time.LocalDateTime;
+import java.util.Objects;
 
 /**
  * MQ 消息补偿记录（领域模型）
@@ -37,11 +41,8 @@ public class MessageCompensationRecord {
     private Integer maxRetryCount;
 
     /**
-     * 状态:
-     * 0 - 待处理
-     * 1 - 处理中
-     * 2 - 成功
-     * 3 - 失败
+     * 状态: 0=待处理 1=处理中 2=成功 3=失败
+     * @see Status
      */
     private Integer status;
 
@@ -64,6 +65,36 @@ public class MessageCompensationRecord {
     public static final int STATUS_SUCCESS = 2;      // 成功
     public static final int STATUS_FAILED = 3;       // 失败
 
+    /**
+     * 状态: 0=待处理 1=处理中 2=成功 3=失败
+     */
+    @Getter
+    public enum Status implements ValueEnum<Status, Integer> {
+        PENDING(0, "待处理"),
+        PROCESSING(1, "处理中"),
+        SUCCESS(2, "成功"),
+        FAILED(3, "失败");
+        private final Integer value;
+        private final String label;
+
+        private static final ValueEnumLookup<Status, Integer> LOOKUP = ValueEnumLookup.byClass(Status.class);
+
+        Status(Integer value, String label) {
+            this.value = value;
+            this.label = label;
+        }
+
+        /**
+         * 根据状态值获取枚举实例
+         *
+         * @param value 状态值
+         * @return 匹配的枚举实例，未匹配时返回 null
+         */
+        public static Status of(Integer value) {
+            return LOOKUP.of(value);
+        }
+    }
+
     // ==================== 工厂方法 ====================
 
     /**
@@ -85,7 +116,7 @@ public class MessageCompensationRecord {
         record.setMessageBody(messageBody);
         record.setRetryCount(0);
         record.setMaxRetryCount(maxRetryCount);
-        record.setStatus(STATUS_PENDING);
+        record.setStatus(Status.PENDING.getValue());
         record.setNextRetryTime(LocalDateTime.now());
         record.setCreateTime(LocalDateTime.now());
         record.setUpdateTime(LocalDateTime.now());
@@ -98,7 +129,7 @@ public class MessageCompensationRecord {
      * 标记为处理中
      */
     public void markAsProcessing() {
-        this.status = STATUS_PROCESSING;
+        this.status = Status.PROCESSING.getValue();
         this.updateTime = LocalDateTime.now();
     }
 
@@ -106,7 +137,7 @@ public class MessageCompensationRecord {
      * 标记为成功
      */
     public void markAsSuccess() {
-        this.status = STATUS_SUCCESS;
+        this.status = Status.SUCCESS.getValue();
         this.updateTime = LocalDateTime.now();
     }
 
@@ -116,7 +147,7 @@ public class MessageCompensationRecord {
      * @param errorMessage 错误信息
      */
     public void markAsFailed(String errorMessage) {
-        this.status = STATUS_FAILED;
+        this.status = Status.FAILED.getValue();
         this.errorMessage = errorMessage;
         this.updateTime = LocalDateTime.now();
     }
@@ -149,7 +180,7 @@ public class MessageCompensationRecord {
      * @return true-需要人工介入
      */
     public boolean needsManualIntervention() {
-        return !canRetry() && this.status == STATUS_FAILED;
+        return !canRetry() && Objects.equals(this.status, Status.FAILED.getValue());
     }
 
     /**

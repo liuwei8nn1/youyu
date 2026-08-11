@@ -4,6 +4,7 @@ import java.util.Locale;
 import java.util.function.Supplier;
 
 import com.youyu.common.exception.ErrorMessageException;
+import org.jspecify.annotations.NonNull;
 import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
 
@@ -49,6 +50,26 @@ public class I18N {
             return messageSource.getMessage(code, args, locale);
         } catch (Exception e) {
             // 如果找不到对应的消息，返回code本身
+            return code;
+        }
+    }
+
+    /**
+     * 根据消息代码和指定的 Locale 获取国际化消息
+     * <p>
+     * 找不到对应消息或 MessageSource 未初始化时返回 code 本身
+     *
+     * @param code   消息代码
+     * @param locale 语言区域
+     * @return 国际化后的消息文本
+     */
+    public static String msg(String code, @NonNull Locale locale) {
+        if (messageSource == null) {
+            return code;
+        }
+        try {
+            return messageSource.getMessage(code, null, code, locale);
+        } catch (Exception e) {
             return code;
         }
     }
