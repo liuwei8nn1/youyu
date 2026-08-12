@@ -4,7 +4,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
-import org.springframework.stereotype.Component;
 
 import java.util.concurrent.TimeUnit;
 
@@ -15,11 +14,13 @@ import java.util.concurrent.TimeUnit;
  * 1. 封装 Redisson 的技术细节
  * 2. 提供统一的分布式锁接口实现
  * 3. 支持灵活的锁超时配置
+ * <p>
+ * 注册方式：由 youyu-starter 的 LockAutoConfiguration 通过 @Bean 注册。
+ * 本类不使用 @Component（framework 包不在业务服务启动类的扫描范围内）。
  *
  * @since 2026/4/13
  */
 @Slf4j
-@Component
 @RequiredArgsConstructor
 public class RedissonDistributedLock implements DistributedLock {
 

@@ -181,6 +181,7 @@ public class CacheSyncConsumer implements ApplicationContextAware, SmartInitiali
 				}
 				logger.error("Error consuming messages", e);
 				try {
+					// 异常后等待1秒后重试，避免对Redis服务器造成过大压力
 					Thread.sleep(1000);
 				} catch (InterruptedException ignored) {
 					Thread.currentThread().interrupt();
@@ -355,7 +356,7 @@ public class CacheSyncConsumer implements ApplicationContextAware, SmartInitiali
 			// 触发重新发送失败的告警
 			if (properties.isEnableAlert()) {
 				CacheSyncAlertType alertType = CacheSyncAlertType.MESSAGE_RESEND_FAILED;
-				String errorMsg = String.format("Failed to resend %smessage: type=%s, subType=%s, cacheKey=%s",
+				String errorMsg = String.format("Failed to resend %s message: type=%s, subType=%s, cacheKey=%s",
 						isClaimed ? "claimed " : "", msg.type, msg.subType, msg.cacheKey);
 				CacheSyncAlertEvent resendEvent = CacheSyncAlertEvent.of(alertType, errorMsg, msg, ex,
 						LocalDateTime.now(), properties.getInstanceId(), consumerName, consumerGroup);

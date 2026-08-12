@@ -31,6 +31,20 @@ public class CacheSyncProperties implements ApplicationContextAware {
     private int delayedHandlerTimeoutMs = 2000;
 
     /**
+     * 延时消息批量处理锁的超时时间（秒）
+     * 处理完立即释放，该值仅作为实例崩溃后的兜底：锁过期后其他实例才能接管
+     * 默认 30 秒，足以覆盖一批（最多50条）延时消息的处理耗时
+     */
+    private long delayedLockTimeoutSeconds = 30;
+
+    /**
+     * 延时消息详情（Hash）的过期时间（秒），防止异常残留
+     * 必须大于「最大延时 + 重试周期」，否则未到期的消息详情会被提前清理
+     * 默认 300 秒（5分钟）
+     */
+    private long delayedMessageTtlSeconds = 300;
+
+    /**
      * Redis Stream 键名前缀
      */
     private String prefixKey = "cache:sync";
@@ -70,9 +84,8 @@ public class CacheSyncProperties implements ApplicationContextAware {
     private long maxLen = 10000;
     
     /**
-     * 消费线程池大小（使用虚拟线程，无需过大）
+     * 消费线程池大小（使用虚拟线程，无需过大, 过大其实也没什么意义）
      */
-
     private int threadPoolSize = 1;
     
     /**

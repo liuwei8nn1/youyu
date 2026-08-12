@@ -2,8 +2,10 @@ package com.youyu.framework.cache.sync.core.impl;
 
 import java.time.LocalDateTime;
 import java.util.*;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import com.youyu.framework.cache.lock.DistributedLock;
 import com.youyu.framework.cache.sync.alert.*;
 import com.youyu.framework.cache.sync.config.CacheSyncProperties;
 import com.youyu.framework.cache.redis.RedisKeys;
@@ -13,7 +15,6 @@ import com.youyu.framework.cache.sync.core.InternalMessage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.DisposableBean;
-import org.springframework.data.redis.connection.ReturnType;
 import org.springframework.data.redis.core.*;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -26,6 +27,8 @@ public class RedisStreamCacheSyncPublisher implements CacheSyncPublisher, Dispos
 	private final CacheSyncProperties properties;
 	private final CacheSyncMetrics metrics;
 	private final CacheSyncAlertHandler alertHandler;
+	// 分布式锁（可能为 null，无锁环境退化为不加锁直接处理）
+	private final DistributedLock distributedLock;
 
 	// 用于批量裁剪的计数器
 	private volatile int messageCount = 0;
@@ -35,6 +38,8 @@ public class RedisStreamCacheSyncPublisher implements CacheSyncPublisher, Dispos
 	private static final int MAX_RETRY_COUNT = 3;
 	// 重试延迟（毫秒），每次重试递增
 	private static final long RETRY_DELAY_MS = 1000;
+	// 每次批量取出的到期消息条数
+	private static final int DELAYED_BATCH_SIZE = 50;
 	
 	// 延时消息处理线程引用
 	private Thread delayedMessageProcessorThread;
@@ -44,11 +49,13 @@ public class RedisStreamCacheSyncPublisher implements CacheSyncPublisher, Dispos
 	public RedisStreamCacheSyncPublisher(StringRedisTemplate stringRedisTemplate,
 	                                     CacheSyncProperties properties,
 	                                     CacheSyncMetrics metrics,
-	                                     CacheSyncAlertHandler alertHandler) {
+	                                     CacheSyncAlertHandler alertHandler,
+	                                     DistributedLock distributedLock) {
 		this.stringRedisTemplate = stringRedisTemplate;
 		this.properties = properties;
 		this.metrics = metrics;
 		this.alertHandler = alertHandler;
+		this.distributedLock = distributedLock;
 		if(properties.isEnableDelayedHandler()){
 			// 启动延时消息处理线程
 			startDelayedMessageProcessor(properties.getDelayedHandlerTimeoutMs());
@@ -119,6 +126,8 @@ public class RedisStreamCacheSyncPublisher implements CacheSyncPublisher, Dispos
 				// 将消息存储到 Redis Hash 中
 				String hashKey = RedisKeys.calcDelayedMessageKey(properties.getPrefixKey(), messageId);
 				stringRedisTemplate.opsForHash().putAll(hashKey, message);
+				// 设置过期时间，防止异常残留（必须大于最大延时 + 重试周期）
+				stringRedisTemplate.expire(hashKey, properties.getDelayedMessageTtlSeconds(), TimeUnit.SECONDS);
 				// 将消息ID添加到 zset 中
 				stringRedisTemplate.opsForZSet().add(RedisKeys.calcDelayedKey(properties.getPrefixKey()), messageId, expireTime);
 				return;
@@ -195,60 +204,60 @@ public class RedisStreamCacheSyncPublisher implements CacheSyncPublisher, Dispos
 		logger.info("===========>>>>>>> Delayed message message processor thread started");
 	}
 
+	/**
+	 * 处理一轮到期的延时消息
+	 * 通过「批量分布式锁」保证多实例下同一时刻只有一个实例处理，一次网络往返替代逐条加锁
+	 * 消息取出后不立即出队，处理成功后才移除（at-least-once），崩溃后由其他实例接管重试
+	 */
 	private boolean handlerDelayedMessage() {
-		long currentTime = System.currentTimeMillis();
-		// 使用 Lua 脚本原子地获取并移除到期消息，避免多实例重复处理
-		String luaScript = """
-				local msgs = redis.call('zrangebyscore', KEYS[1], '-inf', ARGV[1], 'LIMIT', 0, 50)
-				if #msgs > 0 then
-				  for i, msgId in ipairs(msgs) do
-				    redis.call('zrem', KEYS[1], msgId)
-				  end
-				end
-				return msgs
-				""";
 		String delayedKey = RedisKeys.calcDelayedKey(properties.getPrefixKey());
-		List<String> messageIds = stringRedisTemplate.execute(
-				connection -> {
-					byte[] keyBytes = stringRedisTemplate.getStringSerializer().serialize(delayedKey);
-					byte[] currentTimeBytes = stringRedisTemplate.getStringSerializer().serialize(String.valueOf(currentTime));
-
-					Object result = connection.eval(
-							luaScript.getBytes(),
-							ReturnType.fromJavaType(List.class),
-							1,
-							keyBytes,
-							currentTimeBytes
-					);
-
-					if (result instanceof List) {
-						@SuppressWarnings("unchecked")
-						List<byte[]> byteList = (List<byte[]>) result;
-						List<String> stringList = new ArrayList<>();
-						for (byte[] bytes : byteList) {
-							if (bytes != null) {
-								stringList.add(new String(bytes));
-							}
-						}
-						return stringList;
-					}
-					return Collections.emptyList();
-				},
-				true
-		);
-
-		if (messageIds != null && !messageIds.isEmpty()) {
+		// 批量锁：同一时刻只允许一个实例处理到期批次
+		String batchLockKey = delayedKey + ":lock";
+		boolean locked = tryAcquireBatchLock(batchLockKey);
+		if (!locked) {
+			// 其他实例正在处理本批到期消息，跳过本轮
+			return false;
+		}
+		try {
+			long currentTime = System.currentTimeMillis();
+			// 只读取出到期消息（不删除），处理成功后才移除，避免崩溃丢失
+			Set<String> messageIds = stringRedisTemplate.opsForZSet()
+					.rangeByScore(delayedKey, -Double.MAX_VALUE, (double) currentTime, 0, DELAYED_BATCH_SIZE);
+			if (messageIds == null || messageIds.isEmpty()) {
+				return false;
+			}
 			for (String messageId : messageIds) {
 				processSingleDelayedMessage(messageId, delayedKey);
 			}
 			return true;
-		} else {
+		} finally {
+			releaseBatchLock(batchLockKey);
+		}
+	}
+
+	private boolean tryAcquireBatchLock(String batchLockKey) {
+		if (distributedLock == null) {
+			// 无锁环境，退化为直接处理
+			return true;
+		}
+		try {
+			return distributedLock.tryLock(batchLockKey, 0, properties.getDelayedLockTimeoutSeconds());
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
 			return false;
+		}
+	}
+
+	private void releaseBatchLock(String batchLockKey) {
+		if (distributedLock != null) {
+			distributedLock.unlock(batchLockKey);
 		}
 	}
 
 	/**
 	 * 处理单条延时消息
+	 * 顺序：读详情 → 投递Stream（交付） → 删详情 → 移除ZSET条目
+	 * 仅当投递成功后才出队，保证 at-least-once
 	 */
 	private void processSingleDelayedMessage(String messageId, String delayedKey) {
 		try {
@@ -256,19 +265,24 @@ public class RedisStreamCacheSyncPublisher implements CacheSyncPublisher, Dispos
 			// 从 Redis Hash 中获取消息内容
 			String messageHashKey = RedisKeys.calcDelayedMessageKey(properties.getPrefixKey(), baseMessageId);
 			Map<Object, Object> hashEntries = stringRedisTemplate.opsForHash().entries(messageHashKey);
-			if (!hashEntries.isEmpty()) {
-				// 转换为 Map<String, String>
-				Map<String, String> message = new HashMap<>();
-				for (Map.Entry<Object, Object> entry : hashEntries.entrySet()) {
-					if (entry.getKey() instanceof String key && entry.getValue() instanceof String value) {
-						message.put(key, value);
-					}
-				}
-				// 发布消息
-				cacheClean(RedisKeys.calcStreamKey(properties.getPrefixKey()), message);
+			if (hashEntries.isEmpty()) {
+				// 详情已被处理删除（上次处理在删除详情后、出队前中断），仅清理 ZSET 残留
+				stringRedisTemplate.opsForZSet().remove(delayedKey, messageId);
+				logger.debug("延时消息 {} 详情已不存在，直接清理 ZSET 残留", messageId);
+				return;
 			}
-			// 成功后删除临时消息，避免 Redis 数据积累
+			// 转换为 Map<String, String>
+			Map<String, String> message = new HashMap<>();
+			for (Map.Entry<Object, Object> entry : hashEntries.entrySet()) {
+				if (entry.getKey() instanceof String key && entry.getValue() instanceof String value) {
+					message.put(key, value);
+				}
+			}
+			// 投递到 Stream（交付完成，之后才允许出队）
+			cacheClean(RedisKeys.calcStreamKey(properties.getPrefixKey()), message);
+			// 交付成功：先删除详情，再移除 ZSET 中的 ID，避免残留
 			stringRedisTemplate.delete(messageHashKey);
+			stringRedisTemplate.opsForZSet().remove(delayedKey, messageId);
 			logger.debug("延时消息 {} 处理成功", messageId);
 		} catch (Exception e) {
 			// 处理失败，进行重试
@@ -287,9 +301,18 @@ public class RedisStreamCacheSyncPublisher implements CacheSyncPublisher, Dispos
 		logger.error("处理延时消息 {} 失败（第 {} 次重试）", messageId, retryCount, e);
 		
 		if (retryCount >= MAX_RETRY_COUNT) {
-			// 超过最大重试次数，放弃处理
+			// 超过最大重试次数，放弃处理并清理残留
 			logger.error("延时消息 {} 已达到最大重试次数 {}，放弃处理", messageId, MAX_RETRY_COUNT);
 			metrics.incrementFailedMessages();
+			
+			// 清理残留：删除消息详情与 ZSET 条目，避免数据积累
+			try {
+				String messageHashKey = RedisKeys.calcDelayedMessageKey(properties.getPrefixKey(), baseMessageId);
+				stringRedisTemplate.delete(messageHashKey);
+				stringRedisTemplate.opsForZSet().remove(delayedKey, messageId);
+			} catch (Exception cleanupException) {
+				logger.error("清理重试耗尽的延时消息残留失败: {}", messageId, cleanupException);
+			}
 			
 			// 触发告警
 			if (properties.isEnableAlert()) {

@@ -169,8 +169,8 @@ public abstract class RedisUtil {
 	 * @param unlockSilently 是否静默解锁
 	 */
 	public static <T> T loadInLock(String key, long lockTimeInMs, Supplier<T> task, final boolean unlockSilently) {
-		final String sharedLoclKey = localLockCache.get(key, Function.identity());
-		synchronized (sharedLoclKey) {
+		final String sharedLocalKey = localLockCache.get(key, Function.identity());
+		synchronized (sharedLocalKey) {
 			final RLock lock = client.getLock(key);
 			try {
 				lock.lock(lockTimeInMs, TimeUnit.MILLISECONDS);

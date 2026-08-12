@@ -1,5 +1,6 @@
 package com.youyu.starter.autoconfigure.cache;
 
+import com.youyu.framework.cache.lock.DistributedLock;
 import com.youyu.framework.cache.sync.alert.*;
 import com.youyu.framework.cache.sync.metrics.CacheSyncMetrics;
 import com.youyu.framework.cache.sync.config.CacheSyncProperties;
@@ -31,8 +32,9 @@ public class CacheSyncAutoConfiguration {
     public CacheSyncPublisher cacheSyncPublisher(StringRedisTemplate stringRedisTemplate,
                                                  CacheSyncProperties properties,
                                                  CacheSyncMetrics metrics,
-                                                 CacheSyncAlertHandler alertHandler) {
-        return new RedisStreamCacheSyncPublisher(stringRedisTemplate, properties, metrics, alertHandler);
+                                                 CacheSyncAlertHandler alertHandler,
+                                                 @Autowired(required = false) DistributedLock distributedLock) {
+        return new RedisStreamCacheSyncPublisher(stringRedisTemplate, properties, metrics, alertHandler, distributedLock);
     }
 
     @Bean

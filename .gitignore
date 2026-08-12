@@ -20,3 +20,4 @@ requests.json
 /youyu-web/youyu-admin/node_modules
 youyu-gateway/youyu-gateway-bootstrap/logs/request.json
 youyu-gateway/youyu-gateway-bootstrap/logs/webapp.log
+/.mcp-class-index.json
