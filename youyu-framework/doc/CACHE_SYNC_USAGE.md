@@ -165,7 +165,7 @@ cache:
     consumer-group-prefix: ""          # 消费者组前缀（空则用实例 ID 作为组名）
     message-timeout-seconds: 300       # Stream Pending 消息超时，超过则被重新认领
     max-retry: 3                       # 消费失败最大重试次数，超过则丢弃并告警
-    batch-size: 10                     # 每次批量消费数量
+    batch-size: 500                    # 每次批量消费数量
     block-seconds: 5                   # XREADGROUP 阻塞等待时间（秒）
     max-len: 10000                     # Stream 最大长度（近似裁剪）
     thread-pool-size: 1                # 消费线程数（虚拟线程）

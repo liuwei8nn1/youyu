@@ -18,7 +18,7 @@ import org.springframework.util.StringUtils;
 @ConfigurationProperties(prefix = "cache.sync")
 public class CacheSyncProperties implements ApplicationContextAware {
     /**
-     * 是否启用缓存同步功能
+     * 是否启用缓存同步功能(默认关闭),也就是消费者是否开启
      */
     private boolean enabled = false;
     /**
@@ -71,7 +71,7 @@ public class CacheSyncProperties implements ApplicationContextAware {
     /**
      * 批量消费消息数量
      */
-    private int batchSize = 10;
+    private int batchSize = 500;
     
     /**
      * 阻塞等待消息的时间（秒），避免频繁轮询
@@ -180,7 +180,7 @@ public class CacheSyncProperties implements ApplicationContextAware {
             sb.append(IpUtils.getLocalHost());
         } catch (UnknownHostException e) {
             // 如果无法获取 IP 地址，使用随机值
-            sb.append("unknown-").append(UUID.randomUUID().toString());
+            sb.append("unknown-").append(UUID.randomUUID());
         }
         instanceId = sb.toString();
         return instanceId;

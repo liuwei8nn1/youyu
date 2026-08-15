@@ -3,7 +3,7 @@ package com.youyu.framework.cache.sync.core.impl;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.*;
 
 import com.youyu.framework.cache.lock.DistributedLock;
 import com.youyu.framework.cache.sync.alert.*;
@@ -31,7 +31,8 @@ public class RedisStreamCacheSyncPublisher implements CacheSyncPublisher, Dispos
 	private final DistributedLock distributedLock;
 
 	// 用于批量裁剪的计数器
-	private volatile int messageCount = 0;
+	private final AtomicLong messageCount = new AtomicLong();
+
 	// 批量裁剪的阈值
 	private static final int TRIM_THRESHOLD = 100;
 	// 最大重试次数
@@ -113,6 +114,7 @@ public class RedisStreamCacheSyncPublisher implements CacheSyncPublisher, Dispos
 		}
 	}
 
+	/** 处理缓存清理消息，根据延时参数进行处理（立即执行或延时处理） */
 	private void handleCacheClean(Map<String, String> message) {
 		// 检查是否有延时参数
 		String delayStr = message.get(InternalMessage.DELAY);
@@ -143,9 +145,9 @@ public class RedisStreamCacheSyncPublisher implements CacheSyncPublisher, Dispos
 		metrics.incrementPublishedMessages();
 
 		// 当消息计数达到阈值时，执行裁剪
-		if (++messageCount >= TRIM_THRESHOLD) {
+		if (messageCount.incrementAndGet() >= TRIM_THRESHOLD) {
+			messageCount.set(0);
 			trimStream(streamKey);
-			messageCount = 0;
 		}
 	}
 
@@ -157,14 +159,12 @@ public class RedisStreamCacheSyncPublisher implements CacheSyncPublisher, Dispos
 		try {
 			stringRedisTemplate.execute((RedisCallback<Void>) connection -> {
 				byte[] keyBytes = stringRedisTemplate.getStringSerializer().serialize(streamKey);
-				if (keyBytes != null) {
-					// 使用 XTRIM 命令，APPROXIMATE 模式提高性能
-					connection.streamCommands().xTrim(
-							keyBytes,
-							properties.getMaxLen(),
-							true  // true 表示使用 APPROXIMATE 模式
-					);
-				}
+				// 使用 XTRIM 命令，APPROXIMATE 模式提高性能
+				connection.streamCommands().xTrim(
+						keyBytes,
+						properties.getMaxLen(),
+						true  // true 表示使用 APPROXIMATE 模式
+				);
 				return null;
 			});
 		} catch (Exception e) {

@@ -8,32 +8,54 @@ import com.youyu.framework.cache.sync.metrics.CacheSyncMetrics;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.ApplicationContext;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.connection.stream.*;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 /**
  * CacheSyncConsumer 集成测试（连接真实 Redis 127.0.0.1:6379）
+ * <p>
+ * 测试策略：
+ * 1. 通过 afterSingletonsInstantiated() 走真实初始化（handlerMapping 构建）
+ * 2. 注入真实的 CacheCleanHandler（控制台打印消费日志，方便观察消费了什么）
+ * 3. 通过反射调用私有方法 processMessage / createConsumerGroup
  */
 class CacheSyncConsumerTest {
 
 	private static final String PREFIX_KEY = "test:cache:sync";
 	private static final String STREAM_KEY = PREFIX_KEY + ":stream";
-	private static final String CONSUMER_GROUP = "test-group";
+
+	/**
+	 * 消费组名：consumerGroupPrefix 为空时 getConsumerGroup() = getInstanceId()
+	 * setUp 中固定 instanceId = "test-instance"，故消费组名必须是 "test-instance"
+	 */
+	private static final String CONSUMER_GROUP = "test-instance";
 
 	private StringRedisTemplate stringRedisTemplate;
 	private CacheSyncConsumer consumer;
+	private CacheSyncProperties properties;
+	// 捕获 handler 消费日志，用于断言
+	private final List<String> handlerLogs = new ArrayList<>();
+
+	void cleanRedis() {
+		// 测试前清理上次残留的 Stream，保证测试幂等（测试后保留数据方便观察）
+		stringRedisTemplate.delete(STREAM_KEY);
+	}
 
 	@BeforeEach
 	void setUp() {
+		// 连接真实 Redis
 		LettuceConnectionFactory factory = new LettuceConnectionFactory("localhost", 6379);
 		factory.afterPropertiesSet();
 		stringRedisTemplate = new StringRedisTemplate(factory);
 
-		CacheSyncProperties properties = new CacheSyncProperties();
+		// 配置 properties（enabled=false：不启动消费线程，测试手动驱动）
+		properties = new CacheSyncProperties();
 		properties.setEnabled(false);
 		properties.setPrefixKey(PREFIX_KEY);
 		properties.setConsumerGroupPrefix("");
@@ -41,15 +63,41 @@ class CacheSyncConsumerTest {
 		properties.setEnableAlert(true);
 		properties.setMessageTimeoutSeconds(300L);
 
+		// 固定 instanceId，使 consumerGroup = "test-instance"
+		ReflectionTestUtils.setField(properties, "instanceId", "test-instance");
+
 		CacheSyncMetrics metrics = new CacheSyncMetrics();
 		CacheSyncAlertHandler alertHandler = event -> System.out.println("[ALERT] " + event.getMessage());
 
 		consumer = new CacheSyncConsumer(stringRedisTemplate, properties, metrics, alertHandler);
 
-		ReflectionTestUtils.setField(properties, "instanceId", "test-instance");
-		ReflectionTestUtils.setField(consumer, "consumerGroup", CONSUMER_GROUP);
-		ReflectionTestUtils.setField(consumer, "consumerName", "test-consumer");
-		consumer.start();
+		// 真实的 CacheCleanHandler：打印消费日志，便于观察消费了什么
+		CacheCleanHandler testHandler = new CacheCleanHandler() {
+			@Override
+			public String supportType() {
+				return "*";
+			}
+
+			@Override
+			public String supportSubType() {
+				return "*";
+			}
+
+			@Override
+			public void cacheSync(String type, String subType, String cacheKey, Map<String, String> metadata) {
+				String log = String.format("[CONSUMER] 处理缓存清理: type=%s, subType=%s, cacheKey=%s, metadata=%s",
+						type, subType, cacheKey, metadata);
+				System.out.println(log);
+				handlerLogs.add(log);
+			}
+		};
+
+		// Mock ApplicationContext 注册 handler，走真实 afterSingletonsInstantiated 初始化
+		ApplicationContext mockContext = mock(ApplicationContext.class);
+		when(mockContext.getBeansOfType(CacheCleanHandler.class)).thenReturn(Map.of("testHandler", testHandler));
+
+		consumer.setApplicationContext(mockContext);
+		consumer.afterSingletonsInstantiated();
 	}
 
 	@AfterEach
@@ -58,13 +106,80 @@ class CacheSyncConsumerTest {
 		// stringRedisTemplate.delete(STREAM_KEY);
 	}
 
+	/** 测试消费者线程启动并运行 10 秒 */
+	@Test
+	void consumerTest() throws InterruptedException {
+		properties.setEnabled(true);
+		consumer.start();
+		Thread.sleep(1000 * 60 * 60);
+	}
+
+	/** 反射调用私有方法 createConsumerGroup（内部已处理 Stream 不存在 / group 已存在的情况） */
+	private void createConsumerGroup() {
+		ReflectionTestUtils.invokeMethod(consumer, "createConsumerGroup");
+	}
+
+	/** 反射调用私有方法 processMessage，模拟消费者处理消息 */
+	private void invokeProcessMessage(MapRecord<String, Object, Object> record) {
+		try {
+			java.lang.reflect.Method method = CacheSyncConsumer.class.getDeclaredMethod(
+					"processMessage", MapRecord.class, String.class, boolean.class);
+			method.setAccessible(true);
+			method.invoke(consumer, record, STREAM_KEY, false);
+		} catch (Exception e) {
+			fail("processMessage 调用失败: " + e.getCause());
+		}
+	}
+
+	/** 写入一条消息到 Stream 并读取（供消费） */
+	private MapRecord<String, Object, Object> writeAndRead(Map<String, String> message) {
+		stringRedisTemplate.opsForStream().add(STREAM_KEY, message);
+		List<MapRecord<String, Object, Object>> records = stringRedisTemplate.opsForStream()
+				.read(Consumer.from(CONSUMER_GROUP, "test-consumer"), StreamReadOptions.empty().count(10),
+						StreamOffset.create(STREAM_KEY, ReadOffset.lastConsumed()));
+		assertFalse(records.isEmpty(), "Stream 中应该有消息");
+		return records.get(0);
+	}
+
+	/** 查询消费组当前 pending 消息数 */
+	private Long pendingCount() {
+		return stringRedisTemplate.opsForStream().pending(STREAM_KEY, CONSUMER_GROUP).getTotalPendingMessages();
+	}
+
+	// ==================== A. 初始化测试 ====================
+
 	/**
-	 * 场景：从 Stream 消费消息
-	 * 验证：能正确读取 Stream 中的消息并解析字段
+	 * 场景：afterSingletonsInstantiated 初始化
+	 * 验证：
+	 * 1. consumerGroup / consumerName 由 properties 计算并赋值
+	 * 2. handlerMapping 构建完成，注册了真实 Handler（user/info）
 	 */
 	@Test
-	void processMessage_shouldConsumeFromStream() {
-		stringRedisTemplate.opsForStream().createGroup(STREAM_KEY, CONSUMER_GROUP);
+	void afterSingletonsInstantiated_shouldInitializeHandlerMapping() {
+		Map<String, Map<String, List<CacheCleanHandler>>> handlerMapping =
+				(Map<String, Map<String, List<CacheCleanHandler>>>) ReflectionTestUtils.getField(consumer, "handlerMapping");
+		assertNotNull(handlerMapping, "handlerMapping 应该已初始化");
+
+		List<CacheCleanHandler> handlers = handlerMapping.get("user").get("info");
+		assertNotNull(handlers, "应该注册了 type=user, subType=info 的 handler");
+		assertEquals(1, handlers.size());
+
+		assertEquals(CONSUMER_GROUP, ReflectionTestUtils.getField(consumer, "consumerGroup"));
+		assertEquals("test-instance", ReflectionTestUtils.getField(consumer, "consumerName"));
+	}
+
+	// ==================== B. 消息消费测试 ====================
+
+	/**
+	 * 场景：消费有效消息
+	 * 验证：
+	 * 1. 匹配的 Handler 被调用，控制台打印 [CONSUMER] 日志
+	 * 2. 消息被 ACK（pending 归零）
+	 */
+	@Test
+	void processMessage_validMessage_shouldInvokeHandlerAndAck() {
+		cleanRedis();
+		createConsumerGroup();
 
 		Map<String, String> message = new HashMap<>();
 		message.put(InternalMessage.CACHE_KEY, "user:info:1");
@@ -72,23 +187,81 @@ class CacheSyncConsumerTest {
 		message.put(InternalMessage.SUB_TYPE, "info");
 		message.put(InternalMessage.TIMESTAMP, String.valueOf(System.currentTimeMillis()));
 
-		// 直接添加消息
-		stringRedisTemplate.opsForStream().add(STREAM_KEY, message);
+		MapRecord<String, Object, Object> record = writeAndRead(message);
 
-		List<MapRecord<String, Object, Object>> records = stringRedisTemplate.opsForStream()
-				.read(Consumer.from(CONSUMER_GROUP, "test-consumer"), StreamReadOptions.empty().count(10),
-						StreamOffset.create(STREAM_KEY, ReadOffset.lastConsumed()));
+		// 反射调用 processMessage 处理
+		invokeProcessMessage(record);
 
-		assertFalse(records.isEmpty());
-		Map<String, Object> msg = (Map<String, Object>) (Map<?, ?>) records.get(0).getValue();
-		assertEquals("user:info:1", msg.get(InternalMessage.CACHE_KEY));
-		assertEquals("user", msg.get(InternalMessage.TYPE));
-		assertEquals("info", msg.get(InternalMessage.SUB_TYPE));
+		// 验证 Handler 被调用并打印日志
+		assertTrue(handlerLogs.stream().anyMatch(log -> log.contains("user:info:1")),
+				"Handler 应该消费到 user:info:1");
+
+		// 验证消息已被 ACK
+		assertEquals(0L, pendingCount(), "消息应该已被 ACK");
 	}
 
 	/**
-	 * 场景：延时消息存储
-	 * 验证：ZSet 和 Hash 数据结构正确
+	 * 场景：消费无效消息（缺少 cacheKey）
+	 * 验证：
+	 * 1. Handler 不被调用
+	 * 2. 消息被 ACK 并记录警告日志
+	 */
+	@Test
+	void processMessage_invalidMessage_shouldAckWithoutHandler() {
+		cleanRedis();
+		createConsumerGroup();
+
+		Map<String, String> message = new HashMap<>();
+		message.put(InternalMessage.TYPE, "user");
+		message.put(InternalMessage.SUB_TYPE, "info");
+		message.put(InternalMessage.TIMESTAMP, String.valueOf(System.currentTimeMillis()));
+
+		MapRecord<String, Object, Object> record = writeAndRead(message);
+
+		invokeProcessMessage(record);
+
+		// 验证 Handler 未被调用
+		assertTrue(handlerLogs.isEmpty(), "无效消息不应该调用 Handler");
+
+		// 验证消息已被 ACK
+		assertEquals(0L, pendingCount(), "无效消息应该被 ACK");
+	}
+
+	/**
+	 * 场景：消费超限重试消息（retrySize > maxRetry）
+	 * 验证：
+	 * 1. 消息被丢弃，Handler 不被调用
+	 * 2. 触发告警（[ALERT] MESSAGE_DISCARDED）
+	 * 3. 消息被 ACK
+	 */
+	@Test
+	void processMessage_retryCountExceeded_shouldDiscardMessage() {
+		cleanRedis();
+		createConsumerGroup();
+
+		Map<String, String> message = new HashMap<>();
+		message.put(InternalMessage.CACHE_KEY, "user:info:1");
+		message.put(InternalMessage.TYPE, "user");
+		message.put(InternalMessage.SUB_TYPE, "info");
+		message.put(InternalMessage.RETRY_SIZE, "4"); // 超过 maxRetry=3
+		message.put(InternalMessage.TIMESTAMP, String.valueOf(System.currentTimeMillis()));
+
+		MapRecord<String, Object, Object> record = writeAndRead(message);
+
+		invokeProcessMessage(record);
+
+		// 验证 Handler 未被调用
+		assertTrue(handlerLogs.isEmpty(), "超限消息不应该调用 Handler");
+
+		// 验证消息已被 ACK（丢弃）
+		assertEquals(0L, pendingCount(), "超限消息应该被丢弃并 ACK");
+	}
+
+	// ==================== C. 延时消息测试 ====================
+
+	/**
+	 * 场景：延时消息存储结构
+	 * 验证：ZSet score 和 Hash 数据正确
 	 */
 	@Test
 	void delayedMessage_shouldStoreCorrectly() {
@@ -103,9 +276,16 @@ class CacheSyncConsumerTest {
 		stringRedisTemplate.opsForHash().putAll(PREFIX_KEY + ":delayed:message:" + messageId, hashValue);
 		stringRedisTemplate.opsForZSet().add(PREFIX_KEY + ":delayed", messageId, expireTime);
 
+		// 验证 ZSet 数据
 		Double score = stringRedisTemplate.opsForZSet().score(PREFIX_KEY + ":delayed", messageId);
-		assertNotNull(score);
+		assertNotNull(score, "ZSet score 不应为 null");
+
+		// 验证 Hash 数据
+		Map<Object, Object> hash = stringRedisTemplate.opsForHash().entries(PREFIX_KEY + ":delayed:message:" + messageId);
+		assertFalse(hash.isEmpty(), "Hash 不应为空");
 	}
+
+	// ==================== D. 清理测试 ====================
 
 	/**
 	 * 场景：Consumer 销毁
