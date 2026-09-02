@@ -1,6 +1,7 @@
 package com.youyu.user.impl.domain.model;
 
 import lombok.Getter;
+import lombok.Setter;
 
 import java.io.Serial;
 import java.io.Serializable;
@@ -15,14 +16,11 @@ public class Address implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
+    @Setter
     @Getter
     private Long id;
 
-    public void setId(Long id) {
-        this.id = id;
-    }
-
-    private Long userId;
+	private Long userId;
     private String receiverName;
     private String receiverPhone;
     private String province;

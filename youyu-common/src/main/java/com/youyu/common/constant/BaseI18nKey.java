@@ -82,4 +82,10 @@ public class BaseI18nKey {
     /** 权限不足 */
     public static final String AUTH_PERMISSION_DENIED = "auth.permission.denied";
 
+    /** 您的操作过于频繁，请稍后再试！ */
+    public static final String REQUEST_TOO_FAST = "request.too.fast";
+
+    /** 您今天的操作次数已超过限制，请明天再来！ */
+    public static final String DAILY_REQUEST_TOO_MANY = "request.daily.too.many";
+
 }

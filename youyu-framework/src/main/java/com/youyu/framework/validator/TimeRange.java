@@ -1,7 +1,7 @@
 package com.youyu.framework.validator;
 
 import java.lang.annotation.*;
-import java.util.Date;
+import java.time.LocalDateTime;
 import java.util.function.Supplier;
 
 import static java.lang.annotation.ElementType.*;
@@ -17,13 +17,13 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
  * <pre>{@code
  * public class EventForm {
  *     @TimeRange(min = "2024-01-01", max = "2024-12-31")
- *     private Date eventDate;  // 事件日期必须在 2024 年内
+ *     private LocalDateTime eventDate;  // 事件日期必须在 2024 年内
  *     
  *     @TimeRange(min = "now")  // 不能早于当前时间
- *     private Date startTime;
+ *     private LocalDateTime startTime;
  *     
  *     @TimeRange(max = "now", maxTitle = "@current.time")  // 不能晚于当前时间
- *     private Date birthDate;
+ *     private LocalDateTime birthDate;
  * }
  * }</pre>
  *
@@ -80,10 +80,10 @@ public @interface TimeRange {
 	 * <p>
 	 * 支持固定日期和动态日期（now）
 	 */
-	class TimeRangeValidator extends AbstractRuleValidator<TimeRange, Date> {
+	class TimeRangeValidator extends AbstractRuleValidator<TimeRange, LocalDateTime> {
 
 		protected TimeRange rule;
-		protected Date min, max;
+		protected LocalDateTime min, max;
 
 		@Override
 		public void init(TimeRange rule) {
@@ -92,7 +92,7 @@ public @interface TimeRange {
 			max = parse(rule.max());
 		}
 
-		protected Date parse(String dateStr) {
+		protected LocalDateTime parse(String dateStr) {
 			if (dateStr.isEmpty() || NOW.equals(dateStr)) {
 				return null;
 			}
@@ -100,23 +100,21 @@ public @interface TimeRange {
 		}
 
 		@Override
-		protected String validateInternal(Date val, ValidateContext context) {
+		protected String validateInternal(LocalDateTime val, ValidateContext context) {
 			return null;
 		}
 
 		@Override
-		protected Supplier<String> validateInternal(Date val, String label, ValidateContext context) {
-			long time = val.getTime();
-			long now = System.currentTimeMillis();
-			Date min = getMutableDate(this.min, now, rule.min()),
-					max = getMutableDate(this.max, now, rule.max());
+		protected Supplier<String> validateInternal(LocalDateTime val, String label, ValidateContext context) {
+			LocalDateTime min = getMutableDateTime(this.min, rule.min()),
+					max = getMutableDateTime(this.max, rule.max());
 
 			// {0} must be not less than {1}
-			if (min != null && time < min.getTime()) {
+			if (min != null && val.isBefore(min)) {
 				// return () -> label + "不能小于" + semanticDate(rule.min(), rule.minTitle());
 				return new ValidateError(ValidateError.time_min_invalid, label, semanticDate(rule.min(), rule.minTitle()));
 			}
-			if (max != null && time > max.getTime()) {
+			if (max != null && val.isAfter(max)) {
 				// return () -> label + "不能大于" + semanticDate(rule.max(), rule.maxTitle());
 				return new ValidateError(ValidateError.time_max_invalid, label, semanticDate(rule.max(), rule.maxTitle()));
 			}
@@ -130,11 +128,11 @@ public @interface TimeRange {
 			return NOW.equals(dateStr) ? ValidateError.tryResolveKey(ValidateError.now) : ValidateError.tryResolveKey(dateStr);
 		}
 
-		private Date getMutableDate(Date date, long now, String dateStr) {
-			if (date == null && NOW.equals(dateStr)) {
-				date = new Date(now);
+		private LocalDateTime getMutableDateTime(LocalDateTime dateTime, String dateStr) {
+			if (dateTime == null && NOW.equals(dateStr)) {
+				dateTime = LocalDateTime.now();
 			}
-			return date;
+			return dateTime;
 		}
 
 	}

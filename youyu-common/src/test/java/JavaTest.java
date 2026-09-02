@@ -13,7 +13,7 @@ public class JavaTest {
 		ZonedDateTime beijingTime = ldt.atZone(ZoneId.of("Asia/Shanghai"));  // 认为这是北京时间
 
 		// 2. 转换到另一个时区
-		ZonedDateTime tokyoTime = beijingTime.withZoneSameInstant(ZoneId.of("Asia/Tokyo"));
+		ZonedDateTime tokyoTime = beijingTime.withZoneSameInstant(ZoneId.of("Asia/Tokyo"));// 东京时区(东京比北京快1小时)
 		System.out.println(tokyoTime.toLocalDateTime());
 		// 结果: 2026-07-28T11:00:00+09:00[Asia/Tokyo]  (东京比北京快1小时)
 
