@@ -74,9 +74,15 @@
 		<ai-impl.version>0.0.1-SNAPSHOT</ai-impl.version>
 		<ai-bootstrap.version>0.0.1-SNAPSHOT</ai-bootstrap.version>
 		<ai-sdk.version>0.0.1-SNAPSHOT</ai-sdk.version>
+		<fesod-sheet.version>2.0.2-incubating</fesod-sheet.version>
 	</properties>
 	<dependencyManagement>
 		<dependencies>
+			<dependency>
+				<groupId>org.apache.fesod</groupId>
+				<artifactId>fesod-sheet</artifactId>
+				<version>${fesod-sheet.version}</version>
+			</dependency>
 			<dependency>
 				<groupId>com.youyu</groupId>
 				<artifactId>youyu-common</artifactId>

@@ -3,10 +3,10 @@ package com.youyu.framework.context.web.resolver;
 import java.util.List;
 import java.util.Locale;
 
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.youyu.framework.context.I18N;
 import com.youyu.framework.context.*;
 import com.youyu.framework.context.web.util.ServletUtil;
+import com.youyu.framework.datasource.mybatis.Page;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.Getter;

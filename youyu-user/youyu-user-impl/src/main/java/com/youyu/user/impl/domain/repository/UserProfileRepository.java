@@ -1,8 +1,10 @@
 package com.youyu.user.impl.domain.repository;
 
-import com.youyu.user.impl.domain.model.UserProfile;
-
 import java.util.Optional;
+
+import com.youyu.framework.datasource.mybatis.Page;
+import com.youyu.user.impl.domain.dto.UserQueryDTO;
+import com.youyu.user.impl.domain.model.UserProfile;
 
 /**
  * 用户资料仓储接口
@@ -45,4 +47,7 @@ public interface UserProfileRepository {
      * 更新用户资料
      */
     void update(UserProfile userProfile);
+
+    Page<UserProfile> list(Page<Object> page, UserQueryDTO userQueryDTO);
+
 }

@@ -1,25 +1,24 @@
 package com.youyu.user.impl.infrastructure.persistence.impl;
 
+import java.util.Optional;
+
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.youyu.framework.datasource.mybatis.BaseRepositoryImpl;
+import com.youyu.framework.datasource.mybatis.Page;
+import com.youyu.user.impl.domain.dto.UserQueryDTO;
 import com.youyu.user.impl.domain.model.UserProfile;
 import com.youyu.user.impl.domain.repository.UserProfileRepository;
 import com.youyu.user.impl.infrastructure.persistence.entity.UserProfileDO;
 import com.youyu.user.impl.infrastructure.persistence.mapper.UserProfileMapper;
-import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
-import java.util.Optional;
-
 @Repository
-@RequiredArgsConstructor
-public class UserProfileRepositoryImpl implements UserProfileRepository {
-
-    private final UserProfileMapper userProfileMapper;
+public class UserProfileRepositoryImpl extends BaseRepositoryImpl<UserProfileDO, UserProfileMapper, Long> implements UserProfileRepository {
 
     @Override
     public void save(UserProfile userProfile) {
         UserProfileDO po = convertToPO(userProfile);
-        userProfileMapper.insert(po);
+        baseDao.insert(po);
         userProfile.setId(po.getId());
     }
 
@@ -27,7 +26,7 @@ public class UserProfileRepositoryImpl implements UserProfileRepository {
     public Optional<UserProfile> findByIdentityId(Long identityId) {
         LambdaQueryWrapper<UserProfileDO> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(UserProfileDO::getIdentityId, identityId);
-        UserProfileDO po = userProfileMapper.selectOne(wrapper);
+        UserProfileDO po = baseDao.selectOne(wrapper);
         return Optional.ofNullable(po).map(this::convertToDomain);
     }
 
@@ -35,7 +34,7 @@ public class UserProfileRepositoryImpl implements UserProfileRepository {
     public Optional<UserProfile> findByUsername(String username) {
         LambdaQueryWrapper<UserProfileDO> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(UserProfileDO::getUsername, username);
-        UserProfileDO po = userProfileMapper.selectOne(wrapper);
+        UserProfileDO po = baseDao.selectOne(wrapper);
         return Optional.ofNullable(po).map(this::convertToDomain);
     }
 
@@ -43,7 +42,7 @@ public class UserProfileRepositoryImpl implements UserProfileRepository {
     public Optional<UserProfile> findByPhone(String phone) {
         LambdaQueryWrapper<UserProfileDO> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(UserProfileDO::getPhone, phone);
-        UserProfileDO po = userProfileMapper.selectOne(wrapper);
+        UserProfileDO po = baseDao.selectOne(wrapper);
         return Optional.ofNullable(po).map(this::convertToDomain);
     }
 
@@ -51,14 +50,22 @@ public class UserProfileRepositoryImpl implements UserProfileRepository {
     public Optional<UserProfile> findByEmail(String email) {
         LambdaQueryWrapper<UserProfileDO> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(UserProfileDO::getEmail, email);
-        UserProfileDO po = userProfileMapper.selectOne(wrapper);
+        UserProfileDO po = baseDao.selectOne(wrapper);
         return Optional.ofNullable(po).map(this::convertToDomain);
     }
 
     @Override
     public void update(UserProfile userProfile) {
         UserProfileDO po = convertToPO(userProfile);
-        userProfileMapper.updateById(po);
+        baseDao.updateById(po);
+    }
+
+    @Override
+    public Page<UserProfile> list(Page<Object> page, UserQueryDTO userQueryDTO) {
+        Page<UserProfileDO> userProfileDOPage = this.selectPage(page, smartQueryWrapper()
+                .eq(UserProfileDO.USERNAME, userQueryDTO.getUsername())
+        );
+        return userProfileDOPage.convert(this::convertToDomain);
     }
 
     private UserProfileDO convertToPO(UserProfile domain) {

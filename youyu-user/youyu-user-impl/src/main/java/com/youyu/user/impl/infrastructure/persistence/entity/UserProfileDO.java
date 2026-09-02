@@ -28,4 +28,6 @@ public class UserProfileDO extends BaseDO {
     private Integer gender;
     private LocalDateTime birthday;
     private String signature;
+
+    public static final String USERNAME = "username";
 }

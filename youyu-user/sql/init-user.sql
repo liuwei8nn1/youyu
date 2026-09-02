@@ -29,10 +29,7 @@ CREATE TABLE IF NOT EXISTS `user_profile` (
     UNIQUE KEY `uk_identity_id` (`identity_id`),
     UNIQUE KEY `uk_username_deleted` (`username`, `deleted_at`),
     UNIQUE KEY `uk_phone_deleted` (`phone`, `deleted_at`),
-    UNIQUE KEY `uk_email_deleted` (`email`, `deleted_at`),
-    KEY `idx_username` (`username`),
-    KEY `idx_phone` (`phone`),
-    KEY `idx_email` (`email`)
+    UNIQUE KEY `uk_email_deleted` (`email`, `deleted_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用户资料表';
 
 -- 8. 收货地址表

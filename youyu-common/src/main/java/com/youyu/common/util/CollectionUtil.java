@@ -1235,4 +1235,10 @@ public abstract class CollectionUtil {
 		return Collections.emptyList();
 	}
 
+	/**
+	 * 返回集合的长度，如果参数为null，则返回 0
+	 */
+	public static int size(final Collection<?> c) {
+		return c == null ? 0 : c.size();
+	}
 }

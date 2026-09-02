@@ -14,7 +14,6 @@ import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.baomidou.mybatisplus.core.enums.SqlMethod;
 import com.baomidou.mybatisplus.core.toolkit.Constants;
 import com.baomidou.mybatisplus.core.toolkit.reflect.GenericTypeUtils;
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.IService;
 import com.baomidou.mybatisplus.extension.toolkit.SqlHelper;
 import com.youyu.common.util.Assert;
@@ -29,7 +28,6 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
-import com.youyu.framework.datasource.mybatis.SmartQueryWrapper;
 
 public abstract class BaseRepositoryImpl<T extends Bean<K>, D extends BaseDao<T>, K extends Serializable> implements BaseRepository<T, K> {
 
@@ -50,6 +48,7 @@ public abstract class BaseRepositoryImpl<T extends Bean<K>, D extends BaseDao<T>
 	}
 
 	@Autowired
+	@SuppressWarnings("SpringJavaInjectionPointsAutowiringInspection")
 	public void setBaseDao(D baseDao) {
 		this.baseDao = baseDao;
 	}
@@ -353,7 +352,7 @@ public abstract class BaseRepositoryImpl<T extends Bean<K>, D extends BaseDao<T>
 		if (page.getSize() < 0) {
 			List<T> list = baseDao.selectList(queryWrapper);
 			int size = list != null ? list.size() : 0;
-			return new Page<T>(1, size, size).setRecords(list);
+			return new Page<T>(1, size, size).setList(list);
 		}
 		return baseDao.selectPage(ObjUtil.castType(page), queryWrapper);
 	}

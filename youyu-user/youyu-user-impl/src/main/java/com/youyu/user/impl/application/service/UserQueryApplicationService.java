@@ -2,8 +2,10 @@ package com.youyu.user.impl.application.service;
 
 import java.util.Optional;
 
+import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.user.api.dto.AddressDTO;
 import com.youyu.user.api.dto.UserLoginInfo;
+import com.youyu.user.impl.domain.dto.UserQueryDTO;
 import com.youyu.user.impl.domain.model.UserProfile;
 import com.youyu.user.impl.domain.model.Address;
 import com.youyu.user.impl.domain.repository.AddressRepository;
@@ -93,4 +95,9 @@ public class UserQueryApplicationService {
         dto.setIsDefault(address.getIsDefault() == 1);
         return dto;
     }
+
+	public Page<UserProfile> list(Page<Object> page, UserQueryDTO userQueryDTO) {
+		return userProfileRepository.list(page, userQueryDTO);
+	}
+
 }

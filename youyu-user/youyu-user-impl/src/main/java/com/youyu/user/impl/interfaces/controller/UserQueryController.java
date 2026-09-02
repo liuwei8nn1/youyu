@@ -1,16 +1,16 @@
 package com.youyu.user.impl.interfaces.controller;
 
 import com.youyu.common.model.Result;
-import com.youyu.user.api.dto.AddressDTO;
-import com.youyu.user.api.dto.UserLoginInfo;
-import com.youyu.user.api.dto.UserProfileCreateRequest;
+import com.youyu.framework.context.web.resolver.ProxyRequest;
+import com.youyu.framework.datasource.mybatis.Page;
+import com.youyu.user.api.dto.*;
 import com.youyu.user.impl.application.service.UserProfileApplicationService;
 import com.youyu.user.impl.application.service.UserQueryApplicationService;
+import com.youyu.user.impl.domain.dto.UserQueryDTO;
+import com.youyu.user.impl.domain.model.UserProfile;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
-
-import java.util.List;
 
 /**
  * 用户查询控制器
@@ -36,6 +36,11 @@ public class UserQueryController {
         return userQueryApplicationService.findByUsername(username)
                 .map(Result::success)
                 .orElseGet(() -> Result.error("用户不存在"));
+    }
+
+    @GetMapping("/list")
+    public Result<Page<UserProfile>> list(ProxyRequest q, UserQueryDTO userQueryDTO) {
+        return Result.success(userQueryApplicationService.list(q.getPage(), userQueryDTO));
     }
 
     /**
