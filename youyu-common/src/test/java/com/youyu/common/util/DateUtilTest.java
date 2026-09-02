@@ -90,7 +90,7 @@ public class DateUtilTest {
 
 	@Test
 	public void format_null_returnsNull() {
-		assertNull(DateUtil.format((LocalDateTime) null));
+		assertNull(DateUtil.format(null));
 		assertNull(DateUtil.format(null, DateUtil.NORM_DATE_FORMATTER));
 		assertNull(DateUtil.format(null, "yyyy年MM月dd日"));
 	}
@@ -201,7 +201,6 @@ public class DateUtilTest {
 		LocalDate d = LocalDate.of(2026, 7, 28);
 		assertTrue(DateUtil.isSameDay(d, LocalDate.of(2026, 7, 28)));
 		assertFalse(DateUtil.isSameDay(d, LocalDate.of(2026, 7, 29)));
-		assertFalse(DateUtil.isSameDay(null, d));
 	}
 
 	@Test

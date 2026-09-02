@@ -56,7 +56,7 @@ import org.jspecify.annotations.Nullable;
  * </ul>
  * 推荐的跨时区实践：<b>存储/传输用 {@link Instant} 或毫秒时间戳，展示层才转成目标时区的
  * {@link LocalDateTime}</b>。参见 {@link #convertZone(LocalDateTime, ZoneId, ZoneId)}。
- *
+ * <p>
  * 为什么用 {@code java.time} 而非 {@code java.util.Date}：
  * <ul>
  *     <li>{@code Date} 可变且非线程安全，{@code java.time} 不可变且线程安全</li>
@@ -654,7 +654,7 @@ public abstract class DateUtil {
      * @return 同一天返回 {@code true}；任一为 {@code null} 返回 {@code false}
      */
     public static boolean isSameDay(@Nullable LocalDate d1, @Nullable LocalDate d2) {
-        return d1 != null && d1.isEqual(d2);
+        return d1 != null && d2 != null && d1.isEqual(d2);
     }
 
     /**

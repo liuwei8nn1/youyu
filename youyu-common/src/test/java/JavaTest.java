@@ -1,5 +1,4 @@
 import java.time.*;
-import java.time.format.DateTimeFormatter;
 
 import org.junit.Test;
 
@@ -7,7 +6,6 @@ public class JavaTest {
 
 	@Test
 	public void test() {
-		DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 		// 1. LocalDateTime → 赋予时区 → ZonedDateTime
 		LocalDateTime ldt = LocalDateTime.parse("2026-07-28T10:00:00");
 		ZonedDateTime beijingTime = ldt.atZone(ZoneId.of("Asia/Shanghai"));  // 认为这是北京时间

@@ -166,9 +166,7 @@ public class ValidateHelper {
 			case 23 -> { // yyyy-MM-dd HH:mm:ss.SSS
 				return LocalDateTime.parse(source, DateUtil.NORM_DATETIME_MS_FORMATTER);
 			}
-			default -> {
-				throw new IllegalArgumentException("Unsupported date format: " + source);
-			}
+			default -> throw new IllegalArgumentException("Unsupported date format: " + source);
 		}
 	}
 
