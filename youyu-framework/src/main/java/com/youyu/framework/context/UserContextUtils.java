@@ -75,17 +75,17 @@ public class UserContextUtils {
      * 从 HTTP 请求中提取用户信息（不设置到 ThreadLocal）
      *
      * @param request HTTP 请求
-     * @return 用户信息对象，如果请求为空或缺少用户ID则返回空的 UserInfo
+     * @return 用户信息对象，如果请求为空或缺少用户ID则返回空的 UserInfo {@link UserInfo#EMPTY}
      */
     @NonNull
     public static UserInfo extract(@Nullable HttpServletRequest request) {
         if (request == null) {
-            return UserInfo.builder().build();
+            return UserInfo.EMPTY;
         }
 
         String userIdStr = request.getHeader(USER_ID_HEADER);
         if (StringUtil.isEmpty(userIdStr)) {
-            return UserInfo.builder().build();
+            return UserInfo.EMPTY;
         }
 
         Long userId = NumberUtil.getLong(userIdStr);

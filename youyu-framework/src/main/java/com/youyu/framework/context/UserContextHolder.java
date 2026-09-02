@@ -40,11 +40,11 @@ public class UserContextHolder {
     /**
      * 获取当前线程的用户信息
      *
-     * @return 用户信息，如果未设置则返回 null
+     * @return 用户信息，如果未登录则返回空的 UserInfo {@link UserInfo#EMPTY}
      */
     @NonNull
     public static UserInfo getUserInfo() {
-        return USER_INFO_HOLDER.get() != null ? USER_INFO_HOLDER.get() : UserInfo.empty;
+        return USER_INFO_HOLDER.get() != null ? USER_INFO_HOLDER.get() : UserInfo.EMPTY;
     }
 
     /**

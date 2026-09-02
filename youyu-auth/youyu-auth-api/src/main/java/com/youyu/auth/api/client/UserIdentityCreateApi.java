@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.RequestBody;
  * 用户身份创建 Feign 客户端
  * 用于其他微服务调用 youyu-auth 创建用户身份
  */
-@FeignClient(name = "youyu-auth", path = "/user", url = "${service.url.youyu-auth:}")
+@FeignClient(name = "youyu-auth", contextId = "userIdentityCreateApi", path = "/user", url = "${service.url.youyu-auth:}")
 public interface UserIdentityCreateApi {
 
     /**

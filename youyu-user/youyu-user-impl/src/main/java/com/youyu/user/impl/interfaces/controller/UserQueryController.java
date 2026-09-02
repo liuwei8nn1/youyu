@@ -1,5 +1,6 @@
 package com.youyu.user.impl.interfaces.controller;
 
+import com.youyu.auth.api.model.Permission;
 import com.youyu.common.model.Result;
 import com.youyu.framework.context.web.resolver.ProxyRequest;
 import com.youyu.framework.datasource.mybatis.Page;
@@ -39,6 +40,7 @@ public class UserQueryController {
     }
 
     @GetMapping("/list")
+    @Permission(Permission.LOGIN)
     public Result<Page<UserProfile>> list(ProxyRequest q, UserQueryDTO userQueryDTO) {
         return Result.success(userQueryApplicationService.list(q.getPage(), userQueryDTO));
     }

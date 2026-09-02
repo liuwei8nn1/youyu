@@ -1,5 +1,6 @@
 package com.youyu.user;
 
+import com.youyu.auth.api.client.AuthFeignClient;
 import com.youyu.auth.api.client.UserIdentityCreateApi;
 import com.youyu.framework.BaseApplication;
 import org.mybatis.spring.annotation.MapperScan;
@@ -13,7 +14,7 @@ import org.springframework.cloud.openfeign.EnableFeignClients;
 @SpringBootApplication
 @EnableDiscoveryClient
 @MapperScan("com.youyu.user.impl.infrastructure.persistence.mapper")
-@EnableFeignClients(clients = { UserIdentityCreateApi.class })
+@EnableFeignClients(clients = { UserIdentityCreateApi.class, AuthFeignClient.class })
 public class UserApplication extends BaseApplication {
 
     public static void main(String[] args) {

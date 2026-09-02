@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.*;
 /**
  * 文件服务 Feign 客户端
  */
-@FeignClient(name = "youyu-basics", path = "/api/v1/files")
+@FeignClient(name = "youyu-basics", contextId = "fileServiceClient", path = "/api/v1/files")
 @RequiredArgsConstructor
 public class FileServiceClient implements FileServiceApi {
     

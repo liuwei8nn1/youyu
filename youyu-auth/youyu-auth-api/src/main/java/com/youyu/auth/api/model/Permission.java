@@ -2,6 +2,8 @@ package com.youyu.auth.api.model;
 
 import java.lang.annotation.*;
 
+import com.youyu.framework.context.UserType;
+
 /**
  * 需要权限的注解
  */
@@ -29,7 +31,7 @@ public @interface Permission {
 	/**
 	 * 如配置了，则权限码检查通过后还会检查当前用户类型
 	 */
-	com.youyu.framework.context.UserType userType() default  com.youyu.framework.context.UserType.UNKNOWN ;
+	UserType userType() default  UserType.UNKNOWN ;
 
 	/**
 	 * 需要进行多权限管理的方法菜单数组<br>

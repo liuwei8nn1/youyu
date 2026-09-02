@@ -21,7 +21,7 @@ public class UserInfo implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    public static final UserInfo empty = new UserInfo();
+    public static final UserInfo EMPTY = new UserInfo();
     public static final List<String> emptyRoles = Collections.emptyList();
 
     public static final String JWT_USERINFO = "userInfo";

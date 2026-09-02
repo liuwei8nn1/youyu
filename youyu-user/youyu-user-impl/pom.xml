@@ -14,6 +14,10 @@
 
 	<dependencies>
 		<!-- YouYu User API -->
+		<dependency>                                                                                                                                                                          LSPs are disabled
+			<groupId>com.youyu</groupId>
+			<artifactId>youyu-auth-sdk</artifactId>
+		</dependency>
 		<dependency>
 			<groupId>com.youyu</groupId>
 			<artifactId>youyu-user-api</artifactId>

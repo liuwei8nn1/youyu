@@ -16,7 +16,7 @@ import java.util.List;
  * - 如果配置了 service.url.youyu-auth: 直接使用该 URL(K8s 环境,负载均衡由 K8s 处理)
  * - 如果未配置 service.url.youyu-auth: 使用 name 从注册中心查找(传统微服务架构,客户端负载均衡)
  */
-@FeignClient(name = "youyu-auth", path = "/role-permission", url = "${service.url.youyu-auth:}")
+@FeignClient(name = "youyu-auth", contextId = "authFeignClient", path = "/role-permission", url = "${service.url.youyu-auth:}")
 public interface AuthFeignClient {
 
     /**
