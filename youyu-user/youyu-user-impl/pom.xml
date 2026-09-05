@@ -14,9 +14,14 @@
 
 	<dependencies>
 		<!-- YouYu User API -->
-		<dependency>                                                                                                                                                                          LSPs are disabled
+		<dependency>
 			<groupId>com.youyu</groupId>
 			<artifactId>youyu-auth-sdk</artifactId>
+		</dependency>
+		<!-- Basics SDK (文件服务等 Feign 客户端) -->
+		<dependency>
+			<groupId>com.youyu</groupId>
+			<artifactId>youyu-basics-sdk</artifactId>
 		</dependency>
 		<dependency>
 			<groupId>com.youyu</groupId>

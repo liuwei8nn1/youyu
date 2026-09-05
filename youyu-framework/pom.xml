@@ -139,6 +139,11 @@
 			<groupId>org.mapstruct</groupId>
 			<artifactId>mapstruct</artifactId>
 		</dependency>
+		<!-- Apache Fesod Sheet (FastExcel) - 导入导出引擎 -->
+		<dependency>
+			<groupId>org.apache.fesod</groupId>
+			<artifactId>fesod-sheet</artifactId>
+		</dependency>
 		<!-- 单元测试 -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>

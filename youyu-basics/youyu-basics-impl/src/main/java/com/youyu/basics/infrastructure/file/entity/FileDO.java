@@ -47,4 +47,6 @@ public class FileDO extends BaseDO {
      * 访问URL
      */
     private String accessUrl;
+
+    public static final String FILE_ID = "file_id";
 }

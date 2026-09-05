@@ -5,6 +5,7 @@ import java.util.Optional;
 import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.user.api.dto.AddressDTO;
 import com.youyu.user.api.dto.UserLoginInfo;
+import com.youyu.user.impl.application.export.UserProfileExportProvider;
 import com.youyu.user.impl.domain.dto.UserQueryDTO;
 import com.youyu.user.impl.domain.model.UserProfile;
 import com.youyu.user.impl.domain.model.Address;
@@ -98,6 +99,13 @@ public class UserQueryApplicationService {
 
 	public Page<UserProfile> list(Page<Object> page, UserQueryDTO userQueryDTO) {
 		return userProfileRepository.list(page, userQueryDTO);
+	}
+
+	/**
+	 * 创建用户导出数据源（导出请求由框架代管分批取数）。
+	 */
+	public UserProfileExportProvider newExportProvider(UserQueryDTO userQueryDTO) {
+		return new UserProfileExportProvider(userQueryDTO, userProfileRepository);
 	}
 
 }

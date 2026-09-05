@@ -7,6 +7,7 @@ import com.youyu.framework.context.I18N;
 import com.youyu.framework.context.*;
 import com.youyu.framework.context.web.util.ServletUtil;
 import com.youyu.framework.datasource.mybatis.Page;
+import com.youyu.framework.export.interceptor.ExportContextHolder;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.Getter;
@@ -235,7 +236,9 @@ public class ProxyRequest {
                 size = 10;
             }
         }
-        
+        if(ExportContextHolder.isExportRequest(request)){
+            size = Page.SIZE_SKIP_LIMIT;
+        }
         return new Page<>(current, size);
     }
 

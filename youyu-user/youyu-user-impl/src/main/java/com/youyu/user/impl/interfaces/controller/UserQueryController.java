@@ -1,9 +1,11 @@
 package com.youyu.user.impl.interfaces.controller;
 
-import com.youyu.auth.api.model.Permission;
 import com.youyu.common.model.Result;
 import com.youyu.framework.context.web.resolver.ProxyRequest;
 import com.youyu.framework.datasource.mybatis.Page;
+import com.youyu.framework.export.annotation.Export;
+import com.youyu.framework.export.annotation.ExportFormat;
+import com.youyu.framework.export.interceptor.ExportContextHolder;
 import com.youyu.user.api.dto.*;
 import com.youyu.user.impl.application.service.UserProfileApplicationService;
 import com.youyu.user.impl.application.service.UserQueryApplicationService;
@@ -39,9 +41,26 @@ public class UserQueryController {
                 .orElseGet(() -> Result.error("用户不存在"));
     }
 
+    /**
+     * 用户列表查询
+     * <p>
+     * 支持导出：前端携带 {@code export=1} 时，走导出链路（同步流式 / 异步提交任务）。
+     * 导出请求下业务只登记数据源 {@link com.youyu.framework.export.provider.ExportDataProvider}，
+     * 由框架代管 count 上限检查 + 分批取数，不再全量查询占内存。
+     */
     @GetMapping("/list")
-    @Permission(Permission.LOGIN)
+    // @Permission(Permission.LOGIN)
+    @Export(i18nPrefix = "export.userProfile.", filename = "用户资料", type = "user",
+            value = "username,nickname,phone,email,gender,birthday",
+            format = ExportFormat.CSV)
     public Result<Page<UserProfile>> list(ProxyRequest q, UserQueryDTO userQueryDTO) {
+        // 导出请求：登记数据源，框架 count 上限检查 + 分批取数（此处不真正查询）
+        if (ExportContextHolder.isExportRequest(q.getRequest())) {
+            ExportContextHolder.setProvider(q.getRequest(),
+                    userQueryApplicationService.newExportProvider(userQueryDTO));
+            return Result.success();
+        }
+        // 普通请求：原样分页
         return Result.success(userQueryApplicationService.list(q.getPage(), userQueryDTO));
     }
 

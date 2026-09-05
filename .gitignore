@@ -21,3 +21,5 @@ requests.json
 youyu-gateway/youyu-gateway-bootstrap/logs/request.json
 youyu-gateway/youyu-gateway-bootstrap/logs/webapp.log
 /.mcp-class-index.json
+/youyu-framework/.mcp-class-index.json
+/upload/*

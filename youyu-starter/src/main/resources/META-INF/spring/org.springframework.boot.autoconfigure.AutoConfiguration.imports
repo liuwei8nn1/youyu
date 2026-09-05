@@ -30,3 +30,5 @@ com.youyu.starter.autoconfigure.lock.LockAutoConfiguration
 # MQ 补偿机制自动配置
 com.youyu.starter.autoconfigure.mq.RocketMQMockConfig
 com.youyu.starter.autoconfigure.mq.MqCompensationAutoConfiguration
+# 导出能力自动配置
+com.youyu.starter.autoconfigure.export.ExportAutoConfiguration

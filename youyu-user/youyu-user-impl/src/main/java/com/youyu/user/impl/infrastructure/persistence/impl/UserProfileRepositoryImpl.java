@@ -3,8 +3,7 @@ package com.youyu.user.impl.infrastructure.persistence.impl;
 import java.util.Optional;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.youyu.framework.datasource.mybatis.BaseRepositoryImpl;
-import com.youyu.framework.datasource.mybatis.Page;
+import com.youyu.framework.datasource.mybatis.*;
 import com.youyu.user.impl.domain.dto.UserQueryDTO;
 import com.youyu.user.impl.domain.model.UserProfile;
 import com.youyu.user.impl.domain.repository.UserProfileRepository;
@@ -62,10 +61,18 @@ public class UserProfileRepositoryImpl extends BaseRepositoryImpl<UserProfileDO,
 
     @Override
     public Page<UserProfile> list(Page<Object> page, UserQueryDTO userQueryDTO) {
-        Page<UserProfileDO> userProfileDOPage = this.selectPage(page, smartQueryWrapper()
-                .eq(UserProfileDO.USERNAME, userQueryDTO.getUsername())
-        );
+        Page<UserProfileDO> userProfileDOPage = this.selectPage(page, buildQueryWrapper(userQueryDTO));
         return userProfileDOPage.convert(this::convertToDomain);
+    }
+
+    private SmartQueryWrapper<UserProfileDO> buildQueryWrapper(UserQueryDTO userQueryDTO) {
+        return smartQueryWrapper()
+                .eq(UserProfileDO.USERNAME, userQueryDTO.getUsername());
+    }
+
+    @Override
+    public long count(UserQueryDTO userQueryDTO) {
+        return baseDao.selectCount(buildQueryWrapper(userQueryDTO));
     }
 
     private UserProfileDO convertToPO(UserProfile domain) {

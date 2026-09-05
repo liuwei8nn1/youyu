@@ -44,11 +44,13 @@ spring:
 mybatis-plus:
   configuration:
     map-underscore-to-camel-case: true
-    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+#    log-impl不配置则会自动探测，也就是最终会使用slf4j日志实现,StdOutImpl的意思是指打印到控制台日志。
+#    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
 
 service:
   url:
     youyu-auth: http://localhost:9001
+    youyu-basics: http://localhost:9000
 
 # 日志配置（开发环境详细日志）
 logging:
@@ -75,3 +77,11 @@ knife4j:
 #    - group: default
 #      paths-to-match: /**
 #      packages-to-scan: com.youyu.auth
+
+# ========================================
+# 导出能力配置（可选项，走默认值即可）
+# ========================================
+youyu:
+  export:
+    max-rows: 100000        # 导出行数上限，count 超限直接报错
+    batch-size: 2000        # 分批导出每批条数

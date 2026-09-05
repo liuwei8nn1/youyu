@@ -50,4 +50,9 @@ public interface UserProfileRepository {
 
     Page<UserProfile> list(Page<Object> page, UserQueryDTO userQueryDTO);
 
+    /**
+     * 按条件统计总数（导出 dataProvider 的 count 用）。
+     */
+    long count(UserQueryDTO userQueryDTO);
+
 }

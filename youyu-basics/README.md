@@ -157,6 +157,23 @@ public class UserService {
 
 ## 📝 开发规范
 
+### 文件存储配置（本地目录 + 外网域名）
+
+当前 file 服务采用**本地目录存储（非 OSS）**，通过配置指定存储绝对目录与对外访问域名，数据库 `file` 表保存文件记录与访问地址：
+
+```yaml
+youyu:
+  file:
+    local-dir: /data/files      # 本地文件存储绝对目录
+    domain: https://file.example.com   # 外网访问域名（accessUrl = domain + 相对路径）
+```
+
+建表脚本：`youyu-basics-impl/src/main/resources/sql/init-file.sql`
+
+业务服务（如导出异步链路）通过 `FileFeignClient.uploadData(...)`（Feign）上传文件字节，换取 `accessUrl` 后写入下载中心记录。
+
+---
+
 ### 包命名规范
 
 - API 模块：`com.youyu.basics.api.{功能域}.*`

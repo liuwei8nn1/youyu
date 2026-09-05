@@ -12,9 +12,9 @@ import java.util.List;
 /**
  * 通知服务 Feign 客户端
  */
-@FeignClient(name = "youyu-basics", contextId = "notificationServiceClient", path = "/api/v1/notifications")
+@FeignClient(name = "youyu-basics", contextId = "notificationFeignClient", path = "/api/v1/notifications")
 @RequiredArgsConstructor
-public class NotificationServiceClient implements NotificationServiceApi {
+public class NotificationFeignClient implements NotificationServiceApi {
     
     @Override
     @PostMapping("/send")

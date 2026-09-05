@@ -1,0 +1,25 @@
+package com.youyu.basics.api.file.dto;
+
+import lombok.Data;
+
+/**
+ * 下载中心分页查询请求
+ */
+@Data
+public class DownloadRecordPageQuery {
+
+    /** 用户ID（可为空） */
+    private Long userId;
+
+    /** 主类型（可为空）：如 user / order / product */
+    private String type;
+
+    /** 次类型（可为空） */
+    private String subType;
+
+    /** 页码（从 1 开始） */
+    private long pageNum = 1;
+
+    /** 每页条数 */
+    private long pageSize = 20;
+}

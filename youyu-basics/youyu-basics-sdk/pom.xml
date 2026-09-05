@@ -20,6 +20,15 @@
 			<groupId>com.youyu</groupId>
 			<artifactId>youyu-starter</artifactId>
 		</dependency>
+		<!-- OpenFeign Form：multipart 流式编码（@FeignClient 上传大文件用，版本由父 BOM 统一管理） -->
+		<dependency>
+			<groupId>io.github.openfeign</groupId>
+			<artifactId>feign-form</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>io.github.openfeign</groupId>
+			<artifactId>feign-form-spring</artifactId>
+		</dependency>
 	</dependencies>
 
 </project>
