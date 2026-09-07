@@ -1,35 +1,35 @@
 package com.youyu.basics.domain.file.repository;
 
+import com.youyu.basics.domain.file.model.DownloadRecord;
 import com.youyu.basics.domain.file.query.DownloadRecordQuery;
-import com.youyu.basics.infrastructure.file.entity.DownloadRecordDO;
 import com.youyu.framework.datasource.mybatis.Page;
 
 /**
- * 下载中心记录仓储接口
+ * 下载中心记录仓储接口（返回领域模型）
  */
 public interface DownloadRecordRepository {
 
     /**
      * 新建记录
      */
-    void save(DownloadRecordDO record);
+    void save(DownloadRecord record);
 
     /**
      * 根据主键更新
      */
-    boolean updateById(DownloadRecordDO record);
+    boolean updateById(DownloadRecord record);
 
     /**
      * 根据记录ID查询
      */
-    DownloadRecordDO findById(String id);
+    DownloadRecord findById(String id);
 
     /**
      * 下载中心分页查询
      *
-     * @param query 查询条件（userId / type / subType + 分页参数）
+     * @param page  分页参数
+     * @param query 查询条件（userId / type / subType）
      * @return 记录列表
      */
-    Page<DownloadRecordDO> pageQuery(DownloadRecordQuery query);
-
+    Page<DownloadRecord> pageQuery(Page<?> page, DownloadRecordQuery query);
 }

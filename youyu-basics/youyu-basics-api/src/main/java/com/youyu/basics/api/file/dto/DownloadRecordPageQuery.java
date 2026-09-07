@@ -16,10 +16,4 @@ public class DownloadRecordPageQuery {
 
     /** 次类型（可为空） */
     private String subType;
-
-    /** 页码（从 1 开始） */
-    private long pageNum = 1;
-
-    /** 每页条数 */
-    private long pageSize = 20;
 }

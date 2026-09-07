@@ -58,6 +58,12 @@
 			<artifactId>jspecify</artifactId>
 		</dependency>
 
+		<!-- Jakarta Validation API（validator 表单验证框架） -->
+		<dependency>
+			<groupId>jakarta.validation</groupId>
+			<artifactId>jakarta.validation-api</artifactId>
+		</dependency>
+
 		<!-- Spring Security Crypto for BCrypt -->
 		<dependency>
 			<groupId>org.springframework.security</groupId>

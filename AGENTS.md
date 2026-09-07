@@ -50,12 +50,44 @@ mvn spring-boot:run -pl youyu-auth/youyu-auth-bootstrap
 
 `interfaces`（Controller）→ `application`（Service 编排）→ `domain`（实体/领域服务）→ `infrastructure`（Mapper/Repository/外部调用）
 
+### infrastructure 分包规范
+
+按技术职责分包，业务域作为二级前缀：
+
+```
+infrastructure/
+  {domain}/                    # 业务域：file / order / user ...
+    persistence/               # 持久化
+      entity/                  # DO（@TableName + 列常量，纯数据）
+      mapper/                  # MyBatis Mapper
+      converter/               # DO ↔ 领域模型互转（persistence converter）
+      repository/              # Repository 接口的持久化实现
+    external/                  # 外部调用
+      adapter/                 # 实现 domain 定义的端口（依赖倒置实现侧），如 LocalFileStorageGateway
+      acl/                     # 防腐层：包装无 SDK 的外部 HTTP 服务，隔离外部模型
+    messaging/                 # MQ 消息生产/消费
+```
+
+### Domain Model 与 Persistence Entity 双对象
+
+- 领域模型放 `domain/{domain}/model/`（如 `Order`、`File`、`DownloadRecord`）：`@Getter` + 手写 setter（仅 id 回填），无 MyBatis 依赖
+- 充血行为内聚在模型：静态工厂 `create(...)`（新建入口）、`restore(...)`（从持久化重建，仅 converter 调用）、状态流转方法（带守卫与幂等，冲突抛 `DomainException`）
+- DO 放 `infrastructure/{domain}/persistence/entity/`：纯数据 + 列常量，禁止承载业务行为
+- Repository 接口（domain 层）签名一律使用领域模型，DO↔模型互转隔离在 `persistence/converter/`
+- 应用层 Converter（`application/*/converter/`）只做 领域模型 ↔ DTO/VO；persistence Converter（`infrastructure/*/persistence/converter/`）只做 DO ↔ 领域模型
+
+### acl 与 adapter 的区别（external 下）
+
+- **adapter**：实现 domain 层定义的端口接口（如 `FileStorageGateway`、`UserRepository`），依赖倒置的实现侧，可加 Sentinel 熔断降级
+- **acl（防腐层）**：封装对外部系统的原始访问（RestTemplate 裸调无 SDK 的服务），负责协议转换与统一异常处理，外部响应结构绝不暴露给领域层
+
 ### Domain 层约束
 - 允许持有 Repository Interface 等抽象契约（依赖反转）
 - 允许使用 Caffeine、RedisUtil 等标配工具
 - 禁止依赖 MyBatis Mapper、RocketMQTemplate、JdbcTemplate 等具体实现类
 - 禁止使用 Spring 注解（@Service、@Transactional 等）
 - 领域异常继承 `DomainException`（位于 `youyu-common`）
+- 禁止引用 api 模块的 DTO；基础设施配置类（@ConfigurationProperties）不放入 domain，归 infrastructure
 
 ## MQ 可靠发送
 
@@ -73,6 +105,72 @@ mvn spring-boot:run -pl youyu-auth/youyu-auth-bootstrap
 - `DOC_SQL_STRUCTURE.md` - SQL 文件组织说明
 - `MQ_RELIABLE_SEND_UPGRADE.md` - MQ 可靠发送改造说明
 - `todo.md` - 待开发功能清单
+
+## 代码风格规范
+
+### DTO 构造：静态工厂 `of(...)`
+
+Request DTO 统一提供 `public static XxxRequest of(...)` 静态工厂，调用方一行构造，禁止在外部逐个 setter：
+
+```java
+// 推荐
+DownloadRecordRequest request = DownloadRecordRequest.of(userId, filename, type, subType, remark);
+
+// 禁止
+DownloadRecordRequest request = new DownloadRecordRequest();
+request.setUserId(userId);
+request.setFilename(filename);
+```
+
+### 字段注释：单行 Javadoc
+
+字段注释使用单行形式，禁止多行注释块：
+
+```java
+/** 文件名称 */
+private String fileName;
+```
+
+### 集合与字符串：优先自研工具类
+
+用 `CollectionUtil` / `StringUtil`（youyu-common）替代 Stream 链与原生方法：
+
+```java
+// 推荐
+List<String> fileIds = CollectionUtil.filterAndMap(records, t -> !StringUtil.isBlank(t.getFileId()), DownloadRecordDO::getFileId);
+HashMap<String, String> urlMap = CollectionUtil.toFilterHashMap(byIds, t -> !StringUtil.isBlank(t.getFileId()), FileDO::getFileId, FileDO::getAccessUrl);
+
+// 禁止（手写 Stream 链）
+List<String> fileIds = records.stream().map(...).filter(...).distinct().toList();
+```
+
+### 分页契约：分页参数与业务条件分离
+
+- 分页参数不进入业务 Query DTO
+- Controller 用 `ProxyRequest q` 承接分页（`q.getPage()`）
+- Service / Repository 方法签名：`pageQuery(Page<?> page, XxxQuery query)`，`Page` 逐层透传
+- 结果转换用 `page.transform(r -> ...)`，禁止手动 set total/pageNum/pageSize
+
+### MyBatis-Plus 查询：SmartQueryWrapper + DO 常量
+
+统一用 `SmartQueryWrapper` + DO 字符串常量字段，禁止 `Wrappers.lambdaQuery()` + 方法引用：
+
+```java
+// 推荐
+remove(new SmartQueryWrapper<FileDO>().eq(FileDO.FILE_ID, fileId));
+
+// 禁止
+remove(Wrappers.<FileDO>lambdaQuery().eq(FileDO::getFileId, fileId));
+```
+
+### MapStruct：同名字段自动映射
+
+- 同名字段依赖 MapStruct 自动映射，不写冗余 `@Mapping`
+- 仅不同名/需要类型转换的字段写显式 `@Mapping`（漏写会静默丢字段，编译不报错）
+
+### import：同包多类用通配符
+
+引用同一 DTO 包下多个类时用 `import com.youyu.basics.api.file.dto.*;`
 
 ## 常见坑
 

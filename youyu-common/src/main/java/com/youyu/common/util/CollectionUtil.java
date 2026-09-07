@@ -628,6 +628,20 @@ public abstract class CollectionUtil {
 		return map;
 	}
 
+	public static <E, K, V, M extends Map<K, V>> M toFilterMap(final IntFunction<M> newMap, final Predicate<? super E> filter, @Nullable final Iterable<E> items, final Function<? super E, K> keyMapper,
+	                                                     final Function<? super E, V> valueMapper) {
+		int size = items instanceof Collection ? ((Collection<E>) items).size() : 0;
+		M map = newMap.apply(size > 0 ? mapInitialCapacity(size) : 16);
+		if (items != null) {
+			for (E e : items) {
+				if (filter.test(e)) {
+					map.put(keyMapper.apply(e), valueMapper.apply(e));
+				}
+			}
+		}
+		return map;
+	}
+
 	/**
 	 * 将指定的数据集合转为 HashMap 集合
 	 *
@@ -637,6 +651,10 @@ public abstract class CollectionUtil {
 	 */
 	public static <E, K, V> HashMap<K, V> toHashMap(@Nullable final Iterable<E> items, final Function<? super E, K> keyMapper, final Function<? super E, V> valueMapper) {
 		return toMap(CollectionUtil::newHashMap, items, keyMapper, valueMapper);
+	}
+
+	public static <E, K, V> HashMap<K, V> toFilterHashMap(@Nullable final Iterable<E> items, final Predicate<? super E> filter, final Function<? super E, K> keyMapper, final Function<? super E, V> valueMapper) {
+		return toFilterMap(CollectionUtil::newHashMap, filter, items, keyMapper, valueMapper);
 	}
 
 	/**

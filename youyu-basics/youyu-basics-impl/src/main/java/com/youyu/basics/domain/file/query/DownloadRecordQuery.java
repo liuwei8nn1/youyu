@@ -1,10 +1,9 @@
 package com.youyu.basics.domain.file.query;
 
-import com.youyu.framework.datasource.mybatis.Page;
 import lombok.Data;
 
 /**
- * 下载中心记录查询对象（领域层，供仓储分页查询）
+ * 下载中心记录查询对象（领域层，供仓储分页查询；分页参数由方法签名透传）
  */
 @Data
 public class DownloadRecordQuery {
@@ -17,7 +16,4 @@ public class DownloadRecordQuery {
 
     /** 次类型（可为空） */
     private String subType;
-
-    /** 分页参数 */
-    private Page<?> page;
 }

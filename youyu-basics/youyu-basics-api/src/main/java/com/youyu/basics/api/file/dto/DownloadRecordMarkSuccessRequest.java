@@ -16,4 +16,13 @@ public class DownloadRecordMarkSuccessRequest {
 
     /** 文件大小（字节） */
     private Long size;
+
+    public static DownloadRecordMarkSuccessRequest of(String id, String fileId, Long size) {
+        DownloadRecordMarkSuccessRequest request = new DownloadRecordMarkSuccessRequest();
+        request.id = id;
+        request.fileId = fileId;
+        request.size = size;
+        return request;
+    }
+
 }

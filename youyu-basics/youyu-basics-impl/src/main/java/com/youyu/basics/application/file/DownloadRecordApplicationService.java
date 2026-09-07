@@ -1,18 +1,19 @@
 package com.youyu.basics.application.file;
 
+import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.stream.Collectors;
 
 import com.youyu.basics.api.file.DownloadRecordServiceApi;
 import com.youyu.basics.api.file.dto.*;
 import com.youyu.basics.application.file.converter.DownloadRecordConverter;
+import com.youyu.basics.domain.file.model.DownloadRecord;
+import com.youyu.basics.domain.file.model.File;
 import com.youyu.basics.domain.file.query.DownloadRecordQuery;
 import com.youyu.basics.domain.file.repository.DownloadRecordRepository;
 import com.youyu.basics.domain.file.repository.FileRepository;
-import com.youyu.basics.infrastructure.file.entity.DownloadRecordDO;
-import com.youyu.basics.infrastructure.file.entity.FileDO;
 import com.youyu.common.model.Result;
+import com.youyu.common.util.CollectionUtil;
+import com.youyu.common.util.StringUtil;
 import com.youyu.framework.datasource.mybatis.Page;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -36,8 +37,8 @@ public class DownloadRecordApplicationService implements DownloadRecordServiceAp
 
     @Override
     public Result<String> create(DownloadRecordRequest request) {
-        DownloadRecordDO record = DownloadRecordConverter.INSTANCE.toDO(request);
-        record.initCreating();
+        DownloadRecord record = DownloadRecord.create(request.getUserId(), request.getFilename(),
+                request.getType(), request.getSubType(), request.getRemark());
         repository.save(record);
         log.info("[download-record] 创建下载记录: id={}, userId={}, filename={}, type={}, subType={}, remark={}",
                 record.getId(), request.getUserId(), request.getFilename(),
@@ -47,7 +48,7 @@ public class DownloadRecordApplicationService implements DownloadRecordServiceAp
 
     @Override
     public Result<Boolean> markSuccess(DownloadRecordMarkSuccessRequest request) {
-        DownloadRecordDO record = repository.findById(request.getId());
+        DownloadRecord record = repository.findById(request.getId());
         if (record == null) {
             log.warn("[download-record] 记录不存在，跳过成功回写: id={}", request.getId());
             return Result.error("记录不存在");
@@ -61,7 +62,7 @@ public class DownloadRecordApplicationService implements DownloadRecordServiceAp
 
     @Override
     public Result<Boolean> markFail(DownloadRecordMarkFailRequest request) {
-        DownloadRecordDO record = repository.findById(request.getId());
+        DownloadRecord record = repository.findById(request.getId());
         if (record == null) {
             log.warn("[download-record] 记录不存在，跳过失败回写: id={}", request.getId());
             return Result.error("记录不存在");
@@ -78,33 +79,23 @@ public class DownloadRecordApplicationService implements DownloadRecordServiceAp
      * url 非落库字段：凭记录的 fileId 批量查 file 表实时填充访问地址，
      * 域名变更/存储迁移只改文件服务配置，历史记录地址自动跟随。
      */
-    public Result<DownloadRecordPageVO> pageQuery(DownloadRecordPageQuery request) {
+    public Result<Page<DownloadRecordVO>> pageQuery(Page<?> page, DownloadRecordPageQuery request) {
         DownloadRecordQuery query = new DownloadRecordQuery();
         query.setUserId(request.getUserId());
         query.setType(request.getType());
         query.setSubType(request.getSubType());
-        query.setPage(new Page<>(request.getPageNum(), request.getPageSize()));
-        Page<DownloadRecordDO> listPage = repository.pageQuery(query);
+        Page<DownloadRecord> listPage = repository.pageQuery(page, query);
 
         // 批量查文件表，换取访问地址（fileId -> accessUrl）
-        List<String> fileIds = listPage.getRecords().stream()
-                .map(DownloadRecordDO::getFileId)
-                .filter(id -> id != null && !id.isBlank())
-                .distinct()
-                .toList();
-        Map<String, String> urlMap = fileRepository.findByIds(fileIds).stream()
-                .collect(Collectors.toMap(FileDO::getFileId,
-                        f -> f.getAccessUrl() == null ? "" : f.getAccessUrl(), (a, b) -> a));
+        List<String> fileIds = CollectionUtil.filterAndMap(listPage.getRecords(), (t) -> !StringUtil.isBlank(t.getFileId()), DownloadRecord::getFileId);
+        List<File> byIds = fileRepository.findByIds(fileIds);
+        HashMap<String, String> urlMap = CollectionUtil.toFilterHashMap(byIds, (t) -> !StringUtil.isBlank(t.getFileId()), File::getFileId, File::getAccessUrl);
 
-        DownloadRecordPageVO pageVO = new DownloadRecordPageVO();
-        pageVO.setTotal(listPage.getTotal());
-        pageVO.setPageNum(listPage.getCurrent());
-        pageVO.setPageSize(listPage.getSize());
-        pageVO.setRecords(listPage.getRecords().stream().map(r -> {
+        Page<DownloadRecordVO> resPage = listPage.transform(r -> {
             DownloadRecordVO vo = DownloadRecordConverter.INSTANCE.toVO(r);
             vo.setUrl(urlMap.get(r.getFileId()));
             return vo;
-        }).toList());
-        return Result.success(pageVO);
+        });
+        return Result.success(resPage);
     }
 }

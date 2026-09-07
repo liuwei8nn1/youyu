@@ -2,6 +2,10 @@ package com.youyu.framework.validator;
 
 import java.lang.annotation.*;
 
+import com.youyu.common.validator.AbstractRuleValidator;
+import com.youyu.common.validator.Rule;
+import com.youyu.common.validator.ValidateContext;
+import com.youyu.common.validator.ValidateError;
 import com.youyu.framework.datasource.mybatis.ID;
 
 import static java.lang.annotation.ElementType.*;

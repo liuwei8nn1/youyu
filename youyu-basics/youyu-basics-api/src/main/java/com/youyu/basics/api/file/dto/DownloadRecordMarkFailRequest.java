@@ -13,4 +13,12 @@ public class DownloadRecordMarkFailRequest {
 
     /** 失败原因 */
     private String reason;
+
+    public static DownloadRecordMarkFailRequest of(String id, String reason) {
+        DownloadRecordMarkFailRequest request = new DownloadRecordMarkFailRequest();
+        request.id = id;
+        request.reason = reason;
+        return request;
+    }
+
 }

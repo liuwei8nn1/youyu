@@ -43,6 +43,8 @@ public class UserQueryController {
 
     /**
      * 用户列表查询
+     * <a href="http://localhost:9005/user/list?export=1&async=1">export async</a>
+     * <a href="http://localhost:9005/user/list?export=1">export sync</a>
      * <p>
      * 支持导出：前端携带 {@code export=1} 时，走导出链路（同步流式 / 异步提交任务）。
      * 导出请求下业务只登记数据源 {@link com.youyu.framework.export.provider.ExportDataProvider}，

@@ -1,13 +1,11 @@
 package com.youyu.basics.interfaces.file;
 
 import com.youyu.basics.api.file.DownloadRecordServiceApi;
-import com.youyu.basics.api.file.dto.DownloadRecordMarkFailRequest;
-import com.youyu.basics.api.file.dto.DownloadRecordMarkSuccessRequest;
-import com.youyu.basics.api.file.dto.DownloadRecordPageQuery;
-import com.youyu.basics.api.file.dto.DownloadRecordPageVO;
-import com.youyu.basics.api.file.dto.DownloadRecordRequest;
+import com.youyu.basics.api.file.dto.*;
 import com.youyu.basics.application.file.DownloadRecordApplicationService;
 import com.youyu.common.model.Result;
+import com.youyu.framework.context.web.resolver.ProxyRequest;
+import com.youyu.framework.datasource.mybatis.Page;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
@@ -43,7 +41,7 @@ public class DownloadRecordController implements DownloadRecordServiceApi {
      * 下载中心分页查询。
      */
     @PostMapping("/page")
-    public Result<DownloadRecordPageVO> pageQuery(@RequestBody DownloadRecordPageQuery request) {
-        return downloadRecordApplicationService.pageQuery(request);
+    public Result<Page<DownloadRecordVO>> pageQuery(ProxyRequest q, @RequestBody DownloadRecordPageQuery request) {
+        return downloadRecordApplicationService.pageQuery(q.getPage(), request);
     }
 }

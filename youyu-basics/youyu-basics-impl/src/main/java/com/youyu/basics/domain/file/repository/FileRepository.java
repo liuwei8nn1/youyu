@@ -3,27 +3,27 @@ package com.youyu.basics.domain.file.repository;
 import java.util.Collection;
 import java.util.List;
 
-import com.youyu.basics.infrastructure.file.entity.FileDO;
+import com.youyu.basics.domain.file.model.File;
 
 /**
- * 文件仓储接口
+ * 文件仓储接口（返回领域模型）
  */
 public interface FileRepository {
 
     /**
      * 保存文件
      */
-    boolean save(FileDO file);
+    boolean save(File file);
 
     /**
      * 根据ID查询文件
      */
-    FileDO findById(String fileId);
+    File findById(String fileId);
 
     /**
      * 按文件ID批量查询
      */
-    List<FileDO> findByIds(Collection<String> fileIds);
+    List<File> findByIds(Collection<String> fileIds);
 
     /**
      * 删除文件

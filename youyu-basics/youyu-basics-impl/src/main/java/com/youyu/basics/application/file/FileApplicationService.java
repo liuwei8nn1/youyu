@@ -9,8 +9,8 @@ import com.youyu.basics.api.file.dto.FileUploadRequest;
 import com.youyu.basics.api.file.dto.FileUploadResponse;
 import com.youyu.basics.application.file.converter.FileConverter;
 import com.youyu.basics.domain.file.gateway.FileStorageGateway;
+import com.youyu.basics.domain.file.model.File;
 import com.youyu.basics.domain.file.repository.FileRepository;
-import com.youyu.basics.infrastructure.file.entity.FileDO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -18,7 +18,7 @@ import org.springframework.stereotype.Service;
 /**
  * 文件应用服务。
  * <p>
- * 只做编排：生成 fileId → {@link FileStorageGateway} 存储内容 → 落 file 表（失败补偿删除文件）。
+ * 只做编排：生成 fileId → {@link FileStorageGateway} 存储内容 → 经 {@link FileRepository} 落 file 表（失败补偿删除文件）。
  * 存储实现细节（本地目录/OSS）隔离在网关实现侧，替换存储介质应用层零改动。
  */
 @Slf4j
@@ -36,13 +36,11 @@ public class FileApplicationService {
      * @return 上传结果（含 fileId / fileUrl）
      */
     public FileUploadResponse uploadData(FileUploadDataRequest request) {
-        FileUploadRequest meta = new FileUploadRequest();
-        meta.setFileName(request.getFileName());
-        meta.setContentType(request.getContentType());
-        meta.setBusinessType(request.getBusinessType());
-        meta.setFileSize((long) (request.getContent() == null ? 0 : request.getContent().length));
+        long contentSize = request.getContent() == null ? 0 : request.getContent().length;
+        FileUploadRequest meta = FileUploadRequest.of(request.getFileName(), contentSize,
+                request.getContentType(), request.getBusinessType());
         return uploadFile(meta, new java.io.ByteArrayInputStream(request.getContent() == null
-                ? new byte[0] : request.getContent()), meta.getFileSize());
+                ? new byte[0] : request.getContent()), contentSize);
     }
 
     /**
@@ -67,11 +65,11 @@ public class FileApplicationService {
             throw new IllegalStateException("文件存储失败: " + e.getMessage(), e);
         }
 
-        // 落库（组装规则内聚在转换器）
-        FileDO fileDO = FileConverter.INSTANCE.toDO(fileId, request, contentSize, stored);
+        // 组装领域模型并落库（创建规则内聚在 File.create）
+        File file = File.create(fileId, request.getFileName(), contentSize, request.getContentType(), stored);
 
         try {
-            fileRepository.save(fileDO);
+            fileRepository.save(file);
         } catch (Exception e) {
             // 落库失败：回滚已存文件，保持一致性
             fileStorageGateway.delete(stored.storagePath());
@@ -79,18 +77,20 @@ public class FileApplicationService {
         }
 
         log.info("文件上传成功: fileId={}, path={}, accessUrl={}", fileId, stored.storagePath(), stored.accessUrl());
-        return FileConverter.INSTANCE.toResponse(fileDO);
+        return FileConverter.INSTANCE.toResponse(file);
     }
 
     /**
      * 删除文件（删除存储文件 + 记录）。
      */
     public void deleteFile(String fileId) {
-        FileDO file = fileRepository.findById(fileId);
+        File file = fileRepository.findById(fileId);
         if (file == null) {
             return;
         }
-        fileStorageGateway.delete(file.getStoragePath());
+        if (file.hasStorage()) {
+            fileStorageGateway.delete(file.getStoragePath());
+        }
         fileRepository.delete(fileId);
     }
 
@@ -98,7 +98,7 @@ public class FileApplicationService {
      * 查询文件信息。
      */
     public FileUploadResponse getFile(String fileId) {
-        FileDO file = fileRepository.findById(fileId);
+        File file = fileRepository.findById(fileId);
         if (file == null) {
             return null;
         }

@@ -22,4 +22,15 @@ public class DownloadRecordRequest {
 
     /** 备注（可空） */
     private String remark;
+
+    public static DownloadRecordRequest of(Long userId, String filename, String type, String subType, String remark) {
+        DownloadRecordRequest request = new DownloadRecordRequest();
+        request.setUserId(userId);
+        request.setFilename(filename);
+        request.setType(type);
+        request.setSubType(subType);
+        request.setRemark(remark);
+        return request;
+    }
+
 }
