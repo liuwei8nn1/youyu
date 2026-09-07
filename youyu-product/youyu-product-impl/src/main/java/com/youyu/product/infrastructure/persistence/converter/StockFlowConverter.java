@@ -23,7 +23,7 @@ public interface StockFlowConverter {
             stockFlowDO.getOrderNo(),
             stockFlowDO.getRemark(),
             stockFlowDO.getOperator(),
-            stockFlowDO.getCreatedAt()
+            stockFlowDO.getCreateTime()
         );
     }
 

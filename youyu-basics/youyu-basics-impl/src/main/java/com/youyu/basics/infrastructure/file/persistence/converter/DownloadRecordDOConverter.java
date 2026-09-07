@@ -23,7 +23,7 @@ public interface DownloadRecordDOConverter {
         return DownloadRecord.restore(recordDO.getId(), recordDO.getUserId(), recordDO.getFilename(),
                 recordDO.getStatus(), recordDO.getSize(), recordDO.getFailReason(), recordDO.getType(),
                 recordDO.getSubType(), recordDO.getRemark(), recordDO.getFileId(), recordDO.getFinishTime(),
-                recordDO.getCreatedAt());
+                recordDO.getCreateTime());
     }
 
     /**

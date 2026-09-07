@@ -20,64 +20,40 @@ public class Dept extends BaseDO implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    /**
-     * 父部门ID
-     */
+    /** 父部门ID */
     private Long parentId;
 
-    /**
-     * 部门名称
-     */
+    /** 部门名称 */
     private String deptName;
 
-    /**
-     * 部门编码
-     */
+    /** 部门编码 */
     private String deptCode;
 
-    /**
-     * 负责人
-     */
+    /** 负责人 */
     private String leader;
 
-    /**
-     * 联系电话
-     */
+    /** 联系电话 */
     private String phone;
 
-    /**
-     * 邮箱
-     */
+    /** 邮箱 */
     private String email;
 
-    /**
-     * 排序号
-     */
+    /** 排序号 */
     private Integer sortOrder;
 
-    /**
-     * 状态: 0-禁用, 1-启用
-     */
+    /** 状态: 0-禁用, 1-启用 */
     private Integer status;
 
-    /**
-     * 创建人
-     */
-    private Long createdBy;
+    /** 创建人 */
+    private Long createBy;
 
-    /**
-     * 更新人
-     */
-    private Long updatedBy;
+    /** 更新人 */
+    private Long updateBy;
 
-    /**
-     * 子部门列表
-     */
+    /** 子部门列表 */
     private List<Dept> children = new ArrayList<>();
 
-    /**
-     * 创建部门
-     */
+    /** 创建部门 */
     public static Dept create(Long parentId, String deptName, String deptCode, Integer sortOrder) {
         if (deptName == null || deptName.trim().isEmpty()) {
             throw new IllegalArgumentException("部门名称不能为空");

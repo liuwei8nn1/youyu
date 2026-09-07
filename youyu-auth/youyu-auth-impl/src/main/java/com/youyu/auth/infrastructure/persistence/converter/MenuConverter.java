@@ -34,8 +34,8 @@ public interface MenuConverter {
         menu.setStatus(menuDO.getStatus());
         menu.setSortOrder(menuDO.getSortOrder());
         menu.setRedirect(menuDO.getRedirect());
-        menu.setCreatedAt(menuDO.getCreatedAt());
-        menu.setUpdatedAt(menuDO.getUpdatedAt());
+        menu.setCreateTime(menuDO.getCreateTime());
+        menu.setUpdateTime(menuDO.getUpdateTime());
         return menu;
     }
 
@@ -60,10 +60,10 @@ public interface MenuConverter {
         menuDO.setStatus(menu.getStatus());
         menuDO.setSortOrder(menu.getSortOrder());
         menuDO.setRedirect(menu.getRedirect());
-        menuDO.setCreatedAt(menu.getCreatedAt());
-        menuDO.setUpdatedAt(menu.getUpdatedAt());
-        menuDO.setCreatedBy(menu.getCreatedBy());
-        menuDO.setUpdatedBy(menu.getUpdatedBy());
+        menuDO.setCreateTime(menu.getCreateTime());
+        menuDO.setUpdateTime(menu.getUpdateTime());
+        menuDO.setCreateBy(menu.getCreateBy());
+        menuDO.setUpdateBy(menu.getUpdateBy());
         return menuDO;
     }
 }

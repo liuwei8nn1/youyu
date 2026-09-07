@@ -20,7 +20,7 @@ public class MenuVO {
     private Integer status;
     private Integer sortOrder;
     private String redirect;
-    private LocalDateTime createdAt;
-    private LocalDateTime updatedAt;
+    private LocalDateTime createTime;
+    private LocalDateTime updateTime;
     private List<MenuVO> children;
 }

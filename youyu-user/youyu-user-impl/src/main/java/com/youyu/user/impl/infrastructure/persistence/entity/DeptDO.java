@@ -20,76 +20,48 @@ public class DeptDO implements Bean<Long>, Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    /**
-     * 部门ID
-     */
+    /** 部门ID */
     @TableId(type = IdType.AUTO)
     private Long id;
 
-    /**
-     * 父部门ID
-     */
+    /** 父部门ID */
     private Long parentId;
 
-    /**
-     * 部门名称
-     */
+    /** 部门名称 */
     private String deptName;
 
-    /**
-     * 部门编码
-     */
+    /** 部门编码 */
     private String deptCode;
 
-    /**
-     * 负责人
-     */
+    /** 负责人 */
     private String leader;
 
-    /**
-     * 联系电话
-     */
+    /** 联系电话 */
     private String phone;
 
-    /**
-     * 邮箱
-     */
+    /** 邮箱 */
     private String email;
 
-    /**
-     * 排序号
-     */
+    /** 排序号 */
     private Integer sortOrder;
 
-    /**
-     * 状态: 0-禁用, 1-启用
-     */
+    /** 状态: 0-禁用, 1-启用 */
     private Integer status;
 
-    /**
-     * 创建时间
-     */
-    private LocalDateTime createdAt;
+    /** 创建时间 */
+    private LocalDateTime createTime;
 
-    /**
-     * 更新时间
-     */
-    private LocalDateTime updatedAt;
+    /** 更新时间 */
+    private LocalDateTime updateTime;
 
-    /**
-     * 创建人
-     */
-    private Long createdBy;
+    /** 创建人 */
+    private Long createBy;
 
-    /**
-     * 更新人
-     */
-    private Long updatedBy;
+    /** 更新人 */
+    private Long updateBy;
 
-    /**
-     * 逻辑删除时间戳
-     */
-    private Long deletedAt;
+    /** 逻辑删除时间戳 */
+    private Long deleteTime;
 
     public static final String ID = "id";
     public static final String PARENT_ID = "parent_id";

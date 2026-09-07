@@ -102,8 +102,8 @@ public class UserProfileRepositoryImpl extends BaseRepositoryImpl<UserProfileDO,
                 po.getGender(),
                 po.getBirthday(),
                 po.getSignature(),
-                po.getCreatedAt(),
-                po.getUpdatedAt()
+                po.getCreateTime(),
+                po.getUpdateTime()
         );
     }
 }

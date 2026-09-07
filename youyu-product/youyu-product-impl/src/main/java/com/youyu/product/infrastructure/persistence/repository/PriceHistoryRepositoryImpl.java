@@ -29,7 +29,7 @@ public class PriceHistoryRepositoryImpl extends BaseRepositoryImpl<PriceHistoryD
     public List<PriceHistory> findByProductId(Long productId, Integer limit) {
         SmartQueryWrapper<PriceHistoryDO> wrapper = new SmartQueryWrapper<PriceHistoryDO>()
                 .eq(PriceHistoryDO.PRODUCT_ID, productId)
-                .orderByDesc(PriceHistoryDO.CREATED_AT)
+                .orderByDesc(PriceHistoryDO.CREATE_TIME)
                 .last("LIMIT " + limit);
         List<PriceHistoryDO> doList = baseDao.selectList(wrapper);
         List<PriceHistory> result = new ArrayList<>();

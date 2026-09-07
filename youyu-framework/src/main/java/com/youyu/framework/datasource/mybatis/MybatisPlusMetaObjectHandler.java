@@ -19,13 +19,13 @@ public class MybatisPlusMetaObjectHandler implements MetaObjectHandler {
      */
     @Override
     public void insertFill(MetaObject metaObject) {
-        // 如果 createdAt 为空，则自动填充
-        if (metaObject.getValue("createdAt") == null) {
-            this.strictInsertFill(metaObject, "createdAt", LocalDateTime.class, LocalDateTime.now());
+        // 如果 createTime 为空，则自动填充
+        if (metaObject.getValue("createTime") == null) {
+            this.strictInsertFill(metaObject, "createTime", LocalDateTime.class, LocalDateTime.now());
         }
-        // 如果 updatedAt 为空，则自动填充
-        if (metaObject.getValue("updatedAt") == null) {
-            this.strictInsertFill(metaObject, "updatedAt", LocalDateTime.class, LocalDateTime.now());
+        // 如果 updateTime 为空，则自动填充
+        if (metaObject.getValue("updateTime") == null) {
+            this.strictInsertFill(metaObject, "updateTime", LocalDateTime.class, LocalDateTime.now());
         }
     }
 
@@ -34,7 +34,7 @@ public class MybatisPlusMetaObjectHandler implements MetaObjectHandler {
      */
     @Override
     public void updateFill(MetaObject metaObject) {
-        // 更新时自动填充 updatedAt
-        this.strictUpdateFill(metaObject, "updatedAt", LocalDateTime.class, LocalDateTime.now());
+        // 更新时自动填充 updateTime
+        this.strictUpdateFill(metaObject, "updateTime", LocalDateTime.class, LocalDateTime.now());
     }
 }

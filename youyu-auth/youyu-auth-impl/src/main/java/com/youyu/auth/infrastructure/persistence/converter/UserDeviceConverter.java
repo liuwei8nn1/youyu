@@ -26,8 +26,8 @@ public class UserDeviceConverter {
         entity.setUserAgent(device.getUserAgent());
         entity.setLoginTime(device.getLoginTime());
         entity.setStatus(device.getStatus());
-        entity.setCreatedAt(device.getCreatedAt());
-        entity.setUpdatedAt(device.getUpdatedAt());
+        entity.setCreateTime(device.getCreateTime());
+        entity.setUpdateTime(device.getUpdateTime());
         return entity;
     }
 
@@ -49,8 +49,8 @@ public class UserDeviceConverter {
                 entity.getUserAgent(),
                 entity.getLoginTime(),
                 entity.getStatus(),
-                entity.getCreatedAt(),
-                entity.getUpdatedAt()
+                entity.getCreateTime(),
+                entity.getUpdateTime()
         );
     }
 }

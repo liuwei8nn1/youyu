@@ -30,6 +30,6 @@ public interface ProductConverter {
         );
     }
 
-    @Mapping(target = "deletedAt", ignore = true)
+    @Mapping(target = "deleteTime", ignore = true)
     ProductDO toDO(Product product);
 }

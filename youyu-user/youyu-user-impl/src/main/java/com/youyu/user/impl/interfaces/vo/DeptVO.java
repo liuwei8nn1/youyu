@@ -16,7 +16,7 @@ public class DeptVO {
     private String email;
     private Integer sortOrder;
     private Integer status;
-    private LocalDateTime createdAt;
-    private LocalDateTime updatedAt;
+    private LocalDateTime createTime;
+    private LocalDateTime updateTime;
     private List<DeptVO> children;
 }

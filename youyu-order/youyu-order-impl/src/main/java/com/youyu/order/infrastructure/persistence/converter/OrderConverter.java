@@ -27,8 +27,8 @@ public interface OrderConverter {
             null, // activityId
             null, // payExpireTime
             orderDO.getStatus(),
-            orderDO.getCreatedAt(),
-            orderDO.getUpdatedAt()
+            orderDO.getCreateTime(),
+            orderDO.getUpdateTime()
         );
     }
 

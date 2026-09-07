@@ -28,10 +28,10 @@ public interface RoleConverter {
         role.setUserType(roleDO.getUserType());
         role.setStatus(roleDO.getStatus());
         role.setSortOrder(roleDO.getSortOrder());
-        role.setCreatedAt(roleDO.getCreatedAt());
-        role.setUpdatedAt(roleDO.getUpdatedAt());
-        role.setCreatedBy(roleDO.getCreatedBy());
-        role.setUpdatedBy(roleDO.getUpdatedBy());
+        role.setCreateTime(roleDO.getCreateTime());
+        role.setUpdateTime(roleDO.getUpdateTime());
+        role.setCreateBy(roleDO.getCreateBy());
+        role.setUpdateBy(roleDO.getUpdateBy());
         return role;
     }
 
@@ -50,10 +50,10 @@ public interface RoleConverter {
         roleDO.setUserType(role.getUserType());
         roleDO.setStatus(role.getStatus());
         roleDO.setSortOrder(role.getSortOrder());
-        roleDO.setCreatedAt(role.getCreatedAt());
-        roleDO.setUpdatedAt(role.getUpdatedAt());
-        roleDO.setCreatedBy(role.getCreatedBy());
-        roleDO.setUpdatedBy(role.getUpdatedBy());
+        roleDO.setCreateTime(role.getCreateTime());
+        roleDO.setUpdateTime(role.getUpdateTime());
+        roleDO.setCreateBy(role.getCreateBy());
+        roleDO.setUpdateBy(role.getUpdateBy());
         return roleDO;
     }
 }

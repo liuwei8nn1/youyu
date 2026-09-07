@@ -26,41 +26,31 @@ public abstract class BaseDO implements Bean<Long> {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    /**
-     * 主键ID
-     */
+    /** 主键ID */
     @TableId(type = IdType.AUTO)
     private Long id;
 
-    /**
-     * 创建时间
-     */
+    /** 创建时间 */
     @TableField(fill = FieldFill.INSERT)
-    protected LocalDateTime createdAt;
+    protected LocalDateTime createTime;
 
-    /**
-     * 更新时间
-     */
+    /** 更新时间 */
     @TableField(fill = FieldFill.INSERT_UPDATE)
-    protected LocalDateTime updatedAt;
+    protected LocalDateTime updateTime;
 
-    /**
-     * 创建人
-     */
-    protected Long createdBy;
+    /** 创建人 */
+    protected Long createBy;
 
-    /**
-     * 更新人
-     */
-    protected Long updatedBy;
+    /** 更新人 */
+    protected Long updateBy;
 
     public void initTime(LocalDateTime now){
-        this.createdAt = now;
-        this.updatedAt = now;
+        this.createTime = now;
+        this.updateTime = now;
     }
 
     // ==================== 字段常量定义 ====================
     public static final String ID = "id";
-    public static final String CREATED_AT = "created_at";
-    public static final String UPDATED_AT = "updated_at";
+    public static final String CREATE_TIME = "create_time";
+    public static final String UPDATE_TIME = "update_time";
 }

@@ -15,6 +15,6 @@ public class EmployeeVO {
     private String position;
     private Integer status;
     private LocalDateTime hireDate;
-    private LocalDateTime createdAt;
-    private LocalDateTime updatedAt;
+    private LocalDateTime createTime;
+    private LocalDateTime updateTime;
 }

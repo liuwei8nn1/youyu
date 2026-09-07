@@ -21,7 +21,7 @@ public interface PriceHistoryConverter {
             priceHistoryDO.getNewPrice(),
             priceHistoryDO.getChangeReason(),
             priceHistoryDO.getOperator(),
-            priceHistoryDO.getCreatedAt()
+            priceHistoryDO.getCreateTime()
         );
     }
 

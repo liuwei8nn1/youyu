@@ -43,7 +43,7 @@ public class DownloadRecord {
     /** 完成时间 */
     private LocalDateTime finishTime;
     /** 创建时间 */
-    private LocalDateTime createdAt;
+    private LocalDateTime createTime;
 
     /**
      * 创建一条生成中的记录（新建入口）。
@@ -64,7 +64,7 @@ public class DownloadRecord {
      */
     public static DownloadRecord restore(Long id, Long userId, String filename, String status, Long size,
                                          String failReason, String type, String subType, String remark,
-                                         String fileId, LocalDateTime finishTime, LocalDateTime createdAt) {
+                                         String fileId, LocalDateTime finishTime, LocalDateTime createTime) {
         DownloadRecord record = new DownloadRecord();
         record.id = id;
         record.userId = userId;
@@ -77,7 +77,7 @@ public class DownloadRecord {
         record.remark = remark;
         record.fileId = fileId;
         record.finishTime = finishTime;
-        record.createdAt = createdAt;
+        record.createTime = createTime;
         return record;
     }
 

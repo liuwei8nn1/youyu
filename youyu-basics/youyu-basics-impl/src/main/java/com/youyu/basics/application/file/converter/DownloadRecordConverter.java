@@ -3,7 +3,6 @@ package com.youyu.basics.application.file.converter;
 import com.youyu.basics.api.file.dto.DownloadRecordVO;
 import com.youyu.basics.domain.file.model.DownloadRecord;
 import org.mapstruct.Mapper;
-import org.mapstruct.Mapping;
 import org.mapstruct.factory.Mappers;
 
 /**
@@ -18,10 +17,7 @@ public interface DownloadRecordConverter {
     DownloadRecordConverter INSTANCE = Mappers.getMapper(DownloadRecordConverter.class);
 
     /**
-     * 记录模型 → VO（id 自动 Long → String）。
-     * <p>
-     * createdAt → createTime 为不同名映射，必须显式声明，否则 createTime 丢失。
+     * 记录模型 → VO（id 自动 Long → String，createTime 同名自动映射）。
      */
-    @Mapping(source = "createdAt", target = "createTime")
     DownloadRecordVO toVO(DownloadRecord record);
 }

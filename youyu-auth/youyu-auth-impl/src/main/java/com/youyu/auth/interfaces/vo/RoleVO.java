@@ -13,6 +13,6 @@ public class RoleVO {
     private Integer userType;
     private Integer status;
     private Integer sortOrder;
-    private LocalDateTime createdAt;
-    private LocalDateTime updatedAt;
+    private LocalDateTime createTime;
+    private LocalDateTime updateTime;
 }

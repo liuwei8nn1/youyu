@@ -29,7 +29,7 @@ public class StockFlowRepositoryImpl extends BaseRepositoryImpl<StockFlowDO, Sto
     public List<StockFlow> findByProductId(Long productId, Integer limit) {
         SmartQueryWrapper<StockFlowDO> wrapper = new SmartQueryWrapper<StockFlowDO>()
                 .eq(StockFlowDO.PRODUCT_ID, productId)
-                .orderByDesc(StockFlowDO.CREATED_AT)
+                .orderByDesc(StockFlowDO.CREATE_TIME)
                 .last("LIMIT " + limit);
         List<StockFlowDO> doList = baseDao.selectList(wrapper);
         List<StockFlow> result = new ArrayList<>();

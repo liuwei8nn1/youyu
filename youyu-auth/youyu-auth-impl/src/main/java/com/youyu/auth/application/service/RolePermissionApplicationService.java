@@ -69,8 +69,8 @@ public class RolePermissionApplicationService {
         role.setUserType(userType != null ? userType : UserType.ENTERPRISE.getValue());
         role.setStatus(1);
         role.setSortOrder(sortOrder != null ? sortOrder : 0);
-        role.setCreatedAt(LocalDateTime.now());
-        role.setUpdatedAt(LocalDateTime.now());
+        role.setCreateTime(LocalDateTime.now());
+        role.setUpdateTime(LocalDateTime.now());
         return roleRepository.save(role);
     }
 
@@ -203,8 +203,8 @@ public class RolePermissionApplicationService {
         menu.setStatus(1);
         menu.setSortOrder(sortOrder != null ? sortOrder : 0);
         menu.setRedirect(redirect);
-        menu.setCreatedAt(LocalDateTime.now());
-        menu.setUpdatedAt(LocalDateTime.now());
+        menu.setCreateTime(LocalDateTime.now());
+        menu.setUpdateTime(LocalDateTime.now());
         return menuRepository.save(menu);
     }
 
@@ -392,8 +392,8 @@ public class RolePermissionApplicationService {
         target.setStatus(source.getStatus());
         target.setSortOrder(source.getSortOrder());
         target.setRedirect(source.getRedirect());
-        target.setCreatedAt(source.getCreatedAt());
-        target.setUpdatedAt(source.getUpdatedAt());
+        target.setCreateTime(source.getCreateTime());
+        target.setUpdateTime(source.getUpdateTime());
         return target;
     }
 
@@ -426,8 +426,8 @@ public class RolePermissionApplicationService {
         vo.setUserType(r.getUserType());
         vo.setStatus(r.getStatus());
         vo.setSortOrder(r.getSortOrder());
-        vo.setCreatedAt(r.getCreatedAt());
-        vo.setUpdatedAt(r.getUpdatedAt());
+        vo.setCreateTime(r.getCreateTime());
+        vo.setUpdateTime(r.getUpdateTime());
         return vo;
     }
 

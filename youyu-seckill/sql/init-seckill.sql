@@ -11,8 +11,8 @@ CREATE TABLE IF NOT EXISTS `seckill_activity` (
     `end_time` DATETIME NOT NULL COMMENT '活动结束时间',
     `stock` INT NOT NULL COMMENT '秒杀库存',
     `limit_per_user` INT NOT NULL DEFAULT 1 COMMENT '每人限购数量',
-    `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-    `updated_at` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (`id`),
     KEY `idx_product_id` (`product_id`),
     KEY `idx_start_time` (`start_time`),
@@ -31,5 +31,5 @@ CREATE TABLE IF NOT EXISTS `seckill_activity` (
 -- ============================================
 -- 说明
 -- ============================================
--- 1. deleted_at = NULL 表示未删除（有效数据）
--- 2. deleted_at = 时间戳 表示已删除
+-- 1. delete_time = NULL 表示未删除（有效数据）
+-- 2. delete_time = 时间戳 表示已删除

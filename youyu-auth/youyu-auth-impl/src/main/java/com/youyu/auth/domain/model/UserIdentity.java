@@ -81,8 +81,8 @@ public class UserIdentity extends BaseDO implements Serializable {
         identity.password = password;
         identity.userType = userType;
         identity.enabled = enabled != null ? enabled : true;
-        identity.setCreatedAt(createTime);
-        identity.setUpdatedAt(updateTime);
+        identity.setCreateTime(createTime);
+        identity.setUpdateTime(updateTime);
         return identity;
     }
 

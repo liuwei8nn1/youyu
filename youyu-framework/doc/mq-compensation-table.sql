@@ -20,8 +20,8 @@ CREATE TABLE IF NOT EXISTS `mq_message_compensation` (
     `status` TINYINT NOT NULL DEFAULT 0 COMMENT '状态: 0-待处理, 1-处理中, 2-成功, 3-失败',
     `error_message` TEXT DEFAULT NULL COMMENT '错误信息',
     `next_retry_time` DATETIME DEFAULT NULL COMMENT '下次重试时间',
-    `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-    `updated_at` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (`id`),
     KEY `idx_status` (`status`),
     KEY `idx_next_retry_time` (`next_retry_time`)

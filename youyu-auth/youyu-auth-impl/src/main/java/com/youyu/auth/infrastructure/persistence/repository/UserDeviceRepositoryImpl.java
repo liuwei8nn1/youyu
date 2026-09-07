@@ -89,7 +89,7 @@ public class UserDeviceRepositoryImpl implements UserDeviceRepository {
     public void markOffline(Long identityId, Integer userType, Long deviceId) {
         var updateWrapper = new UpdateWrapper<UserDeviceDO>()
                 .set(UserDeviceDO.STATUS,0)
-                .set(UserDeviceDO.UPDATED_AT, LocalDateTime.now())
+                .set(UserDeviceDO.UPDATE_TIME, LocalDateTime.now())
                 .eq(UserDeviceDO.IDENTITY_ID,identityId)
                 .eq(UserDeviceDO.USER_TYPE,userType)
                 .eq(UserDeviceDO.ID,deviceId)

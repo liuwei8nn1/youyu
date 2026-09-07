@@ -74,8 +74,8 @@ public class UserDevice extends BaseDO implements Serializable {
         device.userAgent = userAgent;
         device.loginTime = loginTime;
         device.status = status != null ? status : 1;
-        device.setCreatedAt(createTime);
-        device.setUpdatedAt(updateTime);
+        device.setCreateTime(createTime);
+        device.setUpdateTime(updateTime);
         return device;
     }
 

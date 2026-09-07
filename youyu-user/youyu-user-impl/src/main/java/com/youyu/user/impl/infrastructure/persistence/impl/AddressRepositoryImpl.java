@@ -37,7 +37,7 @@ public class AddressRepositoryImpl implements AddressRepository {
         LambdaQueryWrapper<AddressDO> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(AddressDO::getUserId, userId)
                .orderByDesc(AddressDO::getIsDefault)
-               .orderByDesc(AddressDO::getCreatedAt);
+               .orderByDesc(AddressDO::getCreateTime);
         List<AddressDO> poList = addressMapper.selectList(wrapper);
         return poList.stream()
                 .map(this::convertToDomain)
