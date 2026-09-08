@@ -1,11 +1,10 @@
 package com.youyu.framework.datasource.mybatis;
 
+import java.time.LocalDateTime;
+
 import com.baomidou.mybatisplus.core.handlers.MetaObjectHandler;
-import lombok.extern.slf4j.Slf4j;
 import org.apache.ibatis.reflection.MetaObject;
 import org.springframework.stereotype.Component;
-
-import java.time.LocalDateTime;
 
 /**
  * MyBatis-Plus 自动填充处理器

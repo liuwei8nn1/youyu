@@ -1,6 +1,7 @@
 package com.youyu.basics.domain.file.model;
 
 import com.youyu.basics.domain.file.gateway.FileStorageGateway;
+import lombok.Getter;
 
 /**
  * 文件领域模型（充血）。
@@ -8,7 +9,7 @@ import com.youyu.basics.domain.file.gateway.FileStorageGateway;
  * 承载文件元信息与存储定位（storagePath / accessUrl）；
  * 持久化对象（{@code FileDO}）与领域模型的互转由 persistence 层 converter 负责。
  */
-@lombok.Getter
+@Getter
 public class File {
 
     /** 文件ID */

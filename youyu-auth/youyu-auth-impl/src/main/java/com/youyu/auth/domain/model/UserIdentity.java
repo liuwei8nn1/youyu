@@ -134,8 +134,7 @@ public class UserIdentity extends BaseDO implements Serializable {
         }
 
         // 3. 加密并更新
-        String encryptedNewPassword = encryptPassword(newRawPassword);
-        this.password = encryptedNewPassword;
+	    this.password = encryptPassword(newRawPassword);
     }
 
     /**

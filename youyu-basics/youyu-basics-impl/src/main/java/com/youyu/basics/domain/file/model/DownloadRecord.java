@@ -3,6 +3,8 @@ package com.youyu.basics.domain.file.model;
 import java.time.LocalDateTime;
 
 import com.youyu.common.exception.DomainException;
+import lombok.Getter;
+import lombok.Setter;
 
 /**
  * 下载记录领域模型（充血）。
@@ -10,7 +12,7 @@ import com.youyu.common.exception.DomainException;
  * 状态机：GENERATING → SUCCESS / FAIL。状态流转与守卫内聚在模型内；
  * 持久化对象（{@code DownloadRecordDO}）与领域模型的互转由 persistence 层 converter 负责。
  */
-@lombok.Getter
+@Getter
 public class DownloadRecord {
 
     /** 状态：生成中 */
@@ -21,6 +23,7 @@ public class DownloadRecord {
     public static final String STATUS_FAIL = "FAIL";
 
     /** 记录ID（数据库主键） */
+    @Setter
     private Long id;
     /** 用户ID */
     private Long userId;
@@ -119,8 +122,4 @@ public class DownloadRecord {
         this.finishTime = LocalDateTime.now();
     }
 
-    /** 持久化层回填主键使用 */
-    public void setId(Long id) {
-        this.id = id;
-    }
 }

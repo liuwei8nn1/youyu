@@ -6,7 +6,7 @@ import java.util.concurrent.TimeUnit;
 import com.youyu.auth.api.JwtTokenProvider;
 import com.youyu.auth.api.model.AuthRedisKey;
 import com.youyu.framework.cache.redis.RedisUtil;
-import lombok.RequiredArgsConstructor;
+import lombok.*;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
@@ -265,8 +265,8 @@ public class AuthRedisService {
     /**
      * 在线状态信息
      */
-    @lombok.Data
-    @lombok.AllArgsConstructor
+    @Data
+    @AllArgsConstructor
     public static class PresenceInfo {
         private final String deviceId;
         private final long timestamp;
