@@ -229,7 +229,7 @@ public class AuthRedisService {
             }
             
             String deviceId = value.substring(0, lastColonIndex);
-            Long timestamp = Long.parseLong(value.substring(lastColonIndex + 1));
+            long timestamp = Long.parseLong(value.substring(lastColonIndex + 1));
             
             return new PresenceInfo(deviceId, timestamp);
         } catch (Exception e) {
