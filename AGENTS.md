@@ -101,10 +101,14 @@ infrastructure/
 
 ## 重要文档
 
-- `MODULE_STRUCTURE.md` - 完整模块结构说明
-- `DOC_SQL_STRUCTURE.md` - SQL 文件组织说明
-- `MQ_RELIABLE_SEND_UPGRADE.md` - MQ 可靠发送改造说明
-- `todo.md` - 待开发功能清单
+所有文档统一存放于 `docs/` 目录（总导航见 `docs/README.md`），服务源码目录下不再存放 md 文档（`nacos-config/` 下的 README 除外）。文档文件名使用中文。
+
+- `docs/架构/DDD分层.md` - DDD 四层结构与分包规范详解
+- `docs/架构/项目知识库总览.md` - 项目整体概览
+- `docs/架构/技术栈详解.md` - 技术栈详细说明
+- `docs/规范/开发规范.md` - 开发规范与 Code Review 检查清单
+- `docs/框架组件/MQ消息补偿.md` - ReliableMessageProducer 可靠发送与补偿机制
+- `docs/待办清单.md` - 待开发功能与状态核对清单
 
 ## 代码风格规范
 

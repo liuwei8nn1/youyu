@@ -423,7 +423,94 @@ A: 影响很小：
 
 ---
 
-## 七、更新日志
+## 七、业务接入示例：秒杀服务（YouYu-Seckill）
+
+秒杀服务已从自定义补偿实现切换为框架层补偿机制，可作为其他业务服务接入的参考。
+
+### 1. 接入背景
+
+原先秒杀服务自行实现了 8 个补偿类（`SeckillMessageCompensationService`、`SeckillMessageCompensationRepository`、`SeckillMessageCompensationDO`、`SeckillMessageCompensationMapper`、`SeckillOrderCompensationTask` 等，独立表 `seckill_message_compensation`），切换后统一使用框架层的 `ReliableMessageProducer` / `MessageCompensationService` / `JdbcMessageCompensationRepository` 和统一补偿表 `mq_message_compensation`，减少约 400+ 行代码。
+
+### 2. 服务配置
+
+在 `youyu-seckill-bootstrap/src/main/resources/application.yml` 中启用：
+
+```yaml
+mq:
+  compensation:
+    enabled: true
+    table-name: mq_message_compensation
+    max-retry-count: 3
+    retry-interval-seconds: 60
+    batch-size: 100
+
+rocketmq:
+  name-server: ${ROCKETMQ_NAME_SERVER:localhost:9876}
+  producer:
+    send-message-timeout: 3000
+    retry-times-when-send-failed: 2
+    retry-times-when-send-async-failed: 2
+
+spring:
+  datasource:
+    url: jdbc:mysql://localhost:3306/youyu_seckill?useUnicode=true&characterEncoding=utf8
+    username: root
+    password: your_password
+```
+
+同时确保启动类启用了定时任务：`@EnableScheduling`。框架层已提供 `MqMessageCompensationTask`，每分钟自动执行一次补偿任务，无需额外配置。
+
+### 3. 业务侧发送消息（自动补偿）
+
+```java
+@Service
+public class SeckillOrderService {
+
+    @Autowired
+    private SeckillOrderMessageProducer messageProducer;
+
+    public void createSeckillOrder(SeckillOrder order) {
+        // 1. 执行业务逻辑（扣减库存、创建订单等）
+        // ...
+
+        // 2. 发送 MQ 消息（自动补偿）
+        messageProducer.send(
+            order.getOrderId(),
+            order.getUserId(),
+            order.getProductId(),
+            order.getQuantity(),
+            order.getAmount(),
+            order.getActivityId()
+        );
+    }
+}
+```
+
+### 4. 降级方案
+
+如果框架层的 `ReliableMessageProducer` 未配置（如未启用补偿机制），`SeckillOrderMessageProducer` 会自动降级为直接发送模式（无补偿机制），日志输出：
+
+```
+可靠消息生产者未配置，使用直接发送方式，orderId: xxx
+```
+
+### 5. 补偿记录排查 SQL
+
+```sql
+-- 查询待处理的补偿记录数量
+SELECT COUNT(*) FROM mq_message_compensation WHERE status = 0;
+
+-- 查询失败的补偿记录
+SELECT * FROM mq_message_compensation WHERE status = 3;
+
+-- 查询超过最大重试次数的记录
+SELECT * FROM mq_message_compensation
+WHERE retry_count >= max_retry_count AND status != 2;
+```
+
+---
+
+## 八、更新日志
 
 ### v1.0.0 (2026-04-28)
 - ✅ 基于 JdbcTemplate 实现，移除 MyBatis-Plus 依赖
