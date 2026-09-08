@@ -52,7 +52,12 @@ mvn spring-boot:run -pl youyu-auth/youyu-auth-bootstrap
 
 ### infrastructure 分包规范
 
-按技术职责分包，业务域作为二级前缀：
+impl 内 DDD 四层的分包形态分两种（详见 `docs/架构/DDD分层.md` 的"本项目落地约定"）：
+
+- **单域服务**（auth/user/product/order/seckill/ai）：技术职责直接位于层下，如 `infrastructure/persistence/`
+- **多域服务**（basics）：业务域作为层下第一级包，如 `infrastructure/file/persistence/`
+
+多域形态（业务域作为二级前缀）：
 
 ```
 infrastructure/

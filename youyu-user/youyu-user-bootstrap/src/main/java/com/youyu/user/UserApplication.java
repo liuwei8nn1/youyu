@@ -15,7 +15,7 @@ import org.springframework.cloud.openfeign.EnableFeignClients;
  */
 @SpringBootApplication
 @EnableDiscoveryClient
-@MapperScan("com.youyu.user.impl.infrastructure.persistence.mapper")
+@MapperScan("com.youyu.user.infrastructure.persistence.mapper")
 @EnableFeignClients(clients = { UserIdentityCreateApi.class, AuthFeignClient.class,
         FileFeignClient.class, DownloadRecordFeignClient.class })
 public class UserApplication extends BaseApplication {

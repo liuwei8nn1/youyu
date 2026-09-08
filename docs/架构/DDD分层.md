@@ -232,12 +232,12 @@ interfaces → application → domain ← infrastructure
 
 | 子包 | 含义与职责 |
 |------|------------|
-| `persistence` | 持久化相关，再细分：`mapper`（ORM 映射接口/XML）、`repository`（Repository 接口实现）、`entity`（DO 数据对象）、`converter`（DO ↔ 领域对象转换） |
+| `persistence` | 持久化相关，再细分：`entity`（DO 数据对象）、`mapper`（ORM 映射接口/XML）、`converter`（DO ↔ 领域对象转换）、`repository`（Repository 接口实现） |
 | `messaging` | 消息队列封装：可靠发送、消费处理、消息补偿 |
-| `external` | 外部服务/第三方适配层，屏蔽外部系统差异 |
-| `client` | 调用其他微服务的 SDK 封装（Feign 等） |
+| `external` | 外部服务适配，再细分：`adapter`（实现 domain 定义的端口，走 Feign/SDK）、`acl`（防腐层，包装无 SDK 的外部 HTTP 服务） |
 | `config` | 基础设施配置类（数据源、缓存、MQ、序列化等） |
-| `cache` | 缓存读写封装、缓存策略实现（可选） |
+
+> 💡 本项目不设 `client` 包：调用其他微服务统一通过 `external/adapter`（有 SDK 时）或 `external/acl`（裸 HTTP 时）完成。服务特定实现（如 auth 的 `security`）可按需增设子包，但不得承载业务规则。
 
 > 💡 判断规则：本层代码一换技术栈就要重写，这是正常的，甚至说明本层"名至实归"；如果换个数据库业务代码也要改，说明依赖倒置没有做好。
 
@@ -388,5 +388,5 @@ DDD 四层架构的要点一句话总结：
 
 ---
 
-**最后更新**: 2026-08-07
-**文档版本**: 1.0
+**最后更新**: 2026-09-08
+**文档版本**: 1.1（对齐项目实际：分包表增 gateway、删 client/cache，新增"本项目落地约定"）

@@ -19,7 +19,7 @@ MQ 消息补偿机制用于保证消息的最终一致性，当 MQ 消息发送�
 ### 1. 执行 SQL 初始化脚本
 
 ```sql
--- 执行 youyu-framework/doc/mq-compensation-table.sql
+-- 执行 youyu-framework/sql/mq-compensation-table.sql
 CREATE TABLE IF NOT EXISTS `mq_message_compensation` (
     `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
     `message_id` VARCHAR(100) NOT NULL COMMENT '消息ID（业务唯一标识）',
@@ -95,6 +95,7 @@ mq:
 ```
 
 **注意：**
+
 - 本地开发时，不需要配置 `rocketmq.name-server`
 - 框架层会自动创建 Mock `RocketMQTemplate` 和 Mock `ReliableMessageProducer`
 - 所有 MQ 操作只记录日志，不会实际发送消息
@@ -105,14 +106,14 @@ mq:
 ```java
 @Service
 public class OrderService {
-    
+  
     @Autowired
     private ReliableMessageProducer messageProducer;
-    
+  
     public void createOrder(Order order) {
         // 1. 执行业务逻辑（保存订单、扣减库存等）
         orderRepository.save(order);
-        
+      
         // 2. 发送 MQ 消息（异步，推荐）
         String messageId = generateMessageId();
         messageProducer.sendAsync(
@@ -121,7 +122,7 @@ public class OrderService {
             messageId,
             JSON.toJSONString(order)
         );
-        
+      
         // 或者使用同步发送
         // messageProducer.sendSync("order-topic", "create", messageId, JSON.toJSONString(order));
     }
@@ -135,10 +136,10 @@ public class OrderService {
 ```java
 @Component
 public class MqCompensationTask {
-    
+  
     @Autowired
     private MessageCompensationService compensationService;
-    
+  
     /**
      * 每1分钟执行一次补偿任务
      */
@@ -154,10 +155,10 @@ public class MqCompensationTask {
 ```java
 @Component
 public class MqCompensationJob {
-    
+  
     @Autowired
     private MessageCompensationService compensationService;
-    
+  
     @XxlJob("mqCompensationJob")
     public void execute() {
         compensationService.execute();
@@ -171,10 +172,10 @@ public class MqCompensationJob {
 @RestController
 @RequestMapping("/admin/mq-compensation")
 public class MqCompensationController {
-    
+  
     @Autowired
     private MessageCompensationService compensationService;
-    
+  
     @PostMapping("/execute")
     public Result<Void> execute() {
         compensationService.execute();
@@ -194,25 +195,25 @@ public class MqCompensationController {
 ```java
 @Repository
 public class CustomMessageCompensationRepository implements MessageCompensationRepository {
-    
+  
     @Autowired
     private CustomMapper customMapper;
-    
+  
     @Override
     public void save(MessageCompensationRecord record) {
         // 自定义实现
     }
-    
+  
     @Override
     public void update(MessageCompensationRecord record) {
         // 自定义实现
     }
-    
+  
     @Override
     public List<MessageCompensationRecord> findPendingCompensations(int limit) {
         // 自定义实现
     }
-    
+  
     @Override
     public MessageCompensationRecord findByMessageId(String messageId) {
         // 自定义实现
@@ -259,6 +260,7 @@ messageProducer.sendAsync(
 `MessageCompensationService.execute()` 方法使用了 `synchronized` 关键字保证单机线程安全。
 
 **分布式环境下：**
+
 - 如果使用 **XXL-Job** 等分布式任务调度框架，由其保证单实例执行
 - 如果使用 **@Scheduled**，建议使用分布式锁（如 Redisson）避免多实例重复执行
 
@@ -267,13 +269,13 @@ messageProducer.sendAsync(
 ```java
 @Component
 public class MqCompensationTask {
-    
+  
     @Autowired
     private MessageCompensationService compensationService;
-    
+  
     @Autowired
     private RedissonClient redissonClient;
-    
+  
     @Scheduled(fixedRate = 60 * 1000)
     public void executeCompensation() {
         RLock lock = redissonClient.getLock("mq-compensation-lock");
@@ -296,6 +298,7 @@ public class MqCompensationTask {
 ### 2. 消息ID的唯一性
 
 确保 `messageId` 在业务上是唯一的，建议使用：
+
 - 雪花算法 ID
 - UUID
 - 业务唯一标识（如订单ID）
@@ -303,11 +306,13 @@ public class MqCompensationTask {
 ### 3. 补偿表索引优化
 
 补偿表已创建以下索引：
+
 - `uk_message_id`：唯一索引，防止重复记录
 - `idx_status`：优化状态查询
 - `idx_next_retry_time`：优化重试时间查询
 
 如果查询性能不佳，可以考虑添加联合索引：
+
 ```sql
 ALTER TABLE mq_message_compensation 
 ADD INDEX idx_status_next_retry (`status`, `next_retry_time`);
@@ -316,6 +321,7 @@ ADD INDEX idx_status_next_retry (`status`, `next_retry_time`);
 ### 4. 监控与告警
 
 建议监控以下指标：
+
 - 补偿表中待处理记录数量
 - 补偿成功/失败次数
 - 超过最大重试次数的记录数量
@@ -337,6 +343,7 @@ A: 建议设置为 1 分钟。太频繁会增加数据库压力，太慢会影�
 ### Q3: 如何处理超过最大重试次数的消息？
 
 A: 超过最大重试次数的消息会被标记为"失败"状态，需要人工介入处理。建议：
+
 1. 设置告警通知（邮件/短信/钉钉）
 2. 定期导出失败记录，人工排查原因
 3. 修复问题后，手动重新触发补偿或重新发送消息
@@ -344,6 +351,7 @@ A: 超过最大重试次数的消息会被标记为"失败"状态，需要人工
 ### Q4: 补偿机制会影响性能吗？
 
 A: 影响很小：
+
 - 正常发送成功时，无额外开销
 - 发送失败时，需要插入一条补偿记录（异步发送不影响主流程）
 - 补偿任务定时执行，批量处理，对数据库压力可控
@@ -513,6 +521,7 @@ WHERE retry_count >= max_retry_count AND status != 2;
 ## 八、更新日志
 
 ### v1.0.0 (2026-04-28)
+
 - ✅ 基于 JdbcTemplate 实现，移除 MyBatis-Plus 依赖
 - ✅ 支持自定义表名
 - ✅ 添加 synchronized 保证单机线程安全

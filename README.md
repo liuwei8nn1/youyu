@@ -37,7 +37,8 @@ mvn spring-boot:run -pl youyu-auth/youyu-auth-bootstrap
 - [架构](./docs/架构/项目知识库总览.md) - 项目概览、技术栈、DDD 分层
 - [开发规范](./docs/规范/开发规范.md) - 命名、异常、安全、Code Review 清单
 - [框架组件](./docs/框架组件/MQ消息补偿.md) - MQ 可靠发送、缓存同步、限流熔断等
-- [服务文档](./docs/服务文档/) - 各业务服务模块结构与接口说明
+- [服务文档](./docs/服务文档/) - 各业务后端服务模块结构与接口说明
+- [前端文档](./docs/前端文档/) - Web 前端（youyu-web）说明
 - [待办清单](./docs/待办清单.md) - 功能开发状态核对
 
 ## 配置
