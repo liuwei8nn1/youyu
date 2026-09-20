@@ -368,6 +368,17 @@ Controller  →  ApplicationService  →  DomainService / Aggregate
 | 层间泄漏 | Controller 里写业务、Service 里写 SQL | 职责混乱、难以测试 |
 | 大泥球 | 包结构不按层组织，新代码随意放置 | 架构形同虚设 |
 
+### 本项目落地约定
+
+项目按 impl 内领域数量分为两种落地形态：
+
+| 形态 | 适用服务 | 特征 |
+|------|---------|------|
+| **单域平铺** | auth / user / product / order / seckill / ai | DDD 四层直接平铺，无二级 domain 前缀：`infrastructure/persistence/entity/` 直接放 DO |
+| **按域分包** | basics | 每个业务域作为二级前缀：`infrastructure/file/persistence/entity/`、`infrastructure/notification/persistence/entity/` |
+
+判定规则：impl 内是否有 2+ 个独立业务域。**禁止单域平铺与按域分包混用**。若单域服务后期扩展为多域，需整体切换。
+
 ### 落地建议
 
 1. **先建模后分层**：分层是骨架，领域模型才是血肉，别让层约束绑架了模型表达
