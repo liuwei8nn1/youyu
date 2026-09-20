@@ -25,17 +25,6 @@ mvn spring-boot:run -pl youyu-auth/youyu-auth-bootstrap
 6. youyu-auth-bootstrap
 7. 其他业务服务
 
-## 模块架构
-
-```
-基础设施层: youyu-common → youyu-framework → youyu-starter
-公共服务层: youyu-basics（file + notification）
-网关服务:   youyu-gateway
-业务服务层: youyu-auth, youyu-user, youyu-product, youyu-order, youyu-seckill, youyu-ai
-```
-
-每个业务服务标准结构：`*-api`（接口定义） → `*-impl`（业务实现） → `*-bootstrap`（启动入口） → `*-sdk`（客户端封装）
-
 ## 数据库管理
 
 每个模块独立管理 SQL 脚本，位于 `模块/sql/init-*.sql`。执行顺序：auth → user → product → order → seckill。

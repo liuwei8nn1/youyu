@@ -14,22 +14,12 @@
 
 `interfaces` → `application` → `domain` ← `infrastructure`
 
-| 层 | 包路径 | 职责 | 关键命名 |
-|----|--------|------|----------|
-| interfaces | `interfaces/controller/` | 接收请求、参数校验、响应格式化 | `*Controller`, `*Request`, `*VO` |
-| application | `application/service/` | 用例编排、事务控制 | `*ApplicationService` |
-| domain | `domain/model/` | 领域模型、业务规则 | 不加后缀（如 `Order`、`Product`） |
-| domain | `domain/repository/` | 持久化抽象契约（接口） | `*Repository` |
-| domain | `domain/service/` | 跨聚合领域逻辑 | `*DomainService` |
-| infrastructure | `infrastructure/persistence/` | 持久化实现 | `*DO`, `*Mapper`, `*RepositoryImpl` |
-| infrastructure | `infrastructure/external/` | 外部服务适配/防腐 | `adapter/`, `acl/` |
+> 各层职责、包路径、命名规范详见 `docs/架构/DDD分层.md`，以下仅列编码时最高频参照的模板。
 
 ### 单域 vs 多域分包差异
 
 - **单域服务**（auth/user/product/order/seckill/ai）：`infrastructure/persistence/entity/` 直接放 DO
 - **多域服务**（basics）：`infrastructure/{domain}/persistence/entity/` 业务域作为二级前缀
-
-详见 `docs/架构/DDD分层.md`
 
 ### Domain Model 核心约定
 
@@ -112,11 +102,7 @@ remove(new SmartQueryWrapper<FileDO>().eq(FileDO.FILE_ID, fileId));
 remove(Wrappers.<FileDO>lambdaQuery().eq(FileDO::getFileId, fileId));
 ```
 
-### 6. MapStruct：同名字段自动映射
-
-- 同名字段不写冗余 `@Mapping`
-- 仅不同名/需类型转换的字段写显式 `@Mapping`
-- ⚠️ 漏写会静默丢字段，编译不报错
+### 6. MapStruct：同名字段自动映射，不同名字段显式 @Mapping → 详见 `docs/规范/开发规范.md#对象转换规范`
 
 ### 7. import：同包多类用通配符
 
@@ -141,6 +127,8 @@ import com.youyu.basics.api.file.dto.*;
 |--------|------|
 | DDD 完整分层规范 | `docs/架构/DDD分层.md` |
 | 开发规范与 CR 清单 | `docs/规范/开发规范.md` |
+| 安全规范（验签/JWT/设备标识） | `docs/规范/安全规范.md` |
+| 模块职责划分 | `docs/架构/模块职责划分.md` |
 | 框架组件（MQ/缓存/限流/导出） | `docs/框架组件/` |
 | 常见问题与解决方案 | `docs/最佳实践/最佳实践与常见问题.md` |
 | 快速参考手册 | `docs/速查/快速参考手册.md` |
