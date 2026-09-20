@@ -13,6 +13,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.NullMarked;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.cloud.gateway.filter.GlobalFilter;
 import org.springframework.core.Ordered;
@@ -61,28 +62,34 @@ public class JwtFilter implements GlobalFilter, Ordered {
 		this.redisTemplate = redisTemplate;
 	}
 
+	@NullMarked
 	@Override
 	public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
-		ServerHttpRequest request = exchange.getRequest();
+		final ServerHttpRequest request = exchange.getRequest();
 
 		// 1️⃣ 从 exchange attributes 获取 TraceId（由 GatewayLogFilter 设置）
-		String traceId = (String) exchange.getAttributes().get(TraceIdGenerator.TRACE_ID);
-		if (StringUtil.isEmpty(traceId)) {
+		String fullTraceId = (String) exchange.getAttributes().get(TraceIdGenerator.TRACE_ID);
+		String rootTraceId = (String) exchange.getAttributes().get(TraceIdGenerator.ROOT_TRACE_ID);
+		if (StringUtil.isEmpty(fullTraceId)) {
 			log.warn("TraceId not found in exchange attributes, this should not happen!");
-			traceId = "UNKNOWN";
+			fullTraceId = "UNKNOWN";
+			rootTraceId = "UNKNOWN";
 		}
 
+		final String finalRootTraceId = rootTraceId;
+		final String finalFullTraceId = fullTraceId;
+
 		// 2️⃣ 提取并解析 JWT Token（可选）
-		String token = extractToken(request);
+		final String token = extractToken(request);
 		
 		if (StringUtil.isEmpty(token)) {
 			// 没有 Token，也直接放行
-			UserInfo userInfo = UserInfo.of(traceId);
+			final UserInfo userInfo = UserInfo.of(fullTraceId);
 			exchange.getAttributes().put(JWT_USERINFO, userInfo);
 			
-			// 添加 TraceId 到请求头
-			ServerHttpRequest modifiedRequest = request.mutate()
-					.header(TraceIdGenerator.TRACE_ID_HEADER, traceId)
+			// 只传递根 TraceId 到下游请求头
+			final ServerHttpRequest modifiedRequest = request.mutate()
+					.header(TraceIdGenerator.TRACE_ID_HEADER, finalRootTraceId)
 					.build();
 			
 			return chain.filter(exchange.mutate().request(modifiedRequest).build());
@@ -91,14 +98,11 @@ public class JwtFilter implements GlobalFilter, Ordered {
 		// 有 Token，需要验证
 		try {
 			// 验证 Token 签名和有效期
-			Claims claims = jwtTokenProvider.validateToken(token);
-			UserInfo userInfo = jwtTokenProvider.getUserInfo(claims);
+			final Claims claims = jwtTokenProvider.validateToken(token);
+			final UserInfo userInfo = jwtTokenProvider.getUserInfo(claims);
 
 			// 3️⃣ 验证用户状态（Redis 检查）
 			List<String> checkRedisKeys = GateWayCheckUser.getCheckRedisKeys(userInfo);
-			
-			// 将 traceId 声明为 final，以便在 lambda 中使用
-			final String finalTraceId = traceId;
 			
 			return redisTemplate.opsForValue().multiGet(checkRedisKeys)
 					.flatMap(values -> {
@@ -107,13 +111,13 @@ public class JwtFilter implements GlobalFilter, Ordered {
 							// 用户被禁用或设备不在线
 							return writeForbiddenResponse(exchange, checkRes);
 						}
-						userInfo.setTraceId(finalTraceId);
+						userInfo.setTraceId(finalFullTraceId);
 						// 4️⃣ 将用户信息存入 attributes（供后续 Filter 使用）
 						exchange.getAttributes().put(JWT_USERINFO, userInfo);
 
-						// 5️⃣ 将 TraceId 和用户信息添加到请求头（传递给下游服务）
-						ServerHttpRequest modifiedRequest = request.mutate()
-								.header(TraceIdGenerator.TRACE_ID_HEADER, finalTraceId)
+						// 5️⃣ 只传递根 TraceId 到下游请求头
+						final ServerHttpRequest modifiedRequest = request.mutate()
+								.header(TraceIdGenerator.TRACE_ID_HEADER, finalRootTraceId)
 								.header(UserContextUtils.USER_ID_HEADER, userInfo.getUserId().toString())
 								.header(UserContextUtils.USER_TYPE_HEADER, userInfo.getUserType().toString())
 								.header(UserContextUtils.USER_NAME_HEADER, userInfo.getUsername())
@@ -138,7 +142,7 @@ public class JwtFilter implements GlobalFilter, Ordered {
 	 * 从请求头中提取 Token
 	 */
 	private String extractToken(ServerHttpRequest request) {
-		String authorization = request.getHeaders().getFirst("Authorization");
+		final String authorization = request.getHeaders().getFirst("Authorization");
 		if (authorization != null && authorization.startsWith("Bearer ")) {
 			return authorization.substring(7);
 		}
@@ -148,7 +152,7 @@ public class JwtFilter implements GlobalFilter, Ordered {
 	/**
 	 * 写入未授权响应（401）
 	 */
-	private Mono<Void> writeUnauthorizedResponse(ServerWebExchange exchange, String messageCode) {
+	private Mono<Void> writeUnauthorizedResponse(ServerWebExchange exchange, final String messageCode) {
 		return writeErrorResponse(exchange, HttpStatus.UNAUTHORIZED, Result.UNAUTHORIZED, messageCode);
 	}
 
@@ -164,13 +168,13 @@ public class JwtFilter implements GlobalFilter, Ordered {
 	 */
 	private Mono<Void> writeErrorResponse(ServerWebExchange exchange, HttpStatus status, 
 	                                      String code, String messageCode) {
-		ServerHttpResponse response = exchange.getResponse();
+		final ServerHttpResponse response = exchange.getResponse();
 		response.setStatusCode(status);
 		response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
 
 		// 使用 I18N 获取国际化消息
-		String message = I18N.msg(messageCode);
-		Result<Void> result = Result.error(code, message);
+		final String message = I18N.msg(messageCode);
+		final Result<Void> result = Result.error(code, message);
 
 		try {
 			byte[] bytes = objectMapper.writeValueAsBytes(result);

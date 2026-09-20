@@ -62,13 +62,17 @@ public class GlobalLogFilter implements Filter {
 
 		// 提取用户信息并设置到 ThreadLocal，同时提取 TraceId
 		UserInfo userInfo = UserContextUtils.extractAndSet(request);
-		String traceId = userInfo.getTraceId();
-		// 设置 TraceId 到 MDC（供 Log4j2 使用）
-		if (traceId == null) {
-			traceId = TraceIdGenerator.generate();
+		String rootTraceId = userInfo.getTraceId();
+		// 如果请求头中没有 X-Trace-Id，生成新的根 TraceId
+		if (rootTraceId == null) {
+			rootTraceId = TraceIdGenerator.generateRoot();
 		}
-		MDC.put(TraceIdGenerator.TRACE_ID, traceId);
-		userInfo.setTraceId(traceId);
+		// 生成当前服务的 SpanId，拼接到完整 TraceId
+		String spanId = TraceIdGenerator.generateSpanId();
+		String fullTraceId = TraceIdGenerator.compose(rootTraceId, spanId);
+		// 设置完整 TraceId 到 MDC（供 Log4j2 使用）
+		MDC.put(TraceIdGenerator.TRACE_ID, fullTraceId);
+		userInfo.setTraceId(fullTraceId);
 
 		// 初始化日志上下文
 		Logs.LogContext context = skipLog ? null : Logs.getContext(request);
@@ -224,17 +228,13 @@ public class GlobalLogFilter implements Filter {
 	 * 格式化扩展信息
 	 */
 	private Object formatExtInfo(Object ext) {
-		if (ext == null) {
-			return null;
-		}
+		return switch (ext) {
+			case null -> null;
+			case String[] array -> String.join(",", array);
+			case Object[] array -> Arrays.toString(array);
+			default -> ext.toString();
+		};
 
-		if (ext instanceof String[] array) {
-			return String.join(",", array);
-		} else if (ext instanceof Object[] array) {
-			return Arrays.toString(array);
-		} else {
-			return ext.toString();
-		}
 	}
 
 	/**

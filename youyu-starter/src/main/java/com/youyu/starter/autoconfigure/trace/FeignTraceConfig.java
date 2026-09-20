@@ -13,15 +13,15 @@ import org.springframework.context.annotation.Configuration;
  * Feign 请求拦截器配置
  * <p>
  * 职责：
- * 1. 在 Feign 调用时自动传递 TraceId
+ * 1. 在 Feign 调用时自动传递根 TraceId（不含 SpanId）
  * 2. 传递用户上下文信息（UserId、UserType等）
  * 3. 保证分布式链路追踪的完整性
  * <p>
  * 工作原理：
  * - 当微服务A通过 Feign 调用微服务B时，此拦截器会自动执行
- * - 从 MDC 或 UserContextHolder 获取当前 TraceId
- * - 将 TraceId 添加到 Feign 请求头中
- * - 下游服务接收到请求后，GlobalLogFilter 会提取并继续使用同一个 TraceId
+ * - 从 MDC 获取当前完整 TraceId，解析出根 TraceId
+ * - 将根 TraceId 添加到 X-Trace-Id 请求头中
+ * - 下游服务的 GlobalLogFilter 会提取根 TraceId 并生成自己的 SpanId
  */
 @Slf4j
 @Configuration
@@ -34,18 +34,20 @@ public class FeignTraceConfig {
         return new RequestInterceptor() {
             @Override
             public void apply(RequestTemplate template) {
-                // 1. 获取当前线程的 TraceId（从 MDC 或 UserContextHolder）
-                String traceId = TraceIdGenerator.getCurrentTraceId();
+                // 1. 获取当前线程的 TraceId（从 MDC，格式：rootTraceId-spanId）
+                String fullTraceId = TraceIdGenerator.getCurrentTraceId();
                 
-                if (traceId != null && !traceId.isEmpty()) {
-                    // 2. 添加到 Feign 请求头
-                    template.header(TraceIdGenerator.TRACE_ID_HEADER, traceId);
-                    log.debug("Feign 调用传递 TraceId: {} -> {}", template.method(), template.url());
+                if (fullTraceId != null && !fullTraceId.isEmpty()) {
+                    // 2. 解析根 TraceId，只传递根给下游
+                    final String rootTraceId = TraceIdGenerator.parseRoot(fullTraceId);
+                    template.header(TraceIdGenerator.TRACE_ID_HEADER, rootTraceId);
+                    log.debug("Feign 调用传递根 TraceId: {} -> {}", template.method(), template.url());
                 } else {
-                    // 3. 如果没有 TraceId，说明可能在异步线程中
-                    // 此时不生成新 TraceId，避免 MDC 污染和内存泄漏
-                    log.warn("Feign 调用未找到 TraceId（可能在异步线程中，请手动传递）: {} -> {}", 
-                            template.method(), template.url());
+                    // 3. 上下文丢失（异步线程），生成新根 TraceId传给下游
+                    final String rootTraceId = TraceIdGenerator.generateRoot();
+                    template.header(TraceIdGenerator.TRACE_ID_HEADER, rootTraceId);
+                    log.warn("Feign 调用上下文丢失，已生成新根 TraceId: {} {} -> {}", 
+                            rootTraceId, template.method(), template.url());
                 }
                 
                 // 4. 传递用户上下文信息
@@ -58,7 +60,7 @@ public class FeignTraceConfig {
      * 添加用户信息到请求头
      */
     private void addUserInfoHeaders(RequestTemplate template) {
-        UserInfo userInfo = UserContextHolder.getUserInfo();
+        final UserInfo userInfo = UserContextHolder.getUserInfo();
         
         if (userInfo.isLogin()) {
             template.header(UserContextUtils.USER_ID_HEADER, userInfo.getUserId().toString());

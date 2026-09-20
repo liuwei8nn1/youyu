@@ -34,7 +34,7 @@ public class RestTemplateTraceConfig {
 
     @Bean
     public RestTemplate restTemplate() {
-        RestTemplate restTemplate = new RestTemplate();
+        final RestTemplate restTemplate = new RestTemplate();
         
         // 添加拦截器
         List<ClientHttpRequestInterceptor> interceptors = new ArrayList<>();
@@ -51,19 +51,21 @@ public class RestTemplateTraceConfig {
     @Bean
     public ClientHttpRequestInterceptor traceInterceptor() {
         return (request, body, execution) -> {
-            // 1. 获取当前 TraceId
-            String traceId = TraceIdGenerator.getCurrentTraceId();
+            // 1. 获取当前 TraceId（从 MDC，格式：rootTraceId-spanId）
+            final String fullTraceId = TraceIdGenerator.getCurrentTraceId();
             
-            if (traceId != null && !traceId.isEmpty()) {
-                // 2. 添加到请求头
-                request.getHeaders().add(TraceIdGenerator.TRACE_ID_HEADER, traceId);
-                log.debug("RestTemplate 调用传递 TraceId: {} {}", 
+            if (fullTraceId != null && !fullTraceId.isEmpty()) {
+                // 2. 解析根 TraceId，只传递根给下游
+                final String rootTraceId = TraceIdGenerator.parseRoot(fullTraceId);
+                request.getHeaders().add(TraceIdGenerator.TRACE_ID_HEADER, rootTraceId);
+                log.debug("RestTemplate 调用传递根 TraceId: {} {}", 
                     request.getMethod(), request.getURI());
             } else {
-                // 3. 如果没有 TraceId，说明可能在异步线程中
-                // 此时不生成新 TraceId，避免 MDC 污染和内存泄漏
-                log.warn("RestTemplate 调用未找到 TraceId（可能在异步线程中，请手动传递）: {} {}", 
-                    request.getMethod(), request.getURI());
+                // 3. 上下文丢失（异步线程），生成新根 TraceId传给下游
+                final String rootTraceId = TraceIdGenerator.generateRoot();
+                request.getHeaders().add(TraceIdGenerator.TRACE_ID_HEADER, rootTraceId);
+                log.warn("RestTemplate 调用上下文丢失，已生成新根 TraceId: {} {} {}", 
+                    rootTraceId, request.getMethod(), request.getURI());
             }
             
             // 4. 添加用户信息
@@ -78,8 +80,7 @@ public class RestTemplateTraceConfig {
      * 添加用户信息到请求头
      */
     private void addUserInfoHeaders(HttpRequest request) {
-        UserInfo userInfo = UserContextHolder.getUserInfo();
-        
+        final UserInfo userInfo = UserContextHolder.getUserInfo();
         if (userInfo.isLogin()) {
             request.getHeaders().add(UserContextUtils.USER_ID_HEADER, userInfo.getUserId().toString());
             request.getHeaders().add(UserContextUtils.USER_TYPE_HEADER, userInfo.getUserType().toString());

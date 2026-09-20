@@ -78,19 +78,25 @@ public class GatewayLogFilter implements GlobalFilter, Ordered {
 		ServerHttpRequest request = exchange.getRequest();
 
 		// 1️⃣ 生成或获取 TraceId（所有请求都需要）
-		String traceId = request.getHeaders().getFirst(TraceIdGenerator.TRACE_ID_HEADER);
-		if (StringUtil.isEmpty(traceId)) {
-			traceId = TraceIdGenerator.generate();
-			log.debug("Generated new TraceId: {}", traceId);
+		//    格式：rootTraceId-spanId
+		String rootTraceId = request.getHeaders().getFirst(TraceIdGenerator.TRACE_ID_HEADER);
+		if (StringUtil.isEmpty(rootTraceId)) {
+			rootTraceId = TraceIdGenerator.generateRoot();
+			log.debug("Generated new root TraceId: {}", rootTraceId);
 		} else {
-			log.debug("Using existing TraceId: {}", traceId);
+			log.debug("Using existing root TraceId: {}", rootTraceId);
 		}
 
-		// 设置 TraceId 到 MDC（供 Log4j2 使用）
-		MDC.put(TraceIdGenerator.TRACE_ID, traceId);
+		String spanId = TraceIdGenerator.generateSpanId();
+		String fullTraceId = TraceIdGenerator.compose(rootTraceId, spanId);
+
+		// 设置完整 TraceId 到 MDC（供 Log4j2 使用）
+		MDC.put(TraceIdGenerator.TRACE_ID, fullTraceId);
 
 		// 将 TraceId 存入 exchange attributes（供其他 Filter 使用）
-		exchange.getAttributes().put(TraceIdGenerator.TRACE_ID, traceId);
+		exchange.getAttributes().put(TraceIdGenerator.TRACE_ID, fullTraceId);
+		// 将根 TraceId 存入 attributes（供 JwtFilter 传递给下游服务）
+		exchange.getAttributes().put(TraceIdGenerator.ROOT_TRACE_ID, rootTraceId);
 
 		// 2. 检查是否启用日志功能（快速失败，避免不必要的开销）
 		if (!enabled) {
@@ -119,7 +125,7 @@ public class GatewayLogFilter implements GlobalFilter, Ordered {
 		// 用于存储响应体的引用（在响应式链中传递）
 		final String[] responseBodyRef = new String[1];
 		final Integer[] statusCodeRef = new Integer[1];
-		final String finalTraceId = traceId;
+		final String finalTraceId = fullTraceId;
 
 		ServerHttpResponseDecorator decoratedResponse = new ServerHttpResponseDecorator(originalResponse) {
 			@Override
