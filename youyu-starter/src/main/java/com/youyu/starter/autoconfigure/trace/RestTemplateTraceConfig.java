@@ -80,13 +80,6 @@ public class RestTemplateTraceConfig {
      * 添加用户信息到请求头
      */
     private void addUserInfoHeaders(HttpRequest request) {
-        final UserInfo userInfo = UserContextHolder.getUserInfo();
-        if (userInfo.isLogin()) {
-            request.getHeaders().add(UserContextUtils.USER_ID_HEADER, userInfo.getUserId().toString());
-            request.getHeaders().add(UserContextUtils.USER_TYPE_HEADER, userInfo.getUserType().toString());
-            request.getHeaders().add(UserContextUtils.USER_NAME_HEADER, userInfo.getUsername());
-            request.getHeaders().add(UserContextUtils.USER_ROLES_HEADER, userInfo.getRoles());
-            request.getHeaders().add(UserContextUtils.DEVICE_ID_HEADER, userInfo.getDeviceId().toString());
-        }
+        UserContextHolder.fillUserInfo2Header(pair -> request.getHeaders().add(pair.getKey(), pair.getValue()));
     }
 }

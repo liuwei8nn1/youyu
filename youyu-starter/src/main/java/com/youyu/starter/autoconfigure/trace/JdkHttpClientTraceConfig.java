@@ -81,18 +81,8 @@ public class JdkHttpClientTraceConfig {
         return builder;
     }
 
-    /**
-     * 向请求添加用户上下文信息（如果存在）
-     */
+    /** 向请求添加用户上下文信息（如果存在） */
     private static void addUserInfoHeaders(HttpRequest.Builder builder) {
-        final UserInfo userInfo = UserContextHolder.getUserInfo();
-
-        if (userInfo.isLogin()) {
-            builder.header(UserContextUtils.USER_ID_HEADER, userInfo.getUserId().toString());
-            builder.header(UserContextUtils.USER_TYPE_HEADER, userInfo.getUserType().toString());
-            builder.header(UserContextUtils.USER_NAME_HEADER, userInfo.getUsername());
-            builder.header(UserContextUtils.USER_ROLES_HEADER, userInfo.getRoles());
-            builder.header(UserContextUtils.DEVICE_ID_HEADER, userInfo.getDeviceId().toString());
-        }
+        UserContextHolder.fillUserInfo2Header(pair -> builder.header(pair.getKey(), pair.getValue()));
     }
 }

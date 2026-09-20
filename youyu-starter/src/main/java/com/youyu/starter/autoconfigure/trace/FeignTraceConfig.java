@@ -53,18 +53,8 @@ public class FeignTraceConfig {
         };
     }
 
-    /**
-     * 添加用户信息到请求头
-     */
+    /** 添加用户信息到请求头 */
     private void addUserInfoHeaders(RequestTemplate template) {
-        final UserInfo userInfo = UserContextHolder.getUserInfo();
-        
-        if (userInfo.isLogin()) {
-            template.header(UserContextUtils.USER_ID_HEADER, userInfo.getUserId().toString());
-            template.header(UserContextUtils.USER_TYPE_HEADER, userInfo.getUserType().toString());
-            template.header(UserContextUtils.USER_NAME_HEADER, userInfo.getUsername());
-            template.header(UserContextUtils.USER_ROLES_HEADER, userInfo.getRoles());
-            template.header(UserContextUtils.DEVICE_ID_HEADER, userInfo.getDeviceId().toString());
-        }
+        UserContextHolder.fillUserInfo2Header(pair -> template.header(pair.getKey(), pair.getValue()));
     }
 }

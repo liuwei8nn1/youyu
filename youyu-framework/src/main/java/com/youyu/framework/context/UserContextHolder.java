@@ -1,5 +1,8 @@
 package com.youyu.framework.context;
 
+import java.util.function.Consumer;
+
+import org.apache.commons.lang3.tuple.Pair;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
@@ -56,35 +59,35 @@ public class UserContextHolder {
         USER_INFO_HOLDER.remove();
     }
 
-    /**
-     * 判断当前用户是否已登录
-     *
-     * @return true 表示已登录，false 表示未登录
-     */
+    /** 判断当前用户是否已登录 true 表示已登录，false 表示未登录 */
     public static boolean isLogin() {
         UserInfo userInfo = getUserInfo();
         return userInfo.isLogin();
     }
 
-    /**
-     * 获取当前用户ID
-     *
-     * @return 用户ID，如果未登录则返回 null
-     */
+    /** 获取当前用户ID，如果未登录则返回 null */
     @Nullable
     public static Long getUserId() {
         UserInfo userInfo = getUserInfo();
         return userInfo.getUserId();
     }
 
-    /**
-     * 获取当前 TraceId
-     *
-     * @return TraceId，如果不存在则返回 null
-     */
+    /** 获取当前 TraceId，如果不存在则返回 null */
     @Nullable
     public static String getTraceId() {
         UserInfo userInfo = getUserInfo();
         return userInfo.getTraceId();
+    }
+
+    /** 填充用户信息到请求头 */
+    public static void fillUserInfo2Header(Consumer<Pair<String, String>> consumer) {
+        final UserInfo userInfo = UserContextHolder.getUserInfo();
+        if (userInfo.isLogin()) {
+            consumer.accept(Pair.of(UserContextUtils.USER_ID_HEADER, userInfo.getUserId().toString()));
+            consumer.accept(Pair.of(UserContextUtils.USER_TYPE_HEADER, userInfo.getUserType().toString()));
+            consumer.accept(Pair.of(UserContextUtils.USER_NAME_HEADER, userInfo.getUsername()));
+            consumer.accept(Pair.of(UserContextUtils.USER_ROLES_HEADER, userInfo.getRoles()));
+            consumer.accept(Pair.of(UserContextUtils.DEVICE_ID_HEADER, userInfo.getDeviceId().toString()));
+        }
     }
 }

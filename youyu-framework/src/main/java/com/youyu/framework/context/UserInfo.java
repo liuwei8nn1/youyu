@@ -39,14 +39,10 @@ public class UserInfo implements Serializable {
      */
     private Long sid;
 
-    /**
-     * 用户ID
-     */
+    /** 用户ID */
     private Long userId;
 
-    /**
-     * 用户名
-     */
+    /** 用户名 */
     private String username;
 
     /**
@@ -55,20 +51,15 @@ public class UserInfo implements Serializable {
      */
     private Integer userType;
 
-    /**
-     * 角色列表（逗号分隔）
-     */
+    /** 角色列表（逗号分隔） */
     private String roles;
 
     private transient List<String> roleList;
 
-    /**
-     * 设备id
-     */
+    /** 设备id */
     private Long deviceId;
-    /**
-     * 跟踪ID
-     */
+
+    /** 跟踪ID */
     private String traceId;
 
     public static UserInfo of(String traceId){
@@ -77,29 +68,17 @@ public class UserInfo implements Serializable {
         return userInfo;
     }
 
-    /**
-     * 判断是否为空（userId 为 null 表示未登录）
-     *
-     * @return 是否为空
-     */
+    /** 判断是否为空（userId 为 null 表示未登录）*/
     public boolean isEmpty() {
         return userId == null;
     }
 
-    /**
-     * 判断是否已登录
-     *
-     * @return 是否已登录
-     */
+    /** 判断是否已登录 */
     public boolean isLogin() {
         return userId != null;
     }
 
-    /**
-     * 获取角色列表
-     *
-     * @return 角色列表，空列表表示无角色(放回的空列表是不可变的，不会被修改)
-     */
+    /** 获取角色列表,空列表表示无角色(放回的空列表是不可变的，不会被修改) */
     @NonNull
     public List<String> getRoleList() {
         if (roleList == null) {
