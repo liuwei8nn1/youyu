@@ -31,28 +31,25 @@ public class FeignTraceConfig {
     @Bean
     public RequestInterceptor feignTraceInterceptor() {
         log.info("===========>>>>>>> Feign 已配置 TraceId 传递拦截器");
-        return new RequestInterceptor() {
-            @Override
-            public void apply(RequestTemplate template) {
-                // 1. 获取当前线程的 TraceId（从 MDC，格式：rootTraceId-spanId）
-                String fullTraceId = TraceIdGenerator.getCurrentTraceId();
-                
-                if (fullTraceId != null && !fullTraceId.isEmpty()) {
-                    // 2. 解析根 TraceId，只传递根给下游
-                    final String rootTraceId = TraceIdGenerator.parseRoot(fullTraceId);
-                    template.header(TraceIdGenerator.TRACE_ID_HEADER, rootTraceId);
-                    log.debug("Feign 调用传递根 TraceId: {} -> {}", template.method(), template.url());
-                } else {
-                    // 3. 上下文丢失（异步线程），生成新根 TraceId传给下游
-                    final String rootTraceId = TraceIdGenerator.generateRoot();
-                    template.header(TraceIdGenerator.TRACE_ID_HEADER, rootTraceId);
-                    log.warn("Feign 调用上下文丢失，已生成新根 TraceId: {} {} -> {}", 
-                            rootTraceId, template.method(), template.url());
-                }
-                
-                // 4. 传递用户上下文信息
-                addUserInfoHeaders(template);
+        return template -> {
+            // 1. 获取当前线程的 TraceId（从 MDC，格式：rootTraceId-spanId）
+            String fullTraceId = TraceIdGenerator.getCurrentTraceId();
+
+            if (fullTraceId != null && !fullTraceId.isEmpty()) {
+                // 2. 解析根 TraceId，只传递根给下游
+                final String rootTraceId = TraceIdGenerator.parseRoot(fullTraceId);
+                template.header(TraceIdGenerator.TRACE_ID_HEADER, rootTraceId);
+                log.debug("Feign 调用传递根 TraceId: {} -> {}", template.method(), template.url());
+            } else {
+                // 3. 上下文丢失（异步线程），生成新根 TraceId传给下游
+                final String rootTraceId = TraceIdGenerator.generateRoot();
+                template.header(TraceIdGenerator.TRACE_ID_HEADER, rootTraceId);
+                log.warn("Feign 调用上下文丢失，已生成新根 TraceId: {} {} -> {}",
+                        rootTraceId, template.method(), template.url());
             }
+
+            // 4. 传递用户上下文信息
+            addUserInfoHeaders(template);
         };
     }
 

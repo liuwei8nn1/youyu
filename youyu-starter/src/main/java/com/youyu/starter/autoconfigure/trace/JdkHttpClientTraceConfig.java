@@ -67,12 +67,12 @@ public class JdkHttpClientTraceConfig {
      * @return 同一个 builder（链式调用）
      */
     public static HttpRequest.Builder addTraceHeaders(HttpRequest.Builder builder) {
-        String fullTraceId = TraceIdGenerator.getCurrentTraceId();
+        final String fullTraceId = TraceIdGenerator.getCurrentTraceId();
         if (fullTraceId != null && !fullTraceId.isEmpty()) {
-            String rootTraceId = TraceIdGenerator.parseRoot(fullTraceId);
+            final String rootTraceId = TraceIdGenerator.parseRoot(fullTraceId);
             builder.header(TraceIdGenerator.TRACE_ID_HEADER, rootTraceId);
         } else {
-            String rootTraceId = TraceIdGenerator.generateRoot();
+            final String rootTraceId = TraceIdGenerator.generateRoot();
             builder.header(TraceIdGenerator.TRACE_ID_HEADER, rootTraceId);
             log.warn("JDK HttpClient 调用上下文丢失，已生成新根 TraceId: {}", rootTraceId);
         }

@@ -8,6 +8,7 @@ import com.youyu.framework.context.UserInfo;
 import com.youyu.framework.logging.rest.Logs;
 import com.youyu.framework.context.web.util.TraceIdGenerator;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.NullMarked;
 import org.reactivestreams.Publisher;
 import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Value;
@@ -72,6 +73,7 @@ public class GatewayLogFilter implements GlobalFilter, Ordered {
 
 	private static final String BODY_DISABLED = "[BODY DISABLED]";
 
+	@NullMarked
 	@Override
 	public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
 		final long startTime = System.currentTimeMillis();
@@ -101,13 +103,13 @@ public class GatewayLogFilter implements GlobalFilter, Ordered {
 		// 2. 检查是否启用日志功能（快速失败，避免不必要的开销）
 		if (!enabled) {
 			return chain.filter(exchange)
-					.doFinally(signalType -> MDC.clear()); // 即使不记录日志也要清理 MDC
+					.doFinally(_ -> MDC.clear()); // 即使不记录日志也要清理 MDC
 		}
 
 		// 3. 采样判断（减少日志量，降低性能影响）
 		if (sampleRate < 1.0 && Math.random() > sampleRate) {
 			return chain.filter(exchange)
-					.doFinally(signalType -> MDC.clear()); // 采样过滤的请求也要清理 MDC
+					.doFinally(_ -> MDC.clear()); // 采样过滤的请求也要清理 MDC
 		}
 
 		final String uri = request.getURI().getPath();
@@ -130,8 +132,7 @@ public class GatewayLogFilter implements GlobalFilter, Ordered {
 		ServerHttpResponseDecorator decoratedResponse = new ServerHttpResponseDecorator(originalResponse) {
 			@Override
 			public Mono<Void> writeWith(Publisher<? extends DataBuffer> body) {
-				if (body instanceof Flux) {
-					Flux<? extends DataBuffer> fluxBody = (Flux<? extends DataBuffer>) body;
+				if (body instanceof Flux<? extends DataBuffer> fluxBody) {
 
 					return super.writeWith(fluxBody.map(dataBuffer -> {
 						// 保存状态码（只设置一次）
@@ -140,7 +141,7 @@ public class GatewayLogFilter implements GlobalFilter, Ordered {
 							// 设置 TraceId 到响应头（只设置一次）
 							getHeaders().set(TraceIdGenerator.TRACE_ID_HEADER, finalTraceId);
 						}
-					
+
 						// 只有在启用响应体记录时才读取内容
 						if (bodyEnabled) {
 							byte[] content = new byte[dataBuffer.readableByteCount()];
@@ -193,7 +194,7 @@ public class GatewayLogFilter implements GlobalFilter, Ordered {
 								null, clientIp, startTime, useTimeMs, finalStatusCode, finalTraceId, error)
 					).then(Mono.error(error)); // 重新抛出异常，保持原有行为
 				})
-				.doFinally(signalType -> {
+				.doFinally(_ -> {
 					// 清理 MDC（此 Filter 负责 MDC 的完整生命周期）
 					MDC.clear();
 				});
@@ -320,7 +321,7 @@ public class GatewayLogFilter implements GlobalFilter, Ordered {
 				}
 				// 保留第一个值（大多数头只有一个值）
 				if (!values.isEmpty()) {
-					headersJson.put(name, values.get(0));
+					headersJson.put(name, values.getFirst());
 				}
 			});
 
