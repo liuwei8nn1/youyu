@@ -3,7 +3,7 @@ package com.youyu.framework.cache.sync.alert;
 /**
  * 缓存同步告警处理器接口
  * 接入方可以实现此接口来自定义告警渠道（钉钉、企业微信、邮件等）
- * 
+ * <p>
  * 使用示例：
  * <pre>{@code
  * @Component

@@ -107,7 +107,7 @@ mq:
 @Service
 public class OrderService {
   
-    @Autowired
+    @Resource
     private ReliableMessageProducer messageProducer;
   
     public void createOrder(Order order) {
@@ -137,7 +137,7 @@ public class OrderService {
 @Component
 public class MqCompensationTask {
   
-    @Autowired
+    @Resource
     private MessageCompensationService compensationService;
   
     /**
@@ -156,7 +156,7 @@ public class MqCompensationTask {
 @Component
 public class MqCompensationJob {
   
-    @Autowired
+    @Resource
     private MessageCompensationService compensationService;
   
     @XxlJob("mqCompensationJob")
@@ -173,7 +173,7 @@ public class MqCompensationJob {
 @RequestMapping("/admin/mq-compensation")
 public class MqCompensationController {
   
-    @Autowired
+    @Resource
     private MessageCompensationService compensationService;
   
     @PostMapping("/execute")
@@ -196,7 +196,7 @@ public class MqCompensationController {
 @Repository
 public class CustomMessageCompensationRepository implements MessageCompensationRepository {
   
-    @Autowired
+    @Resource
     private CustomMapper customMapper;
   
     @Override
@@ -270,10 +270,10 @@ messageProducer.sendAsync(
 @Component
 public class MqCompensationTask {
   
-    @Autowired
+    @Resource
     private MessageCompensationService compensationService;
   
-    @Autowired
+    @Resource
     private RedissonClient redissonClient;
   
     @Scheduled(fixedRate = 60 * 1000)
@@ -391,7 +391,7 @@ A: 影响很小：
 ┌─────────────────────────────────────────────────────────┐
 │  业务代码注入                                             │
 │  - private final ReliableMessageProducer producer;      │
-│  - 不需要 @Autowired(required = false)                   │
+│  - 不需要 @Resource(required = false)                   │
 │  - 保证一定有值（真实或 Mock）                             │
 └─────────────────────────────────────────────────────────┘
 ```
@@ -474,7 +474,7 @@ spring:
 @Service
 public class SeckillOrderService {
 
-    @Autowired
+    @Resource
     private SeckillOrderMessageProducer messageProducer;
 
     public void createSeckillOrder(SeckillOrder order) {

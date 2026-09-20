@@ -271,7 +271,7 @@ interfaces → application → domain ← infrastructure
 |----|----------|----------|------|
 | Interfaces | `*Controller` / `*VO` / `*Request` / `*Listener` / `*Task` | `@RestController` `@RequestMapping` | `OrderController` |
 | Application | `*ApplicationService` / `*DTO` | `@Service` `@Transactional` | `OrderApplicationService` |
-| Domain | `*Aggregate` / `*Entity` / `*DomainService` / `*Repository` | 无（纯净） | `OrderAggregate` / `OrderRepository` |
+| Domain | 领域模型（无后缀） / `*DomainService` / `*Repository` | 无（纯净） | `Order` / `OrderRepository` |
 | Infrastructure | `*RepositoryImpl` / `*Mapper` / `*DO` | `@Mapper` `@Component` | `OrderRepositoryImpl` / `OrderDO` |
 
 ### 分层协作时序（概念示例）

@@ -18,28 +18,22 @@ public class DefaultCacheSyncAlertHandler implements CacheSyncAlertHandler {
         String logMessage = event.buildLogMessage();
         
         switch (event.getLevel()) {
-            case INFO:
-                logger.info(logMessage);
-                break;
-            case WARN:
-                logger.warn(logMessage);
-                break;
-            case ERROR:
+	        case WARN -> logger.warn(logMessage);
+            case ERROR -> {
                 if (event.getException() != null) {
                     logger.error(logMessage, event.getException());
                 } else {
                     logger.error(logMessage);
                 }
-                break;
-            case CRITICAL:
+            }
+            case CRITICAL -> {
                 if (event.getException() != null) {
                     logger.error("[CRITICAL ALERT] " + logMessage, event.getException());
                 } else {
                     logger.error("[CRITICAL ALERT] " + logMessage);
                 }
-                break;
-            default:
-                logger.info(logMessage);
+            }
+            default -> logger.info(logMessage);
         }
     }
 

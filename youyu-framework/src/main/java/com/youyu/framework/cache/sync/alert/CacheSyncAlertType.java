@@ -1,10 +1,13 @@
 package com.youyu.framework.cache.sync.alert;
 
+import lombok.Getter;
+
 /**
  * 告警类型枚举
  * 定义缓存同步过程中可能发生的各种告警场景
  * 每个类型都有默认的告警级别，接入方可以根据需要自定义
  */
+@Getter
 public enum CacheSyncAlertType {
     
     /**
@@ -57,8 +60,5 @@ public enum CacheSyncAlertType {
     CacheSyncAlertType(CacheSyncAlertLevel defaultLevel) {
         this.defaultLevel = defaultLevel;
     }
-    
-    public CacheSyncAlertLevel getDefaultLevel() {
-        return defaultLevel;
-    }
+
 }

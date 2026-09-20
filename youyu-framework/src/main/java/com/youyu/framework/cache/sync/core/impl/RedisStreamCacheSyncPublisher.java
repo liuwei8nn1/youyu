@@ -120,6 +120,8 @@ public class RedisStreamCacheSyncPublisher implements CacheSyncPublisher, Dispos
 		String delayStr = message.get(InternalMessage.DELAY);
 		if (delayStr != null) {
 			long delay = Long.parseLong(delayStr);
+			// 就算是延时消息，也要先立即清理次缓存，延时处理是为了处理极端的并发
+			cacheClean(RedisKeys.calcStreamKey(properties.getPrefixKey()), message);
 			if (delay > 0) {
 				// 计算到期时间
 				long expireTime = System.currentTimeMillis() + delay;

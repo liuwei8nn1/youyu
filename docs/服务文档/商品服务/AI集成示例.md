@@ -74,7 +74,7 @@ public class ProductDescriptionPolishService {
 在 `ProductController` 中添加：
 
 ```java
-@Autowired
+@Resource
 private ProductDescriptionPolishService polishService;
 
 /**
