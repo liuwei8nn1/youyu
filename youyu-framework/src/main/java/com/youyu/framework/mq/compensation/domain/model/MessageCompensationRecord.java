@@ -15,6 +15,13 @@ import java.util.Objects;
  * 1. 记录发送失败的 MQ 消息
  * 2. 跟踪重试次数和状态
  * 3. 支持指数退避重试策略
+ * <p>
+ * 状态流转：
+ * <pre>
+ * 0 待处理 ──被补偿任务取走── 1 处理中 ──重发成功── 2 成功（终态）
+ *                ▲                        └──重发失败──┬─ 未达上限 → 回到 0（退避后重试）
+ *                └──── 处理中超时回收 ────────────────┘─ 已达上限 → 3 失败（终态，需人工介入）
+ * </pre>
  */
 @Data
 public class MessageCompensationRecord {
@@ -142,7 +149,10 @@ public class MessageCompensationRecord {
     }
 
     /**
-     * 标记为失败
+     * 标记为失败（终态，需人工介入）
+     * <p>
+     * 注意：状态为 3 的记录不在补偿任务的扫描范围内，
+     * 只能由运维修改状态（或调用运维入口的重置操作）才会重新被重试。
      *
      * @param errorMessage 错误信息
      */
@@ -153,9 +163,30 @@ public class MessageCompensationRecord {
     }
 
     /**
+     * 标记为"等待下一次重试"（保持待处理状态）
+     * <p>
+     * 与 {@link #markAsFailed(String)} 的区别：
+     * - 本方法只记录错误信息，status 仍为 0（待处理），因此会被下一轮补偿任务重新扫到
+     * - 配合 {@link #increaseRetryCount(int)} 设置的 next_retry_time 实现指数退避
+     * <p>
+     * 为什么必须有这个方法：扫描条件只取 status=0，若重试失败就无条件置为 3，
+     * 则一进入失败分支就再也不会被扫到，最大重试次数与退避策略均会失效。
+     *
+     * @param errorMessage 错误信息
+     */
+    public void markAsRetrying(String errorMessage) {
+        this.status = Status.PENDING.getValue();
+        this.errorMessage = errorMessage;
+        this.updateTime = LocalDateTime.now();
+    }
+
+    /**
      * 增加重试次数并计算下次重试时间（指数退避）
      * <p>
      * 重试间隔：60s, 120s, 240s, 480s, ...
+     * <p>
+     * 调用后必须保持 status=0（参见 {@link #markAsRetrying(String)}），
+     * 否则 next_retry_time 到点也不会被扫描 SQL 取到。
      */
     public void increaseRetryCount(int baseIntervalSeconds) {
         this.retryCount++;

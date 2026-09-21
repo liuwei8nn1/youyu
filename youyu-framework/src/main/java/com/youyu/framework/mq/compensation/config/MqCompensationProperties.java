@@ -6,20 +6,32 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 /**
  * MQ 消息补偿配置属性
  * <p>
+ * 注意：本机制只提供能力 Bean（仓储 / 应用服务 / 可靠生产者 / 定时任务），
+ * 不提供任何 HTTP 入口；需要管理页面时由业务自己写 Controller 注入这些 Bean。
+ * <p>
  * 配置示例：
  * <pre>
  * mq:
  *   compensation:
- *     enabled: true
+ *     enabled: true                       # 总开关（默认 true）
  *     table-name: mq_message_compensation
  *     max-retry-count: 3
  *     retry-interval-seconds: 60
  *     batch-size: 100
+ *     processing-timeout-seconds: 300    # "处理中"记录的超时回收阈值
+ *     schedule:
+ *       enabled: false                    # 内置定时任务（默认 false，需显式开 true）
+ *       fixed-rate-ms: 60000
+ *       initial-delay-ms: 30000
+ *       lock-lease-seconds: 300
  * </pre>
  */
 @Data
 @ConfigurationProperties(prefix = "mq.compensation")
 public class MqCompensationProperties {
+
+    /** 是否启用 MQ 补偿机制（默认 true，关闭后 Repository/Service/Producer 均不装配） */
+    private boolean enabled = true;
 
     /** 表名（默认 mq_message_compensation） */
     private String tableName = "mq_message_compensation";
@@ -27,9 +39,61 @@ public class MqCompensationProperties {
     /** 最大重试次数（默认3次） */
     private int maxRetryCount = 3;
 
-    /** 重试间隔（秒，默认60秒） */
+    /** 重试间隔基准值（秒，默认60秒），第 n 次重试间隔为 base * 2^(n-1) */
     private int retryIntervalSeconds = 60;
 
     /** 每次批量处理的记录数（默认100条） */
     private int batchSize = 100;
+
+    /**
+     * "处理中"（status=1）记录的超时回收阈值（秒，默认300秒）
+     * <p>
+     * 补偿任务取走记录后会先置为"处理中"，若此期间进程崩溃/重启，
+     * 记录会永久停留在 status=1。超过该阈值的记录会被重新纳入扫描范围。
+     * 设为 0 或负数表示不回收。
+     */
+    private int processingTimeoutSeconds = 300;
+
+    /** 定时补偿任务配置 */
+    private Schedule schedule = new Schedule();
+
+    /**
+     * 定时补偿任务配置
+     * <p>
+     * 说明：fixed-rate-ms / initial-delay-ms 是通过 {@code @Scheduled} 的占位符直接读取的，
+     * 因此必须使用配置 key 原值（不能用 SpEL 计算）。
+     */
+    @Data
+    public static class Schedule {
+
+        /**
+         * 是否装配框架内置的定时补偿任务（默认 <b>false</b>）
+         * <p>
+         * 故意默认关闭：内置任务依赖 {@link com.youyu.framework.cache.lock.DistributedLock}
+         * 保证多实例只跑一个，而未引入 Redis 的服务没有这个 Bean，
+         * 一旦默认开启就是“每台实例各自重发”的隐藏风险；
+         * 同时开启后才会引入 {@code @EnableScheduling}，默认关也避免替业务打开全局调度。
+         * <p>
+         * 不开启时的等价做法：自己注入 {@code MessageCompensationService.execute()}
+         * 交给 XXL-Job 等分布式调度，或写一行 @Scheduled 并自行保证单实例执行。
+         */
+        private boolean enabled = false;
+
+        /** 补偿任务执行间隔（毫秒，默认 60000） */
+        private long fixedRateMs = 60_000L;
+
+        /** 应用启动后首次执行的延迟（毫秒，默认 30000，避开启动高峰） */
+        private long initialDelayMs = 30_000L;
+
+        /**
+         * 分布式锁租约时长（秒，默认 <b>0 = 不指定租约，交给 Redisson watchdog 自动续期</b>）
+         * <p>
+         * &lt;=0（推荐）：单轮耗时多长都不会中途丢锁；进程崩溃或被杀后 watchdog 停止续期，
+         * 锁在 Redisson 的 {@code lockWatchdogTimeout}（默认 30s）后自然释放，不会死锁。
+         * <p>
+         * &gt;0：固定租约，到期立即释放（进程“僵而不死”时占用时长可控），
+         * 但必须大于单轮补偿最坏耗时（约 {@code batchSize * 发送超时}），否则其他实例会与你并发。
+         */
+        private long lockLeaseSeconds = 0L;
+    }
 }

@@ -1,11 +1,15 @@
 package com.youyu.starter.autoconfigure.mq;
 
+import com.youyu.framework.cache.lock.DistributedLock;
 import com.youyu.framework.mq.compensation.application.provider.ReliableMessageProducer;
 import com.youyu.framework.mq.compensation.application.service.MessageCompensationService;
 import com.youyu.framework.mq.compensation.config.MqCompensationProperties;
 import com.youyu.framework.mq.compensation.domain.repository.MessageCompensationRepository;
 import com.youyu.framework.mq.compensation.infrastructure.persistence.repository.JdbcMessageCompensationRepository;
+import com.youyu.framework.mq.compensation.infrastructure.task.MqCompensationTask;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.rocketmq.spring.core.RocketMQTemplate;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfigureAfter;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
@@ -14,18 +18,40 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
 /**
  * MQ 补偿机制自动配置
  * <p>
- * 职责：
- * 1. 自动配置 MQ 补偿相关的 Bean
- * 2. 提供默认的 Repository 实现（基于 JdbcTemplate）
- * 3. 如果业务方已经定义了某些 Bean，则使用业务方的配置
+ * 职责：只提供能力 Bean，不提供调用入口：
+ * 1. 装配补偿仓储（默认同时实现运维扩展接口 {@code MessageCompensationAdminRepository}）、
+ *    补偿应用服务与可靠生产者；
+ * 2. 定时重发任务 {@link MqCompensationTask} 默认不装配，需显式
+ *    {@code mq.compensation.schedule.enabled=true} 才开启（同时才引入 {@link EnableScheduling}）。
+ *    为什么要显式开：没引入 Redis（无 {@link DistributedLock}）时，多实例各自跑 {@code @Scheduled}
+ *    会重复重发；宁可让人主动选一次，也不要“看不见的定时任务”在生产环境默默跑。
+ * 3. 不提供任何 HTTP 入口：统计/分页查询/手动重发/重置都是普通 Bean 方法，
+ *    需要管理页面时由业务自己写 Controller 包一层（鉴权、菜单、路由权限均属业务职责）；
+ * 4. 业务方已定义的 Bean 优先，允许逐项替换（Repository / Producer / 整体关闭）。
+ * <p>
+ * 装配条件：
+ * <ul>
+ *   <li>类路径存在 {@link RocketMQTemplate}（网关等不依赖 MQ 的服务不会装配任何东西）</li>
+ *   <li>{@code mq.compensation.enabled=true}（默认 true）</li>
+ *   <li>需要 {@link JdbcTemplate}，即集成方提供了 DataSource，且库里已建补偿表</li>
+ * </ul>
+ * <p>
+ * 关于 {@code @ConditionalOnBean}：只能出现在自动配置类中（本类满足），且只能用来判断
+ * <b>其他自动配置 / 业务配置</b> 提供的 Bean（如 {@link RocketMQTemplate}）；
+ * 本类内部 Bean 之间的依赖一律用 {@link ObjectProvider} 在方法体内判空，
+ * 不把正确性押在 {@code @Bean} 方法的声明顺序上。
  */
-@Configuration
+@Configuration(proxyBeanMethods = false)
+@Slf4j
 @ConditionalOnClass(RocketMQTemplate.class)
+@ConditionalOnProperty(name = "mq.compensation.enabled", havingValue = "true", matchIfMissing = true)
 @EnableConfigurationProperties(MqCompensationProperties.class)
 @AutoConfigureAfter({
         org.apache.rocketmq.spring.autoconfigure.RocketMQAutoConfiguration.class,
@@ -34,16 +60,17 @@ import org.springframework.jdbc.core.JdbcTemplate;
 public class MqCompensationAutoConfiguration {
 
     /**
-     * 自动配置默认的 Repository 实现
+     * 自动配置默认的 Repository 实现（JdbcTemplate）
      * <p>
      * 注意：
      * 1. 只有在业务方没有自定义 Repository 时才创建
-     * 2. 基于 JdbcTemplate 实现
+     * 2. 返回具体类型，使 {@code MessageCompensationAdminRepository}（统计/分页查询/重置）
+     *    也能按接口类型被业务 Controller 注入；若返回接口类型，就只能注入到主接口
      * 3. 支持通过配置文件自定义表名
      */
     @Bean
     @ConditionalOnMissingBean(MessageCompensationRepository.class)
-    public MessageCompensationRepository messageCompensationRepository(
+    public JdbcMessageCompensationRepository messageCompensationRepository(
             JdbcTemplate jdbcTemplate,
             MqCompensationProperties properties) {
         return new JdbcMessageCompensationRepository(jdbcTemplate, properties.getTableName());
@@ -52,9 +79,7 @@ public class MqCompensationAutoConfiguration {
     /**
      * 自动配置补偿服务
      * <p>
-     * 注意：
-     * 1. 需要 RocketMQTemplate 存在时才创建
-     * 2. 分布式环境下，建议外部调用方使用分布式锁保证单实例执行
+     * 注意：需要 RocketMQTemplate 存在时才创建
      */
     @Bean
     @ConditionalOnMissingBean(MessageCompensationService.class)
@@ -79,5 +104,49 @@ public class MqCompensationAutoConfiguration {
             MessageCompensationRepository repository,
             MqCompensationProperties properties) {
         return new ReliableMessageProducer(rocketMQTemplate, repository, properties);
+    }
+
+    /**
+     * 装配定时补偿任务（默认关闭，需显式开启）
+     * <p>
+     * 不用 {@code @ConditionalOnBean(MessageCompensationService.class)}：被条件引用的 Bean
+     * 必须在本方法之前已完成定义注册，同类 {@code @Bean} 之间只靠声明顺序保证，太脆弱；
+     * 改为运行时从 {@link ObjectProvider} 取，取不到就不装配。
+     * <p>
+     * 不开启时的替代做法：自己注入 {@link MessageCompensationService#execute()}
+     * 交给 XXL-Job 等分布式调度（由调度平台保证单实例执行）。
+     */
+    @Bean
+    @ConditionalOnMissingBean(MqCompensationTask.class)
+    @ConditionalOnProperty(name = "mq.compensation.schedule.enabled", havingValue = "true")
+    public MqCompensationTask mqCompensationTask(
+            ObjectProvider<MessageCompensationService> serviceProvider,
+            MqCompensationProperties properties,
+            ObjectProvider<DistributedLock> distributedLockProvider,
+            Environment environment) {
+        MessageCompensationService compensationService = serviceProvider.getIfUnique();
+        if (compensationService == null) {
+            // 例如没有 RocketMQTemplate，补偿服务未装配；返回 null 则本 Bean 不注册，@Scheduled 也不会生效
+            log.warn("已开启 mq.compensation.schedule.enabled，但未找到 MessageCompensationService，"
+                    + "定时补偿任务本次不装配，请确认 MQ 与补偿仓储已正常启用");
+            return null;
+        }
+
+        // 锁 Key 必须带应用名：多个微服务共用同一个 Redis 时不能互相阻塞
+        String applicationName = environment.getProperty("spring.application.name", "youyu");
+        String lockKey = "yy:mq:compensation:%s:%s".formatted(applicationName, properties.getTableName());
+        return new MqCompensationTask(compensationService, properties, distributedLockProvider, lockKey);
+    }
+
+    /**
+     * 为定时补偿任务开启 Spring 调度能力
+     * <p>
+     * Spring Boot 不会自动处理 {@code @Scheduled}，必须有 {@link EnableScheduling}。
+     * 该开关与内置任务条件完全一致：没开内置任务，就不会给业务引入全局调度能力。
+     */
+    @Configuration(proxyBeanMethods = false)
+    @EnableScheduling
+    @ConditionalOnProperty(name = "mq.compensation.schedule.enabled", havingValue = "true")
+    static class MqCompensationSchedulingConfiguration {
     }
 }

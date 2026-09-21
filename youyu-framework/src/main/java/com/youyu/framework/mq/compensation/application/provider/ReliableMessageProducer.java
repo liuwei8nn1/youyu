@@ -21,7 +21,8 @@ import org.springframework.messaging.support.MessageBuilder;
  * 3. 保证消息最终一致性
  * <p>
  * 使用建议：
- * - 高并发场景：使用 {@link #sendAsync(String, String, String, String, Consumer)} 异步发送，性能更优
+ * - 高并发场景：{@link #sendAsync(String, String, String, String)} 异步发送，性能更优；
+ *   需要处理“连补偿表也写不进去”的兜底场景时，用带 Consumer 回调的重载
  * - 低并发/强实时场景：使用 {@link #sendSync(String, String, String, String)} 同步发送
  * <p>
  * 使用示例：
@@ -70,7 +71,7 @@ public class ReliableMessageProducer {
      * - 阻塞等待发送结果
      * - 适合低并发或对实时性要求高的场景
      * <p>
-     * 如果发送失败，会自动记录到补偿表，由定时任务重试
+     * 发送失败时会自动记录到补偿表，等待重发（重发需显式开启触发方式）
      *
      * @param topic       Topic
      * @param tag         Tag（可为 null）
@@ -88,7 +89,7 @@ public class ReliableMessageProducer {
      * - 阻塞等待发送结果
      * - 失败时通过回调通知业务方
      * <p>
-     * 如果发送失败且未提供回调，会抛出异常
+     * 发送本身失败不会抛出异常（已落补偿表）；若连补偿表也写入失败且未提供回调，则抛出异常
      *
      * @param topic              Topic
      * @param tag                Tag（可为 null）
@@ -128,12 +129,28 @@ public class ReliableMessageProducer {
      * - 不阻塞主线程，性能更优
      * - 适合高并发场景
      * <p>
-     * 如果发送失败，会自动记录到补偿表，由定时任务重试
+     * 发送失败时会自动记录到补偿表，等待重发（重发需显式开启触发方式）
      *
      * @param topic       Topic
      * @param tag         Tag（可为 null）
      * @param messageId   消息ID（业务唯一标识）
      * @param messageBody 消息体（JSON字符串）
+     */
+    public void sendAsync(String topic, String tag, String messageId, String messageBody) {
+        sendAsync(topic, tag, messageId, messageBody, null);
+    }
+
+    /**
+     * 异步发送消息（带 Tag 与失败回调）
+     * <p>
+     * 如果发送失败且需要自定义"补偿表也写不进去"的兜底处理，用这个重载；
+     * 否则优先用 {@link #sendAsync(String, String, String, String)}。
+     *
+     * @param topic            Topic
+     * @param tag              Tag（可为 null）
+     * @param messageId        消息ID（业务唯一标识）
+     * @param messageBody      消息体（JSON字符串）
+     * @param saveFailConsumer 保存到补偿表失败时的回调（可为 null）
      */
     public void sendAsync(String topic, String tag, String messageId, String messageBody, Consumer<SendFail> saveFailConsumer) {
         String destination = topic;
@@ -279,7 +296,7 @@ public class ReliableMessageProducer {
      * 1=1s, 2=5s, 3=10s, 4=30s, 5=1m, 6=2m, 7=3m, 8=4m, 9=5m, 10=6m,
      * 11=7m, 12=8m, 13=9m, 14=10m, 15=20m, 16=30m, 17=1h, 18=2h
      * <p>
-     * 如果发送失败，会自动记录到补偿表，由定时任务重试
+     * 发送失败时会自动记录到补偿表，等待重发（重发需显式开启触发方式）
      *
      * @param topic       Topic
      * @param tag         Tag（可为 null）
@@ -303,7 +320,7 @@ public class ReliableMessageProducer {
      * 1=1s, 2=5s, 3=10s, 4=30s, 5=1m, 6=2m, 7=3m, 8=4m, 9=5m, 10=6m,
      * 11=7m, 12=8m, 13=9m, 14=10m, 15=20m, 16=30m, 17=1h, 18=2h
      * <p>
-     * 如果发送失败且未提供回调，会抛出异常
+     * 发送本身失败不会抛出异常（已落补偿表）；若连补偿表也写入失败且未提供回调，则抛出异常
      *
      * @param topic              Topic
      * @param tag                Tag（可为 null）

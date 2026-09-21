@@ -2,15 +2,34 @@
 
 ## 一、功能说明
 
-MQ 消息补偿机制用于保证消息的最终一致性，当 MQ 消息发送失败时，自动记录到数据库补偿表，由定时任务重试发送。
+MQ 消息补偿机制用于保证消息的最终一致性：当 MQ 消息**发送失败**时，自动记录到数据库补偿表，再由定时任务扫描并重发（重发**需显式开启**，见「二.5」）。
+
+一句话记住它的边界：**落库是自动的，重发是需要你显式开启的，而框架不给你做页面**——只有"发送抛异常"才会落库（边界见「五、能力边界」）。
+
+> **设计取向：只提供能力 Bean，不提供调用入口**。定时重发默认不跑（需一行配置显式开启），
+> 统计/查询/重置都只能注入 Bean 调用，管理页面由业务自己写 Controller 包一层。
+> 为什么不"太智能"：见「二.5」开头。
+
+> **能力现状**（与代码逐条核对）
+
+| 能力 | 由谁提供 | 是否开箱可用 | 说明 |
+|------|------------|------------|------|
+| 发送失败自动落补偿表 | `ReliableMessageProducer`（framework） | ✅ 是 | 注入即用，无需额外配置 |
+| 定时扫描并重发 | `MqCompensationTask`（framework）+ starter 装配 | ⚠️ 需显式开启 | `mq.compensation.schedule.enabled=true` 才装配；**默认 false**，不写这行配置就不会自动重发 |
+| 多次重试 + 指数退避 | `MessageCompensationService` | ✅ 是 | 重发失败留在 `status=0` 并退避（60s→120s→240s），达上限才转 `3` |
+| 多实例不重复重发 | `DistributedLock`（有 Redis 即存在）+ 逐条 CAS 抢占 | ⚠️ 随内置任务 | 锁只决定“谁来跑这一轮”（不传租约，watchdog 自动续期）；每条记录处理前还会用 `UPDATE ... WHERE id = ? AND status = ?` 抢一次，两个实例同时在跑也只重发一次；锁 Key 含应用名，服务间互不阻塞；**无 Redis 时每台实例各自扫描**（靠抢占兜住重复），任务会打一条 warn 提醒 |
+| "处理中"崩溃回收 | 扫描 SQL + `processing-timeout-seconds` | ✅ 是 | 默认 300s 未结束的 `status=1` 重新纳入扫描 |
+| 总开关 | `mq.compensation.enabled`（默认 true） | ✅ 是 | 置 false 后 Repository/Service/Producer/任务全部不装配 |
+| 运维能力（统计 / 分页查询 / 手动补偿 / 重置） | `MessageCompensationAdminRepository` + `MessageCompensationService.execute()` | ⚠️ 只是 Bean | **框架不内置 HTTP 入口**，需要页面请自己写 Controller 包一层（见「二.5 方式3」） |
+| 事务级可靠（Transactional Outbox） | ❌ 不提供 | — | 本机制不救"消息发出但本地事务回滚"，见「五、能力边界」 |
 
 ### 核心特性
 
-1. **可靠消息发送**：提供 `ReliableMessageProducer`，支持同步/异步发送，失败自动记录补偿表
-2. **自动补偿**：提供 `MessageCompensationService`，定时扫描补偿表并重试发送
-3. **指数退避**：重试间隔采用指数退避策略（60s, 120s, 240s, 480s...）
-4. **灵活配置**：支持自定义表名、重试次数、重试间隔等
-5. **轻量级依赖**：基于 JdbcTemplate 实现，不强制依赖 MyBatis-Plus
+1. **可靠消息发送**：`ReliableMessageProducer` 支持同步/异步/延时发送，**发送失败时**自动记录补偿表
+2. **重发要显式开启**：框架提供 `MqCompensationTask`（含 `@Scheduled` 与分布式锁），但**默认不装配**；要么写一行 `mq.compensation.schedule.enabled=true`，要么自己注入 `MessageCompensationService` 接 XXL-Job
+3. **重试策略可配**：表名、最大重试次数、退避基准值、批大小、扫描间隔、回收阈值均可配；退避按 `base * 2^(n-1)` 递增
+4. **可观测与可运维**：`MessageCompensationService.execute()` 返回本轮执行结果；统计 / 分页查询 / 重置以 `MessageCompensationAdminRepository` Bean 提供，要页面自己包 Controller
+5. **轻量级依赖**：基于 JdbcTemplate 实现，不强制依赖 MyBatis-Plus；因此**依赖集成方提供 DataSource**
 
 ---
 
@@ -28,17 +47,23 @@ CREATE TABLE IF NOT EXISTS `mq_message_compensation` (
     `message_body` TEXT NOT NULL COMMENT '消息体（JSON字符串）',
     `retry_count` INT NOT NULL DEFAULT 0 COMMENT '重试次数',
     `max_retry_count` INT NOT NULL DEFAULT 3 COMMENT '最大重试次数',
-    `status` TINYINT NOT NULL DEFAULT 0 COMMENT '状态: 0-待处理, 1-处理中, 2-成功, 3-失败',
+    `status` TINYINT NOT NULL DEFAULT 0 COMMENT '状态: 0-待处理, 1-处理中, 2-成功, 3-失败(需人工介入)',
     `error_message` TEXT DEFAULT NULL COMMENT '错误信息',
     `next_retry_time` DATETIME DEFAULT NULL COMMENT '下次重试时间',
     `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (`id`),
-    KEY `idx_status` (`status`),
-    KEY `idx_next_retry_time` (`next_retry_time`)
+    KEY `idx_status_next_retry_time` (`status`, `next_retry_time`),
+    KEY `idx_status_update_time` (`status`, `update_time`),
+    KEY `idx_message_id` (`message_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='MQ消息补偿表';
--- -- UNIQUE KEY `uk_message_id_topic_tag` (`message_id`, `topic`, `tag`), 可以根据业务需求添加
 ```
+
+**建表注意（容易踩）：**
+
+- 补偿表走 `JdbcTemplate`，用的是**集成方服务自己的数据源**。哪个服务会用到 `ReliableMessageProducer`，就必须在**哪个服务的库**里建这张表，否则发送失败时会因表不存在而抛异常（消息 + 补偿记录双丢）。
+- 索引使用**联合索引**：扫描条件是 `(status=0 AND next_retry_time<=now) OR (status=1 AND update_time<=now-阈值)`，两个分支各用一个联合索引才能走 index merge（脚本已按此建好）。
+- 唯一索引 `uk_message_id_topic_tag` 仍是**可选**（脚本里注释着）。注意 `tag` 为 NULL 时 MySQL 认为 NULL 互不相等，唯一约束会失效，因此只有保证 tag 非空才建议放开；**默认语义是"至少一次投递"，消费端必须自己做幂等**（见「五、能力边界」）。
 
 ### 2. 添加依赖
 
@@ -56,14 +81,24 @@ CREATE TABLE IF NOT EXISTS `mq_message_compensation` (
 #### 生产环境配置
 
 ```yaml
-# 启用 MQ 补偿机制
+# 补偿行为配置（对应 MqCompensationProperties，前缀 mq.compensation）
+# 以下全部有默认值，不写也能正常工作；按需覆盖即可
 mq:
   compensation:
-    enabled: true                          # 启用补偿机制
-    table-name: mq_message_compensation    # 补偿表名（可选，默认：mq_message_compensation）
-    max-retry-count: 3                     # 最大重试次数（可选，默认：3）
-    retry-interval-seconds: 60             # 重试间隔秒数（可选，默认：60）
-    batch-size: 100                        # 每次批量处理数量（可选，默认：100）
+    enabled: true                          # 总开关（默认 true），false 时整套 Bean 不装配
+    table-name: mq_message_compensation    # 补偿表名（默认：mq_message_compensation）
+    max-retry-count: 3                     # 最大重试次数（默认：3）
+    retry-interval-seconds: 60             # 重试间隔基准秒数（默认：60），第 n 次为 base * 2^(n-1)
+    batch-size: 100                        # 每次批量处理数量（默认：100）
+    processing-timeout-seconds: 300        # "处理中"记录多久未被完成就重新纳入扫描（默认 300，<=0 关闭回收）
+    schedule:
+      enabled: false                       # 内置定时任务开关（默认 false！要自动重发必须显式写 true）
+      fixed-rate-ms: 60000                 # 扫描间隔（默认 60s）
+      initial-delay-ms: 30000              # 启动后首次延迟（默认 30s，避开启动高峰）
+      lock-lease-seconds: 0                # 锁租约秒数（默认 0 = 不传租约，交给 Redisson watchdog 自动续期）
+
+# 注意：框架**没有任何内置 HTTP 运维入口**，也没有 endpoint.* 配置项。
+# 统计/查询/重置请注入 MessageCompensationAdminRepository，手动补偿请注入 MessageCompensationService。
 
 # RocketMQ 配置
 rocketmq:
@@ -81,25 +116,27 @@ spring:
     password: your_password
 ```
 
+> ⚠️ **`schedule.enabled` 默认是 false**：不显式写 `true`、也不自己接调度时，失败的消息只会躺在补偿表里，不会重发。
+> 这是故意设计的（避开多实例无锁并发重发、不替业务偷开 `@EnableScheduling`），理由见「二.5」。
+>
+> ⚠️ `fixed-rate-ms` / `initial-delay-ms` 是被 `@Scheduled` 以**占位符**方式直接读取的（`mq.compensation.schedule.fixed-rate-ms`），所以改这两个值只能用配置文件原 key，不能通过 Java 对象间接计算。
+
 #### 本地/开发环境配置
 
 ```yaml
-# 禁用 MQ 补偿机制（使用 Mock 实现）
-mq:
-  compensation:
-    enabled: false                         # 禁用补偿机制，使用 Mock 实现
-
-# RocketMQ 可以不配置，框架层会自动提供 Mock RocketMQTemplate
-# rocketmq:
-#   name-server: localhost:9876
+# 本地/开发环境：开启 RocketMQ Mock（Mock 的是 RocketMQTemplate，不是补偿机制）
+rocketmq:
+  mock: true                               # 必须显式设为 true，才会创建 Mock RocketMQTemplate
+#  name-server: 127.0.0.1:9876             # 开启 mock 后无需配置真实地址
 ```
 
-**注意：**
+**注意（与代码核对过）：**
 
-- 本地开发时，不需要配置 `rocketmq.name-server`
-- 框架层会自动创建 Mock `RocketMQTemplate` 和 Mock `ReliableMessageProducer`
-- 所有 MQ 操作只记录日志，不会实际发送消息
-- 业务代码无需修改，直接使用即可
+- Mock 的触发条件是**显式配置 `rocketmq.mock: true`**（`RocketMQMockConfig` 上是 `@ConditionalOnProperty(name = "rocketmq.mock", havingValue = "true")`）。**不是**"不配 name-server 就自动 Mock"——不配又会走真实 RocketMQ 自动配置，生产环境缺少 name-server 会启动失败。
+- 即使配了 `rocketmq.mock: true`，Bean 方法内部还会二次校验当前环境，只有 `local` / `dev` 才返回 Mock 实现，否则抛 `IllegalStateException`。
+- **只有 `RocketMQTemplate` 被 Mock**，没有 "Mock ReliableMessageProducer" 这种东西。`ReliableMessageProducer` / `MessageCompensationService` / `JdbcMessageCompensationRepository` 依然是真实 Bean，只是底下的发送动作变成打日志。
+- 因为 Mock 情况下发送永远"成功"，所以**本地开发永远不会产生补偿记录**，补偿链路必须靠单测或连真实 RocketMQ 时才能验证。
+- 秒杀服务 `application-dev.yml` 里已配 `rocketmq.mock: true`，可作为参照。
 
 ### 4. 注入 ReliableMessageProducer 发送消息
 
@@ -129,60 +166,142 @@ public class OrderService {
 }
 ```
 
-### 5. 创建定时任务执行补偿
+### 5. 补偿是如何被触发的（必读）
 
-#### 方式1：使用 @Scheduled（单机部署）
+> **框架只交付能力 Bean，不替你决定什么时候跑**。重发能力由框架提供（`MqCompensationTask`），
+> 但它**默认关闭**，需要下面三种方式之一自己接上：
 
-```java
-@Component
-public class MqCompensationTask {
-  
-    @Resource
-    private MessageCompensationService compensationService;
-  
-    /**
-     * 每1分钟执行一次补偿任务
-     */
-    @Scheduled(fixedRate = 60 * 1000)
-    public void executeCompensation() {
-        compensationService.execute();
-    }
-}
+为什么不做成"开箱即自动重发"：
+
+1. **并发风险**：内置任务靠 `DistributedLock` 保证多实例只跑一个，而未引入 Redis 的服务根本没这个 Bean。
+   默认开启就等于默认允许"N 个实例去抢同一批消息"（白耗扫描与数据库写），这是很阴的坑；
+2. **偷开全局调度**：`@Scheduled` 必须配合 `@EnableScheduling` 才生效。框架默认开启就意味着替每个服务打开了
+   全局调度能力，会把业务里其它 `@Scheduled` 方法一并激活；
+3. **看不见就不会想**：写一行配置才能开启，开的人就会去读一眼“我该用内置任务还是 XXL-Job”；
+   静默默认开启则没人知道线上有个定时任务在跑。
+
+内置任务（开启后）负责四件容易出错的事：
+
+1. **调度开关**：由自动配置类内部的 `@EnableScheduling` 统一开启，不再依赖各启动类自觉（且只在 `schedule.enabled=true` 时引入）；
+2. **多实例防重**：存在 `DistributedLock` Bean（引入 Redis 即有）时，以 `waitTime=0` 抢锁，抢不到就跳过本轮；锁 Key 为 `yy:mq:compensation:{spring.application.name}:{table-name}`，含应用名因此共用 Redis 的不同服务不会互相阻塞；**没有 `DistributedLock`（或存在多个实现无法定唯一）时首次执行会打一条 warn**提醒多实例风险；
+3. **异常隔离**：一周期内抛出的异常全部兜住并记日志，避免调度线程因一次异常退出后**永久不再执行**；等锁被中断时会**恢复中断标志**，不屏蔽停机信号；
+4. **锁不会中途失效**：默认不传租约，由 Redisson watchdog 自动续期，单轮补偿跑多久锁就持多久（进程崩了 watchdog 停续，锁在 30s 后自然释放）；只有显式配了 `lock-lease-seconds > 0` 才用固定租约，此时单轮耗时达到租约会打一条 warn。
+
+#### 当前项目各服务的实际状态
+
+| 服务 | 是否使用 ReliableMessageProducer | 补偿触发 | 要做什么 |
+|------|------------------------------|----------|----------|
+| youyu-seckill | ✅ 1 个 producer | ⚠️ 默认未开启 | 秒杀库建表 + 开 `schedule.enabled=true`（dev 用 mock 时发送不会失败，无需开） |
+| youyu-order | ✅ 3 个 producer（超时/普通回滚/秒杀回滚） | ⚠️ 默认未开启 | 同上；多实例部署必须确认已引入 Redis |
+| 其他服务 | — | ⚠️ 默认未开启 | 同上，或自己接 XXL-Job |
+
+> 前提检查（两项）：① 该服务的数据库里已建 `mq_message_compensation` 表；② 已选择下面三种触发方式之一。
+
+#### 方式1：一行配置开启内置任务
+
+```yaml
+mq:
+  compensation:
+    schedule:
+      enabled: true        # 装配内置任务 + 开启 @EnableScheduling（多实例请确认已引入 Redis）
 ```
 
-#### 方式2：使用 XXL-Job（分布式部署）
+单实例部署（或确实不介意重复重发）可以直接开；多实例没 Redis 请改用方式2。
+
+#### 方式2：自己接 XXL-Job / 已有定时任务平台（默认状态）
+
+保持 `schedule.enabled=false`（或不写），自己注入 `MessageCompensationService` 调 `execute()`：
 
 ```java
 @Component
 public class MqCompensationJob {
-  
+
     @Resource
     private MessageCompensationService compensationService;
-  
+
     @XxlJob("mqCompensationJob")
     public void execute() {
+        // 返回 CompensationResult(scanned, success, retryScheduled, abandoned)，可直接上报监控
         compensationService.execute();
     }
 }
 ```
 
-#### 方式3：手动触发（HTTP 接口）
+> 注意：`schedule.enabled=false` 时框架**不会**引入 `@EnableScheduling`；如果业务里其它 `@Scheduled` 方法需要生效，请自己在启动类加 `@EnableScheduling`。
+
+#### 方式3：要做管理页面？自己写个 Controller 包一层
+
+框架**不提供**任何 HTTP 入口。
+原因：鉴权、菜单、路由权限、响应包装都是各服务自己的事，放进框架只会变成一个“谁的权限都不对”的中间物。
+框架给的就是四个方法，自己拼 20 行代码：
+
+| 你要做的事 | 注入什么 Bean | 调什么方法 |
+|------------|--------------|------------|
+| 手动跑一轮补偿 | `MessageCompensationService` | `execute()` → `CompensationResult` |
+| 按状态统计 | `MessageCompensationAdminRepository` | `stats()` → `CompensationStats` |
+| 分页/条数查明细 | `MessageCompensationAdminRepository` | `findByStatus(int status, int limit)` |
+| 重置失败记录 | `MessageCompensationAdminRepository` | `requeueFailed(int limit)` |
 
 ```java
 @RestController
-@RequestMapping("/admin/mq-compensation")
-public class MqCompensationController {
-  
+@RequestMapping("/product/mq-compensation")   // 路径、权限码、菜单都按你们服务的规矩来
+public class MqCompensationAdminController {
+
     @Resource
     private MessageCompensationService compensationService;
-  
+    @Resource
+    private MessageCompensationAdminRepository adminRepository;
+
+    @GetMapping("/stats")
+    @PreAuthorize("hasAuthority('product:mq-compensation:view')")   // ← 权限自己接项目的认证体系
+    public Result<CompensationStats> stats() {
+        return Result.success(adminRepository.stats());
+    }
+
+    @GetMapping("/records")
+    @PreAuthorize("hasAuthority('product:mq-compensation:view')")
+    public Result<List<MessageCompensationRecord>> records(@RequestParam(defaultValue = "3") int status,
+                                                           @RequestParam(defaultValue = "20") int limit) {
+        return Result.success(adminRepository.findByStatus(status, Math.min(limit, 500)));
+    }
+
     @PostMapping("/execute")
-    public Result<Void> execute() {
-        compensationService.execute();
-        return Result.success();
+    @PreAuthorize("hasAuthority('product:mq-compensation:ops')")
+    public Result<MessageCompensationService.CompensationResult> execute() {
+        return Result.success(compensationService.execute());
+    }
+
+    @PostMapping("/requeue")
+    @PreAuthorize("hasAuthority('product:mq-compensation:ops')")
+    public Result<Integer> requeue(@RequestParam(defaultValue = "100") int limit) {
+        return Result.success(adminRepository.requeueFailed(Math.min(limit, 500)));
     }
 }
 ```
+
+自己包的时候建议保留三条约束：
+
+- **单条请求限制最大 500 条**，避免误操作引发大面积重发；
+- **返给前端的明细剔掉 `messageBody`**（消息体可能含用户数据），必要时自己写个 View 映射；
+- `requeue` 与 `execute` 是**写操作**，必须接项目现有的权限/审计，不要放在默认路由上。
+
+> 若业务自定义了 `MessageCompensationRepository` 且没实现 `MessageCompensationAdminRepository`，
+> 注入时会提示无此 Bean（主流程不受影响），补上 `implements` 即可。
+
+### 6. 生产端 topic:tag 与消费端 selectorExpression 的对应关系
+
+补偿表里存的是 `topic` + `tag` + `messageBody`，重发时拼成 `destination = topic + ":" + tag`。也就是说：**补偿重发后消息进入的是同一个消费组，只有消费端的订阅表达式不匹配时才会被漏掉**（本项目不会出现，因为 tag 是从表里原样取的）。
+
+| 概念 | 生产端 | 消费端 |
+|------|--------|--------|
+| Topic | `sendAsync(topic, ...)` 的第一个参数 | `@RocketMQMessageListener(topic = "...")` |
+| Tag | 第二个参数，拼在 destination 里（`order-timeout-topic:timeout`）| `selectorExpression = "timeout"` |
+| 含义 | 同一个 topic 下的子分类 | **broker 侧的订阅过滤表达式**，默认 `*`（全部） |
+
+- `selectorExpression` 就是 RocketMQ 的订阅过滤表达式，效果相当于 `WHERE tag IN (...)`；支持多 tag：`"create || cancel"`。
+- 它是 **broker 侧过滤**，不匹配的消息不会推给消费者（不是拉到本地再丢），所以一个 topic 跑多类业务事件是正常做法。
+- 不写 `selectorExpression`（即 `*`）会收到该 topic 下**所有**消息，这时消费端必须自己按消息体里的类型字段分发。
+- 参考实例：[OrderTimeoutMessageProducer](../../youyu-order/youyu-order-impl/src/main/java/com/youyu/order/infrastructure/messaging/OrderTimeoutMessageProducer.java) 发 `order-timeout-topic` + tag `timeout`，[OrderTimeoutConsumer](../../youyu-order/youyu-order-impl/src/main/java/com/youyu/order/interfaces/listener/OrderTimeoutConsumer.java) 用 `selectorExpression = "timeout"` 对上。
 
 ---
 
@@ -195,25 +314,31 @@ public class MqCompensationController {
 ```java
 @Repository
 public class CustomMessageCompensationRepository implements MessageCompensationRepository {
-  
+
     @Resource
     private CustomMapper customMapper;
-  
+
     @Override
     public void save(MessageCompensationRecord record) {
         // 自定义实现
     }
-  
+
     @Override
     public void update(MessageCompensationRecord record) {
         // 自定义实现
     }
-  
+
+    @Override
+    public boolean markAsProcessing(Long id, int expectedStatus) {
+        // 必须是单条带状态条件的 UPDATE，返回“影响行数 > 0”
+        return customMapper.claimById(id, expectedStatus) > 0;
+    }
+
     @Override
     public List<MessageCompensationRecord> findPendingCompensations(int limit) {
         // 自定义实现
     }
-  
+
     @Override
     public MessageCompensationRecord findByMessageId(String messageId) {
         // 自定义实现
@@ -221,7 +346,18 @@ public class CustomMessageCompensationRepository implements MessageCompensationR
 }
 ```
 
-框架会自动检测到自定义的 Bean，不会创建默认的 JdbcTemplate 实现。
+框架检测到自定义 Bean 后不会再创建默认的 JdbcTemplate 实现。几点注意：
+
+1. **`markAsProcessing(id, expectedStatus)` 是并发防重的最后一道屏障，必须真实实现成 CAS**（`UPDATE ... SET status = 1 WHERE id = ? AND status = ?`）。
+   写成“先查后改”或直接 `return true`，多实例下就会同一条消息重发两次。
+2. **扫描条件必须包含“待处理 + 退避到点”**。如果只实现单参的 `findPendingCompensations(int)`，`next_retry_time` 会被忽略，退避形同虚设（可能一秒重发几十次）。补偿服务实际调的是双参重载 `findPendingCompensations(int limit, Duration processingTimeout)`，建议覆写它并保证 SQL 形如：
+   ```sql
+   WHERE (status = 0 AND (next_retry_time IS NULL OR next_retry_time <= now))
+      OR (status = 1 AND update_time <= now - processingTimeout)
+   ```
+3. **不覆写双参重载也可以**：接口给了默认实现（退化为调单参方法），但就丢掉了“处理中超时回收”能力。
+4. **想让自己写的运维 Controller 能用统计/明细/重置，需额外实现 `MessageCompensationAdminRepository`**；不实现不会报错，只是那几个扩展方法取不到 Bean，依然可以用 SQL 处理。
+5. 自定义 Repository 必须是 **`@Component`/`@Repository` 并被扫到**，否则 `@ConditionalOnMissingBean` 依旧会创建默认实现（可能出现两个 Bean）。
 
 ### 2. 自定义表名
 
@@ -232,6 +368,8 @@ mq:
   compensation:
     table-name: my_custom_compensation_table
 ```
+
+表名会直接拼接进 SQL，因此只允许**字母、数字、下划线**；写错（含空格、反引号、分号等）在创建 Bean 时就抛 `IllegalArgumentException`，不会静默把非法字符串带进 SQL。
 
 ### 3. 失败回调处理
 
@@ -257,43 +395,20 @@ messageProducer.sendAsync(
 
 ### 1. 分布式环境下的并发控制
 
-`MessageCompensationService.execute()` 方法使用了 `synchronized` 关键字保证单机线程安全。
+先记住一句：**重发只有在你开了内置任务（或自己接了调度）后才会发生**，`schedule.enabled` 默认 false。
 
-**分布式环境下：**
+开启后有三层保障，无需业务写代码：
 
-- 如果使用 **XXL-Job** 等分布式任务调度框架，由其保证单实例执行
-- 如果使用 **@Scheduled**，建议使用分布式锁（如 Redisson）避免多实例重复执行
+- 单机：`MessageCompensationService.execute()` 用 `synchronized` 保证同一进程内不并发；
+- 多实例：内置 `MqCompensationTask` 使用框架的 `DistributedLock`（有 Redis 即存在）抢锁，`waitTime=0`——抢不到直接放弃本轮而不是排队；不传租约，由 **watchdog 自动续期**（`schedule.lock-lease-seconds` 默认 0），因此不存在“任务还在跑、锁先过期”；
+- 逐条抢占：真正处理每条记录前，先执行一条 `UPDATE ... SET status = 1 WHERE id = ? AND status = ?`，**影响行数为 0 就跳过**。有锁为什么还要这层？锁只能保证“正常情况下只有一个实例在跑”，一旦出现人为并发（多个调度入口、锁被外部释放、显式配了固定租约且已到期），仍靠这个状态条件保证一条记录只重发一次。
 
-示例（使用 Redisson 分布式锁）：
+三个边角情况：
 
-```java
-@Component
-public class MqCompensationTask {
-  
-    @Resource
-    private MessageCompensationService compensationService;
-  
-    @Resource
-    private RedissonClient redissonClient;
-  
-    @Scheduled(fixedRate = 60 * 1000)
-    public void executeCompensation() {
-        RLock lock = redissonClient.getLock("mq-compensation-lock");
-        try {
-            // 尝试获取锁，最多等待1秒，锁自动释放时间60秒
-            if (lock.tryLock(1, 60, TimeUnit.SECONDS)) {
-                compensationService.execute();
-            }
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        } finally {
-            if (lock.isHeldByCurrentThread()) {
-                lock.unlock();
-            }
-        }
-    }
-}
-```
+1. **未引入 Redis**（无 `DistributedLock` Bean）时退化为“每台实例各自扫描”：同一条记录只会被抢到 CAS 的那个实例重发，其余跳过，代价是重复扫描与多一次失败 UPDATE；仍不能保证 0 重复（见「五、能力边界」的回写失败路径），所以**消费端依旧要幂等**。首次执行会打一条 warn 日志提醒。多实例又没 Redis 时，请不要开内置任务，改用方式2 的分布式调度。
+2. **默认不固定租约（watchdog 续期）**，所以不用猜“单轮要跑多久”；但如果把 `lock-lease-seconds` 配成了正数，它必须大于单轮最坏耗时（约 `batch-size × 发送超时`），否则锁会提前失效、其他实例进入（重复重发仍被逐条抢占拦住，代价是白跑一轮扫描）。
+   watchdog 的反面代价：进程“僵而不死”（长 GC 停顿、卡在 socket 读）时会一直续期，锁可能长期被占——真担心这种情况再改回固定租约。
+3. 如果改用 **XXL-Job** 等分布式调度（保持 `schedule.enabled=false`），由其保证单实例执行，不必再加锁；逐条抢占依旧生效。
 
 ### 2. 消息ID的唯一性
 
@@ -303,34 +418,48 @@ public class MqCompensationTask {
 - UUID
 - 业务唯一标识（如订单ID）
 
-### 3. 补偿表索引优化
+### 3. 补偿表索引
 
-补偿表已创建以下索引：
+脚本已按扫描语句创建联合索引：
 
-- `uk_message_id`：唯一索引，防止重复记录
-- `idx_status`：优化状态查询
-- `idx_next_retry_time`：优化重试时间查询
-
-如果查询性能不佳，可以考虑添加联合索引：
-
-```sql
-ALTER TABLE mq_message_compensation 
-ADD INDEX idx_status_next_retry (`status`, `next_retry_time`);
-```
+- `idx_status_next_retry_time (status, next_retry_time)`：覆盖"待处理且到点"分支
+- `idx_status_update_time (status, update_time)`：覆盖"处理中超时回收"分支
+- `idx_message_id (message_id)`：`findByMessageId` 与人工排查用
+- 主键 `id`；`uk_message_id_topic_tag` 仍为可选（脚本里注释着，开启前请读「五、能力边界」的 NULL 陷阱）
 
 ### 4. 监控与告警
 
-建议监控以下指标：
+可直接采集的三个信号：
 
-- 补偿表中待处理记录数量
-- 补偿成功/失败次数
-- 超过最大重试次数的记录数量
+1. **结构化日志**：每轮补偿结束固定输出 `MQ 消息补偿任务完成，总数: n, 成功: n, 待下次重试: n, 需人工介入: n, 已被其他实例抢占: n`；最后一项持续大于 0 说明有多个执行者在跑同一批记录（检查是不是多开了调度入口）；
+2. **统计方法**：注入 `MessageCompensationAdminRepository.stats()`，返回四种状态计数与 `hasManualInterventionNeeded`（要暴露成 HTTP 接口请自己包 Controller，见「二.5 方式3」）；
+3. **自定义调度时**：`execute()` 返回 `CompensationResult`，可直接推给监控。
 
-当出现大量补偿失败时，应及时告警并人工介入。
+建议告警规则：`status=3` 数量 > 0 立即告警；`abandoned`（本轮新增人工介入数）> 0 告警；补偿记录总数持续上涨说明 MQ 长期不可用。
+
+另补一条：**开内置任务后，日志里出现"未检测到唯一的 DistributedLock…每台实例都会扫同一批记录"的 warn 就是一个待处理项**（说明该服务多实例部署却没 Redis）。
+
+当出现大量补偿失败时，先确认 MQ 恢复，再调 `requeueFailed(limit)` 或用 SQL 重置这些记录。
 
 ---
 
-## 五、常见问题
+## 五、能力边界
+
+### 1. 投递语义是"至少一次"
+
+- 并发重发已由逐条抢占（`markAsProcessing` 的 CAS）兜住，但仍有两种重复来源：补偿表没建唯一索引（`uk_message_id_topic_tag` 在脚本里是注释掉的），以及“**MQ 已发送成功、但把状态改成 2 的回写失败**”——记录留在待处理，下一轮还会重发一次。
+- **消费端必须自己按 `messageId` / 业务主键做幂等**。
+- 想放开库级唯一键有两个前提：`tag` 保证非空（MySQL 认为 NULL 互不相等，tag 为 NULL 时唯一约束形同虚设）；能接受重复消息被 `INSERT IGNORE` 静默丢弃。注意唯一索引只能防“落库重复”，防不了上面那种重发。
+
+### 2. 它是"发送失败才落库"的补偿，不是 Transactional Outbox
+
+- `ReliableMessageProducer` 先直接 `syncSend` / `asyncSend`，**只在抛异常时**写补偿表。
+- 它能救"MQ 不可用"，但不救"消息已发出、本地事务却回滚了"，也不救"发送前应用就挂了"。**不要把本机制当作事务性消息使用。**
+- 真正的事务一致性需要 Outbox：事件与业务在**同一本地事务**内写入发件箱表，再由中继（定时轮询 / binlog）投递并标记。该演进与事件总线 `YyEventBus` 合并评估，本版本不做（见 `docs/待办清单.md`）。
+
+---
+
+## 六、常见问题
 
 ### Q1: 为什么不用 MyBatis-Plus？
 
@@ -338,17 +467,39 @@ A: 框架层使用 JdbcTemplate 是为了降低集成方的依赖负担。集成
 
 ### Q2: 补偿任务执行频率多少合适？
 
-A: 建议设置为 1 分钟。太频繁会增加数据库压力，太慢会影响消息实时性。可根据业务需求调整。
+A: 内置任务默认 1 分钟（`schedule.fixed-rate-ms: 60000`），**但首先要确认你开了 `schedule.enabled=true`**。
+太频繁会增加数据库压力，太慢影响消息实时性。
+注意它只是"把到点的记录拿出来重发"，真正的重试时间由 `next_retry_time` 控制（指数退避），所以**把扫描间隔调小并不会让退避变短**。
 
 ### Q3: 如何处理超过最大重试次数的消息？
 
-A: 超过最大重试次数的消息会被标记为"失败"状态，需要人工介入处理。建议：
+A: 达到上限后记录进入 `status = 3`（不在扫描范围内），并会看到日志关键字 `【需要人工介入】`。处理顺序：
 
-1. 设置告警通知（邮件/短信/钉钉）
-2. 定期导出失败记录，人工排查原因
-3. 修复问题后，手动重新触发补偿或重新发送消息
+1. 先确认并**修复 MQ 侧问题**（Broker 地址、网络、topic 未创建等），否则重置后仍会失败并重新回到 3；
+2. 用 `adminRepository.stats()` 看规模、`adminRepository.findByStatus(3, 20)` 看 `errorMessage` 定性原因（没包 Controller 就直接查库）；
+3. 确认恢复后调 `adminRepository.requeueFailed(N)`（或自己写的 `/requeue` 接口、或直接改库）重置为待处理；
+4. **别忘了重发得有人触发**：没开 `schedule.enabled` 也没接外部调度时，重置完依旧不会重发（或手动调一次 `execute()`）。
 
-### Q4: 补偿机制会影响性能吗？
+### Q4: 需人工介入（`status = 3`）的记录怎么重放？
+
+A: 先确认 MQ 已恢复：`status = 3` 意味着已重试到 `max-retry-count`，MQ 本身依旧不可用时，重置后还会回到 3。
+确认恢复后，把需要重放的记录放回待处理并重置退避（`requeueFailed(limit)` 就是下面这段 SQL 的封装，**始终带 `limit`**，不要一次唤醒大批消息）：
+
+```sql
+-- 方式一（推荐）：注入 Bean 调一行代码（或自己包的管理接口）
+-- adminRepository.requeueFailed(100);
+
+-- 方式二：直接改库（先查确认数量，分批带 LIMIT 改）
+SELECT COUNT(*) FROM mq_message_compensation WHERE status = 3;
+UPDATE mq_message_compensation
+SET status = 0, retry_count = 0, next_retry_time = NOW(), error_message = NULL
+WHERE status = 3
+LIMIT 100;
+```
+
+> 如果数量正好等于 `max-retry-count` 次失败（默认 3），说明确实是 MQ 不可用导致，请回到 Q3 的第一步。
+
+### Q5: 补偿机制会影响性能吗？
 
 A: 影响很小：
 
@@ -358,42 +509,58 @@ A: 影响很小：
 
 ---
 
-## 六、技术架构
+## 七、技术架构
 
 ### Bean 创建流程
 
+> 两级开关：`mq.compensation.enabled`（总，默认 true）→ `schedule.enabled`（内置定时任务，**默认 false**）。
+> 框架不提供任何 HTTP 入口，也没有 `endpoint.*` 配置。
+
 ```
-┌─────────────────────────────────────────────────────────┐
-│              Spring Boot 启动                            │
-└─────────────────────────────────────────────────────────┘
-                    ↓
-┌─────────────────────────────────────────────────────────┐
-│  检查配置: mq.compensation.enabled                       │
-└─────────────────────────────────────────────────────────┘
-                    ↓
-        ┌───────────┴───────────┐
-        │                       │
-    enabled=true           enabled=false
-        │                       │
-        ↓                       ↓
-┌──────────────────┐   ┌──────────────────────┐
-│ MqCompensation   │   │ MqCompensationMock   │
-│ AutoConfiguration│   │ Config               │
-│                  │   │                      │
-│ 创建真实 Bean:   │   │ 检查环境:            │
-│ - Repository     │   │ - local/dev → Mock   │
-│ - Service        │   │ - prod → 抛异常      │
-│ - Producer       │   │                      │
-└──────────────────┘   └──────────────────────┘
-        │                       │
-        └───────────┬───────────┘
-                    ↓
-┌─────────────────────────────────────────────────────────┐
+Spring Boot 启动
+        ↓
+类路径上有 RocketMQTemplate 吗？（@ConditionalOnClass）
+   │                                │
+   否                               是
+   │                                │
+   ↓                                ↓
+整个 MqCompensationAutoConfiguration 不生效
+                                   │
+                                   ↓
+              mq.compensation.enabled = false？（默认 true）
+                                   │ 是 → 全部不装配
+                                   否
+                                   ↓
+                     需要 JdbcTemplate（即集成方有 DataSource）
+                                   │
+                                   ↓
+        ┌──────────────────────────────────────────┐
+        │ JdbcMessageCompensationRepository         │  ← @ConditionalOnMissingBean（返回具体类型；构造时校验表名）
+        │ MessageCompensationService                │  ← 需存在 RocketMQTemplate
+        │ ReliableMessageProducer                   │  ← 需存在 RocketMQTemplate
+        └──────────────────────────────────────────┘
+                                   │
+        RocketMQTemplate 本身从哪来？
+        ├─ 配了 rocketmq.name-server → rocketmq-spring 创建真实实现
+        └─ 配了 rocketmq.mock: true 且环境是 local/dev → RocketMQMockConfig 创建 Mock
+                                   ↓
+        │
+        ├─ schedule.enabled = true（**默认 false**，要写配置才生效）
+        │     → 装配 MqCompensationTask + @EnableScheduling
+        │     → 任务依赖的 MessageCompensationService 用 ObjectProvider 取（不押在 @Bean 声明顺序上）；
+        │       取不到则不装配任务并打 warn
+        │     → 锁 Key：yy:mq:compensation:{应用名}:{表名}；无 DistributedLock（或多个实现无法定唯一）时单机执行并打 warn
+        │
+        └─ schedule.enabled = false（默认）
+              → 不装配任何定时入口；需要重发请自己接 XXL-Job 或调 execute()
+                                   ↓
+┌─────────────────────────────────────────────────────┐
 │  业务代码注入                                             │
 │  - private final ReliableMessageProducer producer;      │
-│  - 不需要 @Resource(required = false)                   │
 │  - 保证一定有值（真实或 Mock）                             │
-└─────────────────────────────────────────────────────────┘
+│  - ⚠️ 重发不会自己跑：开 schedule.enabled 或自己接调度    │
+│  - ⚠️ 运维页面自己写 Controller 注入 Bean（见二.5）      │
+└─────────────────────────────────────────────────────┘
 ```
 
 ### 消息发送流程
@@ -417,10 +584,15 @@ A: 影响很小：
 │                 框架层 (youyu-framework)                  │
 │                                                         │
 │  ┌──────────────────────┐    ┌──────────────────────┐  │
-│  │ MessageCompensation  │    │ JdbcMessageCompensa- │  │
-│  │ Service              │◄───┤ tionRepository       │  │
-│  │ (定时扫描补偿表)      │    │ (JdbcTemplate 实现)   │  │
+│  │ MqCompensationTask   ├───▶│ MessageCompensation  │  │
+│  │ (@Scheduled + 分布式锁)│    │ Service              │  │
 │  └──────────────────────┘    └──────────┬───────────┘  │
+│                                          │               │
+│                                          ▼               │
+│                              ┌──────────────────────┐  │
+│                              │ JdbcMessageCompensa-  │  │
+│                              │ tionRepository        │  │
+│                              └──────────┬───────────┘  │
 │                                         │               │
 │                                         ▼               │
 │                              ┌──────────────────────┐  │
@@ -431,23 +603,30 @@ A: 影响很小：
 
 ---
 
-## 七、业务接入示例：秒杀服务（YouYu-Seckill）
+## 八、业务接入示例：秒杀服务（YouYu-Seckill）
 
-秒杀服务已从自定义补偿实现切换为框架层补偿机制，可作为其他业务服务接入的参考。
+秒杀服务用的是框架补偿机制：重发能力由 `MqCompensationTask` 提供，但**默认不装配**，业务侧不需要写任务类——只需要一行配置（或接外部调度）。
 
 ### 1. 接入背景
 
-原先秒杀服务自行实现了 8 个补偿类（`SeckillMessageCompensationService`、`SeckillMessageCompensationRepository`、`SeckillMessageCompensationDO`、`SeckillMessageCompensationMapper`、`SeckillOrderCompensationTask` 等，独立表 `seckill_message_compensation`），切换后统一使用框架层的 `ReliableMessageProducer` / `MessageCompensationService` / `JdbcMessageCompensationRepository` 和统一补偿表 `mq_message_compensation`，减少约 400+ 行代码。
+秒杀的 MQ 发送统一走框架层 `ReliableMessageProducer`，补偿表用统一的 `mq_message_compensation`（建在**秒杀库**），服务内不再有自定义的补偿类与定时任务类。
 
 ### 2. 服务配置
 
-在 `youyu-seckill-bootstrap/src/main/resources/application.yml` 中启用：
+秒杀各 profile 实际位置：`youyu-seckill-bootstrap/src/main/resources/application-{dev,prod}.yml`。当前 dev 配置只有：
+
+```yaml
+rocketmq:
+  mock: true          # 开发环境：不发真实消息，也不会产生补偿记录
+```
+
+接入真实 MQ 时的完整参考配置（开关都有默认值，只写需要改的项）：
 
 ```yaml
 mq:
   compensation:
-    enabled: true
-    table-name: mq_message_compensation
+    schedule:
+      enabled: true       # 默认 false，要自动重发必须显式打开（多实例请确认已引入 Redis）
     max-retry-count: 3
     retry-interval-seconds: 60
     batch-size: 100
@@ -466,7 +645,10 @@ spring:
     password: your_password
 ```
 
-同时确保启动类启用了定时任务：`@EnableScheduling`。框架层已提供 `MqMessageCompensationTask`，每分钟自动执行一次补偿任务，无需额外配置。
+> 定时补偿任务由框架提供（`MqCompensationTask`）、starter 装配，开启后才会同时引入 `@EnableScheduling`；
+> 开关是 `mq.compensation.schedule.enabled`，**默认 false**。
+>
+> 秒杀/订单等任何服务的接入清单：**建表 → 注入 `ReliableMessageProducer` → 选定重发触发方式（开 `schedule.enabled` 或接 XXL-Job）**。
 
 ### 3. 业务侧发送消息（自动补偿）
 
@@ -494,31 +676,48 @@ public class SeckillOrderService {
 }
 ```
 
-### 4. 降级方案
+### 4. 生产者对 `ReliableMessageProducer` 是强依赖
 
-如果框架层的 `ReliableMessageProducer` 未配置（如未启用补偿机制），`SeckillOrderMessageProducer` 会自动降级为直接发送模式（无补偿机制），日志输出：
-
-```
-可靠消息生产者未配置，使用直接发送方式，orderId: xxx
-```
+`SeckillOrderMessageProducer` 通过构造器注入（`@RequiredArgsConstructor` + `private final ReliableMessageProducer`），**没有降级分支**：拿不到这个 Bean 时服务直接启动失败。
+正常情况：只要引入了 `youyu-starter` 且有 `RocketMQTemplate`（真实或 Mock）与 `DataSource`，该 Bean 就会被装配。
 
 ### 5. 补偿记录排查 SQL
 
 ```sql
--- 查询待处理的补偿记录数量
+-- 待处理（会被下一轮补偿扫到；含退避未到点与超时回收的处理中记录）
 SELECT COUNT(*) FROM mq_message_compensation WHERE status = 0;
 
--- 查询失败的补偿记录
-SELECT * FROM mq_message_compensation WHERE status = 3;
+-- 需人工介入（达最大重试次数，或 MQ 长时间不可用）
+SELECT message_id, topic, tag, retry_count, error_message, update_time
+FROM mq_message_compensation WHERE status = 3 ORDER BY update_time DESC;
 
--- 查询超过最大重试次数的记录
+-- 卡在"处理中"且尚未被回收的记录（超过 processing-timeout-seconds 会自动重新补偿）
 SELECT * FROM mq_message_compensation
-WHERE retry_count >= max_retry_count AND status != 2;
+WHERE status = 1 AND update_time < NOW() - INTERVAL 5 MINUTE ORDER BY update_time ASC;
+
+-- 已成功但仍在表里的记录（建议定期清理，见 SQL 脚本末尾）
+SELECT COUNT(*) FROM mq_message_compensation WHERE status = 2;
 ```
+
+> 自己包了运维 Controller 后，上面这些可以用 `adminRepository.stats()` 与 `findByStatus(3, 20)` 代替（见「二.5 方式3」）。
 
 ---
 
-## 八、更新日志
+## 九、更新日志
+
+### v1.1.0 (2026-09-21)
+
+本版总体取向：**框架只给能力 Bean，不给"看不见的默认行为"**。
+
+- ✅ 新增框架内置重发任务 `MqCompensationTask`（`DistributedLock` 抢占 + 异常隔离），由 starter 装配；`schedule.enabled` **默认 false**，要自动重发必须显式打开
+- ✅ 重发失败区分"可重试（回到 status=0 + 指数退避）"与"达上限（status=3）"；单条状态回写异常不再阻断整批
+- ✅ 并发防重双层：分布式锁控制“谁跑这一轮”（不传租约，默认由 Redisson watchdog 续期）+ 逐条 CAS 抢占（`markAsProcessing(id, expectedStatus)`）保证同一条记录只被一个实例重发
+- ✅ 表名拼接 SQL 前做白名单校验（字母/数字/下划线），非法值启动即失败；`requeueFailed` 的 UPDATE 带状态守卫；`findByMessageId` 按主键确定排序
+- ✅ 新增配置：`enabled`（总开关）、`processing-timeout-seconds`（处理中超时回收）、`schedule.*`（扫描间隔 / 首次延迟 / 锁租约，默认 0 即交给 watchdog）
+- ✅ `execute()` 返回 `CompensationResult`；新增 `MessageCompensationAdminRepository`（统计 / 按状态分页 / 重置），管理入口由业务自己包 Controller
+- ✅ SQL 脚本按扫描条件建联合索引，并附可选唯一索引、`status=3` 重放与成功记录清理语句
+- ✅ `ReliableMessageProducer` 补 `sendAsync(topic, tag, messageId, messageBody)` 重载；新增单测 `MessageCompensationServiceTest`、`MqCompensationTaskTest`
+- ⚠️ 语义仍为"至少一次"，消费端幂等由业务保证；不提供 Transactional Outbox（见「五、能力边界」）
 
 ### v1.0.0 (2026-04-28)
 

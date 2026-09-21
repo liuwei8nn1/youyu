@@ -15,7 +15,7 @@ import java.util.function.Supplier;
  * @Autowired
  * private DistributedLock distributedLock;
  * 
- * // 方式1：手动加锁/解锁
+ * // 方式1：手动加锁/解锁（显式指定租约）
  * RLock lock = distributedLock.getLock("myLockKey");
  * try {
  *     if (lock.tryLock(5, 10, TimeUnit.SECONDS)) {
@@ -23,6 +23,15 @@ import java.util.function.Supplier;
  *     }
  * } finally {
  *     lock.unlock();
+ * }
+ * 
+ * // 方式1b：耗时不可预估的长任务→不传 leaseTime，由 watchdog 自动续期
+ * if (distributedLock.tryLock("myLockKey", 0)) {
+ *     try {
+ *         // 执行业务逻辑
+ *     } finally {
+ *         distributedLock.unlock("myLockKey");
+ *     }
  * }
  * 
  * // 方式2：使用模板方法（推荐）
@@ -54,6 +63,22 @@ public interface DistributedLock {
      * @throws InterruptedException 中断异常
      */
     boolean tryLock(String lockKey, long waitTime, long leaseTime) throws InterruptedException;
+
+    /**
+     * 尝试获取锁（不指定租约时长，交给实现的默认锁超时机制）
+     * <p>
+     * Redisson 实现：不传 leaseTime 时启用 <b>watchdog 自动续期</b>（默认 30s 租约、每 1/3 续一次），
+     * 持锁期间不会因为业务耗时超过预估租约而丢锁；进程崩溃或被杀后 watchdog 停止续期，锁自然释放。
+     * <p>
+     * 适用：单轮耗时不可预估的长任务（定时补偿、批处理）。不适用：进程可能“僵而不死”
+     * （长时间 GC 停顿、卡在 socket 读）且必须限时释锁的场景，那种场合应用带 leaseTime 的重载。
+     *
+     * @param lockKey  锁的 Key
+     * @param waitTime 等待时间（秒）；0 表示拿不到立即返回
+     * @return 是否获取成功
+     * @throws InterruptedException 中断异常
+     */
+    boolean tryLock(String lockKey, long waitTime) throws InterruptedException;
 
     /**
      * 释放锁

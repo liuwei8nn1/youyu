@@ -45,6 +45,25 @@ public class RedissonDistributedLock implements DistributedLock {
         return locked;
     }
 
+    /**
+     * 不传 leaseTime，走 Redisson 的 watchdog 自动续期（默认 30s 租约、每 10s 续一次）
+     * <p>
+     * 适合单轮耗时不可预估的长任务：不会因为耗时比预估租约长而中途丢锁。
+     */
+    @Override
+    public boolean tryLock(String lockKey, long waitTime) throws InterruptedException {
+        RLock lock = getLock(lockKey);
+        boolean locked = lock.tryLock(waitTime, TimeUnit.SECONDS);
+
+        if (locked) {
+            log.debug("获取分布式锁成功（watchdog 续期）: {}", lockKey);
+        } else {
+            log.warn("获取分布式锁失败: {}", lockKey);
+        }
+
+        return locked;
+    }
+
     @Override
     public void unlock(String lockKey) {
         RLock lock = getLock(lockKey);
