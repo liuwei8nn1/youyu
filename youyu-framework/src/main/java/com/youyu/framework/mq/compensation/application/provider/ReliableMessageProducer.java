@@ -118,7 +118,7 @@ public class ReliableMessageProducer {
                 messageId, destination, e);
 
             // 记录到补偿表
-            saveToCompensationTable(messageId, topic, tag, messageBody, saveFailConsumer);
+            saveToCompensationTable(messageId, topic, tag, messageBody, 0, saveFailConsumer);
         }
     }
 
@@ -145,6 +145,17 @@ public class ReliableMessageProducer {
      * <p>
      * 如果发送失败且需要自定义"补偿表也写不进去"的兜底处理，用这个重载；
      * 否则优先用 {@link #sendAsync(String, String, String, String)}。
+     * <p>
+     * <b>事务边界说明</b>：{@code asyncSend} 方法立即返回，真正的发送结果在 netty 回调线程中通知。
+     * 若在 Spring {@code @Transactional} 方法中调用，回调时主线程事务可能已提交或回滚，
+     * 但回调线程无法感知该事务状态。这意味着：
+     * <ol>
+     *   <li>消息发送失败时补偿表会写入（正常兜底）；</li>
+     *   <li>若本地事务回滚但回调报告成功，会出现"消息已发出但本地数据未持久化"（需业务自行评估是否可接受）；</li>
+     *   <li>若需要"事务提交后才发送"的语义，请在调用方使用
+     *       {@code TransactionSynchronizationManager.registerSynchronization()} 在
+     *       {@code afterCommit} 中调用本方法。</li>
+     * </ol>
      *
      * @param topic            Topic
      * @param tag              Tag（可为 null）
@@ -177,7 +188,7 @@ public class ReliableMessageProducer {
                             messageId, finalDestination, e);
                         
                         // 记录到补偿表
-                        saveToCompensationTable(messageId, topic, tag, messageBody, saveFailConsumer);
+                        saveToCompensationTable(messageId, topic, tag, messageBody, 0, saveFailConsumer);
                     }
                 }
             );
@@ -187,7 +198,7 @@ public class ReliableMessageProducer {
                 messageId, destination, e);
             
             // 记录到补偿表
-            saveToCompensationTable(messageId, topic, tag, messageBody, saveFailConsumer);
+            saveToCompensationTable(messageId, topic, tag, messageBody, 0, saveFailConsumer);
         }
     }
 
@@ -197,23 +208,25 @@ public class ReliableMessageProducer {
 
     /**
      * 保存消息到补偿表
-     * <p>
-     * 注意：如果保存失败，会抛出异常，业务方需要捕获并处理
      *
-     * @param messageId   消息ID
-     * @param topic       Topic
-     * @param tag         Tag
-     * @param messageBody 消息体
-     * @throws RuntimeException 保存失败时抛出
+     * @param messageId        消息ID
+     * @param topic            Topic
+     * @param tag              Tag
+     * @param messageBody      消息体
+     * @param delayLevel       延时级别（0=无延时）
+     * @param saveFailConsumer 保存到补偿表失败时的回调（可为 null，为 null 时抛异常）
+     * @throws RuntimeException 保存失败且无回调时抛出
      */
-    private void saveToCompensationTable(String messageId, String topic, String tag, String messageBody, Consumer<SendFail> saveFailConsumer) {
+    private void saveToCompensationTable(String messageId, String topic, String tag, String messageBody, 
+                                          int delayLevel, Consumer<SendFail> saveFailConsumer) {
         try {
             MessageCompensationRecord record = MessageCompensationRecord.create(
                 messageId,
                 topic,
                 tag,
                 messageBody,
-                properties.getMaxRetryCount()
+                properties.getMaxRetryCount(),
+                delayLevel
             );
             compensationRepository.save(record);
 
@@ -331,6 +344,10 @@ public class ReliableMessageProducer {
      */
     public void sendSyncWithDelay(String topic, String tag, String messageId, String messageBody, 
                                    int delayLevel, Consumer<SendFail> saveFailConsumer) {
+        if (delayLevel < 1 || delayLevel > 18) {
+            throw new IllegalArgumentException(
+                "RocketMQ delayLevel 必须在 1~18 之间，当前值: " + delayLevel);
+        }
         String destination = topic;
         if (tag != null && !tag.isEmpty()) {
             destination += ":" + tag;
@@ -353,7 +370,7 @@ public class ReliableMessageProducer {
                 messageId, destination, delayLevel, e);
 
             // 记录到补偿表
-            saveToCompensationTable(messageId, topic, tag, messageBody, saveFailConsumer);
+            saveToCompensationTable(messageId, topic, tag, messageBody, delayLevel, saveFailConsumer);
         }
     }
 

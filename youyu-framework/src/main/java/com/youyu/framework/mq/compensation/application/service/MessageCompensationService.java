@@ -38,15 +38,16 @@ public class MessageCompensationService {
     /**
      * 一轮补偿的执行结果
      *
-     * @param scanned       本轮拉取到的记录数
-     * @param success       重发成功的记录数
+     * @param scanned        本轮拉取到的记录数
+     * @param success        重发成功的记录数
      * @param retryScheduled 重发失败但仍有重试机会、已排入下次重试的记录数
-     * @param abandoned     达到最大重试次数、转入人工介入（status=3）的记录数
+     * @param abandoned      达到最大重试次数、转入人工介入（status=3）的记录数
+     * @param skippedByLock  被其他实例抢占跳过的记录数
      */
-    public record CompensationResult(int scanned, int success, int retryScheduled, int abandoned) {
+    public record CompensationResult(int scanned, int success, int retryScheduled, int abandoned, int skippedByLock) {
 
         public static CompensationResult empty() {
-            return new CompensationResult(0, 0, 0, 0);
+            return new CompensationResult(0, 0, 0, 0, 0);
         }
     }
 
@@ -63,12 +64,14 @@ public class MessageCompensationService {
      *   <li>失败且已达上限 → status=3，需要人工介入（或运维侧重置）</li>
      * </ol>
      * <p>
-     * 注意：
-     * 1. 本方法使用 synchronized 保证单机线程安全
-     * 2. 分布式环境下，建议外部调用方使用分布式锁（如 Redisson）避免多实例重复执行；
-     *    锁只能降低并发开销，真正的"不重复重发"由逐条抢占（{@code markAsProcessing}）保证，
-     *    因为锁租约到期后其他实例仍可能进入
-     * 3. 如果使用分布式任务调度框架（如 XXL-Job），由其保证单实例执行即可
+     * 并发安全说明：
+     * <ol>
+     *   <li>{@code synchronized} 保证<b>同一 JVM 内</b>不会有两个线程并发执行
+     *       （纵深防御，配合外部分布式锁/调度框架的单实例保证）；</li>
+     *   <li>多实例下的真正防重由逐条 CAS 抢占（{@code markAsProcessing}）兜底，
+     *       即使 {@code synchronized} 和分布式锁同时失效，同一条消息也只会被重发一次；</li>
+     *   <li>如果使用分布式任务调度框架（如 XXL-Job），由其保证单实例执行即可。</li>
+     * </ol>
      *
      * @return 本轮执行结果，用于日志与上层运维功能回显
      */
@@ -92,7 +95,7 @@ public class MessageCompensationService {
         int claimedByOthersCount = 0;
 
         for (MessageCompensationRecord record : compensations) {
-            String failReason = null;
+            String failReason;
 
             try {
                 // 乐观抢占：租约过期或无锁的多实例下，只有把这条记录从原状态改成"处理中"成功的实例才继续
@@ -104,16 +107,26 @@ public class MessageCompensationService {
                 }
                 record.markAsProcessing();
 
-                // 重新发送 MQ 消息
+                // 重新发送 MQ 消息（保留原始延时级别）
                 String destination = record.getTopic();
                 if (record.getTag() != null && !record.getTag().isEmpty()) {
                     destination += ":" + record.getTag();
                 }
 
-                rocketMQTemplate.syncSend(
-                    destination,
-                    MessageBuilder.withPayload(record.getMessageBody()).build()
-                );
+                int delayLevel = record.getDelayLevel() != null ? record.getDelayLevel() : 0;
+                if (delayLevel > 0) {
+                    rocketMQTemplate.syncSend(
+                        destination,
+                        MessageBuilder.withPayload(record.getMessageBody()).build(),
+                        3000,
+                        delayLevel
+                    );
+                } else {
+                    rocketMQTemplate.syncSend(
+                        destination,
+                        MessageBuilder.withPayload(record.getMessageBody()).build()
+                    );
+                }
 
                 // 标记为成功
                 record.markAsSuccess();
@@ -139,11 +152,11 @@ public class MessageCompensationService {
         }
 
         CompensationResult result = new CompensationResult(
-            compensations.size(), successCount, retryCount, manualInterventionCount);
+            compensations.size(), successCount, retryCount, manualInterventionCount, claimedByOthersCount);
 
-        log.info("MQ 消息补偿任务完成，总数: {}, 成功: {}, 待下次重试: {}, 需人工介入: {}, 已被其他实例抢占: {}",
+        log.info("MQ 消息补偿任务完成，拉取: {}, 成功: {}, 待下次重试: {}, 需人工介入: {}, 已被其他实例抢占: {}",
             result.scanned(), result.success(), result.retryScheduled(), result.abandoned(),
-            claimedByOthersCount);
+            result.skippedByLock());
 
         if (manualInterventionCount > 0) {
             log.error("【需要人工介入】{} 条消息已达最大重试次数（status=3），" +

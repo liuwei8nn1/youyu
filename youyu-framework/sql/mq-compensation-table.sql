@@ -23,18 +23,16 @@ CREATE TABLE IF NOT EXISTS `mq_message_compensation` (
     `retry_count` INT NOT NULL DEFAULT 0 COMMENT '重试次数',
     `max_retry_count` INT NOT NULL DEFAULT 3 COMMENT '最大重试次数',
     `status` TINYINT NOT NULL DEFAULT 0 COMMENT '状态: 0-待处理, 1-处理中, 2-成功, 3-失败(需人工介入)',
+    `delay_level` INT NOT NULL DEFAULT 0 COMMENT '延时级别（RocketMQ delayLevel，0=无延时，补偿重发时保留原延时语义）',
     `error_message` TEXT DEFAULT NULL COMMENT '错误信息',
     `next_retry_time` DATETIME DEFAULT NULL COMMENT '下次重试时间',
     `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (`id`),
-    -- 补偿扫描条件：
-    --   (status = 0 AND (next_retry_time IS NULL OR next_retry_time <= now))
-    --   OR (status = 1 AND update_time <= now - processing-timeout-seconds)
-    -- 两个分支各用一个联合索引，可走 index merge
     KEY `idx_status_next_retry_time` (`status`, `next_retry_time`),
     KEY `idx_status_update_time` (`status`, `update_time`),
-    KEY `idx_message_id` (`message_id`)
+    KEY `idx_message_id` (`message_id`),
+    KEY `idx_status_create_time` (`status`, `create_time`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='MQ消息补偿表';
 
 -- --------------------------------------------

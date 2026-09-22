@@ -52,8 +52,8 @@ public class JdbcMessageCompensationRepository implements MessageCompensationRep
     public void save(MessageCompensationRecord record) {
         String sql = "INSERT INTO " + tableName + 
             " (message_id, topic, tag, message_body, retry_count, max_retry_count, " +
-            "status, error_message, next_retry_time, create_time, update_time) " +
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+            "status, delay_level, error_message, next_retry_time, create_time, update_time) " +
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
         
         jdbcTemplate.update(sql,
             record.getMessageId(),
@@ -63,6 +63,7 @@ public class JdbcMessageCompensationRepository implements MessageCompensationRep
             record.getRetryCount(),
             record.getMaxRetryCount(),
             record.getStatus(),
+            record.getDelayLevel() != null ? record.getDelayLevel() : 0,
             record.getErrorMessage(),
             record.getNextRetryTime(),
             record.getCreateTime(),
@@ -130,7 +131,7 @@ public class JdbcMessageCompensationRepository implements MessageCompensationRep
         if (processingTimeout == null || processingTimeout.isZero() || processingTimeout.isNegative()) {
             String sql = "SELECT * FROM " + tableName +
                 " WHERE status = ? AND (next_retry_time IS NULL OR next_retry_time <= ?) " +
-                "ORDER BY create_time ASC LIMIT ?";
+                "ORDER BY create_time LIMIT ?";
 
             return jdbcTemplate.query(sql, ROW_MAPPER,
                 MessageCompensationRecord.STATUS_PENDING,
@@ -143,7 +144,7 @@ public class JdbcMessageCompensationRepository implements MessageCompensationRep
         String sql = "SELECT * FROM " + tableName +
             " WHERE (status = ? AND (next_retry_time IS NULL OR next_retry_time <= ?)) " +
             "    OR (status = ? AND update_time <= ?) " +
-            "ORDER BY create_time ASC LIMIT ?";
+            "ORDER BY create_time LIMIT ?";
 
         return jdbcTemplate.query(sql, ROW_MAPPER,
             MessageCompensationRecord.STATUS_PENDING,
@@ -189,17 +190,20 @@ public class JdbcMessageCompensationRepository implements MessageCompensationRep
     /**
      * 将失败（需人工介入）的记录重置为待处理，并清零重试次数
      * <p>
+     * limit 上限 500，防止动态 IN 拼接过长或参数过多。
+     * <p>
      * 注意：next_retry_time 置为当前时间，下一轮扫描会立即重发。
      * 重发前请先确认 MQ 已恢复，否则这些记录会重新进入重试周期。
      */
     @Override
     public int requeueFailed(int limit) {
+        int cappedLimit = Math.min(limit, 500);
         LocalDateTime now = LocalDateTime.now();
         String selectIds = "SELECT id FROM " + tableName +
-            " WHERE status = ? ORDER BY create_time ASC LIMIT ?";
+            " WHERE status = ? ORDER BY create_time LIMIT ?";
 
         List<Long> ids = jdbcTemplate.queryForList(selectIds, Long.class,
-            MessageCompensationRecord.STATUS_FAILED, limit);
+            MessageCompensationRecord.STATUS_FAILED, cappedLimit);
 
         if (ids.isEmpty()) {
             return 0;
@@ -226,7 +230,7 @@ public class JdbcMessageCompensationRepository implements MessageCompensationRep
     @Override
     public List<MessageCompensationRecord> findByStatus(int status, int limit) {
         String sql = "SELECT * FROM " + tableName +
-            " WHERE status = ? ORDER BY create_time ASC LIMIT ?";
+            " WHERE status = ? ORDER BY create_time LIMIT ?";
 
         return jdbcTemplate.query(sql, ROW_MAPPER, status, limit);
     }
@@ -239,10 +243,10 @@ public class JdbcMessageCompensationRepository implements MessageCompensationRep
      */
     @Override
     public MessageCompensationRecord findByMessageId(String messageId) {
-        String sql = "SELECT * FROM " + tableName + " WHERE message_id = ? ORDER BY id ASC LIMIT 1";
+        String sql = "SELECT * FROM " + tableName + " WHERE message_id = ? ORDER BY id LIMIT 1";
         
         List<MessageCompensationRecord> results = jdbcTemplate.query(sql, ROW_MAPPER, messageId);
-        return results.isEmpty() ? null : results.get(0);
+        return results.isEmpty() ? null : results.getFirst();
     }
 
     /**
@@ -260,6 +264,7 @@ public class JdbcMessageCompensationRepository implements MessageCompensationRep
             record.setRetryCount(rs.getInt("retry_count"));
             record.setMaxRetryCount(rs.getInt("max_retry_count"));
             record.setStatus(rs.getInt("status"));
+            record.setDelayLevel(rs.getInt("delay_level"));
             record.setErrorMessage(rs.getString("error_message"));
             
             java.sql.Timestamp nextRetryTime = rs.getTimestamp("next_retry_time");

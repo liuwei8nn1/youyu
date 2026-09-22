@@ -53,6 +53,15 @@ public class MessageCompensationRecord {
      */
     private Integer status;
 
+    /**
+     * 延时级别（RocketMQ delayLevel，0=无延时，补偿重发时保留原延时语义）
+     * level：1=1s, 2=5s, 3=10s, 4=30s, 5=1m,
+     *     6=2m, 7=3m, 8=4m, 9=5m, 10=6m,
+     *     11=7m, 12=8m, 13=9m, 14=10m, 15=20m,
+     *     16=30m, 17=1h, 18=2h
+     **/
+    private Integer delayLevel;
+
     /** 错误信息 */
     private String errorMessage;
 
@@ -105,7 +114,7 @@ public class MessageCompensationRecord {
     // ==================== 工厂方法 ====================
 
     /**
-     * 创建新的补偿记录
+     * 创建新的补偿记录（无延时）
      *
      * @param messageId   消息ID
      * @param topic       Topic
@@ -116,6 +125,22 @@ public class MessageCompensationRecord {
      */
     public static MessageCompensationRecord create(String messageId, String topic, String tag, 
                                                     String messageBody, int maxRetryCount) {
+        return create(messageId, topic, tag, messageBody, maxRetryCount, 0);
+    }
+
+    /**
+     * 创建新的补偿记录（带延时级别）
+     *
+     * @param messageId   消息ID
+     * @param topic       Topic
+     * @param tag         Tag
+     * @param messageBody 消息体
+     * @param maxRetryCount 最大重试次数
+     * @param delayLevel  RocketMQ 延时级别（0=无延时）
+     * @return 补偿记录
+     */
+    public static MessageCompensationRecord create(String messageId, String topic, String tag, 
+                                                    String messageBody, int maxRetryCount, int delayLevel) {
         MessageCompensationRecord record = new MessageCompensationRecord();
         record.setMessageId(messageId);
         record.setTopic(topic);
@@ -124,6 +149,7 @@ public class MessageCompensationRecord {
         record.setRetryCount(0);
         record.setMaxRetryCount(maxRetryCount);
         record.setStatus(Status.PENDING.getValue());
+        record.setDelayLevel(delayLevel);
         record.setNextRetryTime(LocalDateTime.now());
         record.setCreateTime(LocalDateTime.now());
         record.setUpdateTime(LocalDateTime.now());
@@ -183,15 +209,22 @@ public class MessageCompensationRecord {
     /**
      * 增加重试次数并计算下次重试时间（指数退避）
      * <p>
-     * 重试间隔：60s, 120s, 240s, 480s, ...
+     * 重试间隔：baseInterval * 2^(n-1)，上限 24 小时防止极端配置或溢出
      * <p>
      * 调用后必须保持 status=0（参见 {@link #markAsRetrying(String)}），
      * 否则 next_retry_time 到点也不会被扫描 SQL 取到。
      */
     public void increaseRetryCount(int baseIntervalSeconds) {
         this.retryCount++;
-        // 指数退避：baseInterval * 2^(retryCount-1)
-        long delaySeconds = (long) baseIntervalSeconds * (1L << (this.retryCount - 1));
+        long maxDelaySeconds = 24 * 60 * 60L; // 24 小时上限
+        long delaySeconds;
+        // 位移超过 60 次会溢出，这里限制重试次数最多影响 30 次（2^29 ≈ 5.3e8 秒远超上限）
+        if (this.retryCount <= 1) {
+            delaySeconds = baseIntervalSeconds;
+        } else {
+            long exponent = 1L << Math.min(this.retryCount - 1, 30);
+            delaySeconds = Math.min((long) baseIntervalSeconds * exponent, maxDelaySeconds);
+        }
         this.nextRetryTime = LocalDateTime.now().plusSeconds(delaySeconds);
         this.updateTime = LocalDateTime.now();
     }
