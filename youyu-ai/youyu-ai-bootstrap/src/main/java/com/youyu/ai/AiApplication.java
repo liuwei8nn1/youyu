@@ -1,6 +1,6 @@
 package com.youyu.ai;
 
-import org.springframework.boot.SpringApplication;
+import com.youyu.framework.BaseApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.cloud.client.discovery.EnableDiscoveryClient;
 
@@ -11,10 +11,10 @@ import org.springframework.cloud.client.discovery.EnableDiscoveryClient;
  * @since 2026/05/07
  */
 @SpringBootApplication
-public class AiApplication {
+public class AiApplication extends BaseApplication {
 
     public static void main(String[] args) {
-        SpringApplication.run(AiApplication.class, args);
+        startup(AiApplication.class, args);
         System.out.println("========================================");
         System.out.println("   YouYu AI Service Started Successfully!");
         System.out.println("========================================");

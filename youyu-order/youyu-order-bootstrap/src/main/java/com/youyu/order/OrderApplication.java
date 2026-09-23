@@ -1,9 +1,9 @@
 package com.youyu.order;
 
+import com.youyu.framework.BaseApplication;
 import com.youyu.product.api.client.ProductFeignClient;
 import com.youyu.user.api.client.UserFeignClient;
 import org.mybatis.spring.annotation.MapperScan;
-import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.cloud.client.discovery.EnableDiscoveryClient;
 import org.springframework.cloud.openfeign.EnableFeignClients;
@@ -22,8 +22,8 @@ import org.springframework.cloud.openfeign.EnableFeignClients;
     UserFeignClient.class,      // 用户服务 Feign Client
     ProductFeignClient.class    // 商品服务 Feign Client
 })
-public class OrderApplication {
+public class OrderApplication extends BaseApplication {
     public static void main(String[] args) {
-        SpringApplication.run(OrderApplication.class, args);
+        startup(OrderApplication.class, args);
     }
 }

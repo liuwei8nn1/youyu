@@ -1,0 +1,164 @@
+package com.youyu.framework.mq.adapter.impl;
+
+import com.youyu.framework.mq.adapter.MqProducerAdapter;
+import com.youyu.framework.mq.compensation.domain.model.MessageCompensationRecord;
+import com.youyu.framework.mq.compensation.domain.repository.MessageCompensationRepository;
+import com.youyu.framework.mq.core.MqBackend;
+import com.youyu.framework.mq.core.SendRequest;
+import com.youyu.framework.mq.core.YouYuMqMessage;
+import com.youyu.framework.mq.core.YouYuMqTemplate;
+import com.youyu.framework.mq.core.context.MqTraceSupport;
+import com.youyu.framework.mq.core.exception.MqSendException;
+import com.youyu.framework.mq.enhancer.DelayMessageDispatcher;
+import com.youyu.framework.mq.enhancer.MessageConverter;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+
+/**
+ * YouYuMqTemplate 默认实现。
+ * <p>
+ * 三个路由概念独立：
+ * <ul>
+ *   <li>{@code topic} — 一级分类</li>
+ *   <li>{@code tag}   — 二级过滤（RocketMQ 原生 setTag；其他底层写 headers["__tag__"]）</li>
+ *   <li>{@code key}   — 业务唯一标识 / 分区键</li>
+ * </ul>
+ * <p>
+ * 发送链路：
+ * <ol>
+ *   <li>注入 TraceId 到 headers</li>
+ *   <li>Object → JSON（MessageConverter）</li>
+ *   <li>有延时 → DelayMessageDispatcher（Redis ZSet）；无延时 → adapter.doSend()</li>
+ *   <li>发送失败 → handleSendFailure（兜底写补偿表，topic/tag/key/delayMillis 全量落库）</li>
+ * </ol>
+ */
+@Slf4j
+public class DefaultYouYuMqTemplate implements YouYuMqTemplate {
+
+    /** headers 里的 tag key — RocketMQ 原生有 tag，其他底层写这里让消费端应用层过滤 */
+    public static final String HEADER_TAG = "__tag__";
+    /** headers 里的 key — RocketMQ 原生有 keys，其他底层写这里当业务标识 */
+    public static final String HEADER_KEY = "__key__";
+
+    private final MqProducerAdapter adapter;
+    private final MessageConverter converter;
+    private final ObjectProvider<DelayMessageDispatcher> delayDispatcherProvider;
+    private final ObjectProvider<MessageCompensationRepository> compensationRepoProvider;
+
+    public DefaultYouYuMqTemplate(MqProducerAdapter adapter,
+                                   MessageConverter converter,
+                                   ObjectProvider<DelayMessageDispatcher> delayDispatcherProvider,
+                                   ObjectProvider<MessageCompensationRepository> compensationRepoProvider) {
+        this.adapter = adapter;
+        this.converter = converter;
+        this.delayDispatcherProvider = delayDispatcherProvider;
+        this.compensationRepoProvider = compensationRepoProvider;
+    }
+
+    // ==================== 便捷方法 ====================
+
+    @Override
+    public void send(String topic, Object payload) {
+        send(SendRequest.of(topic, payload));
+    }
+
+    @Override
+    public void send(String topic, String tag, Object payload) {
+        send(SendRequest.of(topic, tag, payload));
+    }
+
+    @Override
+    public void sendWithKey(String topic, String tag, String key, Object payload) {
+        send(SendRequest.of(topic, tag, key, payload));
+    }
+
+    @Override
+    public void sendDelay(String topic, Object payload, long delayMillis) {
+        send(SendRequest.delayed(topic, null, payload, delayMillis));
+    }
+
+    @Override
+    public void sendDelay(String topic, String tag, Object payload, long delayMillis) {
+        send(SendRequest.delayed(topic, tag, payload, delayMillis));
+    }
+
+    // ==================== 核心发送 ====================
+
+    @Override
+    public void send(SendRequest request) {
+        Map<String, String> headers = MqTraceSupport.injectTraceId(request.headers());
+        // tag / key 也塞进 headers —— 非 RocketMQ 底层（Kafka、Redis Stream）靠这里做应用层路由
+        Map<String, String> enrichedHeaders = new HashMap<>(headers);
+        if (request.tag() != null && !request.tag().isEmpty()) {
+            enrichedHeaders.put(HEADER_TAG, request.tag());
+        }
+        if (request.key() != null && !request.key().isEmpty()) {
+            enrichedHeaders.put(HEADER_KEY, request.key());
+        }
+
+        String messageId = UUID.randomUUID().toString().replace("-", "");
+        String payloadJson = converter.toJson(request.payload());
+
+        // 有延时 → 走 DelayMessageDispatcher（基于 Redis ZSet）
+        if (request.delayMillis() > 0) {
+            DelayMessageDispatcher dispatcher = delayDispatcherProvider.getIfAvailable();
+            if (dispatcher != null) {
+                Map<String, String> details = new HashMap<>();
+                details.put("payload", payloadJson);
+                details.put("__message_id__", messageId);
+                details.putAll(enrichedHeaders); // headers 里已经包含 tag / key / TraceId
+                dispatcher.dispatch(adapter.backend(), request.topic(), details, request.delayMillis());
+                return;
+            }
+            // 降级：没有 DelayMessageDispatcher（LogOnly 模式）→ 立即发送 + 打 WARN
+            log.warn("DelayMessageDispatcher 未装配（可能是 LogOnly 模式），延时 {}ms 被忽略，立即发送",
+                    request.delayMillis());
+        }
+
+        YouYuMqMessage.StringPayload message = new YouYuMqMessage.StringPayload(
+                messageId, request.topic(), enrichedHeaders, payloadJson);
+        try {
+            adapter.doSend(message, request.tag(), request.key());
+        } catch (Exception e) {
+            handleSendFailure(message, request.tag(), request.key(), request.delayMillis(), e);
+        }
+    }
+
+    @Override
+    public CompletableFuture<Void> sendAsync(SendRequest request) {
+        return CompletableFuture.runAsync(() -> send(request))
+                .exceptionally(ex -> {
+                    log.error("MQ异步发送失败，topic={}", request.topic(), ex);
+                    return null;
+                });
+    }
+
+    /**
+     * 发送失败兜底：写入补偿表（如果装配了 MessageCompensationRepository）。
+     * <p>
+     * 三个路由概念全量落库——topic / tag / key / delayMillis，补偿重发时原样保留。
+     */
+    private void handleSendFailure(YouYuMqMessage message, String tag, String key,
+                                    long delayMillis, Exception e) {
+        MessageCompensationRepository repo = compensationRepoProvider.getIfAvailable();
+        if (repo != null) {
+            try {
+                String body = message instanceof YouYuMqMessage.StringPayload sp ? sp.payload() : "";
+                MessageCompensationRecord record = MessageCompensationRecord.create(
+                        message.messageId(), message.topic(), tag, key, body, 3, delayMillis);
+                repo.save(record);
+                log.warn("MQ发送失败，已落补偿表：topic={}, tag={}, key={}, msgId={}, delayMillis={}",
+                        message.topic(), tag, key, message.messageId(), delayMillis);
+                return;
+            } catch (Exception re) {
+                log.error("补偿表写入也失败", re);
+            }
+        }
+        throw new MqSendException("MQ发送失败：topic=" + message.topic() + (tag != null ? ", tag=" + tag : ""), e);
+    }
+}

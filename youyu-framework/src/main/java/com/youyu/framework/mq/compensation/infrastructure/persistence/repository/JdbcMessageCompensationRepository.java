@@ -50,28 +50,26 @@ public class JdbcMessageCompensationRepository implements MessageCompensationRep
 
     @Override
     public void save(MessageCompensationRecord record) {
-        String sql = "INSERT INTO " + tableName + 
-            " (message_id, topic, tag, message_body, retry_count, max_retry_count, " +
-            "status, delay_level, error_message, next_retry_time, create_time, update_time) " +
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
-        
+        String sql = "INSERT INTO " + tableName +
+            " (message_id, topic, tag, message_key, message_body, retry_count, max_retry_count, " +
+            "status, delay_millis, error_message, next_retry_time, create_time, update_time) " +
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+
         jdbcTemplate.update(sql,
             record.getMessageId(),
             record.getTopic(),
             record.getTag(),
+            record.getMessageKey(),
             record.getMessageBody(),
             record.getRetryCount(),
             record.getMaxRetryCount(),
             record.getStatus(),
-            record.getDelayLevel() != null ? record.getDelayLevel() : 0,
+            record.getDelayMillis() != null ? record.getDelayMillis() : 0L,
             record.getErrorMessage(),
             record.getNextRetryTime(),
             record.getCreateTime(),
             record.getUpdateTime()
         );
-        
-        // 注意：如果需要回写 ID，可以使用 KeyHolder
-        // 但当前领域模型中 ID 由业务方生成（如雪花算法），所以不需要回写
     }
 
     @Override
@@ -260,11 +258,12 @@ public class JdbcMessageCompensationRepository implements MessageCompensationRep
             record.setMessageId(rs.getString("message_id"));
             record.setTopic(rs.getString("topic"));
             record.setTag(rs.getString("tag"));
+            record.setMessageKey(rs.getString("message_key"));
             record.setMessageBody(rs.getString("message_body"));
             record.setRetryCount(rs.getInt("retry_count"));
             record.setMaxRetryCount(rs.getInt("max_retry_count"));
             record.setStatus(rs.getInt("status"));
-            record.setDelayLevel(rs.getInt("delay_level"));
+            record.setDelayMillis(rs.getLong("delay_millis"));
             record.setErrorMessage(rs.getString("error_message"));
             
             java.sql.Timestamp nextRetryTime = rs.getTimestamp("next_retry_time");

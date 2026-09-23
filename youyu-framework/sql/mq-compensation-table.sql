@@ -9,7 +9,7 @@
 --    （触发方式详见 docs/框架组件/MQ消息补偿.md，不需要业务自己写任务类）
 -- 3. 框架不内置任何 HTTP 运维入口：统计/明细/重置请注入 MessageCompensationAdminRepository 自己包 Controller
 -- 4. 支持自定义表名（默认：mq_message_compensation）
--- 5. 每个使用 ReliableMessageProducer 的服务，都要在**自己的业务库**中建这张表
+-- 5. 每个使用 YouYuMqTemplate 的服务，都要在**自己的业务库**中建这张表
 -- ============================================
 
 -- DROP TABLE IF EXISTS `mq_message_compensation`;
@@ -17,13 +17,14 @@
 CREATE TABLE IF NOT EXISTS `mq_message_compensation` (
     `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
     `message_id` VARCHAR(100) NOT NULL COMMENT '消息ID（业务唯一标识）',
-    `topic` VARCHAR(100) NOT NULL COMMENT 'MQ Topic',
-    `tag` VARCHAR(50) DEFAULT NULL COMMENT 'MQ Tag',
+    `topic` VARCHAR(100) NOT NULL COMMENT 'MQ Topic（纯 topic，不要拼 tag）',
+    `tag` VARCHAR(50) DEFAULT NULL COMMENT 'MQ Tag（消息子分类，RocketMQ 原生支持，其他底层走 headers）',
+    `message_key` VARCHAR(100) DEFAULT NULL COMMENT 'MQ Key（业务唯一标识 / 分区键 / 局部有序）',
     `message_body` TEXT NOT NULL COMMENT '消息体（JSON字符串）',
     `retry_count` INT NOT NULL DEFAULT 0 COMMENT '重试次数',
     `max_retry_count` INT NOT NULL DEFAULT 3 COMMENT '最大重试次数',
     `status` TINYINT NOT NULL DEFAULT 0 COMMENT '状态: 0-待处理, 1-处理中, 2-成功, 3-失败(需人工介入)',
-    `delay_level` INT NOT NULL DEFAULT 0 COMMENT '延时级别（RocketMQ delayLevel，0=无延时，补偿重发时保留原延时语义）',
+    `delay_millis` BIGINT NOT NULL DEFAULT 0 COMMENT '原始延时毫秒数（0=无延时，重发时原样保留）',
     `error_message` TEXT DEFAULT NULL COMMENT '错误信息',
     `next_retry_time` DATETIME DEFAULT NULL COMMENT '下次重试时间',
     `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -34,6 +35,12 @@ CREATE TABLE IF NOT EXISTS `mq_message_compensation` (
     KEY `idx_message_id` (`message_id`),
     KEY `idx_status_create_time` (`status`, `create_time`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='MQ消息补偿表';
+
+-- 迁移旧表（如果之前建过旧版）：
+-- ALTER TABLE mq_message_compensation
+--   CHANGE COLUMN `topic` `topic` VARCHAR(100) NOT NULL COMMENT 'MQ Topic（纯 topic，不要拼 tag）',
+--   CHANGE COLUMN `delay_level` `delay_millis` BIGINT NOT NULL DEFAULT 0 COMMENT '原始延时毫秒数',
+--   ADD COLUMN `message_key` VARCHAR(100) DEFAULT NULL COMMENT 'MQ Key（业务唯一标识 / 分区键 / 局部有序）' AFTER `tag`;
 
 -- --------------------------------------------
 -- 【可选】防止同一条业务消息重复落补偿记录

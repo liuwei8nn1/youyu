@@ -4,10 +4,10 @@ import com.youyu.common.util.CollectionUtil;
 import com.youyu.framework.mq.compensation.config.MqCompensationProperties;
 import com.youyu.framework.mq.compensation.domain.model.MessageCompensationRecord;
 import com.youyu.framework.mq.compensation.domain.repository.MessageCompensationRepository;
+import com.youyu.framework.mq.core.SendRequest;
+import com.youyu.framework.mq.core.YouYuMqTemplate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.rocketmq.spring.core.RocketMQTemplate;
-import org.springframework.messaging.support.MessageBuilder;
 
 import java.time.Duration;
 import java.util.List;
@@ -32,7 +32,7 @@ import java.util.List;
 public class MessageCompensationService {
 
     private final MessageCompensationRepository compensationRepository;
-    private final RocketMQTemplate rocketMQTemplate;
+    private final YouYuMqTemplate youYuMqTemplate;
     private final MqCompensationProperties properties;
 
     /**
@@ -107,33 +107,24 @@ public class MessageCompensationService {
                 }
                 record.markAsProcessing();
 
-                // 重新发送 MQ 消息（保留原始延时级别）
-                String destination = record.getTopic();
-                if (record.getTag() != null && !record.getTag().isEmpty()) {
-                    destination += ":" + record.getTag();
-                }
-
-                int delayLevel = record.getDelayLevel() != null ? record.getDelayLevel() : 0;
-                if (delayLevel > 0) {
-                    rocketMQTemplate.syncSend(
-                        destination,
-                        MessageBuilder.withPayload(record.getMessageBody()).build(),
-                        3000,
-                        delayLevel
-                    );
-                } else {
-                    rocketMQTemplate.syncSend(
-                        destination,
-                        MessageBuilder.withPayload(record.getMessageBody()).build()
-                    );
-                }
+                // 重新发送 MQ 消息（topic / tag / key / delay 分别保留，不用拼 destination）
+                long delayMillis = record.getDelayMillis() != null ? record.getDelayMillis() : 0L;
+                SendRequest request = SendRequest.delayed(
+                        record.getTopic(),
+                        record.getTag(),
+                        record.getMessageKey(),
+                        record.getMessageBody(),
+                        delayMillis);
+                youYuMqTemplate.send(request);
 
                 // 标记为成功
                 record.markAsSuccess();
                 compensationRepository.update(record);
 
                 successCount++;
-                log.info("补偿成功，messageId: {}, destination: {}", record.getMessageId(), destination);
+                log.info("补偿成功：messageId={}, topic={}, tag={}, key={}, delayMillis={}",
+                        record.getMessageId(), record.getTopic(), record.getTag(),
+                        record.getMessageKey(), delayMillis);
                 continue;
 
             } catch (Exception e) {

@@ -1,5 +1,7 @@
 # MQ 消息补偿机制使用指南
 
+> ⚠️ **本文档的状态机 / CAS / 并发控制等领域逻辑仍然有效**，但入口类名 `ReliableMessageProducer` 已演进到 `YouYuMqTemplate`（统一入口），重发调用也从 `send(destination, body)` 改成了 `SendRequest.delayed(topic, tag, key, body, delay)`。**新代码请见 [MQ使用指南.md](./MQ使用指南.md)**，底层设计见 [MQ组件技术实现.md](./MQ组件技术实现.md)。
+
 ## 一、功能说明
 
 MQ 消息补偿机制用于保证消息的最终一致性：当 MQ 消息**发送失败**时，自动记录到数据库补偿表，再由定时任务扫描并重发（重发**需显式开启**，见「二.5」）。

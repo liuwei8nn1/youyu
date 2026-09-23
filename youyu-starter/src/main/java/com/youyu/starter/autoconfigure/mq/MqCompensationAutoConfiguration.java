@@ -1,14 +1,13 @@
 package com.youyu.starter.autoconfigure.mq;
 
 import com.youyu.framework.cache.lock.DistributedLock;
-import com.youyu.framework.mq.compensation.application.provider.ReliableMessageProducer;
 import com.youyu.framework.mq.compensation.application.service.MessageCompensationService;
 import com.youyu.framework.mq.compensation.config.MqCompensationProperties;
 import com.youyu.framework.mq.compensation.domain.repository.MessageCompensationRepository;
 import com.youyu.framework.mq.compensation.infrastructure.persistence.repository.JdbcMessageCompensationRepository;
 import com.youyu.framework.mq.compensation.infrastructure.task.MqCompensationTask;
+import com.youyu.framework.mq.core.YouYuMqTemplate;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.rocketmq.spring.core.RocketMQTemplate;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfigureAfter;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
@@ -50,12 +49,11 @@ import org.springframework.scheduling.annotation.EnableScheduling;
  */
 @Configuration(proxyBeanMethods = false)
 @Slf4j
-@ConditionalOnClass(RocketMQTemplate.class)
+@ConditionalOnClass(YouYuMqTemplate.class)
 @ConditionalOnProperty(name = "mq.compensation.enabled", havingValue = "true", matchIfMissing = true)
 @EnableConfigurationProperties(MqCompensationProperties.class)
 @AutoConfigureAfter({
-        org.apache.rocketmq.spring.autoconfigure.RocketMQAutoConfiguration.class,
-        com.youyu.starter.autoconfigure.mq.RocketMQMockConfig.class
+        com.youyu.starter.autoconfigure.mq.YouYuMqAutoConfiguration.class
 })
 public class MqCompensationAutoConfiguration {
 
@@ -83,27 +81,12 @@ public class MqCompensationAutoConfiguration {
      */
     @Bean
     @ConditionalOnMissingBean(MessageCompensationService.class)
-    @ConditionalOnBean(RocketMQTemplate.class)
+    @ConditionalOnBean(YouYuMqTemplate.class)
     public MessageCompensationService messageCompensationService(
             MessageCompensationRepository repository,
-            RocketMQTemplate rocketMQTemplate,
+            YouYuMqTemplate youYuMqTemplate,
             MqCompensationProperties properties) {
-        return new MessageCompensationService(repository, rocketMQTemplate, properties);
-    }
-
-    /**
-     * 自动配置可靠消息生产者
-     * <p>
-     * 注意：需要 RocketMQTemplate 存在时才创建
-     */
-    @Bean
-    @ConditionalOnMissingBean(ReliableMessageProducer.class)
-    @ConditionalOnBean(RocketMQTemplate.class)
-    public ReliableMessageProducer reliableMessageProducer(
-            RocketMQTemplate rocketMQTemplate,
-            MessageCompensationRepository repository,
-            MqCompensationProperties properties) {
-        return new ReliableMessageProducer(rocketMQTemplate, repository, properties);
+        return new MessageCompensationService(repository, youYuMqTemplate, properties);
     }
 
     /**
@@ -126,7 +109,7 @@ public class MqCompensationAutoConfiguration {
             Environment environment) {
         MessageCompensationService compensationService = serviceProvider.getIfUnique();
         if (compensationService == null) {
-            // 例如没有 RocketMQTemplate，补偿服务未装配；返回 null 则本 Bean 不注册，@Scheduled 也不会生效
+            // 例如没有 YouYuMqTemplate，补偿服务未装配；返回 null 则本 Bean 不注册，@Scheduled 也不会生效
             log.warn("已开启 mq.compensation.schedule.enabled，但未找到 MessageCompensationService，"
                     + "定时补偿任务本次不装配，请确认 MQ 与补偿仓储已正常启用");
             return null;

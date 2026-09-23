@@ -110,4 +110,42 @@ public interface RedisKeys {
 		return RATE_LIMIT_PREFIX + SEPARATOR + "ip" + SEPARATOR + ip;
 	}
 
+	// ==================== YouYu MQ 组件相关 Key ====================
+
+	String MQ_PREFIX = "yy:mq";
+
+	/**
+	 * MQ 延时消息 ZSet
+	 * yy:mq:delayed:{backend}:{topic}
+	 */
+	static String calcMqDelayedKey(String backend, String topic) {
+		return MQ_PREFIX + SEPARATOR + "delayed" + SEPARATOR + backend + SEPARATOR + topic;
+	}
+
+	/**
+	 * MQ 延时消息详情 Hash
+	 * yy:mq:delayed:{backend}:{topic}:msg:{messageId}
+	 */
+	static String calcMqDelayedMessageKey(String backend, String topic, String messageId) {
+		return MQ_PREFIX + SEPARATOR + "delayed" + SEPARATOR + backend + SEPARATOR + topic
+				+ SEPARATOR + "msg" + SEPARATOR + messageId;
+	}
+
+	/**
+	 * MQ 延时消息分布式锁
+	 * yy:mq:delayed:{backend}:{topic}:lock
+	 */
+	static String calcMqDelayedLockKey(String backend, String topic) {
+		return calcMqDelayedKey(backend, topic) + SEPARATOR + "lock";
+	}
+
+	/**
+	 * MQ 幂等拦截 Key
+	 * yy:mq:idempotent:{backend}:{topic}:{messageId}
+	 */
+	static String calcMqIdempotentKey(String backend, String topic, String messageId) {
+		return MQ_PREFIX + SEPARATOR + "idempotent" + SEPARATOR + backend + SEPARATOR + topic
+				+ SEPARATOR + messageId;
+	}
+
 }

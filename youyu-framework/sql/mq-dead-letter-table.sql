@@ -1,0 +1,23 @@
+CREATE TABLE IF NOT EXISTS `mq_dead_letter` (
+    `id`                  BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键',
+    `message_id`          VARCHAR(128)  NOT NULL COMMENT '业务消息ID',
+    `topic`               VARCHAR(128)  NOT NULL COMMENT '原始Topic',
+    `consumer_group`      VARCHAR(128)  NOT NULL COMMENT '消费者组',
+    `payload`             TEXT          NOT NULL COMMENT '原始消息体',
+    `headers_json`        JSON          NULL     COMMENT '原始headers(JSON格式)',
+    `final_retry_count`   TINYINT       NOT NULL COMMENT '耗尽时重试次数',
+    `last_error_message`  VARCHAR(2000) NULL     COMMENT '最后一次异常信息',
+    `error_stack_trace`   TEXT          NULL     COMMENT '异常堆栈（截断）',
+    `mq_backend`          VARCHAR(32)   NOT NULL COMMENT '来源底层',
+    `dead_at`             DATETIME(3)   NOT NULL COMMENT '进入DLQ时间',
+    `status`              TINYINT       NOT NULL DEFAULT 0 COMMENT '0=待处理 1=重放成功 2=重放失败 3=已忽略',
+    `replayed_at`         DATETIME(3)   NULL     COMMENT '重放时间',
+    `replay_by`           VARCHAR(64)   NULL     COMMENT '重放操作人',
+    `create_time`         DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `update_time`         DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_msg_id_topic` (`message_id`, `topic`),
+    KEY `idx_topic_status` (`topic`, `status`),
+    KEY `idx_dead_at` (`dead_at`),
+    KEY `idx_status` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='MQ死信队列表';

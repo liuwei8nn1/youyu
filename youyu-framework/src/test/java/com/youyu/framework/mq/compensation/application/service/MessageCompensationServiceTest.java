@@ -3,10 +3,10 @@ package com.youyu.framework.mq.compensation.application.service;
 import com.youyu.framework.mq.compensation.config.MqCompensationProperties;
 import com.youyu.framework.mq.compensation.domain.model.MessageCompensationRecord;
 import com.youyu.framework.mq.compensation.domain.repository.MessageCompensationRepository;
+import com.youyu.framework.mq.core.SendRequest;
+import com.youyu.framework.mq.core.YouYuMqTemplate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.apache.rocketmq.spring.core.RocketMQTemplate;
-import org.springframework.messaging.Message;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -18,7 +18,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -37,189 +36,225 @@ import static org.mockito.Mockito.when;
  */
 class MessageCompensationServiceTest {
 
-	private MessageCompensationRepository repository;
-	private RocketMQTemplate rocketMQTemplate;
-	private MqCompensationProperties properties;
-	private MessageCompensationService service;
+    private MessageCompensationRepository repository;
+    private YouYuMqTemplate mqTemplate;
+    private MqCompensationProperties properties;
+    private MessageCompensationService service;
 
-	@BeforeEach
-	void setUp() {
-		repository = mock(MessageCompensationRepository.class);
-		rocketMQTemplate = mock(RocketMQTemplate.class);
-		properties = new MqCompensationProperties();
-		properties.setMaxRetryCount(3);
-		properties.setRetryIntervalSeconds(60);
-		properties.setBatchSize(100);
-		properties.setProcessingTimeoutSeconds(300);
+    @BeforeEach
+    void setUp() {
+        repository = mock(MessageCompensationRepository.class);
+        mqTemplate = mock(YouYuMqTemplate.class);
+        properties = new MqCompensationProperties();
+        properties.setMaxRetryCount(3);
+        properties.setRetryIntervalSeconds(60);
+        properties.setBatchSize(100);
+        properties.setProcessingTimeoutSeconds(300);
 
-		service = new MessageCompensationService(repository, rocketMQTemplate, properties);
+        service = new MessageCompensationService(repository, mqTemplate, properties);
 
-		// 默认假定本实例抢到了逐条抢占（并发防重的关卡）
-		when(repository.markAsProcessing(anyLong(), anyInt())).thenReturn(true);
-	}
+        // 默认假定本实例抢到了逐条抢占（并发防重的关卡）
+        when(repository.markAsProcessing(anyLong(), anyInt())).thenReturn(true);
+    }
 
-	// ==================== 辅助方法 ====================
+    // ==================== 辅助方法 ====================
 
-	private MessageCompensationRecord newRecord(int retryCount, int maxRetryCount) {
-		MessageCompensationRecord record = MessageCompensationRecord.create(
-				"msg-001", "order-topic", "timeout", "{\"orderId\":1}", maxRetryCount);
-		record.setId(1L);
-		record.setRetryCount(retryCount);
-		return record;
-	}
+    private MessageCompensationRecord newRecord(int retryCount, int maxRetryCount) {
+        MessageCompensationRecord record = MessageCompensationRecord.create(
+                "msg-001", "order-topic", "timeout", null,
+                "{\"orderId\":1}", maxRetryCount, 0L);
+        record.setId(1L);
+        record.setRetryCount(retryCount);
+        return record;
+    }
 
-	private void stubScan(List<MessageCompensationRecord> records) {
-		when(repository.findPendingCompensations(anyInt(), any(Duration.class))).thenReturn(records);
-	}
+    private MessageCompensationRecord newRecordWithDelayAndKey(int retryCount, int maxRetryCount,
+                                                                String key, long delayMillis) {
+        MessageCompensationRecord record = MessageCompensationRecord.create(
+                "msg-001", "order-topic", "timeout", key,
+                "{\"orderId\":1}", maxRetryCount, delayMillis);
+        record.setId(1L);
+        record.setRetryCount(retryCount);
+        return record;
+    }
 
-	private void stubSendFailure(String reason) {
-		doThrow(new RuntimeException(reason)).when(rocketMQTemplate)
-				.syncSend(anyString(), (Message<?>) any(Message.class));
-	}
+    private void stubScan(List<MessageCompensationRecord> records) {
+        when(repository.findPendingCompensations(anyInt(), any(Duration.class))).thenReturn(records);
+    }
 
-	// ==================== 空扫描 ====================
+    private void stubSendFailure(String reason) {
+        doThrow(new RuntimeException(reason)).when(mqTemplate).send(any(SendRequest.class));
+    }
 
-	/** 场景：没有待补偿记录 */
-	@Test
-	void execute_noRecords_shouldReturnEmptyResult() {
-		stubScan(List.of());
+    // ==================== 空扫描 ====================
 
-		MessageCompensationService.CompensationResult result = service.execute();
+    /** 场景：没有待补偿记录 */
+    @Test
+    void execute_noRecords_shouldReturnEmptyResult() {
+        stubScan(List.of());
 
-		assertEquals(0, result.scanned());
-		assertEquals(0, result.success());
-		verify(rocketMQTemplate, never()).syncSend(anyString(), (Message<?>) any(Message.class));
-	}
+        MessageCompensationService.CompensationResult result = service.execute();
 
-	/** 场景：扫描时必须把"处理中"超时时间传给仓储，否则崩溃回收逻辑形同虚设 */
-	@Test
-	void execute_shouldPassProcessingTimeoutToRepository() {
-		stubScan(List.of());
+        assertEquals(0, result.scanned());
+        assertEquals(0, result.success());
+        verify(mqTemplate, never()).send(any(SendRequest.class));
+    }
 
-		service.execute();
+    /** 场景：扫描时必须把"处理中"超时时间传给仓储，否则崩溃回收逻辑形同虚设 */
+    @Test
+    void execute_shouldPassProcessingTimeoutToRepository() {
+        stubScan(List.of());
 
-		verify(repository).findPendingCompensations(100, Duration.ofSeconds(300));
-	}
+        service.execute();
 
-	// ==================== 重发成功 ====================
+        verify(repository).findPendingCompensations(100, Duration.ofSeconds(300));
+    }
 
-	/** 场景：重发成功 → 终态 2 */
-	@Test
-	void execute_sendSuccess_shouldMarkStatusSuccess() {
-		MessageCompensationRecord record = newRecord(0, 3);
-		stubScan(List.of(record));
+    // ==================== 重发成功 ====================
 
-		MessageCompensationService.CompensationResult result = service.execute();
+    /** 场景：重发成功 → 终态 2；且 SendRequest 里 topic/tag/key/delay 四个概念独立传递 */
+    @Test
+    void execute_sendSuccess_shouldMarkStatusSuccessAndKeepAllRouteConcepts() {
+        MessageCompensationRecord record = newRecordWithDelayAndKey(0, 3, "order-123", 30_000L);
+        stubScan(List.of(record));
 
-		assertEquals(MessageCompensationRecord.STATUS_SUCCESS, record.getStatus());
-		assertEquals(1, result.success());
-		assertEquals(0, result.retryScheduled());
-		// 抢占用带状态条件的 UPDATE，回写成功只用一次 update
-		verify(repository).markAsProcessing(1L, MessageCompensationRecord.STATUS_PENDING);
-		verify(repository, times(1)).update(record);
-	}
+        MessageCompensationService.CompensationResult result = service.execute();
 
-	/** 场景：抢不到这条记录（已被其他实例置为处理中）→ 必须直接跳过，不能重发也不能回写 */
-	@Test
-	void execute_claimLost_shouldNotSendOrUpdate() {
-		MessageCompensationRecord record = newRecord(0, 3);
-		stubScan(List.of(record));
-		when(repository.markAsProcessing(eq(1L), anyInt())).thenReturn(false);
+        assertEquals(MessageCompensationRecord.STATUS_SUCCESS, record.getStatus());
+        assertEquals(1, result.success());
+        assertEquals(0, result.retryScheduled());
 
-		MessageCompensationService.CompensationResult result = service.execute();
+        // ✅ 验证 SendRequest 构造：topic/tag/key/delay 独立传递
+        verify(mqTemplate).send(org.mockito.ArgumentMatchers.argThat(req ->
+                "order-topic".equals(req.topic())
+                        && "timeout".equals(req.tag())
+                        && "order-123".equals(req.key())
+                        && req.delayMillis() == 30_000L
+        ));
+        verify(repository).markAsProcessing(1L, MessageCompensationRecord.STATUS_PENDING);
+        verify(repository, times(1)).update(record);
+    }
 
-		verify(rocketMQTemplate, never()).syncSend(anyString(), (Message<?>) any(Message.class));
-		verify(repository, never()).update(any());
-		assertEquals(0, result.success());
-		assertEquals(0, result.retryScheduled());
-		assertEquals(0, result.abandoned());
-		assertEquals(MessageCompensationRecord.STATUS_PENDING, record.getStatus(), "本地对象也不应被推进");
-	}
+    /** 场景：抢不到这条记录（已被其他实例置为处理中）→ 必须直接跳过，不能重发也不能回写 */
+    @Test
+    void execute_claimLost_shouldNotSendOrUpdate() {
+        MessageCompensationRecord record = newRecord(0, 3);
+        stubScan(List.of(record));
+        when(repository.markAsProcessing(eq(1L), anyInt())).thenReturn(false);
 
-	// ==================== 重发失败但可重试 ====================
+        MessageCompensationService.CompensationResult result = service.execute();
 
-	/** 场景：首次重发失败 → 必须回到待处理（0），而不是终态（3） */
-	@Test
-	void execute_sendFailedButCanRetry_shouldKeepPendingStatus() {
-		MessageCompensationRecord record = newRecord(0, 3);
-		stubScan(List.of(record));
-		stubSendFailure("MQ Broker 不可用");
+        verify(mqTemplate, never()).send(any(SendRequest.class));
+        verify(repository, never()).update(any());
+        assertEquals(0, result.success());
+        assertEquals(0, result.retryScheduled());
+        assertEquals(0, result.abandoned());
+        assertEquals(MessageCompensationRecord.STATUS_PENDING, record.getStatus(), "本地对象也不应被推进");
+    }
 
-		MessageCompensationService.CompensationResult result = service.execute();
+    // ==================== 重发失败但可重试 ====================
 
-		assertEquals(MessageCompensationRecord.STATUS_PENDING, record.getStatus(),
-				"重试失败必须保持待处理，否则下一轮扫描再也取不到");
-		assertEquals(1, record.getRetryCount(), "重试次数应 +1");
-		assertEquals("MQ Broker 不可用", record.getErrorMessage());
-		assertEquals(1, result.retryScheduled());
-		assertEquals(0, result.abandoned());
-		assertFalse(record.needsManualIntervention());
-	}
+    /** 场景：首次重发失败 → 必须回到待处理（0），而不是终态（3） */
+    @Test
+    void execute_sendFailedButCanRetry_shouldKeepPendingStatus() {
+        MessageCompensationRecord record = newRecord(0, 3);
+        stubScan(List.of(record));
+        stubSendFailure("MQ Broker 不可用");
 
-	/** 场景：重试间隔为指数退避 —— 第 3 次失败应延后 60 * 2^(3-1) = 240 秒 */
-	@Test
-	void execute_sendFailed_shouldScheduleBackoffExponentially() {
-		MessageCompensationRecord record = newRecord(2, 3);
-		stubScan(List.of(record));
-		stubSendFailure("send timeout");
+        MessageCompensationService.CompensationResult result = service.execute();
 
-		LocalDateTime before = LocalDateTime.now();
-		service.execute();
+        assertEquals(MessageCompensationRecord.STATUS_PENDING, record.getStatus(),
+                "重试失败必须保持待处理，否则下一轮扫描再也取不到");
+        assertEquals(1, record.getRetryCount(), "重试次数应 +1");
+        assertEquals("MQ Broker 不可用", record.getErrorMessage());
+        assertEquals(1, result.retryScheduled());
+        assertEquals(0, result.abandoned());
+        assertFalse(record.needsManualIntervention());
+    }
 
-		long seconds = Duration.between(before, record.getNextRetryTime()).getSeconds();
-		assertTrue(seconds >= 235 && seconds <= 245,
-				"第三次重试的退避时间应约为 240 秒，实际: " + seconds);
-	}
+    /** 场景：重试间隔为指数退避 —— 第 3 次失败应延后 60 * 2^(3-1) = 240 秒 */
+    @Test
+    void execute_sendFailed_shouldScheduleBackoffExponentially() {
+        MessageCompensationRecord record = newRecord(2, 3);
+        stubScan(List.of(record));
+        stubSendFailure("send timeout");
 
-	// ==================== 重发失败且已达上限 ====================
+        LocalDateTime before = LocalDateTime.now();
+        service.execute();
 
-	/** 场景：重试次数已用尽 → 终态 3（需人工介入） */
-	@Test
-	void execute_sendFailedAndExhausted_shouldMarkStatusFailed() {
-		MessageCompensationRecord record = newRecord(3, 3);
-		stubScan(List.of(record));
-		stubSendFailure("MQ Broker 不可用");
+        long seconds = Duration.between(before, record.getNextRetryTime()).getSeconds();
+        assertTrue(seconds >= 235 && seconds <= 245,
+                "第三次重试的退避时间应约为 240 秒，实际: " + seconds);
+    }
 
-		MessageCompensationService.CompensationResult result = service.execute();
+    // ==================== 重发失败且已达上限 ====================
 
-		assertEquals(MessageCompensationRecord.STATUS_FAILED, record.getStatus());
-		assertEquals(3, record.getRetryCount(), "已达上限时不应再累加次数");
-		assertEquals(1, result.abandoned());
-		assertTrue(record.needsManualIntervention());
-	}
+    /** 场景：重试次数已用尽 → 终态 3（需人工介入） */
+    @Test
+    void execute_sendFailedAndExhausted_shouldMarkStatusFailed() {
+        MessageCompensationRecord record = newRecord(3, 3);
+        stubScan(List.of(record));
+        stubSendFailure("MQ Broker 不可用");
 
-	// ==================== 脏数据不阻塞整批 ====================
+        MessageCompensationService.CompensationResult result = service.execute();
 
-	/** 场景：第一条状态回写抛异常，第二条仍应被正常补偿 */
-	@Test
-	void execute_updateThrowsOnOneRecord_shouldContinueBatch() {
-		MessageCompensationRecord dirty = newRecord(0, 3);
-		dirty.setId(1L);
-		MessageCompensationRecord healthy = newRecord(0, 3);
-		healthy.setId(2L);
-		stubScan(List.of(dirty, healthy));
-		// 第一条从抢占开始就写不进库（连失败状态回写也会抛），但不能阻断整批
-		when(repository.markAsProcessing(eq(1L), anyInt())).thenThrow(new RuntimeException("db down"));
-		doThrow(new RuntimeException("db down")).when(repository).update(dirty);
+        assertEquals(MessageCompensationRecord.STATUS_FAILED, record.getStatus());
+        assertEquals(3, record.getRetryCount(), "已达上限时不应再累加次数");
+        assertEquals(1, result.abandoned());
+        assertTrue(record.needsManualIntervention());
+    }
 
-		MessageCompensationService.CompensationResult result = service.execute();
+    // ==================== 脏数据不阻塞整批 ====================
 
-		assertEquals(2, result.scanned());
-		assertEquals(1, result.success(), "第二条应补偿成功");
-		verify(rocketMQTemplate, times(1)).syncSend(anyString(), (Message<?>) any(Message.class));
-	}
+    /** 场景：第一条状态回写抛异常，第二条仍应被正常补偿 */
+    @Test
+    void execute_updateThrowsOnOneRecord_shouldContinueBatch() {
+        MessageCompensationRecord dirty = newRecord(0, 3);
+        dirty.setId(1L);
+        MessageCompensationRecord healthy = newRecord(0, 3);
+        healthy.setId(2L);
+        stubScan(List.of(dirty, healthy));
+        // 第一条从抢占开始就写不进库（连失败状态回写也会抛），但不能阻断整批
+        when(repository.markAsProcessing(eq(1L), anyInt())).thenThrow(new RuntimeException("db down"));
+        doThrow(new RuntimeException("db down")).when(repository).update(dirty);
 
-	// ==================== 领域模型状态方法 ====================
+        MessageCompensationService.CompensationResult result = service.execute();
 
-	/** markAsRetrying 只记录失败原因，状态仍为待处理 */
-	@Test
-	void markAsRetrying_shouldKeepPendingStatus() {
-		MessageCompensationRecord record = newRecord(0, 3);
-		record.markAsProcessing();
+        assertEquals(2, result.scanned());
+        assertEquals(1, result.success(), "第二条应补偿成功");
+        verify(mqTemplate, times(1)).send(any(SendRequest.class));
+    }
 
-		record.markAsRetrying("boom");
+    // ==================== 领域模型状态方法 ====================
 
-		assertEquals(MessageCompensationRecord.STATUS_PENDING, record.getStatus());
-		assertEquals("boom", record.getErrorMessage());
-	}
+    /** markAsRetrying 只记录失败原因，状态仍为待处理 */
+    @Test
+    void markAsRetrying_shouldKeepPendingStatus() {
+        MessageCompensationRecord record = newRecord(0, 3);
+        record.markAsProcessing();
+
+        record.markAsRetrying("boom");
+
+        assertEquals(MessageCompensationRecord.STATUS_PENDING, record.getStatus());
+        assertEquals("boom", record.getErrorMessage());
+    }
+
+    // ==================== 延迟消息重发：delayMillis 为 null 时默认 0 ====================
+
+    @Test
+    void execute_delayMillisNull_shouldSendImmediately() {
+        MessageCompensationRecord record = MessageCompensationRecord.create(
+                "msg-delay-null", "order-topic", "timeout", null,
+                "{\"orderId\":99}", 3, 0L);
+        record.setId(1L);
+        record.setDelayMillis(null); // 设为 null 测默认值分支
+        stubScan(List.of(record));
+
+        service.execute();
+
+        verify(mqTemplate).send(org.mockito.ArgumentMatchers.argThat(req ->
+                req.delayMillis() == 0L
+        ));
+        assertEquals(MessageCompensationRecord.STATUS_SUCCESS, record.getStatus());
+    }
 }

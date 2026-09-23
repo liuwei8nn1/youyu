@@ -25,11 +25,11 @@ spring:
         heart-beat-timeout: 15000
   config:
     import:
-      - "nacos:common-db.yaml"
-      - "nacos:common-redis.yaml"
-      - "nacos:common-rocketmq.yaml"
-      - "nacos:common-sentinel.yaml"
-      - "nacos:${spring.application.name}.yaml"
+      - "optional:nacos:common-db.yaml"
+      - "optional:nacos:common-redis.yaml"
+      - "optional:nacos:common-rocketmq.yaml"
+      - "optional:nacos:common-sentinel.yaml"
+      - "optional:nacos:${spring.application.name}.yaml"
 
 server:
   port: 8080

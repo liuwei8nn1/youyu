@@ -25,3 +25,6 @@ youyu-gateway/youyu-gateway-bootstrap/logs/webapp.log
 /upload/*
 /.mcp-class-temp/*
 /.mcp-decompile-cache/*
+/.m2repo/*
+/youyu-order/youyu-order-bootstrap/logs/*
+/.trae/documents/*

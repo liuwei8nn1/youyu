@@ -10,9 +10,26 @@
 server:
   port: 9002
 
+# Feign 本地开发假 URL（绕过 Nacos 注册中心 + loadbalancer）
+service:
+  url:
+    youyu-user: http://localhost:9999
+    youyu-auth: http://localhost:9001
+    youyu-basics: http://localhost:9000
+    product-service: http://localhost:9003
+    ai-service: http://localhost:9004
+    order-service: http://localhost:9002
+
 spring:
   web:
     locale: en
+  # dev 环境完全禁用 Nacos 自动配置（没有 Nacos 服务端时直接跳干净）
+  autoconfigure:
+    exclude:
+      - com.alibaba.cloud.nacos.NacosDiscoveryAutoConfiguration
+      - com.alibaba.cloud.nacos.NacosConfigAutoConfiguration
+      - com.alibaba.cloud.nacos.NacosConfigBootstrapConfiguration
+      - org.apache.rocketmq.spring.autoconfigure.RocketMQAutoConfiguration
   # ========================================
   # 清空 Nacos 配置导入（必须在最前面，避免触发连接）
   # ========================================
@@ -52,19 +69,33 @@ mybatis-plus:
   configuration:
     log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
 
-# RocketMQ 配置（开发环境），开启模拟模式
-rocketmq:
-  mock: true
-  #  name-server: 127.0.0.1:9876
-  #  producer:
-  #    group: ${spring.application.name}-${spring.profiles.active}-producer
-  
-  # ========================================
-  # 消费者配置（按业务隔离）
-  # ========================================
-  order:
-    consumer:
-      group: youyu-seckill-order-consumer-group-dev
+# RocketMQ 配置（开发环境暂不启用，MQ 组件走 Redis Stream 模拟）
+# rocketmq:
+#   name-server: 127.0.0.1:9876
+#   producer:
+#     group: ${spring.application.name}-${spring.profiles.active}-producer
+
+# ========================================
+# YouYu MQ 组件配置
+# ========================================
+# backend=redis_stream：本地 Redis Stream 全链路，零依赖 RocketMQ
+# backend=rocketmq：真实 RocketMQ Broker
+# backend=log_only：纯日志模式（无 Redis / 无 RocketMQ，零网络依赖）
+youyu:
+  mq:
+    enabled: true
+    backend: redis_stream
+    delay:
+      enabled: true
+      poll-timeout-ms: 300
+      batch-size: 500
+      ttl-buffer-seconds: 432000    # 5 天（ZSet score + buffer = Hash TTL）
+    retry:
+      enabled: true
+    dlq:
+      enabled: true
+    idempotent:
+      enabled: true
 
 # 日志配置（开发环境详细日志）
 logging:

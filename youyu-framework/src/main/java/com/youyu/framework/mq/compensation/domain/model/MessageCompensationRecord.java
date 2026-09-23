@@ -32,11 +32,14 @@ public class MessageCompensationRecord {
     /** 消息ID（业务唯一标识） */
     private String messageId;
 
-    /** Topic */
+    /** Topic（纯 topic，不要拼 tag） */
     private String topic;
 
-    /** Tag */
+    /** Tag（消息子分类，可留空） */
     private String tag;
+
+    /** Key（业务唯一标识 / 分区键 / 局部有序，可留空） */
+    private String messageKey;
 
     /** 消息体（JSON字符串） */
     private String messageBody;
@@ -54,13 +57,11 @@ public class MessageCompensationRecord {
     private Integer status;
 
     /**
-     * 延时级别（RocketMQ delayLevel，0=无延时，补偿重发时保留原延时语义）
-     * level：1=1s, 2=5s, 3=10s, 4=30s, 5=1m,
-     *     6=2m, 7=3m, 8=4m, 9=5m, 10=6m,
-     *     11=7m, 12=8m, 13=9m, 14=10m, 15=20m,
-     *     16=30m, 17=1h, 18=2h
-     **/
-    private Integer delayLevel;
+     * 原始延时毫秒数（0=无延时，补偿重发时原样保留）
+     * <p>
+     * 不再使用 RocketMQ 固定 18 级 delayLevel，统一走毫秒数。
+     */
+    private Long delayMillis;
 
     /** 错误信息 */
     private String errorMessage;
@@ -114,42 +115,37 @@ public class MessageCompensationRecord {
     // ==================== 工厂方法 ====================
 
     /**
-     * 创建新的补偿记录（无延时）
-     *
-     * @param messageId   消息ID
-     * @param topic       Topic
-     * @param tag         Tag
-     * @param messageBody 消息体
-     * @param maxRetryCount 最大重试次数
-     * @return 补偿记录
+     * 创建新的补偿记录（无延时、无 tag、无 key）
      */
-    public static MessageCompensationRecord create(String messageId, String topic, String tag, 
+    public static MessageCompensationRecord create(String messageId, String topic, String tag,
                                                     String messageBody, int maxRetryCount) {
-        return create(messageId, topic, tag, messageBody, maxRetryCount, 0);
+        return create(messageId, topic, tag, null, messageBody, maxRetryCount, 0L);
     }
 
     /**
-     * 创建新的补偿记录（带延时级别）
+     * 创建新的补偿记录
      *
-     * @param messageId   消息ID
-     * @param topic       Topic
-     * @param tag         Tag
-     * @param messageBody 消息体
+     * @param messageId     消息ID
+     * @param topic         纯 Topic（不要拼 tag）
+     * @param tag           Tag（可留空）
+     * @param messageKey    Key（业务唯一标识 / 分区键，可留空）
+     * @param messageBody   消息体
      * @param maxRetryCount 最大重试次数
-     * @param delayLevel  RocketMQ 延时级别（0=无延时）
-     * @return 补偿记录
+     * @param delayMillis   原始延时毫秒数（0=无延时）
      */
-    public static MessageCompensationRecord create(String messageId, String topic, String tag, 
-                                                    String messageBody, int maxRetryCount, int delayLevel) {
+    public static MessageCompensationRecord create(String messageId, String topic, String tag,
+                                                    String messageKey, String messageBody,
+                                                    int maxRetryCount, long delayMillis) {
         MessageCompensationRecord record = new MessageCompensationRecord();
         record.setMessageId(messageId);
         record.setTopic(topic);
         record.setTag(tag);
+        record.setMessageKey(messageKey);
         record.setMessageBody(messageBody);
         record.setRetryCount(0);
         record.setMaxRetryCount(maxRetryCount);
         record.setStatus(Status.PENDING.getValue());
-        record.setDelayLevel(delayLevel);
+        record.setDelayMillis(delayMillis);
         record.setNextRetryTime(LocalDateTime.now());
         record.setCreateTime(LocalDateTime.now());
         record.setUpdateTime(LocalDateTime.now());

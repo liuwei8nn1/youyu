@@ -1,0 +1,580 @@
+# YouYu MQ 组件 — 技术实现
+
+> **框架维护者入口文档**。业务开发者不需要看这篇，读完 [MQ使用指南.md](./MQ使用指南.md) 够用。
+> 本文记录设计决策、数据结构、状态机、装配链路和演进方向，**每次改 MQ 组件必须同步更新**。
+
+---
+
+## 一、架构分层
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│  业务代码                                                    │
+│  YouYuMqTemplate.send(SendRequest)   @MqConsumer + @MqHandler │
+└─────────────────────────┬───────────────────────────────────┘
+                          │
+┌─────────────────────────▼───────────────────────────────────┐
+│  ① 核心层（core）                                             │
+│  YouYuMqTemplate · SendRequest · YouYuMqMessage              │
+│  MqBackend · MqMessageContext · MqTraceSupport                │
+│  @MqConsumer · @MqHandler · ConsumeFailStrategy              │
+└─────────────────────────┬───────────────────────────────────┘
+                          │
+┌─────────────────────────▼───────────────────────────────────┐
+│  ② 适配器层（adapter）                                        │
+│  MqProducerAdapter  ←  RocketMqProducerAdapter               │
+│                      ←  RedisStreamProducerAdapter            │
+│                      ←  LogOnlyProducerAdapter                │
+│  MqConsumerAdapter  ←  RocketMqConsumerAdapter                │
+│                      ←  RedisStreamConsumerAdapter            │
+│                      ←  LogOnlyConsumerAdapter                │
+└─────────────────────────┬───────────────────────────────────┘
+                          │
+┌─────────────────────────▼───────────────────────────────────┐
+│  ③ 增强层（enhancer）                                         │
+│  DelayMessageDispatcher（Redis ZSet 延时调度）                  │
+│  RetryEnhancer（消费失败指数退避重试）                          │
+│  DeadLetterService（死信表写入）                               │
+│  IdempotentInterceptor（SETNX 幂等）                            │
+│  MessageConverter（JSON 序列化）                               │
+└─────────────────────────┬───────────────────────────────────┘
+                          │
+┌─────────────────────────▼───────────────────────────────────┐
+│  ④ 基础设施                                                  │
+│  RocketMQ · Redis（Stream/ZSet/Hash/SetNX）· MySQL（补偿表+死信表）│
+└─────────────────────────────────────────────────────────────┘
+```
+
+分层原则：
+
+1. **业务层只碰 core 层 API**：`YouYuMqTemplate` 和 `@MqConsumer`
+2. **core 层不依赖具体实现**：所有底层差异收敛到 Adapter 接口
+3. **增强层独立可开关**：每一层都可以关闭（`youyu.mq.*.enabled=false`），不影响其他层
+
+---
+
+## 二、路由三概念分离设计
+
+### 2.1 为什么要独立传递？
+
+传统 RocketMQ 封装常把 topic 和 tag 拼成 `"topic:tag"` 塞进 topic 字段。这么做有三个问题：
+
+1. **语义丢失**：补偿表、死信表、日志里看不出哪个是 topic、哪个是 tag
+2. **补偿重发会漏 tag**：重发时要拆字符串、拆错了就发丢
+3. **RocketMQ 原生过滤失效**：拼完的 topic 没法在 subscribe(topic, tag) 时单独传 tag
+
+### 2.2 框架的做法
+
+**topic / tag / key / delayMillis 四个概念在 SendRequest 里独立字段**，全程独立传递、独立落库。
+
+```java
+public record SendRequest(
+        String topic,         // 必填，一级分类
+        String tag,           // 可空，二级过滤
+        Object payload,
+        String key,           // 可空，分区键/业务唯一标识
+        long delayMillis,     // 0=无延时
+        Map<String, String> headers
+) { ... }
+```
+
+全链路里没有任何一处 `"topic:tag"` 的字符串拼接：
+
+| 环节 | topic | tag | key |
+|------|-------|-----|-----|
+| SendRequest 构造 | ✅ 独立 | ✅ 独立 | ✅ 独立 |
+| DefaultYouYuMqTemplate.doSend() | `message.topic()` | 第二个参数 | 第三个参数 |
+| RocketMqProducerAdapter.setTags() | — | ✅ `message.setTags(tag)` | ✅ `message.setKeys(key)` |
+| RedisStreamProducerAdapter.put() | `FIELD_TOPIC` | `FIELD_TAG` | `FIELD_KEY` |
+| RocketMqConsumerAdapter.subscribe() | `subscribe(topic, tagExpression)` | ✅ 原生过滤 | — |
+| RedisStreamConsumerAdapter 应用层过滤 | 比对 record.topic | 比对 `expectedTag` | — |
+| DelayMessageDispatcher.details | `details.put("payload", ...)` | `details.put("__tag__", tag)` | `details.put("__key__", key)` |
+| buildAutoDeliverer 到期恢复 | 从 zsetKey 反推 | 从 details.get("__tag__") | 从 details.get("__key__") |
+| 补偿表落库 | `topic` 列 | `tag` 列 | `message_key` 列 |
+| MessageCompensationService 重发 | `SendRequest.delayed(topic, tag, key, body, delay)` | ✅ | ✅ |
+
+### 2.3 tag 的底层差异
+
+| 底层 | tag 处理方式 | 代码位置 |
+|------|-------------|----------|
+| **RocketMQ** | `consumer.subscribe(topic, tagExpression)` broker 原生过滤 | RocketMqConsumerAdapter |
+| **Redis Stream** | producer 把 tag 写进 record 的 `__tag__` 字段；consumer `processOne()` 里比对 `expectedTag` | RedisStreamProducerAdapter + RedisStreamConsumerAdapter |
+| **LogOnly** | 只打日志 | LogOnlyConsumerAdapter |
+
+Redis Stream 没有 broker 端 tag 过滤能力，所以走应用层——**收到一条不属于自己 tag 的消息，直接 XACK 跳过**（不进业务 Handler）。
+
+### 2.4 key 的底层差异
+
+| 底层 | key 作用 | 代码位置 |
+|------|----------|----------|
+| **RocketMQ** | `message.setKeys(key)` — queue 选择（局部有序）+ Broker 哈希索引（可查询） | RocketMqProducerAdapter |
+| **Redis Stream** | key 只作为记录元数据存进 record 的 `__key__` 字段，暂不做 hash 分片（Stream key 始终是 `yy:mq:stream:{topic}`） | RedisStreamProducerAdapter |
+
+---
+
+## 三、Adapter 接口抽象
+
+### 3.1 MqProducerAdapter
+
+```java
+public interface MqProducerAdapter {
+    void doSend(YouYuMqMessage message, String tag, String key);
+    MqBackend backend();
+}
+```
+
+三个实现：
+
+| 实现 | backend | doSend() 内部做什么 |
+|------|---------|---------------------|
+| `RocketMqProducerAdapter` | ROCKETMQ | `new Message(topic, body)` → `message.setTags(tag)` → `message.setKeys(key)` → `rocketMQTemplate.asyncSend(dest, msg)` |
+| `RedisStreamProducerAdapter` | REDIS_STREAM | `opsForStream().add(yy:mq:stream:{topic}, record)`，record 里 `FIELD_TOPIC` / `FIELD_TAG` / `FIELD_KEY` 独立字段 |
+| `LogOnlyProducerAdapter` | LOG_ONLY | 打 INFO 日志，`[MQ-LogOnly] SEND topic={}, tag={}, key={}` |
+
+### 3.2 MqConsumerAdapter
+
+> 消费者注解采用「类级 + 方法级」混合形态：`@MqConsumer`（类级）声明消费组共享配置（group / concurrency / model / 失败重试幂等策略），`@MqHandler`（方法级）声明订阅（topic / tag）。一个 class 可写多个 `@MqHandler` 方法，由 `MqConsumerScanner` 逐个扫描注册。
+
+```java
+public interface MqConsumerAdapter {
+    void start(String topic, String tag, String group, MqMessageListener listener,
+               int concurrency, MessageModel model, int batchSize);
+    void stop();
+    void ack(String topic, String group, String messageId);
+    void nack(String topic, String group, String messageId);
+    MqBackend backend();
+}
+```
+
+三个实现：
+
+| 实现 | start() 内部 | 批量消费（batchSize>0） | listener.onMessage() 异常 |
+|------|-------------|------------------------|--------------------------|
+| `RocketMqConsumerAdapter` | `subscribe(topic, tagExpression)` + 注册 MessageListenerConcurrently | `setConsumeMessageBatchMaxSize`，一次拉的 msgs 整体回调 `onBatch` | 返回 RECONSUME_LATER 让 RocketMQ 自身重试 |
+| `RedisStreamConsumerAdapter` | `XREADGROUP` block + 应用层 tag 比对 | `XREADGROUP COUNT=batchSize` 批量拉取后整体回调 `onBatch` | 不 XACK → 消息留 Pending → Pending 认领会重投 |
+| `LogOnlyConsumerAdapter` | 打 INFO 日志 | 忽略 | — |
+
+> 批量消费的重试语义是「整批」：失败整批交给底层原生重试（RocketMQ 整批 RECONSUME_LATER / Redis Stream 整批留 Pending），不走框架 ZSet 重试/死信。详见 [MQ使用指南.md](./MQ使用指南.md) 第 6 节。
+
+### 3.3 Adapter 注册机制
+
+`MqProducerAdapter` 和 `MqConsumerAdapter` 都是 `@ConditionalOnProperty(name = "youyu.mq.backend", havingValue = "...")` 装配的。Auto-configuration 在 `com.youyu.framework.mq.config` 包下。
+
+装配顺序：
+1. `@ConfigurationProperties(prefix = "youyu.mq")` → `YouYuMqProperties`
+2. 根据 `backend` 值装配对应 Adapter
+3. 装配 `DefaultYouYuMqTemplate`（持有 `MqProducerAdapter`）
+4. 装配 `MqConsumerScanner`（持有 `MqConsumerAdapter`，实现 `SmartInitializingSingleton`，Bean 创建后自动扫 `@MqConsumer`）
+
+---
+
+## 四、Redis Stream 数据结构
+
+### 4.1 Producer 端
+
+每个 topic 独立 Stream key：`yy:mq:stream:{topic}`
+
+为什么独立？避免热点 topic 刷屏导致冷门 topic 饥饿。
+
+```
+XADD yy:mq:stream:order_create  MAXLEN ~ 100000  *
+    __topic__          → "order_create"
+    __tag__            → "pay_timeout"
+    __key__            → "order-12345"
+    __msg_id__         → "a1b2c3d4"
+    payload            → "{...订单JSON...}"
+    __h__:traceId      → "xxx-xxx-xxx"
+    __h__:custom-k     → "custom-v"
+```
+
+- `__topic__` / `__tag__` / `__key__` / `__msg_id__`：保留消息自身元数据
+- `payload`：业务消息体
+- `__h__:` 前缀：框架注入的 headers（TraceId / 自定义 header），consumer 收到后去掉前缀解析
+
+MAXLEN ~ 100000：约 10 万条自动裁剪（用 ~ 近似模式省 CPU）。
+
+### 4.2 Consumer 端
+
+#### Poll 主消费
+
+```java
+XREADGROUP GROUP {group} {consumerName}
+    COUNT 10 BLOCK 1000 STREAMS yy:mq:stream:{topic} >
+```
+
+- 每个 `concurrency` 一个虚拟线程（`Thread.ofVirtual()`）
+- 多个 consumer name 共享同一个 consumer group → 自动负载均衡
+- block 1s 无消息立即返回
+
+#### Pending 认领
+
+虚拟线程 `PendingScanner` 每 30s 扫所有已注册的 topic+tag+group：
+
+```java
+// 1. XPENDING 列出该 group 全部未 ACK 的消息（带 idle 时间）
+XPENDING yy:mq:stream:{topic} {group} - + 1000
+
+// 2. 应用层过滤出 idle 超过 60s 的消息
+//    ⚠️ 若一条都没有，直接跳过 —— 绝不能把空 ids 传给 XCLAIM，
+//      否则 Redisson 的 xClaim 会 Assert.notEmpty 抛
+//      "Ids collection must not be empty!"（曾每 30s 刷一次 WARN 的根因）
+
+// 3. 拿到非空 ids 才认领
+XCLAIM yy:mq:stream:{topic} {group} "pending-scanner" 60000 <id1> <id2> ...
+
+// 4. 认领到的 record → processOne() 再次交给业务 Handler
+//    不吞异常：Handler 再抛 → 再挂 Pending → 下一轮认领
+```
+
+### 4.3 Consumer Group 创建
+
+第一次 start() 时 `XGROUP CREATE`，如果组已存在会抛 `BUSYGROUP`，框架 catch 住忽略。
+
+---
+
+## 五、延时消息（Redis ZSet）
+
+### 5.1 设计决策
+
+**为什么不用 RocketMQ 原生延时？** RocketMQ 社区版只支持 18 级固定延时（10s → 2h），业务没法用精确毫秒数。**绕开**：生产用 RocketMQ 做立即消息，延时统一用 Redis ZSet 做毫秒级。
+
+### 5.2 数据结构
+
+```
+ZADD yy:mq:delayed:{backend}:{topic}  {score=now + delayMillis}  {member=messageId}
+HSETALL yy:mq:delayed_message:{backend}:{messageId}
+    payload           → "{...}"
+    __message_id__    → "uuid"
+    __tag__           → "cancel"
+    __key__           → "order-123"
+    __h__:traceId     → "xxx"
+    ...其他 headers
+
+// Hash 过期时间 = score + 5 天缓冲
+EXPIREAT yy:mq:delayed_message:{...}  {score + 5天}
+
+// 活跃 topic 集合（服务重启恢复用）
+SADD yy:mq:active_keys:{backend}  yy:mq:delayed:{backend}:{topic}
+```
+
+### 5.3 过期 Hash 的兜底
+
+Hash 过期时间 = ZSet score + `ttlBufferSeconds`（默认 5 天）。
+
+**为什么要加缓冲？** 保证 Hash 永远在 ZSet member 之后才过期：
+
+- ZSet member 过期 → ZSETBYSCORE 不会再扫到 → buildAutoDeliverer 不会调
+- Hash 过期 → 消息体没了，但 ZSet 也不扫这个 messageId，**不会导致空指针**
+
+所以就算业务服务挂了 5 天才起来，ZSet member 也早就过期了、Hash 也过期了、两条链同时清理——**不会产生无效投递**。
+
+### 5.4 到期轮询
+
+```java
+// 虚拟线程 DelayDispatcher，每 pollTimeoutMs（默认 300ms）跑一次
+ZRANGEBYSCORE yy:mq:delayed:{backend}:{topic} 0  {now}  WITHSCORES  LIMIT 0 500
+
+// 到期消息取出后
+HGETALL yy:mq:delayed_message:{backend}:{messageId}  // 取 details
+// 调 buildAutoDeliverer(details, topic)
+// 内部读 __tag__ / __key__ → adapter.doSend(message, tag, key) 重新投原 topic
+// ZREM + DEL（Pipeline）
+```
+
+### 5.5 重启恢复
+
+应用启动时 `DelayMessageDispatcher.start()`：
+
+```
+1. SMEMBERS yy:mq:active_keys:{backend}        // 拿所有有延时消息的 topic ZSet key
+2. 遍历每个 ZSet key：
+   a. ZCARD 检查是否还有 member
+   b. 有 → 自动 buildAutoDeliverer(topic) 注册到 delivererRegistry
+3. delivererRegistry.putIfAbsent 保证幂等（同一个 zsetKey 不会注册两次）
+```
+
+**为什么 ZSet member 扫不完？** ZSet 的 member 是 **带 score 的**，score 是到期时间戳。Redis ZSet 自带过期语义，member 到点后要么被我们的 Poll 取走、要么等 TTL（ZSet 本身没有 per-member TTL，但 ZSet 整体不会自动删 member）。
+
+⚠️ **重要**：如果服务挂了 N 天（N > ttlBufferSeconds）才起来，Hash 过期了 → ZSet member 还在但投不出去 → `ZRANGEBYSCORE` 取到 → `HGETALL` 空 → buildAutoDeliverer 里 payload=null → adapter.doSend 时 payload 是空串。**这是极端降级路径**，日志会 WARN 但不会 crash。
+
+### 5.6 buildAutoDeliverer 的 tag/key 恢复
+
+之前有个 Bug（在这次修复里）：buildAutoDeliverer 只恢复了 key，没恢复 tag，`doSend` 只传了 2 参数。修复后读 `details.getOrDefault("__tag__", "")`，`doSend(msg, tag, key)` 3 参数齐全。
+
+DelayMessageDispatcher.dispatch() 写入的 details Map 里已经包含了 `enrichedHeaders`（来自 DefaultYouYuMqTemplate.send()），其中有 `__tag__` 和 `__key__`，所以链路闭环。
+
+---
+
+## 六、消费重试（RetryEnhancer）
+
+### 6.1 流程
+
+```
+业务 Handler 抛 Exception
+    ↓
+RetryEnhancer.handleConsumeFailure(message, ex, ctx, failStrategy, policy, adapter)
+    ↓
+@MqConsumer.retry == false ?  ──yes──▶ 直接走 failStrategy 非重试分支
+    ↓ no
+    ↓
+retryCount >= maxRetryAttempts ?  ──yes──▶ 走 failStrategy 非重试分支（DLQ/HANDLE/REJECT）
+    ↓ no
+    ↓
+计算退避延时（指数公式）→ RetryPolicy.computeDelayMs(retryCount)
+    ↓
+投递 ZSet 延时队列（DelayMessageDispatcher.dispatch()）
+    details.put("payload", extractPayload(message))
+    details.putAll(headers)      // headers 里有 __tag__ + __key__ + TraceId
+    details.put("__is_retry__", "true")
+    ↓
+ackSourceMessage(adapter, message)    // ⚠️ 先 dispatch 再 ACK（关键顺序）
+    ↓
+buildAutoDeliverer 到期后重新投原 topic
+    ↓
+再次 MqConsumerScanner → 再次 Handler（headers 里 RetryCount+1）
+```
+
+### 6.2 关键顺序：先 dispatch 再 ACK
+
+```java
+dispatcher.dispatch(backend, message.topic(), details, delayMs);  // ZSet 入队成功
+ackSourceMessage(adapter, message);                                // 原消息 ACK
+```
+
+为什么这个顺序？如果 ZSet 入队失败（Redis 挂了），消息还留在底层队列里——下次 Poll 会重新消费，不会丢。如果 ZSet 入队成功但 ACK 失败，**最坏情况是同一条消息会被消费两次**（重试路径 + 底层自身重试路径）——消费端幂等兜底。
+
+### 6.3 和底层重试的解耦
+
+框架重试走 Redis ZSet，和 RocketMQ 原生重试、Redis Stream 自身重试 **解耦**。
+
+| failStrategy | 框架重试耗尽后 | 底层行为 |
+|-------------|---------------|---------|
+| RETRY_AND_DLQ | 写死信表 + ACK | RocketMQ：不再重试；Redis Stream：不再重试 |
+| RETRY_AND_HANDLE | 交给 ConsumeFailHandler + ACK | 同上 |
+| RETRY_AND_REJECT | 抛异常 | RocketMQ：RECONSUME_LATER 走自己的重试（最多 16 次）；Redis Stream：留 Pending 等认领 |
+| FAIL_HANDLE | 不重试，直接 ConsumeFailHandler | 同上 |
+
+### 6.4 RetryEnhancer 在 ZSet 里存的 details
+
+RetryEnhancer.dispatchRetry() 里的 details Map：
+
+```java
+details.put("payload", extractPayload(message));
+details.putAll(headers);   // headers 包含 __tag__ + __key__ + TraceId + RetryCount + IsRetry
+```
+
+headers 从 `message.headers()` 复制过来——**Producer 写入时已经包含了 `__tag__` / `__key__`**，所以重试路径里 tag/key 自然跟着走，不需要额外 put。
+
+---
+
+## 七、死信表（DeadLetterService）
+
+### 7.1 谁写
+
+框架 RetryEnhancer 在 failStrategy 进入 DLQ 分支时写；或者 ConsumeFailHandler 里手动 `ctx.writeToDlq(ex)` 写。
+
+### 7.2 表结构
+
+`youyu-framework/sql/mq-dead-letter-table.sql`，字段：`message_id` / `topic` / `consumer_group` / `payload` / `headers_json` / `final_retry_count` / `last_error_message` / `error_stack_trace` / `mq_backend` / `dead_at` / `status`（0=待处理 1=重放成功 2=重放失败 3=已忽略）/ `replayed_at` / `replay_by` / `create_time` / `update_time`。
+
+**tag / key 不单独落列**，而是随 headers 一起序列化进 `headers_json`（JSON 列）。重放时 `DeadLetterReplayService.replayById()` 用 `mqTemplate.send(topic, payload)` 重投原 topic。
+
+### 7.3 重放
+
+`DeadLetterReplayService` 只提供 Bean（`replayById` / `replayBatchByTopic` / `replayAll`），不提供 HTTP 入口。运维页面由业务自己包 Controller。
+
+---
+
+## 八、补偿表（MessageCompensation）
+
+### 8.1 谁写
+
+`DefaultYouYuMqTemplate.handleSendFailure()` 发送失败兜底——**只在 adapter.doSend() 抛异常时写**，不是发送前写。
+
+这是"发送失败才落库"的兜底补偿，**不是 Transactional Outbox**。能救"MQ 不可用"，但不救"本地事务回滚"。
+
+### 8.2 字段
+
+`youyu-framework/sql/mq-compensation-table.sql`：
+
+| 列 | 类型 | 说明 |
+|----|------|------|
+| `topic` | VARCHAR(100) | 纯 topic |
+| `tag` | VARCHAR(50) | 独立 |
+| `message_key` | VARCHAR(100) | 独立 |
+| `delay_millis` | BIGINT | 原始延时毫秒数 |
+| `message_body` | TEXT | payload JSON |
+
+**没有拼接**。topic / tag / message_key / delay_millis 四列分别存。
+
+### 8.3 重发
+
+`MessageCompensationService.execute()` 状态机：
+
+```
+status=0（待处理，next_retry_time 到点）
+status=1（处理中，CAS 抢占 markAsProcessing）
+status=2（成功终态）
+status=0（失败未达上限，退避后回到待处理）
+status=3（失败终态，需人工介入）
+```
+
+重发调用：
+
+```java
+SendRequest request = SendRequest.delayed(
+    record.getTopic(),
+    record.getTag(),          // ✅ 独立
+    record.getMessageKey(),    // ✅ 独立（之前的 Bug 漏传了）
+    record.getMessageBody(),
+    record.getDelayMillis()   // ✅ 独立
+);
+youYuMqTemplate.send(request);
+```
+
+之前的 Bug 是 `destination = topic + ":" + tag; send(destination, body)`——完全没传 key，topic/tag 拼了违反三概念分离。已修复。
+
+详见旧版 [MQ消息补偿.md](./MQ消息补偿.md)（状态机逻辑没过期，只是入口类名 `ReliableMessageProducer` 演进到 `YouYuMqTemplate`）。
+
+---
+
+## 九、幂等检查（IdempotentInterceptor）
+
+消费端默认开启。Redis SETNX + TTL：
+
+```java
+String key = "yy:mq:idempotent:{backend}:{messageId}";
+Boolean first = stringRedisTemplate.opsForValue()
+    .setIfAbsent(key, "1", Duration.ofSeconds(ttlSeconds));
+if (Boolean.TRUE.equals(first)) {
+    // 首次消费 → 进业务 Handler
+} else {
+    // 命中幂等 → 直接 ACK 跳过
+}
+```
+
+### 9.1 谁保证幂等？
+
+**两级**：
+
+1. **框架层**：IdempotentInterceptor 按 messageId 防重复（覆盖"补偿重发"、"RetryEnhancer 到期投递"、"Pending 认领"这些路径）
+2. **业务层**：Handler 内部自己的幂等（比如按订单号唯一约束、状态机判断）
+
+框架层幂等解决了"同一条消息被框架重复投递"的问题；业务层幂等解决了"不同消息业务上撞"的问题。
+
+### 9.2 幂等失败（Redis 不可用）
+
+`IdempotentInterceptor` 里 catch Exception → **降级放行**（进业务 Handler）+ 打 WARN。不让 Redis 挂了阻塞消费。
+
+---
+
+## 十、TraceId 链路
+
+### 10.1 发送端
+
+`DefaultYouYuMqTemplate.send()` 里：
+
+```java
+String traceId = MqTraceSupport.generateOrGet();  // 有就取当前的，没有就生成
+enrichedHeaders.put(MqTraceSupport.HEADER_TRACE_ID, traceId);
+```
+
+### 10.2 消费端
+
+`MqConsumerScanner` 里：
+
+```java
+MqTraceSupport.restoreFrom(message);  // 从 headers 取 TraceId → MDC.put("TraceId", ...)
+try {
+    // 业务 Handler
+} finally {
+    MqTraceSupport.clearTraceId();  // ThreadLocal 清理
+}
+```
+
+---
+
+## 十一、Bean 装配链路
+
+```
+Spring Boot 启动
+    ↓
+Auto-Configuration（com.youyu.framework.mq.config.*）
+    ↓
+@ConfigurationProperties("youyu.mq") → YouYuMqProperties
+    ↓
+┌─ RocketMqProducerAdapter    @ConditionalOnProperty(havingValue="rocketmq")
+├─ RocketMqConsumerAdapter    同上
+├─ RedisStreamProducerAdapter @ConditionalOnProperty(havingValue="redis_stream")
+├─ RedisStreamConsumerAdapter 同上
+└─ LogOnlyProducerAdapter     @ConditionalOnProperty(havingValue="log_only", matchIfMissing=true)
+└─ LogOnlyConsumerAdapter     同上
+    ↓
+DefaultYouYuMqTemplate（持有 MqProducerAdapter）
+    ↓
+MqConsumerScanner              持有 MqConsumerAdapter + RetryEnhancer + IdempotentInterceptor
+                                实现 SmartInitializingSingleton → 启动后自动扫 @MqConsumer
+    ↓
+DelayMessageDispatcher（Redis ZSet 虚拟线程轮询）
+RetryEnhancer + RetryPolicy
+DeadLetterService + DeadLetterRepository（JdbcTemplate）
+IdempotentInterceptor
+MessageConverter（Jackson）
+MessageCompensationService（JdbcMessageCompensationRepository + MessageCompensationTask）
+    ↓
+业务 Bean 注入 YouYuMqTemplate / 标注 @MqConsumer
+```
+
+两个条件装配顺序约束：
+
+1. `youyu.mq.backend` 决定 Adapter，Adapter 决定 DefaultYouYuMqTemplate 构造器
+2. 补偿表（`mq.message_compensation.enabled`）和死信表（`youyu.mq.dlq.enabled`）独立，互不依赖
+
+---
+
+## 十二、可配置项全表
+
+| 配置 | 默认 | 说明 |
+|------|------|------|
+| `youyu.mq.enabled` | `true` | MQ 组件总开关 |
+| `youyu.mq.backend` | `rocketmq` | `rocketmq` / `redis_stream` / `log_only` |
+| `youyu.mq.delay.enabled` | `true` | 延时消息总开关 |
+| `youyu.mq.delay.ttl-buffer-seconds` | `432000` | Hash TTL = ZSet score + 缓冲秒数（最小 60） |
+| `youyu.mq.delay.poll-timeout-ms` | `300` | ZSet 轮询间隔 |
+| `youyu.mq.delay.batch-size` | `500` | 每轮取多少到期消息 |
+| `youyu.mq.retry.enabled` | `true` | 框架重试总开关 |
+| `youyu.mq.dlq.enabled` | `true` | 死信表写入开关 |
+| `youyu.mq.dlq.table-name` | `mq_dead_letter` | |
+| `youyu.mq.dlq.max-stack-trace-length` | `4096` | 死信堆栈截断长度（字符数） |
+| `youyu.mq.dlq.cleanup-days` | `30` | 死信清理保留天数 |
+| `youyu.mq.idempotent.enabled` | `true` | 幂等检查开关 |
+| `youyu.mq.idempotent.ttl-seconds` | `3600` | 幂等 key 过期时间 |
+| `mq.compensation.enabled` | `true` | 补偿总开关 |
+| `mq.compensation.schedule.enabled` | **`false`** | **补偿定时任务开关，默认不装配** |
+
+---
+
+## 十三、这次修复的 Bug 清单
+
+在整理文档过程中发现并修复了以下历史 Bug：
+
+| # | Bug | 修复 |
+|---|-----|------|
+| 1 | **MessageCompensationService 重发漏 key**：`destination = "topic:tag"` + `send(destination, body)` 完全没传 key，违反三概念分离 | 改 `SendRequest.delayed(topic, tag, messageKey, body, delay)` |
+| 2 | **三个 Consumer Adapter 没接 tag 参数**：`start(topic, group, ...)` 签名缺 tag，消费者永远订阅全 tag | 加 tag 参数；RocketMQ 原生 filter，Redis Stream 应用层比对 |
+| 3 | **MqConsumerScanner 没传 `ann.tag()`** | 补传 |
+| 4 | **DelayMessageDispatcher buildAutoDeliverer 漏 tag**：只恢复了 key，`doSend` 只传 2 参数 | 读 `__tag__`，`doSend(msg, tag, key)` 3 参数 |
+| 5 | **JdbcMessageCompensationRepository.save() 缺 `}`**：历史 typo，导致编译失败 | 补括号 |
+| 6 | **RocketMqConsumerAdapter.ConsumeFromWhere 包路径错误**：4.x 在 `client.enums`，5.x 在 `common.consumer` | 改为 `org.apache.rocketmq.common.consumer.ConsumeFromWhere` |
+
+---
+
+## 十四、演进路线
+
+| 待办 | 说明 | 优先级 |
+|------|------|--------|
+| **Kafka 适配器** | 实现 `MqProducerAdapter` + `MqConsumerAdapter`，业务代码零改动 | 中 |
+| **Transactional Outbox** | 补偿表只兜底发送失败，不解决本地事务回滚。需要事件与业务在同一本地事务内写入 | 高 |
+| **Micrometer 埋点** | 积压数 / 消费延迟 / DLQ 写入数 / 补偿任务执行时间 | 中 |
+| **运维 Controller Starter** | 补偿 + 死信统计 / 重放 HTTP 接口内置，不用每个业务自己包 | 低 |
+| **批量消费单条精细重试** | 目前重试粒度是整批，批量里哪条失败了整批重来 | 低 |

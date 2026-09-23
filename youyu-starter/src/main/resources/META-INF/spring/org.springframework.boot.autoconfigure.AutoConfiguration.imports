@@ -27,8 +27,11 @@ com.youyu.starter.autoconfigure.antishake.AntiShakeAutoConfiguration
 com.youyu.starter.autoconfigure.cache.CacheAutoConfiguration
 # 分布式锁自动配置
 com.youyu.starter.autoconfigure.lock.LockAutoConfiguration
+# MQ 组件自动配置
+com.youyu.starter.autoconfigure.mq.YouYuMqAutoConfiguration
 # MQ 补偿机制自动配置
-com.youyu.starter.autoconfigure.mq.RocketMQMockConfig
 com.youyu.starter.autoconfigure.mq.MqCompensationAutoConfiguration
+# MQ 死信队列自动配置
+com.youyu.starter.autoconfigure.mq.DlqAutoConfiguration
 # 导出能力自动配置
 com.youyu.starter.autoconfigure.export.ExportAutoConfiguration

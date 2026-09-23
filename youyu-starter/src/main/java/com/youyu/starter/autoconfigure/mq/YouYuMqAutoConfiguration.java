@@ -1,0 +1,158 @@
+package com.youyu.starter.autoconfigure.mq;
+
+import com.youyu.framework.cache.lock.DistributedLock;
+import com.youyu.framework.mq.adapter.MqConsumerAdapter;
+import com.youyu.framework.mq.adapter.MqProducerAdapter;
+import com.youyu.framework.mq.adapter.impl.*;
+import com.youyu.framework.mq.config.YouYuMqProperties;
+import com.youyu.framework.mq.consumer.MqConsumerScanner;
+import com.youyu.framework.mq.core.MqBackend;
+import com.youyu.framework.mq.enhancer.*;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.apache.rocketmq.spring.core.RocketMQTemplate;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.autoconfigure.AutoConfigureAfter;
+import org.springframework.boot.autoconfigure.condition.*;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.data.redis.core.StringRedisTemplate;
+
+import java.util.HashMap;
+import java.util.Map;
+
+/**
+ * YouYu MQ 组件自动配置
+ * <p>
+ * 装配顺序：
+ * 1. Properties 加载
+ * 2. 按 backend 条件装配对应适配器
+ * 3. 装配能力增强组件（DelayDispatcher / RetryEnhancer / DLQ / 幂等）
+ * 4. 装配 DefaultYouYuMqTemplate（统一生产者入口）
+ * 5. 装配 MqConsumerScanner（扫描 @MqConsumer 注册消费者）
+ */
+@Configuration(proxyBeanMethods = false)
+@ConditionalOnProperty(name = "youyu.mq.enabled", havingValue = "true", matchIfMissing = true)
+@EnableConfigurationProperties(YouYuMqProperties.class)
+public class YouYuMqAutoConfiguration {
+
+    // ==================== 底层枚举 Bean（让 ConsumerScanner 可以注入当前 backend） ====================
+    @Bean
+    public MqBackend mqBackend(YouYuMqProperties properties) {
+        return properties.getBackend();
+    }
+
+    // ==================== RocketMQ 适配器 ====================
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnClass(RocketMQTemplate.class)
+    @ConditionalOnProperty(name = "youyu.mq.backend", havingValue = "rocketmq", matchIfMissing = true)
+    static class RocketMqAdapterConfiguration {
+        @Bean
+        @ConditionalOnBean(RocketMQTemplate.class)
+        public RocketMqProducerAdapter rocketMqProducerAdapter(RocketMQTemplate template) {
+            return new RocketMqProducerAdapter(template);
+        }
+
+        @Bean
+        public RocketMqConsumerAdapter rocketMqConsumerAdapter(org.springframework.core.env.Environment env) {
+            return new RocketMqConsumerAdapter(env);
+        }
+    }
+
+    // ==================== Redis Stream 适配器（可独立于 RocketMQ 存在） ====================
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnClass(StringRedisTemplate.class)
+    @ConditionalOnProperty(name = "youyu.mq.backend", havingValue = "redis_stream")
+    static class RedisStreamAdapterConfiguration {
+        @Bean
+        public RedisStreamProducerAdapter redisStreamProducerAdapter(StringRedisTemplate redisTemplate) {
+            return new RedisStreamProducerAdapter(redisTemplate);
+        }
+
+        @Bean
+        public RedisStreamConsumerAdapter redisStreamConsumerAdapter(StringRedisTemplate redisTemplate,
+                                                                    org.springframework.core.env.Environment env) {
+            String appName = env.getProperty("spring.application.name", "youyu");
+            return new RedisStreamConsumerAdapter(redisTemplate, appName);
+        }
+    }
+
+    // ==================== LogOnly 适配器（无 Redis 兜底，零依赖） ====================
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnProperty(name = "youyu.mq.backend", havingValue = "log_only")
+    static class LogOnlyAdapterConfiguration {
+        @Bean
+        public LogOnlyProducerAdapter logOnlyProducerAdapter() {
+            return new LogOnlyProducerAdapter();
+        }
+
+        @Bean
+        public LogOnlyConsumerAdapter logOnlyConsumerAdapter() {
+            return new LogOnlyConsumerAdapter();
+        }
+    }
+
+    // ==================== 能力增强层 ====================
+    @Bean
+    @ConditionalOnBean(StringRedisTemplate.class)
+    public DelayMessageDispatcher delayMessageDispatcher(StringRedisTemplate redisTemplate,
+                                                         ObjectProvider<DistributedLock> lockProvider,
+                                                         ObjectProvider<MqProducerAdapter> producerProvider,
+                                                         YouYuMqProperties properties,
+                                                         MqBackend backend) {
+        return new DelayMessageDispatcher(redisTemplate, lockProvider.getIfAvailable(),
+                properties, backend, producerProvider);
+    }
+
+    @Bean
+    public MessageConverter messageConverter(ObjectProvider<ObjectMapper> objectMapperProvider) {
+        // 服务没引 spring-boot-starter-web 时 Spring Boot 不会自动配 ObjectMapper Bean，兜底 new 一个
+        ObjectMapper mapper = objectMapperProvider.getIfAvailable();
+        if (mapper == null) {
+            mapper = new ObjectMapper();
+            mapper.findAndRegisterModules();
+        }
+        return new MessageConverter(mapper);
+    }
+
+    @Bean
+    public RetryEnhancer retryEnhancer(ObjectProvider<DelayMessageDispatcher> dispatcherProvider,
+                                        YouYuMqProperties properties,
+                                        ObjectProvider<DeadLetterService> dlqProvider,
+                                        ObjectProvider<com.youyu.framework.mq.core.handler.ConsumeFailHandler> failHandlerProvider) {
+        return new RetryEnhancer(dispatcherProvider, properties, dlqProvider, failHandlerProvider);
+    }
+
+    @Bean
+    @ConditionalOnBean(StringRedisTemplate.class)
+    public IdempotentInterceptor idempotentInterceptor(StringRedisTemplate redisTemplate,
+                                                        YouYuMqProperties properties,
+                                                        MqBackend backend) {
+        return new IdempotentInterceptor(redisTemplate, properties, backend);
+    }
+
+    // ==================== 生产者 Template ====================
+    @Bean
+    public DefaultYouYuMqTemplate defaultYouYuMqTemplate(MqProducerAdapter adapter,
+                                                          MessageConverter converter,
+                                                          ObjectProvider<DelayMessageDispatcher> delayDispatcherProvider,
+                                                          ObjectProvider<com.youyu.framework.mq.compensation.domain.repository.MessageCompensationRepository> compensationRepoProvider) {
+        return new DefaultYouYuMqTemplate(adapter, converter, delayDispatcherProvider, compensationRepoProvider);
+    }
+
+    // ==================== 消费者扫描器 ====================
+    @Bean
+    public MqConsumerScanner mqConsumerScanner(Map<String, MqConsumerAdapter> adaptersByName,
+                                                RetryEnhancer retryEnhancer,
+                                                ObjectProvider<IdempotentInterceptor> idempotentProvider,
+                                                ObjectProvider<com.youyu.framework.mq.core.handler.ConsumeFailHandler> failHandlerProvider,
+                                                MqBackend backend) {
+        IdempotentInterceptor idempotent = idempotentProvider.getIfAvailable();
+        // 按 backend 过滤出正确的 adapter（Map 里可能有多个候选）
+        Map<MqBackend, MqConsumerAdapter> adapters = new HashMap<>();
+        for (MqConsumerAdapter a : adaptersByName.values()) {
+            adapters.put(a.backend(), a);
+        }
+        return new MqConsumerScanner(adapters, retryEnhancer, idempotent, failHandlerProvider);
+    }
+}
