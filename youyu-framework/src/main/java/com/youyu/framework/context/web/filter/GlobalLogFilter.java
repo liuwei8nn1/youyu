@@ -2,12 +2,14 @@ package com.youyu.framework.context.web.filter;
 
 import java.io.IOException;
 import java.util.*;
+import java.util.concurrent.ThreadLocalRandom;
 
 import com.alibaba.fastjson2.JSONObject;
 import com.youyu.framework.context.*;
 import com.youyu.framework.logging.rest.Logs;
 import com.youyu.framework.context.web.util.ServletUtil;
 import com.youyu.framework.context.web.util.TraceIdGenerator;
+import jakarta.annotation.PostConstruct;
 import jakarta.servlet.*;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -49,7 +51,27 @@ public class GlobalLogFilter implements Filter {
 	@Value("${logging.request.body.enabled:false}")
 	protected boolean bodyEnabled;
 
+	/**
+	 * 慢请求阈值（毫秒），超过此值的请求即使未命中采样也会强制记录
+	 */
+	@Value("${logging.request.slow-threshold-ms:1000}")
+	protected int slowThresholdMs;
+
 	private static final String BODY_DISABLED = "[BODY DISABLED]";
+
+	@PostConstruct
+	void validateConfig() {
+		if (sampleRate < 0.0 || sampleRate > 1.0) {
+			org.slf4j.LoggerFactory.getLogger(getClass())
+					.warn("logging.request.sample-rate={} is out of [0.0, 1.0], clamping to valid range", sampleRate);
+			sampleRate = Math.max(0.0, Math.min(1.0, sampleRate));
+		}
+		if (slowThresholdMs < 0) {
+			org.slf4j.LoggerFactory.getLogger(getClass())
+					.warn("logging.request.slow-threshold-ms={} is negative, setting to 0 (disabled)", slowThresholdMs);
+			slowThresholdMs = 0;
+		}
+	}
 
 	@Override
 	public void doFilter(ServletRequest req, ServletResponse resp, FilterChain chain) throws IOException, ServletException {
@@ -87,10 +109,17 @@ public class GlobalLogFilter implements Filter {
 		try {
 			chain.doFilter(req, resp);
 		} finally {
-			if (skipLog) {
+			long useTimeMs = System.currentTimeMillis() - startTime;
+			if (!enabled) {
+				cleanInfo();
+			} else if (skipLog && useTimeMs <= slowThresholdMs) {
 				cleanInfo();
 			} else {
-				logRequest(userInfo, request, (HttpServletResponse) resp, uri, startTime, context);
+				if (context == null) {
+					context = Logs.getContext(request);
+					context.init(request);
+				}
+				logRequest(userInfo, request, (HttpServletResponse) resp, uri, startTime, useTimeMs, context);
 			}
 		}
 	}
@@ -103,15 +132,13 @@ public class GlobalLogFilter implements Filter {
 			return true;
 		}
 		// 采样判断
-		return sampleRate < 1.0 && Math.random() > sampleRate;
+		return sampleRate < 1.0 && ThreadLocalRandom.current().nextDouble() > sampleRate;
 	}
 
 	/**
 	 * 记录请求日志
 	 */
-	private void logRequest(UserInfo userInfo, HttpServletRequest request, HttpServletResponse response, String uri, long startTime, Logs.LogContext context) {
-		final long endTime = System.currentTimeMillis();
-		final long useTimeMs = endTime - startTime;
+	private void logRequest(UserInfo userInfo, HttpServletRequest request, HttpServletResponse response, String uri, long startTime, long useTimeMs, Logs.LogContext context) {
 
 		// 构建请求体
 		String requestBody = buildRequestBody(request, context);

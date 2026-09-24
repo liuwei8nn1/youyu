@@ -108,7 +108,10 @@ GlobalLogFilter（各服务）
 |------|--------|------|
 | `logging.request.enabled` | `true` | 是否启用请求日志 |
 | `logging.request.sample-rate` | `1.0` | 采样率（0.0-1.0） |
-| `logging.request.body.enabled` | `false` | 是否记录请求体 |
+| `logging.request.body.enabled` | `false` | 是否记录请求体（仅微服务，Gateway 不支持） |
+| `logging.request.slow-threshold-ms` | `1000` | 慢请求阈值（毫秒），超过触发强制记录 |
+
+> **慢请求兜底**：即使采样未命中，耗时超过 `slow-threshold-ms` 的请求仍会强制记录，确保低采样率不遗漏慢请求。
 
 ## 扩展
 
