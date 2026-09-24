@@ -6,9 +6,8 @@ import java.util.concurrent.ThreadLocalRandom;
 
 import com.alibaba.fastjson2.JSONObject;
 import com.youyu.framework.context.*;
+import com.youyu.framework.context.web.util.*;
 import com.youyu.framework.logging.rest.Logs;
-import com.youyu.framework.context.web.util.ServletUtil;
-import com.youyu.framework.context.web.util.TraceIdGenerator;
 import jakarta.annotation.PostConstruct;
 import jakarta.servlet.*;
 import jakarta.servlet.http.HttpServletRequest;
@@ -82,23 +81,11 @@ public class GlobalLogFilter implements Filter {
 		// 判断是否跳过日志记录
 		boolean skipLog = shouldSkipLog();
 
-		// 提取用户信息并设置到 ThreadLocal，同时提取 TraceId
-		UserInfo userInfo = UserContextUtils.extractAndSet(request);
-		String rootTraceId = userInfo.getTraceId();
-		// 防御性解析：如果请求头中的 Yy-RootTrace-Id 已经是 rootTraceId-spanId 格式，解析出 rootTraceId
-		if (rootTraceId != null) {
-			rootTraceId = TraceIdGenerator.parseRootTraceId(rootTraceId);
-		}
-		// 如果请求头中没有 Yy-RootTrace-Id，生成新的根 TraceId
-		if (rootTraceId == null) {
-			rootTraceId = TraceIdGenerator.generateRootTraceId();
-		}
-		// 生成当前服务的 SpanId，拼接到完整 TraceId
-		String spanId = TraceIdGenerator.generateSpanId();
-		String fullTraceId = TraceIdGenerator.composeFullTraceId(rootTraceId, spanId);
+		// 提取用户信息并设置到 ThreadLocal
+		final UserInfo userInfo = UserContextUtils.extractAndSet(request);
+		final String fullTraceId = TraceIdGenerator.genFullTraceId(request);
 		// 设置完整 TraceId 到 MDC（供 Log4j2 使用）
 		MDC.put(TraceIdGenerator.TRACE_ID, fullTraceId);
-		userInfo.setTraceId(fullTraceId);
 
 		// 初始化日志上下文
 		Logs.LogContext context = skipLog ? null : Logs.getContext(request);
@@ -119,7 +106,7 @@ public class GlobalLogFilter implements Filter {
 					context = Logs.getContext(request);
 					context.init(request);
 				}
-				logRequest(userInfo, request, (HttpServletResponse) resp, uri, startTime, useTimeMs, context);
+				logRequest(userInfo, request, (HttpServletResponse) resp, uri, startTime, useTimeMs, context, fullTraceId);
 			}
 		}
 	}
@@ -138,7 +125,7 @@ public class GlobalLogFilter implements Filter {
 	/**
 	 * 记录请求日志
 	 */
-	private void logRequest(UserInfo userInfo, HttpServletRequest request, HttpServletResponse response, String uri, long startTime, long useTimeMs, Logs.LogContext context) {
+	private void logRequest(UserInfo userInfo, HttpServletRequest request, HttpServletResponse response, String uri, long startTime, long useTimeMs, Logs.LogContext context, String fullTraceId) {
 
 		// 构建请求体
 		String requestBody = buildRequestBody(request, context);
@@ -155,7 +142,7 @@ public class GlobalLogFilter implements Filter {
 		// 记录日志
 		Logs.logJSON(userInfo.getUserId(), appName, request.getMethod(),
 				uri, headersJson, requestBody, ServletUtil.getClientIP(request),
-				startTime, useTimeMs, context.response, statusCode, userInfo.getTraceId(), context.exception, ext);
+				startTime, useTimeMs, context.response, statusCode, fullTraceId, context.exception, ext);
 
 		// 清理上下文
 		context.cleanUp();

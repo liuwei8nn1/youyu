@@ -72,13 +72,6 @@ public class UserContextHolder {
         return userInfo.getUserId();
     }
 
-    /** 获取当前 TraceId，如果不存在则返回 null */
-    @Nullable
-    public static String getTraceId() {
-        UserInfo userInfo = getUserInfo();
-        return userInfo.getTraceId();
-    }
-
     /** 填充用户信息到请求头 */
     public static void fillUserInfo2Header(Consumer<Pair<String, String>> consumer) {
         final UserInfo userInfo = UserContextHolder.getUserInfo();

@@ -9,6 +9,7 @@ import com.youyu.framework.logging.rest.Logs;
 import com.youyu.framework.context.web.util.TraceIdGenerator;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.NullMarked;
 import org.reactivestreams.Publisher;
 import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Value;
@@ -89,21 +90,16 @@ public class GatewayLogFilter implements GlobalFilter, Ordered {
 		}
 	}
 
+	@NullMarked
 	@Override
 	public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
 		final long startTime = System.currentTimeMillis();
 		final ServerHttpRequest request = exchange.getRequest();
 
-		// 1. 生成或获取 TraceId
+		// 1. 生成或获取 TraceId相关
 		String rootTraceId = request.getHeaders().getFirst(TraceIdGenerator.ROOT_TRACE_ID_HEADER);
-		if (StringUtil.isEmpty(rootTraceId)) {
-			rootTraceId = TraceIdGenerator.generateRootTraceId();
-		} else {
-			rootTraceId = TraceIdGenerator.parseRootTraceId(rootTraceId);
-		}
-
-		String spanId = TraceIdGenerator.generateSpanId();
-		String fullTraceId = TraceIdGenerator.composeFullTraceId(rootTraceId, spanId);
+		rootTraceId = StringUtil.isEmpty(rootTraceId) ? TraceIdGenerator.genRootTraceId() : TraceIdGenerator.parseRootTraceId(rootTraceId);
+		final String fullTraceId = TraceIdGenerator.composeFullTraceId(rootTraceId, TraceIdGenerator.genSpanId());
 
 		MDC.put(TraceIdGenerator.TRACE_ID, fullTraceId);
 		exchange.getAttributes().put(TraceIdGenerator.TRACE_ID, fullTraceId);
@@ -123,9 +119,19 @@ public class GatewayLogFilter implements GlobalFilter, Ordered {
 		final Integer[] statusCodeRef = new Integer[1];
 
 		ServerHttpResponse originalResponse = exchange.getResponse();
+		String finalRootTraceId = rootTraceId;
 		ServerHttpResponseDecorator decoratedResponse = new ServerHttpResponseDecorator(originalResponse) {
 			@Override
 			public Mono<Void> writeWith(Publisher<? extends DataBuffer> body) {
+				// 在写 body 之前（headers 尚未 commit）设置 Yy-RootTrace-Id 响应头
+				// 放在 writeWith 而非 filter 开头的原因：
+				//   NettyRoutingFilter 会把下游响应的 headers 复制到 Gateway response，
+				//   如果我们在 filter 开头 set，可能被 NettyRoutingFilter 的 putAll 覆盖。
+				//   而 writeWith 在 NettyRoutingFilter 设置完 headers 之后、headers commit 之前执行，
+				//   用 .set()（覆盖语义）确保 header 最终出现在响应里。
+				// 同时 JwtFilter 在认证失败时也会直接调 response.writeWith()（不走 NettyRoutingFilter），
+				// 这种路径也能保证 header 被带上。
+				getHeaders().set(TraceIdGenerator.ROOT_TRACE_ID_HEADER, finalRootTraceId);
 				captureStatusCode();
 				if (body instanceof Flux) {
 					return super.writeWith(((Flux<DataBuffer>) body).doOnNext(_ -> captureStatusCode()));
@@ -136,6 +142,8 @@ public class GatewayLogFilter implements GlobalFilter, Ordered {
 			@Override
 			public Mono<Void> writeAndFlushWith(
 					Publisher<? extends Publisher<? extends DataBuffer>> body) {
+				// SSE 流式响应同样需要在 writeAndFlushWith 里 set
+				getHeaders().set(TraceIdGenerator.ROOT_TRACE_ID_HEADER, finalRootTraceId);
 				captureStatusCode();
 				return writeWith(Flux.from(body).flatMapSequential(p -> p));
 			}
@@ -148,7 +156,6 @@ public class GatewayLogFilter implements GlobalFilter, Ordered {
 		};
 
 		// 5. 执行过滤器链
-		final String finalTraceId = fullTraceId;
 		ServerWebExchange modifiedExchange = exchange.mutate()
 				.response(decoratedResponse)
 				.build();
@@ -159,7 +166,7 @@ public class GatewayLogFilter implements GlobalFilter, Ordered {
 					long useTimeMs = System.currentTimeMillis() - startTime;
 					if (shouldLog(sampled, useTimeMs)) {
 						logRequest(extractUserInfoFromAttributes(exchange),
-								request, statusCodeRef[0], startTime, useTimeMs, finalTraceId, null);
+								request, statusCodeRef[0], startTime, useTimeMs, fullTraceId, null);
 					}
 				})
 				.doOnError(error -> {
@@ -169,7 +176,7 @@ public class GatewayLogFilter implements GlobalFilter, Ordered {
 								: (decoratedResponse.getStatusCode() != null
 										? decoratedResponse.getStatusCode().value() : 500);
 						logRequest(extractUserInfoFromAttributes(exchange),
-								request, statusCode, startTime, useTimeMs, finalTraceId, error);
+								request, statusCode, startTime, useTimeMs, fullTraceId, error);
 					}
 				});
 	}

@@ -58,15 +58,7 @@ public class UserInfo implements Serializable {
 
     /** 设备id */
     private Long deviceId;
-
-    /** 跟踪ID */
-    private String traceId;
-
-    public static UserInfo of(String traceId){
-        UserInfo userInfo = new UserInfo();
-        userInfo.setTraceId(traceId);
-        return userInfo;
-    }
+    
 
     /** 判断是否为空（userId 为 null 表示未登录）*/
     public boolean isEmpty() {

@@ -37,7 +37,7 @@ public class ProxyRequestExampleController {
         vo.setUserType(proxyRequest.getUserType());
         vo.setLogin(proxyRequest.isLogin());
         vo.setDeviceId(proxyRequest.getDeviceId());
-        vo.setTraceId(proxyRequest.getTraceId());
+        vo.setRootTraceId(proxyRequest.getRootTraceId());
         vo.setRoles(proxyRequest.getRoles());
         
         log.info("查询用户信息: userId={}, username={}", vo.getUserId(), vo.getUsername());
@@ -117,7 +117,7 @@ public class ProxyRequestExampleController {
         private Integer userType;
         private Boolean login;
         private Long deviceId;
-        private String traceId;
+        private String rootTraceId;
         private String roles;
     }
 

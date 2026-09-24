@@ -84,7 +84,7 @@ public class JwtFilter implements GlobalFilter, Ordered {
 		
 		if (StringUtil.isEmpty(token)) {
 			// 没有 Token，也直接放行
-			final UserInfo userInfo = UserInfo.of(fullTraceId);
+			final UserInfo userInfo = UserInfo.EMPTY;
 			exchange.getAttributes().put(JWT_USERINFO, userInfo);
 			
 			// 只传递根 TraceId 到下游请求头
@@ -111,7 +111,6 @@ public class JwtFilter implements GlobalFilter, Ordered {
 							// 用户被禁用或设备不在线
 							return writeForbiddenResponse(exchange, checkRes);
 						}
-						userInfo.setTraceId(finalFullTraceId);
 						// 4️⃣ 将用户信息存入 attributes（供后续 Filter 使用）
 						exchange.getAttributes().put(JWT_USERINFO, userInfo);
 

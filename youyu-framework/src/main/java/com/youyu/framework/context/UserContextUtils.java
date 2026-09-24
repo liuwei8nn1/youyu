@@ -93,7 +93,6 @@ public class UserContextUtils {
         Integer userType = NumberUtil.getInt(request.getHeader(USER_TYPE_HEADER));
         String roles = request.getHeader(USER_ROLES_HEADER);
         Long deviceId = NumberUtil.getLong(request.getHeader(DEVICE_ID_HEADER));
-        String traceId = request.getHeader(TraceIdGenerator.ROOT_TRACE_ID_HEADER);
 
         return UserInfo.builder()
                 .userId(userId)
@@ -101,7 +100,6 @@ public class UserContextUtils {
                 .userType(userType)
                 .roles(roles)
                 .deviceId(deviceId)
-                .traceId(traceId)
                 .build();
     }
 
@@ -121,13 +119,16 @@ public class UserContextUtils {
     }
 
     /**
-     * 从 HTTP 请求中提取 TraceId
+     * 从 HTTP 请求头中提取根 TraceId
      * <p>
+     * 根 TraceId 存储在 {@link TraceIdGenerator#ROOT_TRACE_ID_HEADER} 请求头中，
+     * 网关或上游服务生成并透传。
      *
      * @param request HTTP 请求
+     * @return 根 TraceId，不存在则返回 null
      */
     @Nullable
-    public static String extractTraceId(@Nullable HttpServletRequest request) {
-        return TraceIdGenerator.getRootTraceIdFromRequest(request);
+    public static String extractRootTraceId(@Nullable HttpServletRequest request) {
+        return TraceIdGenerator.getRootTraceId(request);
     }
 }

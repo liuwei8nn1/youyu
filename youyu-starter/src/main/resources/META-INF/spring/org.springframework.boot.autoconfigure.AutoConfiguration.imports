@@ -19,6 +19,8 @@ com.youyu.starter.autoconfigure.logging.RequestLoggingAutoConfiguration
 com.youyu.starter.autoconfigure.trace.FeignTraceConfig
 # RestTemplate 链路追踪自动配置
 com.youyu.starter.autoconfigure.trace.RestTemplateTraceConfig
+# JDK HttpClient 链路追踪自动配置
+com.youyu.starter.autoconfigure.trace.JdkHttpClientTraceConfig
 # 缓存同步自动配置
 com.youyu.starter.autoconfigure.cache.CacheSyncAutoConfiguration
 # 防抖自动配置

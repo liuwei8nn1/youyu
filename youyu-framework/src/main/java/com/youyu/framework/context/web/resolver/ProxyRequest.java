@@ -5,6 +5,7 @@ import java.util.Locale;
 
 import com.youyu.framework.context.I18N;
 import com.youyu.framework.context.*;
+import com.youyu.framework.context.web.util.RequestContextUtil;
 import com.youyu.framework.context.web.util.ServletUtil;
 import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.framework.export.interceptor.ExportContextHolder;
@@ -125,8 +126,8 @@ public class ProxyRequest {
      *
      * @return 追踪ID
      */
-    public String getTraceId() {
-        return userInfo.getTraceId();
+    public String getRootTraceId() {
+        return RequestContextUtil.getCurrentRootTraceId();
     }
 
     /**

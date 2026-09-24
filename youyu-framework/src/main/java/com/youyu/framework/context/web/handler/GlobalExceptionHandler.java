@@ -22,6 +22,13 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+/**
+ * 全局异常处理器
+ * <p>
+ * traceId 懒加载说明：不再手动 setTraceId，Result.getRootTraceId() 会自动从 SLF4J MDC 取值
+ * （MDC 由 GlobalLogFilter 在请求入口处写入 rootTraceId-spanId）。
+ * 序列化时 Jackson/FastJSON 会读取 getter，自动带出 rootTraceId 到响应 JSON 中。
+ */
 @RestControllerAdvice
 @Slf4j
 public class GlobalExceptionHandler {
@@ -29,55 +36,47 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(BlockException.class)
     public Result<Object> handleBlockException(BlockException ex) {
         String message = I18N.msg(getBlockExceptionKey(ex));
-        UserInfo currentUserInfo = UserContextHolder.getUserInfo();
-        return Result.error(Result.TOO_MANY_REQUESTS, message).setTraceId(currentUserInfo.getTraceId());
+        return Result.error(Result.TOO_MANY_REQUESTS, message);
     }
 
     @ExceptionHandler(FlowException.class)
     public Result<Object> handleFlowException(FlowException ex) {
         String message = I18N.msg(BaseI18nKey.SENTINEL_FLOW_CONTROL);
-        UserInfo currentUserInfo = UserContextHolder.getUserInfo();
-        return Result.error(Result.TOO_MANY_REQUESTS, message).setTraceId(currentUserInfo.getTraceId());
+        return Result.error(Result.TOO_MANY_REQUESTS, message);
     }
 
     @ExceptionHandler(DegradeException.class)
     public Result<Object> handleDegradeException(DegradeException ex) {
         String message = I18N.msg(BaseI18nKey.SENTINEL_DEGRADE);
-        UserInfo currentUserInfo = UserContextHolder.getUserInfo();
-        return Result.error(Result.TOO_MANY_REQUESTS, message).setTraceId(currentUserInfo.getTraceId());
+        return Result.error(Result.TOO_MANY_REQUESTS, message);
     }
 
     @ExceptionHandler(ParamFlowException.class)
     public Result<Object> handleParamFlowException(ParamFlowException ex) {
         String message = I18N.msg(BaseI18nKey.SENTINEL_PARAM_FLOW);
-        UserInfo currentUserInfo = UserContextHolder.getUserInfo();
-        return Result.error(Result.TOO_MANY_REQUESTS, message).setTraceId(currentUserInfo.getTraceId());
+        return Result.error(Result.TOO_MANY_REQUESTS, message);
     }
 
     @ExceptionHandler(SystemBlockException.class)
     public Result<Object> handleSystemBlockException(SystemBlockException ex) {
         String message = I18N.msg(BaseI18nKey.SENTINEL_SYSTEM_BLOCK);
-        UserInfo currentUserInfo = UserContextHolder.getUserInfo();
-        return Result.error(Result.TOO_MANY_REQUESTS, message).setTraceId(currentUserInfo.getTraceId());
+        return Result.error(Result.TOO_MANY_REQUESTS, message);
     }
 
     @ExceptionHandler(AuthorityException.class)
     public Result<Object> handleAuthorityException(AuthorityException ex) {
         String message = I18N.msg(BaseI18nKey.SENTINEL_AUTHORITY_DENIED);
-        UserInfo currentUserInfo = UserContextHolder.getUserInfo();
-        return Result.error(String.valueOf(HttpStatus.FORBIDDEN.value()), message).setTraceId(currentUserInfo.getTraceId());
+        return Result.error(String.valueOf(HttpStatus.FORBIDDEN.value()), message);
     }
 
     @ExceptionHandler(DomainException.class)
     public Result<Object> handleDomainException(DomainException ex) {
-        UserInfo currentUserInfo = UserContextHolder.getUserInfo();
         log.warn("领域异常: {}", ex.getMessage());
-        return Result.error(ex.getCode(), ex.getMessage()).setTraceId(currentUserInfo.getTraceId());
+        return Result.error(ex.getCode(), ex.getMessage());
     }
 
     @ExceptionHandler(Exception.class)
     public Result<Object> handleGenericException(Exception ex) {
-        UserInfo currentUserInfo = UserContextHolder.getUserInfo();
         log.error("业务异常：", ex);
         if( ex instanceof MethodArgumentNotValidException e){
             List<ObjectError> allErrors = e.getAllErrors();
@@ -90,14 +89,14 @@ public class GlobalExceptionHandler {
                     sb.append("\r\n").append(I18N.msg(i18nKey));
                 }
             }
-            return Result.error(String.valueOf(HttpStatus.INTERNAL_SERVER_ERROR.value()), sb.toString()).setTraceId(currentUserInfo.getTraceId());
+            return Result.error(String.valueOf(HttpStatus.INTERNAL_SERVER_ERROR.value()), sb.toString());
         }else if( ex instanceof AuthFailException e){
-            return Result.error(e.getCode(), e.getMessage()).setTraceId(currentUserInfo.getTraceId());
+            return Result.error(e.getCode(), e.getMessage());
         }else if( ex instanceof PermissionException e){
-            return Result.error(e.getCode(), e.getMessage()).setTraceId(currentUserInfo.getTraceId());
+            return Result.error(e.getCode(), e.getMessage());
         }
         String message = I18N.msg(BaseI18nKey.COMMON_SERVER_ERROR, ex.getMessage());
-        return Result.error(String.valueOf(HttpStatus.INTERNAL_SERVER_ERROR.value()), message).setTraceId(currentUserInfo.getTraceId());
+        return Result.error(String.valueOf(HttpStatus.INTERNAL_SERVER_ERROR.value()), message);
     }
 
     /**

@@ -56,6 +56,12 @@ spring:
       server:
         webflux:
           routes:
+            - id: favicon
+              uri: no://op
+              predicates:
+                - Path=/favicon.ico,/favicon.svg,/apple-touch-icon.png
+              filters:
+                - SetStatus=204
             # 认证服务 - 公开接口
             - id: auth-public
               uri: http://localhost:9001
@@ -111,9 +117,6 @@ spring:
               predicates:
                 - Path=/api/user/**
               filters:
-                - name: PermissionFilter
-                  args:
-                    requiredUserType: LOGIN
                 - StripPrefix=2
 
             # 后台管理 - 需要管理员权限

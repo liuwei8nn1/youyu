@@ -6,6 +6,7 @@ import java.util.function.Supplier;
 
 import lombok.*;
 import lombok.experimental.Accessors;
+import org.slf4j.MDC;
 
 /**
  * 统一响应结果
@@ -18,6 +19,12 @@ import lombok.experimental.Accessors;
 @AllArgsConstructor
 @Accessors(chain = true)
 public class Result<T> implements Serializable {
+
+    /** Log4j2/SLF4J MDC 中存储完整 TraceId（rootTraceId-spanId）的 key */
+    private static final String TRACE_ID_MDC_KEY = "TraceId";
+
+    /** rootTraceId 与 spanId 之间的分隔符（与 {@code TraceIdGenerator.SEPARATOR} 保持一致） */
+    private static final char TRACE_ID_SEPARATOR = '-';
 
     public static Supplier<String> successMsgSupplier = () -> "操作成功";
 
@@ -46,8 +53,8 @@ public class Result<T> implements Serializable {
     private T data;
     /** 预留扩展字段 */
     private Object ext;
-    /** 跟踪ID */
-    private String traceId;
+    /** 根链路 TraceId（懒加载：未手动设置时从 MDC 自动取） */
+    private String rootTraceId;
 
     /**
      * 成功响应（无数据）
@@ -101,26 +108,32 @@ public class Result<T> implements Serializable {
                 .build();
     }
 
-    public static <T> Result<T> error(String code, String message, String traceId) {
+    /**
+     * 失败响应（手动指定根 TraceId，一般不需要，懒加载 getter 会自动从 MDC 取）
+     */
+    public static <T> Result<T> error(String code, String message, String rootTraceId) {
         return Result.<T>builder()
                 .code(code)
                 .message(message)
-                .traceId(traceId)
+                .rootTraceId(rootTraceId)
                 .build();
     }
 
-	public static <T> Result<T> status(String status, String message) {
+    public static <T> Result<T> status(String status, String message) {
         return Result.<T>builder()
                 .code(status)
                 .message(message)
                 .build();
-	}
+    }
 
-    public static <T> Result<T> status(String status, String message, String traceId) {
+    /**
+     * 自定义状态响应（手动指定根 TraceId，一般不需要，懒加载 getter 会自动从 MDC 取）
+     */
+    public static <T> Result<T> status(String status, String message, String rootTraceId) {
         return Result.<T>builder()
                 .code(status)
                 .message(message)
-                .traceId(traceId)
+                .rootTraceId(rootTraceId)
                 .build();
     }
 
@@ -130,4 +143,32 @@ public class Result<T> implements Serializable {
     public boolean isSuccess() {
         return this.code != null && this.code.equals(SUCCESS);
     }
+
+    /**
+     * 获取根链路 TraceId（懒加载）
+     * <p>
+     * 优先级：手动 setRootTraceId 或 builder 传入的值 > 从 SLF4J MDC 自动获取。
+     * MDC 中存储的是完整 TraceId（rootTraceId-spanId 格式），此处自动解析出 rootTraceId 返回。
+     * <p>
+     * 这样做的好处：
+     * <ul>
+     *   <li>正常业务代码无需关心 traceId 赋值，序列化时（Jackson/FastJSON）自动带出</li>
+     *   <li>异常处理器等场景仍可手动 set，手动值优先</li>
+     *   <li>与 GlobalLogFilter 写入 MDC 的数据同源，正常/异常两条链路格式统一</li>
+     * </ul>
+     *
+     * @return 根 TraceId，若 MDC 为空则返回 null（可能发生在非请求线程，如定时任务）
+     */
+    public String getRootTraceId() {
+        if (this.rootTraceId != null) {
+            return this.rootTraceId;
+        }
+        String fullTraceId = MDC.get(TRACE_ID_MDC_KEY);
+        if (fullTraceId == null || fullTraceId.isEmpty()) {
+            return null;
+        }
+        int idx = fullTraceId.indexOf(TRACE_ID_SEPARATOR);
+        return idx > 0 ? fullTraceId.substring(0, idx) : fullTraceId;
+    }
+
 }

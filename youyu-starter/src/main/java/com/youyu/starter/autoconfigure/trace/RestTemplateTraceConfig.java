@@ -38,7 +38,7 @@ public class RestTemplateTraceConfig {
         
         // 添加拦截器
         List<ClientHttpRequestInterceptor> interceptors = new ArrayList<>();
-        interceptors.add(traceInterceptor());
+        interceptors.add(fillHeadersInterceptor());
         restTemplate.setInterceptors(interceptors);
         
         log.info("===========>>>>>>> RestTemplate 已配置 TraceId 传递拦截器");
@@ -49,10 +49,10 @@ public class RestTemplateTraceConfig {
      * 创建 TraceId 传递拦截器
      */
     @Bean
-    public ClientHttpRequestInterceptor traceInterceptor() {
+    public ClientHttpRequestInterceptor fillHeadersInterceptor() {
         return (request, body, execution) -> {
             // 1. 获取当前完整 TraceId（从 MDC，格式：rootTraceId-spanId）
-            final String fullTraceId = TraceIdGenerator.getCurrentFullTraceId();
+            final String fullTraceId = TraceIdGenerator.getCurFullTraceId();
             
             if (fullTraceId != null && !fullTraceId.isEmpty()) {
                 // 2. 解析根 TraceId，只传递根给下游
@@ -62,7 +62,7 @@ public class RestTemplateTraceConfig {
                     request.getMethod(), request.getURI());
             } else {
                 // 3. 上下文丢失（异步线程），生成新根 TraceId传给下游
-                final String rootTraceId = TraceIdGenerator.generateRootTraceId();
+                final String rootTraceId = TraceIdGenerator.genRootTraceId();
                 request.getHeaders().add(TraceIdGenerator.ROOT_TRACE_ID_HEADER, rootTraceId);
                 log.warn("RestTemplate 调用上下文丢失，已生成新根 TraceId: {} {} {}", 
                     rootTraceId, request.getMethod(), request.getURI());

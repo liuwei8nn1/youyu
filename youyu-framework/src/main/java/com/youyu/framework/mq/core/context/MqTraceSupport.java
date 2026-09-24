@@ -31,7 +31,7 @@ public final class MqTraceSupport {
      * 只透传 rootTraceId，消费者会自行生成 spanId
      */
     public static Map<String, String> injectTraceId(Map<String, String> headers) {
-        String rootTraceId = TraceIdGenerator.getCurrentRootTraceIdOrGenerate();
+        String rootTraceId = TraceIdGenerator.getCurRootTraceIdOrGen();
         Map<String, String> result = headers != null ? new HashMap<>(headers) : new HashMap<>();
         result.put(HEADER_TRACE_ID, rootTraceId);
         return result;
@@ -46,11 +46,11 @@ public final class MqTraceSupport {
             rootTraceId = message.headers().get(HEADER_TRACE_ID);
         }
         if (rootTraceId == null || rootTraceId.isBlank()) {
-            rootTraceId = TraceIdGenerator.generateRootTraceId();
+            rootTraceId = TraceIdGenerator.genRootTraceId();
         } else {
             rootTraceId = TraceIdGenerator.parseRootTraceId(rootTraceId);
         }
-        String spanId = TraceIdGenerator.generateSpanId();
+        String spanId = TraceIdGenerator.genSpanId();
         String fullTraceId = TraceIdGenerator.composeFullTraceId(rootTraceId, spanId);
         ThreadContext.put(TraceIdGenerator.TRACE_ID, fullTraceId);
     }

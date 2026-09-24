@@ -16,7 +16,7 @@ import org.springframework.web.context.request.ServletRequestAttributes;
  * 使用示例：
  * <pre>{@code
  * Long userId = RequestContextUtil.getCurrentUserId();
- * String traceId = RequestContextUtil.getCurrentTraceId();
+ * String rootTraceId = RequestContextUtil.getCurrentRootTraceId();
  * UserInfo userInfo = RequestContextUtil.getCurrentUserInfo();
  * }</pre>
  */
@@ -53,9 +53,9 @@ public class RequestContextUtil {
      * @return TraceId
      */
     @Nullable
-    public static String getCurrentTraceId() {
+    public static String getCurrentRootTraceId() {
         HttpServletRequest request = getCurrentRequest();
-        return UserContextUtils.extractTraceId(request);
+        return UserContextUtils.extractRootTraceId(request);
     }
 
     /**
