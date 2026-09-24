@@ -11,17 +11,17 @@ import com.youyu.framework.context.UserType;
 @Retention(RetentionPolicy.RUNTIME)
 public @interface Permission {
 	/** 权限码：无需任何权限即可公开访问 */
-	String NONE = "none";
+	String NONE = "NONE";
 	/** 权限码：登录用户(任意用户登录即可访问) */
-	String LOGIN = "login";
+	String LOGIN = "LOGIN";
 	/** 权限码：外部顾客(顾客用户登录即可访问) */
-	String CUSTOMER = "customer";
+	String CUSTOMER = "CUSTOMER";
 	/** 权限码：企业 + 平台(员工登录即可访问) */
-	String EMP = "emp";
+	String EMP = "EMP";
 	/** 权限码：企业(企业员工登录即可访问) */
-	String ENTERPRISE = "enterprise";
+	String ENTERPRISE = "ENTERPRISE";
 	/** 权限码：平台管理员 */
-	String PLATFORM = "platform";
+	String PLATFORM = "PLATFORM";
 
 	/**
 	 * 具体权限码

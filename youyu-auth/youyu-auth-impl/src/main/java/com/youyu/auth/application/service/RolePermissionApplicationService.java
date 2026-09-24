@@ -16,6 +16,7 @@ import com.youyu.auth.domain.repository.RoleRepository;
 import com.youyu.auth.domain.repository.UserRoleRepository;
 import com.youyu.auth.infrastructure.persistence.entity.RoleDO;
 import com.youyu.common.util.CollectionUtil;
+import com.youyu.framework.cache.sync.core.CacheSyncPublisher;
 import com.youyu.framework.context.UserType;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -40,6 +41,7 @@ public class RolePermissionApplicationService {
     private final MenuRepository menuRepository;
     private final RoleMenuRepository roleMenuRepository;
     private final UserRoleRepository userRoleRepository;  // 新增：本地查询用户角色
+    private final CacheSyncPublisher cacheSyncPublisher;  // 缓存同步发布器：权限变更后通知各业务服务失效本地缓存
 
     /**
      * 全量菜单树缓存（按用户类型区分）
@@ -149,6 +151,31 @@ public class RolePermissionApplicationService {
         }
 
         log.info("为角色 {} 分配菜单完成，菜单数量: {}", roleId, menuIds != null ? menuIds.size() : 0);
+
+        // 角色-菜单关联变化只影响拥有该角色的用户，精确清理其权限缓存（事务提交后生效）
+        publishPermissionCacheClean(roleId);
+    }
+
+    /**
+     * 发布权限缓存清理消息：精确清理指定角色关联用户的权限缓存
+     * <p>权限链路为 用户 -> 角色 -> 菜单 -> 权限码，角色菜单变化只影响拥有该角色的用户
+     */
+    private void publishPermissionCacheClean(Long roleId) {
+        List<UserRole> roleUsers = userRoleRepository.findByRoleId(roleId);
+        if (CollectionUtils.isEmpty(roleUsers)) {
+            return;
+        }
+        for (UserRole roleUser : roleUsers) {
+            cacheSyncPublisher.publishCacheClean("auth", "permission", roleUser.getUserId() + ":" + roleUser.getUserType());
+        }
+        log.info("发布权限缓存清理消息：角色 {} 关联用户 {} 个", roleId, roleUsers.size());
+    }
+
+    /**
+     * 发布权限缓存全量清理消息：菜单增删改可能影响所有用户，清空各业务服务的权限缓存
+     */
+    private void publishPermissionCacheCleanAll() {
+        cacheSyncPublisher.publishCacheClean("auth", "permission", "");
     }
 
     /**
@@ -232,6 +259,9 @@ public class RolePermissionApplicationService {
         menu.setRedirect(redirect);
 
         menuRepository.update(menu);
+
+        // 菜单变更（如修改 permission_code）影响所有用户，全量清理各业务服务权限缓存
+        publishPermissionCacheCleanAll();
     }
 
     /**
@@ -248,6 +278,9 @@ public class RolePermissionApplicationService {
         }
 
         menuRepository.removeById(menuId);
+
+        // 被删除的菜单可能已分配给角色，全量清理各业务服务权限缓存
+        publishPermissionCacheCleanAll();
     }
 
     /**

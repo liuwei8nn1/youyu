@@ -22,7 +22,9 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationContextAware;
+import org.springframework.context.EmbeddedValueResolverAware;
 import org.springframework.util.ReflectionUtils;
+import org.springframework.util.StringValueResolver;
 
 import java.lang.reflect.Method;
 import java.lang.reflect.Type;
@@ -40,9 +42,10 @@ import java.util.Map;
  * 然后通过对应 MqConsumerAdapter.start() 启动监听。
  */
 @Slf4j
-public class MqConsumerScanner implements SmartInitializingSingleton, ApplicationContextAware {
+public class MqConsumerScanner implements SmartInitializingSingleton, ApplicationContextAware, EmbeddedValueResolverAware {
 
     private ApplicationContext applicationContext;
+    private StringValueResolver valueResolver;
     private final Map<MqBackend, MqConsumerAdapter> adapters;
     private final RetryEnhancer retryEnhancer;
     @Nullable private final IdempotentInterceptor idempotentInterceptor;
@@ -58,6 +61,11 @@ public class MqConsumerScanner implements SmartInitializingSingleton, Applicatio
         this.retryEnhancer = retryEnhancer;
         this.idempotentInterceptor = idempotentInterceptor;
         this.failHandlerProvider = failHandlerProvider;
+    }
+
+    @Override
+    public void setEmbeddedValueResolver(StringValueResolver resolver) {
+        this.valueResolver = resolver;
     }
 
     private MessageConverter getConverter() {
@@ -134,6 +142,10 @@ public class MqConsumerScanner implements SmartInitializingSingleton, Applicatio
 
         boolean batchMode = ann.batchSize() > 0;
 
+        String group = resolve(ann.group());
+        String topic = resolve(handlerAnn.topic());
+        String tag = resolve(handlerAnn.tag());
+
         // 解析 Handler 参数类型
         // 单条消费：payloadType = 业务类
         // 批量消费：payloadType = List<T> 里的 T
@@ -208,10 +220,18 @@ public class MqConsumerScanner implements SmartInitializingSingleton, Applicatio
             }
         };
 
-        adapter.start(handlerAnn.topic(), handlerAnn.tag(), ann.group(), listener, ann.concurrency(), ann.model(), ann.batchSize());
+        adapter.start(topic, tag, group, listener, ann.concurrency(), ann.model(), ann.batchSize());
         log.info("注册 MQ 消费者：topic={}, tag={}, group={}, backend={}, bean={}, batchSize={}, payloadType={}",
-                handlerAnn.topic(), handlerAnn.tag(), ann.group(), backend.name(), bean.getClass().getSimpleName(),
+                topic, tag, group, backend.name(), bean.getClass().getSimpleName(),
                 ann.batchSize(), payloadType != null ? payloadType.getSimpleName() : "String");
+    }
+
+    private String resolve(String value) {
+        if (valueResolver == null || value == null) {
+            return value;
+        }
+        String resolved = valueResolver.resolveStringValue(value);
+        return resolved != null ? resolved : value;
     }
 
     /**

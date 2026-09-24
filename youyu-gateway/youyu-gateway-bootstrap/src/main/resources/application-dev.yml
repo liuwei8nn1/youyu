@@ -119,7 +119,7 @@ spring:
               filters:
                 - StripPrefix=2
 
-            # 后台管理 - 需要管理员权限
+            # 后台管理 - 需要平台管理员权限
             - id: admin-service
               uri: http://localhost:9900
               predicates:
@@ -127,7 +127,7 @@ spring:
               filters:
                 - name: PermissionFilter
                   args:
-                    requiredUserType: ADMIN
+                    requiredUserType: PLATFORM
                 - StripPrefix=2
   
   # Redis 配置（Gateway 需要 Redis 存储 JWT 黑名单等）

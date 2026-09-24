@@ -102,42 +102,23 @@ public class AuthServiceClient implements CacheCleanHandler {
         }
         
         UserType userTypeEnum = UserType.of(userType);
-        boolean hasPermission;
+        boolean hasPermission = switch (permissionCode.toUpperCase()) {
+	        case Permission.NONE -> true;
+	        case Permission.LOGIN -> PermissionLevel.LOGIN.isAllowed(userTypeEnum);
+	        case Permission.CUSTOMER -> PermissionLevel.CUSTOMER.isAllowed(userTypeEnum);
+	        case Permission.EMP -> PermissionLevel.EMP.isAllowed(userTypeEnum);
+	        case Permission.ENTERPRISE -> PermissionLevel.ENTERPRISE.isAllowed(userTypeEnum);
+	        case Permission.PLATFORM -> PermissionLevel.PLATFORM.isAllowed(userTypeEnum);
+	        default -> {
+		        // 2. 自定义权限码：查询数据库的角色-菜单权限
+		        Set<String> permissions = getUserPermissions(userId, userType);
+		        yield permissions.contains(permissionCode);
+	        }
+        };
         
         // 1. 内置权限码：通过 PermissionLevel 快速判断（不需要查数据库）
-        switch (permissionCode.toUpperCase()) {
-            case Permission.NONE:
-                hasPermission = true;
-                break;
-                
-            case Permission.LOGIN:
-                hasPermission = PermissionLevel.LOGIN.isAllowed(userTypeEnum);
-                break;
-                
-            case Permission.CUSTOMER:
-                hasPermission = PermissionLevel.CUSTOMER.isAllowed(userTypeEnum);
-                break;
-                
-            case Permission.EMP:
-                hasPermission = PermissionLevel.EMP.isAllowed(userTypeEnum);
-                break;
-                
-            case Permission.ENTERPRISE:
-                hasPermission = PermissionLevel.ENTERPRISE.isAllowed(userTypeEnum);
-                break;
-                
-            case Permission.PLATFORM:
-                hasPermission = PermissionLevel.PLATFORM.isAllowed(userTypeEnum);
-                break;
-                
-            default:
-                // 2. 自定义权限码：查询数据库的角色-菜单权限
-                Set<String> permissions = getUserPermissions(userId, userType);
-                hasPermission = permissions.contains(permissionCode);
-                break;
-        }
-        
-        // 3. 如果有额外的用户类型限制，需要二次校验
+
+	    // 3. 如果有额外的用户类型限制，需要二次校验
         if (hasPermission && checkUserType != UserType.UNKNOWN) {
             hasPermission = checkUserType == userTypeEnum;
         }
@@ -303,7 +284,14 @@ public class AuthServiceClient implements CacheCleanHandler {
 
     @Override
     public void cacheSync(String type, String subType, String cacheKey, Map<String, String> metadata) {
-        permissionCache.invalidate(cacheKey);
+        // cacheKey 为空表示全量清理（如菜单增删改影响所有用户），否则精确清理单个用户
+        if (cacheKey == null || cacheKey.isEmpty()) {
+            long size = permissionCache.estimatedSize();
+            permissionCache.invalidateAll();
+            log.info("缓存同步：全量清理权限缓存，共 {} 条", size);
+        } else {
+            permissionCache.invalidate(cacheKey);
+        }
     }
 
     // ==================== 方案 B：手动字符串规范器（可选） ====================

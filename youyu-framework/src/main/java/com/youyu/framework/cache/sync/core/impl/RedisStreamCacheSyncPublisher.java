@@ -213,16 +213,20 @@ public class RedisStreamCacheSyncPublisher implements CacheSyncPublisher, Dispos
 	 */
 	private boolean handlerDelayedMessage() {
 		String delayedKey = RedisKeys.calcDelayedKey(properties.getPrefixKey());
-		// 批量锁：同一时刻只允许一个实例处理到期批次
+
+		long currentTime = System.currentTimeMillis();
+		Set<String> peek = stringRedisTemplate.opsForZSet()
+				.rangeByScore(delayedKey, -Double.MAX_VALUE, (double) currentTime, 0, 1);
+		if (peek == null || peek.isEmpty()) {
+			return false;
+		}
+
 		String batchLockKey = delayedKey + ":lock";
 		boolean locked = tryAcquireBatchLock(batchLockKey);
 		if (!locked) {
-			// 其他实例正在处理本批到期消息，跳过本轮
 			return false;
 		}
 		try {
-			long currentTime = System.currentTimeMillis();
-			// 只读取出到期消息（不删除），处理成功后才移除，避免崩溃丢失
 			Set<String> messageIds = stringRedisTemplate.opsForZSet()
 					.rangeByScore(delayedKey, -Double.MAX_VALUE, (double) currentTime, 0, DELAYED_BATCH_SIZE);
 			if (messageIds == null || messageIds.isEmpty()) {
