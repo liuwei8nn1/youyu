@@ -17,7 +17,7 @@ import java.time.Duration;
  * 职责：
  * 1. 提供预配置的 {@link HttpClient} Bean（连接超时、线程安全、全局复用）
  * 2. 提供 {@link #addTraceHeaders(HttpRequest.Builder)} 静态工具方法，
- *    在构建请求时自动从 MDC 提取根 TraceId 并设置到 X-Trace-Id 请求头
+ *    在构建请求时自动从 MDC 提取根 TraceId 并设置到 Yy-RootTrace-Id 请求头
  * <p>
  * 使用示例：
  * <pre>{@code
@@ -67,13 +67,13 @@ public class JdkHttpClientTraceConfig {
      * @return 同一个 builder（链式调用）
      */
     public static HttpRequest.Builder addTraceHeaders(HttpRequest.Builder builder) {
-        final String fullTraceId = TraceIdGenerator.getCurrentTraceId();
+        final String fullTraceId = TraceIdGenerator.getCurrentFullTraceId();
         if (fullTraceId != null && !fullTraceId.isEmpty()) {
-            final String rootTraceId = TraceIdGenerator.parseRoot(fullTraceId);
-            builder.header(TraceIdGenerator.TRACE_ID_HEADER, rootTraceId);
+            final String rootTraceId = TraceIdGenerator.parseRootTraceId(fullTraceId);
+            builder.header(TraceIdGenerator.ROOT_TRACE_ID_HEADER, rootTraceId);
         } else {
-            final String rootTraceId = TraceIdGenerator.generateRoot();
-            builder.header(TraceIdGenerator.TRACE_ID_HEADER, rootTraceId);
+            final String rootTraceId = TraceIdGenerator.generateRootTraceId();
+            builder.header(TraceIdGenerator.ROOT_TRACE_ID_HEADER, rootTraceId);
             log.warn("JDK HttpClient 调用上下文丢失，已生成新根 TraceId: {}", rootTraceId);
         }
 

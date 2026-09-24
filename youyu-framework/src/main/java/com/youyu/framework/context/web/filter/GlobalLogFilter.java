@@ -63,13 +63,17 @@ public class GlobalLogFilter implements Filter {
 		// 提取用户信息并设置到 ThreadLocal，同时提取 TraceId
 		UserInfo userInfo = UserContextUtils.extractAndSet(request);
 		String rootTraceId = userInfo.getTraceId();
-		// 如果请求头中没有 X-Trace-Id，生成新的根 TraceId
+		// 防御性解析：如果请求头中的 Yy-RootTrace-Id 已经是 rootTraceId-spanId 格式，解析出 rootTraceId
+		if (rootTraceId != null) {
+			rootTraceId = TraceIdGenerator.parseRootTraceId(rootTraceId);
+		}
+		// 如果请求头中没有 Yy-RootTrace-Id，生成新的根 TraceId
 		if (rootTraceId == null) {
-			rootTraceId = TraceIdGenerator.generateRoot();
+			rootTraceId = TraceIdGenerator.generateRootTraceId();
 		}
 		// 生成当前服务的 SpanId，拼接到完整 TraceId
 		String spanId = TraceIdGenerator.generateSpanId();
-		String fullTraceId = TraceIdGenerator.compose(rootTraceId, spanId);
+		String fullTraceId = TraceIdGenerator.composeFullTraceId(rootTraceId, spanId);
 		// 设置完整 TraceId 到 MDC（供 Log4j2 使用）
 		MDC.put(TraceIdGenerator.TRACE_ID, fullTraceId);
 		userInfo.setTraceId(fullTraceId);

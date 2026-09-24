@@ -19,7 +19,7 @@ import org.jspecify.annotations.Nullable;
  *   <li>X-User-Type: 用户类型（user/merchant/ADMIN）</li>
  *   <li>X-User-Roles: 角色列表（逗号分隔）</li>
  *   <li>X-Device-Id: 设备ID</li>
- *   <li>X-Trace-Id: 链路追踪ID</li>
+ *   <li>Yy-RootTrace-Id: 链路追踪ID</li>
  * </ul>
  * <p>
  * 使用示例：
@@ -93,7 +93,7 @@ public class UserContextUtils {
         Integer userType = NumberUtil.getInt(request.getHeader(USER_TYPE_HEADER));
         String roles = request.getHeader(USER_ROLES_HEADER);
         Long deviceId = NumberUtil.getLong(request.getHeader(DEVICE_ID_HEADER));
-        String traceId = request.getHeader(TraceIdGenerator.TRACE_ID_HEADER);
+        String traceId = request.getHeader(TraceIdGenerator.ROOT_TRACE_ID_HEADER);
 
         return UserInfo.builder()
                 .userId(userId)
@@ -128,6 +128,6 @@ public class UserContextUtils {
      */
     @Nullable
     public static String extractTraceId(@Nullable HttpServletRequest request) {
-        return TraceIdGenerator.getTraceId(request);
+        return TraceIdGenerator.getRootTraceIdFromRequest(request);
     }
 }

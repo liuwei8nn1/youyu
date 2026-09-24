@@ -89,7 +89,7 @@ public class JwtFilter implements GlobalFilter, Ordered {
 			
 			// 只传递根 TraceId 到下游请求头
 			final ServerHttpRequest modifiedRequest = request.mutate()
-					.header(TraceIdGenerator.TRACE_ID_HEADER, finalRootTraceId)
+					.header(TraceIdGenerator.ROOT_TRACE_ID_HEADER, finalRootTraceId)
 					.build();
 			
 			return chain.filter(exchange.mutate().request(modifiedRequest).build());
@@ -117,7 +117,7 @@ public class JwtFilter implements GlobalFilter, Ordered {
 
 						// 5️⃣ 只传递根 TraceId 到下游请求头
 						final ServerHttpRequest modifiedRequest = request.mutate()
-								.header(TraceIdGenerator.TRACE_ID_HEADER, finalRootTraceId)
+								.header(TraceIdGenerator.ROOT_TRACE_ID_HEADER, finalRootTraceId)
 								.header(UserContextUtils.USER_ID_HEADER, userInfo.getUserId().toString())
 								.header(UserContextUtils.USER_TYPE_HEADER, userInfo.getUserType().toString())
 								.header(UserContextUtils.USER_NAME_HEADER, userInfo.getUsername())

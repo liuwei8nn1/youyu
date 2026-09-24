@@ -81,16 +81,18 @@ public class GatewayLogFilter implements GlobalFilter, Ordered {
 
 		// 1️⃣ 生成或获取 TraceId（所有请求都需要）
 		//    格式：rootTraceId-spanId
-		String rootTraceId = request.getHeaders().getFirst(TraceIdGenerator.TRACE_ID_HEADER);
+		String rootTraceId = request.getHeaders().getFirst(TraceIdGenerator.ROOT_TRACE_ID_HEADER);
 		if (StringUtil.isEmpty(rootTraceId)) {
-			rootTraceId = TraceIdGenerator.generateRoot();
+			rootTraceId = TraceIdGenerator.generateRootTraceId();
 			log.debug("Generated new root TraceId: {}", rootTraceId);
 		} else {
+			// 防御性解析：如果请求头中的 Yy-RootTrace-Id 已经是 rootTraceId-spanId 格式，解析出 rootTraceId
+			rootTraceId = TraceIdGenerator.parseRootTraceId(rootTraceId);
 			log.debug("Using existing root TraceId: {}", rootTraceId);
 		}
 
 		String spanId = TraceIdGenerator.generateSpanId();
-		String fullTraceId = TraceIdGenerator.compose(rootTraceId, spanId);
+		String fullTraceId = TraceIdGenerator.composeFullTraceId(rootTraceId, spanId);
 
 		// 设置完整 TraceId 到 MDC（供 Log4j2 使用）
 		MDC.put(TraceIdGenerator.TRACE_ID, fullTraceId);
@@ -138,8 +140,6 @@ public class GatewayLogFilter implements GlobalFilter, Ordered {
 						// 保存状态码（只设置一次）
 						if (statusCodeRef[0] == null) {
 							statusCodeRef[0] = getStatusCode() != null ? getStatusCode().value() : 200;
-							// 设置 TraceId 到响应头（只设置一次）
-							getHeaders().set(TraceIdGenerator.TRACE_ID_HEADER, finalTraceId);
 						}
 
 						// 只有在启用响应体记录时才读取内容

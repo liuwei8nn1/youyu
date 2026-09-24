@@ -92,10 +92,10 @@ TraceId 的传递链路：
 GatewayLogFilter 生成 TraceId
   → MDC.put("TraceId")
   → exchange attributes
-  → JwtFilter 写入 X-Trace-Id 请求头（传下游）
+  → JwtFilter 写入 Yy-RootTrace-Id 请求头（传下游）
 
 GlobalLogFilter（各服务）
-  → 接收 X-Trace-Id 或重新生成
+  → 接收 Yy-RootTrace-Id 或重新生成
   → MDC.put("TraceId")
   → Log4j2 Pattern [%X{TraceId}] 输出到每条日志
 ```

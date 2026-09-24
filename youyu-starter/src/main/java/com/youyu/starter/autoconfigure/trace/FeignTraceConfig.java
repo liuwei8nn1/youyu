@@ -20,7 +20,7 @@ import org.springframework.context.annotation.Configuration;
  * 工作原理：
  * - 当微服务A通过 Feign 调用微服务B时，此拦截器会自动执行
  * - 从 MDC 获取当前完整 TraceId，解析出根 TraceId
- * - 将根 TraceId 添加到 X-Trace-Id 请求头中
+ * - 将根 TraceId 添加到 Yy-RootTrace-Id 请求头中
  * - 下游服务的 GlobalLogFilter 会提取根 TraceId 并生成自己的 SpanId
  */
 @Slf4j
@@ -32,18 +32,18 @@ public class FeignTraceConfig {
     public RequestInterceptor feignTraceInterceptor() {
         log.info("===========>>>>>>> Feign 已配置 TraceId 传递拦截器");
         return template -> {
-            // 1. 获取当前线程的 TraceId（从 MDC，格式：rootTraceId-spanId）
-            String fullTraceId = TraceIdGenerator.getCurrentTraceId();
+            // 1. 获取当前线程的完整 TraceId（从 MDC，格式：rootTraceId-spanId）
+            String fullTraceId = TraceIdGenerator.getCurrentFullTraceId();
 
             if (fullTraceId != null && !fullTraceId.isEmpty()) {
                 // 2. 解析根 TraceId，只传递根给下游
-                final String rootTraceId = TraceIdGenerator.parseRoot(fullTraceId);
-                template.header(TraceIdGenerator.TRACE_ID_HEADER, rootTraceId);
+                final String rootTraceId = TraceIdGenerator.parseRootTraceId(fullTraceId);
+                template.header(TraceIdGenerator.ROOT_TRACE_ID_HEADER, rootTraceId);
                 log.debug("Feign 调用传递根 TraceId: {} -> {}", template.method(), template.url());
             } else {
                 // 3. 上下文丢失（异步线程），生成新根 TraceId传给下游
-                final String rootTraceId = TraceIdGenerator.generateRoot();
-                template.header(TraceIdGenerator.TRACE_ID_HEADER, rootTraceId);
+                final String rootTraceId = TraceIdGenerator.generateRootTraceId();
+                template.header(TraceIdGenerator.ROOT_TRACE_ID_HEADER, rootTraceId);
                 log.warn("Feign 调用上下文丢失，已生成新根 TraceId: {} {} -> {}",
                         rootTraceId, template.method(), template.url());
             }

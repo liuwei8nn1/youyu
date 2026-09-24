@@ -51,19 +51,19 @@ public class RestTemplateTraceConfig {
     @Bean
     public ClientHttpRequestInterceptor traceInterceptor() {
         return (request, body, execution) -> {
-            // 1. 获取当前 TraceId（从 MDC，格式：rootTraceId-spanId）
-            final String fullTraceId = TraceIdGenerator.getCurrentTraceId();
+            // 1. 获取当前完整 TraceId（从 MDC，格式：rootTraceId-spanId）
+            final String fullTraceId = TraceIdGenerator.getCurrentFullTraceId();
             
             if (fullTraceId != null && !fullTraceId.isEmpty()) {
                 // 2. 解析根 TraceId，只传递根给下游
-                final String rootTraceId = TraceIdGenerator.parseRoot(fullTraceId);
-                request.getHeaders().add(TraceIdGenerator.TRACE_ID_HEADER, rootTraceId);
+                final String rootTraceId = TraceIdGenerator.parseRootTraceId(fullTraceId);
+                request.getHeaders().add(TraceIdGenerator.ROOT_TRACE_ID_HEADER, rootTraceId);
                 log.debug("RestTemplate 调用传递根 TraceId: {} {}", 
                     request.getMethod(), request.getURI());
             } else {
                 // 3. 上下文丢失（异步线程），生成新根 TraceId传给下游
-                final String rootTraceId = TraceIdGenerator.generateRoot();
-                request.getHeaders().add(TraceIdGenerator.TRACE_ID_HEADER, rootTraceId);
+                final String rootTraceId = TraceIdGenerator.generateRootTraceId();
+                request.getHeaders().add(TraceIdGenerator.ROOT_TRACE_ID_HEADER, rootTraceId);
                 log.warn("RestTemplate 调用上下文丢失，已生成新根 TraceId: {} {} {}", 
                     rootTraceId, request.getMethod(), request.getURI());
             }
