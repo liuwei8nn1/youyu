@@ -186,11 +186,11 @@ public class MqUsageExample {
 
     // ==================== ⑦ 开发 vs 生产切换 ====================
 
-    // 本地开发（零依赖，只要 MySQL）：
-    //   youyu.mq.backend: log_only      # 发消息只打日志，不被消费
-    //   或 youyu.mq.backend: redis_stream  # 需要 Redis，全链路可消费
+    // 本地开发（零依赖，只需要 MySQL，默认就是 log_only）：
+    //   发消息只打日志，不被消费，无需配置 youyu.mq.backend
+    //   需要全链路消费：youyu.mq.backend: redis_stream  # 需要 Redis
 
-    // 测试环境（真实 Broker）：
+    // 测试/生产环境（真实 Broker）：
     //   youyu.mq.backend: rocketmq
     //   rocketmq.name-server: ${NACOS读取}
 

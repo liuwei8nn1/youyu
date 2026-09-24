@@ -37,7 +37,7 @@
 youyu:
   mq:
     enabled: true
-    backend: rocketmq          # rocketmq | redis_stream | log_only
+    backend: log_only          # log_only（默认） | rocketmq | redis_stream
     delay:
       enabled: true            # 延时消息总开关（Redis ZSet 调度器）
       ttl-buffer-seconds: 432000   # Hash 过期缓冲（= ZSet score + 5 天）

@@ -537,7 +537,7 @@ MessageCompensationService（JdbcMessageCompensationRepository + MessageCompensa
 | 配置 | 默认 | 说明 |
 |------|------|------|
 | `youyu.mq.enabled` | `true` | MQ 组件总开关 |
-| `youyu.mq.backend` | `rocketmq` | `rocketmq` / `redis_stream` / `log_only` |
+| `youyu.mq.backend` | `log_only` | `rocketmq` / `redis_stream` / `log_only` |
 | `youyu.mq.delay.enabled` | `true` | 延时消息总开关 |
 | `youyu.mq.delay.ttl-buffer-seconds` | `432000` | Hash TTL = ZSet score + 缓冲秒数（最小 60） |
 | `youyu.mq.delay.poll-timeout-ms` | `300` | ZSet 轮询间隔 |

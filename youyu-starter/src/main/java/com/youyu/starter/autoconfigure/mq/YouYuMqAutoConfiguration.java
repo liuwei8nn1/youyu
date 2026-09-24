@@ -24,6 +24,8 @@ import java.util.Map;
 /**
  * YouYu MQ 组件自动配置
  * <p>
+ * 默认 backend = log_only（零依赖，只打日志），切 rocketmq / redis_stream 需显式配置。
+ * <p>
  * 装配顺序：
  * 1. Properties 加载
  * 2. 按 backend 条件装配对应适配器
@@ -45,7 +47,7 @@ public class YouYuMqAutoConfiguration {
     // ==================== RocketMQ 适配器 ====================
     @Configuration(proxyBeanMethods = false)
     @ConditionalOnClass(RocketMQTemplate.class)
-    @ConditionalOnProperty(name = "youyu.mq.backend", havingValue = "rocketmq", matchIfMissing = true)
+    @ConditionalOnProperty(name = "youyu.mq.backend", havingValue = "rocketmq")
     static class RocketMqAdapterConfiguration {
         @Bean
         @ConditionalOnBean(RocketMQTemplate.class)
@@ -79,7 +81,7 @@ public class YouYuMqAutoConfiguration {
 
     // ==================== LogOnly 适配器（无 Redis 兜底，零依赖） ====================
     @Configuration(proxyBeanMethods = false)
-    @ConditionalOnProperty(name = "youyu.mq.backend", havingValue = "log_only")
+    @ConditionalOnProperty(name = "youyu.mq.backend", havingValue = "log_only", matchIfMissing = true)
     static class LogOnlyAdapterConfiguration {
         @Bean
         public LogOnlyProducerAdapter logOnlyProducerAdapter() {

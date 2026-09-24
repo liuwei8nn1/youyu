@@ -9,7 +9,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public class YouYuMqProperties {
 
     private boolean enabled = true;
-    private MqBackend backend = MqBackend.ROCKETMQ;
+    private MqBackend backend = MqBackend.LOG_ONLY;
 
     private Delay delay = new Delay();
     private Retry retry = new Retry();
