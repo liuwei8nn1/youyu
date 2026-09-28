@@ -21,11 +21,8 @@ import java.util.List;
 /**
  * 用户-角色分配接口（对外，仅 B 端员工）
  * <p>
- * 路径为短路径 {@code /user-role}，对外入口是 {@code /api/auth/user-role/**}
+ * 短路径 {@code /user-role}，对外入口 {@code /api/auth/user-role/**}
  * （网关 {@code auth-staff} 路由 {@code StripPrefix=2} + {@code requiredUserType: STAFF}）。
- * <p>
- * 原为 {@code /api/auth/user-role}，与网关规则冲突：网关已剥掉 {@code /api/auth}，
- * 下游收到的是 {@code /user-role/assign}，与原类路径重复，实际 404。
  */
 @RequestMapping("/user-role")
 @RequiredArgsConstructor

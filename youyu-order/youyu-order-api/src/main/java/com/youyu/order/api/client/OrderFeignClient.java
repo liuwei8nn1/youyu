@@ -22,8 +22,7 @@ import org.springframework.web.bind.annotation.RequestBody;
  * {@code service.url.order-service}（服务发现/直连），<b>不经过网关</b>，
  * 因此不适用网关的 {@code StripPrefix} 剥离规则。
  * <p>
- * 原为 {@code /api/order}，与 {@code OrderController} 的实际路径不匹配，调用必然 404。
- * Controller 已统一为短路径 {@code /orders}，此处对齐。
+ * 对齐 {@code OrderController} 的短路径 {@code /orders}。
  */
 @FeignClient(name = "order-service", path = "/orders", url = "${service.url.order-service:}")
 public interface OrderFeignClient {

@@ -22,8 +22,7 @@ import org.springframework.web.bind.annotation.PathVariable;
  * {@code service.url.product-service}（服务发现/直连），<b>不经过网关</b>，
  * 因此不适用网关的 {@code StripPrefix} 剥离规则。
  * <p>
- * 原为 {@code /api/product}，而 {@code ProductController} 的路径是 {@code /product}，
- * 两者不匹配，调用必然 404。此处对齐 Controller。
+ * 对齐 {@code ProductController} 的短路径 {@code /product}。
  */
 @FeignClient(name = "product-service", path = "/product", url = "${service.url.product-service:}")
 public interface ProductFeignClient {
