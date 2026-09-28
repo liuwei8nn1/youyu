@@ -2,11 +2,12 @@
 -- Order Service - 订单模块 DDL
 -- ============================================
 
--- DROP TABLE IF EXISTS `t_order`;
+-- DROP TABLE IF EXISTS `yy_order`;
 
-CREATE TABLE IF NOT EXISTS `t_order` (
+CREATE TABLE IF NOT EXISTS `yy_order` (
     `id` BIGINT NOT NULL COMMENT '订单ID',
     `order_no` VARCHAR(50) NOT NULL COMMENT '订单号',
+    `merchant_id` BIGINT NOT NULL COMMENT '所属商户ID(一单一商户，下单时从商品继承)',
     `user_id` BIGINT NOT NULL COMMENT '用户ID',
     `product_id` BIGINT NOT NULL COMMENT '商品ID',
     `quantity` INT NOT NULL COMMENT '购买数量',
@@ -20,6 +21,8 @@ CREATE TABLE IF NOT EXISTS `t_order` (
     `delete_time` BIGINT NULL DEFAULT NULL COMMENT '逻辑删除时间戳(NULL-未删除)',
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_order_no_delete_time` (`order_no`, `delete_time`),
+    KEY `idx_merchant_user` (`merchant_id`, `user_id`),
+    KEY `idx_merchant_status` (`merchant_id`, `status`),
     KEY `idx_user_id` (`user_id`),
     KEY `idx_product_id` (`product_id`),
     KEY `idx_status` (`status`)

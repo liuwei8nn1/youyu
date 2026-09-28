@@ -14,7 +14,7 @@ import lombok.extern.slf4j.Slf4j;
 /**
  * 下载中心记录：框架 {@link DownloadRecordService} 的 basics 实现（Feign）。
  * <p>
- * 引了 basics-sdk 的服务，下载中心记录落到 basics 的 {@code download_record} 表，
+ * 引了 basics-sdk 的服务，下载中心记录落到 basics 的 {@code yy_download_record} 表，
  * 下载中心归口 basics。未引 basics-sdk 时框架无该 SPI 实现，异步导出不可用（明确报错）。
  */
 @Slf4j

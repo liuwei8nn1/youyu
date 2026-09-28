@@ -19,6 +19,7 @@ public interface ProductConverter {
         }
         return Product.restore(
             productDO.getId(),
+            productDO.getMerchantId(),
             productDO.getProductName(),
             productDO.getDescription(),
             productDO.getPrice() != null ? productDO.getPrice() : BigDecimal.ZERO,

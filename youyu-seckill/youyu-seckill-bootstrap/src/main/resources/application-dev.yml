@@ -86,6 +86,12 @@ rocketmq:
     consumer:
       group: youyu-seckill-order-consumer-group-dev
 
+# 权限判定回源（AuthServiceClient → AuthFeignClient）
+# dev 下 Nacos 已禁用，必须直连，否则带业务权限码的端点会因回源失败而全部 403
+service:
+  url:
+    auth-service: http://localhost:9001
+
 # 日志配置（开发环境详细日志）
 logging:
   level:

@@ -46,7 +46,7 @@ public class YouYuMqProperties {
     @Data
     public static class Dlq {
         private boolean enabled = true;
-        private String tableName = "mq_dead_letter";
+        private String tableName = "yy_mq_dead_letter";
         private int maxStackTraceLength = 4096;
         private int cleanupDays = 30;
     }

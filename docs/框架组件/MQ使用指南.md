@@ -47,7 +47,7 @@ youyu:
       enabled: true            # 消费失败框架重试总开关
     dlq:
       enabled: true            # 死信表写入开关
-      table-name: mq_dead_letter
+      table-name: yy_mq_dead_letter
       max-stack-trace-length: 4096   # 死信堆栈截断长度（字符）
       cleanup-days: 30
     idempotent:
@@ -116,7 +116,7 @@ mq.sendDelay(
 
 框架层 `DefaultYouYuMqTemplate` 里有 `handleSendFailure()`：
 
-- 发送抛异常 → **自动写 `mq_message_compensation` 表**
+- 发送抛异常 → **自动写 `yy_mq_message_compensation` 表**
 - topic / tag / key / delayMillis **四个独立字段全部落库**（不拼 destination）
 - 重发由补偿任务 `MessageCompensationService` 扫描该表 → 重发时原样恢复三个概念（也是用 `SendRequest.delayed(topic, tag, key, body, delay)` 重发的，不会漏 key）
 
@@ -200,7 +200,7 @@ public class OrderConsumer {
 
 | 策略 | 流程 | 适用场景 |
 |------|------|----------|
-| `RETRY_AND_DLQ`（默认） | 框架 ZSet 指数退避重试 N 次 → 耗尽写 `mq_dead_letter` 表 → ACK | 绝大多数业务，重试失败了先收着不丢 |
+| `RETRY_AND_DLQ`（默认） | 框架 ZSet 指数退避重试 N 次 → 耗尽写 `yy_mq_dead_letter` 表 → ACK | 绝大多数业务，重试失败了先收着不丢 |
 | `RETRY_AND_HANDLE` | 框架重试 → 耗尽交给 `ConsumeFailHandler` Bean | 需要自己做告警 / 业务回滚 |
 | `RETRY_AND_REJECT` | 框架重试 → 耗尽抛异常给底层 | 依赖 RocketMQ 原生重试 / 让 Redis Stream 消息留 Pending |
 | `FAIL_HANDLE` | 不重试 → 直接交给 `ConsumeFailHandler` | 错误不值得重试 |
@@ -355,14 +355,14 @@ n = 当前重试次数（从 1 开始）
 
 ## 七、死信表
 
-消费失败重试耗尽（或 RETRY_AND_REJECT 被底层也耗尽）的消息，由 `DeadLetterService` 写入 `mq_dead_letter` 表。
+消费失败重试耗尽（或 RETRY_AND_REJECT 被底层也耗尽）的消息，由 `DeadLetterService` 写入 `yy_mq_dead_letter` 表。
 
 ### 表结构（SQL）
 
 `youyu-framework/sql/mq-dead-letter-table.sql`：
 
 ```sql
-CREATE TABLE IF NOT EXISTS `mq_dead_letter` (
+CREATE TABLE IF NOT EXISTS `yy_mq_dead_letter` (
     `id`                  BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键',
     `message_id`          VARCHAR(128)  NOT NULL COMMENT '业务消息ID',
     `topic`               VARCHAR(128)  NOT NULL COMMENT '原始Topic',
@@ -439,8 +439,8 @@ public class MqDlqAdminController {
 |---|----|------|
 | 1 | ✅ 业务 Producer 全迁 `YouYuMqTemplate` | 不要直接用 RocketMQTemplate |
 | 2 | ✅ 业务 Consumer 全迁 `@MqConsumer + @MqHandler` | |
-| 3 | ✅ 执行 `mq_message_compensation` 表 SQL | `youyu-framework/sql/mq-compensation-table.sql` |
-| 4 | ✅ 执行 `mq_dead_letter` 表 SQL | `youyu-framework/sql/mq-dead-letter-table.sql` |
+| 3 | ✅ 执行 `yy_mq_message_compensation` 表 SQL | `youyu-framework/sql/mq-compensation-table.sql` |
+| 4 | ✅ 执行 `yy_mq_dead_letter` 表 SQL | `youyu-framework/sql/mq-dead-letter-table.sql` |
 | 5 | ✅ `rocketmq.name-server` 生产配置 | |
 | 6 | ✅ Redis 可用 | 延时 + 幂等 + Pending 认领都依赖 |
 | 7 | ✅ `@MqConsumer.retry = true` | 生产建议开启 |

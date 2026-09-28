@@ -9,7 +9,13 @@ import java.io.Serializable;
 import java.time.LocalDateTime;
 
 /**
- * 企业员工资料领域模型
+ * 员工资料领域模型
+ * <p>
+ * 平台员工与商户员工统一存放于本表，用 {@link #merchantId} 区分：
+ * <ul>
+ *   <li>{@code merchantId == null} 平台员工，可见全平台数据</li>
+ *   <li>{@code merchantId != null} 商户员工，只能操作本商户数据</li>
+ * </ul>
  */
 @Getter
 @Setter
@@ -22,6 +28,18 @@ public class Employee extends BaseDO implements Serializable {
      * 关联user_identity.id（Auth领域主键，用于授权）
      */
     private Long identityId;
+
+    /**
+     * 所属商户ID
+     * <p>null 表示平台员工；非 null 表示该商户的员工
+     */
+    private Long merchantId;
+
+    /**
+     * 是否商户主账号
+     * <p>主账号拥有所属商户的全部数据权限，且不可被删除（避免商户把自己锁死）
+     */
+    private Boolean isOwner;
 
     /**
      * 用户名
@@ -59,14 +77,26 @@ public class Employee extends BaseDO implements Serializable {
     private LocalDateTime hireDate;
 
     /**
-     * 创建企业员工资料
+     * 创建员工资料
+     *
+     * @param identityId 用户身份ID
+     * @param username  用户名
+     * @param phone     手机号
+     * @param email     邮箱
+     * @param merchantId 所属商户ID，null 表示平台员工
+     * @param isOwner   是否商户主账号
      */
-    public static Employee create(Long identityId, String username, String phone, String email) {
+    public static Employee create(Long identityId, String username, String phone, String email,
+                                  Long merchantId, Boolean isOwner) {
         if (identityId == null || identityId <= 0) {
             throw new IllegalArgumentException("用户身份ID必须大于0");
         }
         if (username == null || username.trim().isEmpty()) {
             throw new IllegalArgumentException("用户名不能为空");
+        }
+        // 主账号必然属于某个商户，否则"主账号"概念无意义
+        if (Boolean.TRUE.equals(isOwner) && merchantId == null) {
+            throw new IllegalArgumentException("主账号必须归属于某个商户");
         }
 
         Employee employee = new Employee();
@@ -74,9 +104,32 @@ public class Employee extends BaseDO implements Serializable {
         employee.username = username;
         employee.phone = phone;
         employee.email = email;
+        employee.merchantId = merchantId;
+        employee.isOwner = Boolean.TRUE.equals(isOwner);
         employee.status = 1; // 默认启用
         employee.hireDate = LocalDateTime.now();
         employee.initTime(LocalDateTime.now());
         return employee;
+    }
+
+    /**
+     * 是否平台员工
+     */
+    public boolean isPlatformEmployee() {
+        return merchantId == null;
+    }
+
+    /**
+     * 是否商户员工
+     */
+    public boolean isMerchantEmployee() {
+        return merchantId != null;
+    }
+
+    /**
+     * 是否商户主账号
+     */
+    public boolean isOwnerAccount() {
+        return Boolean.TRUE.equals(isOwner);
     }
 }

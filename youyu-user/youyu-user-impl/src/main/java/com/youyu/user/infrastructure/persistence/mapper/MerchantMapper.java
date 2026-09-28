@@ -1,12 +1,12 @@
 package com.youyu.user.infrastructure.persistence.mapper;
 
 import com.youyu.framework.datasource.mybatis.BaseDao;
-import com.youyu.user.infrastructure.persistence.entity.PlatformUserDO;
+import com.youyu.user.infrastructure.persistence.entity.MerchantDO;
 import org.apache.ibatis.annotations.Mapper;
 
 /**
- * 平台管理员资料Mapper
+ * 商户Mapper
  */
 @Mapper
-public interface PlatformUserMapper extends BaseDao<PlatformUserDO> {
+public interface MerchantMapper extends BaseDao<MerchantDO> {
 }

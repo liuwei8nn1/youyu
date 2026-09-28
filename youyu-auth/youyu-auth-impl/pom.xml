@@ -13,6 +13,12 @@
 	<description>youyu-auth Implementation - DDD Domain Logic</description>
 
 	<dependencies>
+		<!-- Auth Service SDK（@Permission 切面 + AuthServiceClient 权限判定） -->
+		<!-- 不引这个依赖，方法上的 @Permission 就是纯装饰、一行都不执行 -->
+		<dependency>
+			<groupId>com.youyu</groupId>
+			<artifactId>youyu-auth-sdk</artifactId>
+		</dependency>
 		<!-- Auth Service API -->
 		<dependency>
 			<groupId>com.youyu</groupId>

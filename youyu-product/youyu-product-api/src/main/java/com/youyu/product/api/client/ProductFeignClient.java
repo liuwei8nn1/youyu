@@ -15,7 +15,17 @@ import org.springframework.web.bind.annotation.PathVariable;
  * - 如果配置了 service.url.product-service: 直接使用该 URL(K8s 环境,负载均衡由 K8s 处理)
  * - 如果未配置 service.url.product-service: 使用 name 从注册中心查找(传统微服务架构,客户端负载均衡)
  */
-@FeignClient(name = "product-service", path = "/api/product", url = "${service.url.product-service:}")
+/**
+ * 商品服务 Feign 客户端（服务间调用）
+ * <p>
+ * <b>path 必须是 Controller 的短路径</b>，不是网关对外路径。Feign 走
+ * {@code service.url.product-service}（服务发现/直连），<b>不经过网关</b>，
+ * 因此不适用网关的 {@code StripPrefix} 剥离规则。
+ * <p>
+ * 原为 {@code /api/product}，而 {@code ProductController} 的路径是 {@code /product}，
+ * 两者不匹配，调用必然 404。此处对齐 Controller。
+ */
+@FeignClient(name = "product-service", path = "/product", url = "${service.url.product-service:}")
 public interface ProductFeignClient {
 
     /**

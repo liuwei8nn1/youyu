@@ -2,9 +2,9 @@
 -- Seckill Service - 秒杀模块 DDL
 -- ============================================
 
--- DROP TABLE IF EXISTS `seckill_activity`;
+-- DROP TABLE IF EXISTS `yy_seckill_activity`;
 
-CREATE TABLE IF NOT EXISTS `seckill_activity` (
+CREATE TABLE IF NOT EXISTS `yy_seckill_activity` (
     `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '活动ID',
     `product_id` BIGINT NOT NULL COMMENT '商品ID',
     `start_time` DATETIME NOT NULL COMMENT '活动开始时间',

@@ -5,22 +5,32 @@ import com.youyu.user.api.dto.AddressDTO;
 import com.youyu.user.api.dto.CreateUserRequest;
 import com.youyu.user.api.dto.UserLoginInfo;
 import com.youyu.user.api.dto.UserProfileCreateRequest;
-import com.youyu.user.api.dto.UserRoleInfo;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.List;
-
 /**
- * 用户服务 Feign 客户端
+ * 用户服务 Feign 客户端（服务间调用）
  * <p>
- * 用于其他微服务调用 youyu-user 提供的用户查询接口
+ * 对应 user-service 的内部接口 {@code /internal/user/**}（见
+ * {@code com.youyu.user.interfaces.controller.internal.UserInternalController}）。
+ * <p>
+ * <b>为什么不加 {@code @Permission}</b>：Feign 调用不带 {@code X-User-Id}，下游
+ * {@code GlobalLogFilter} 解析出的 {@code UserInfo} 为 {@code EMPTY}，
+ * {@code PermissionLevel#isAllowed} 对未登录上下文 fail closed，加了必然 403。
+ * 隔离靠「网关不路由 {@code /internal/**}」——配置层默认拒绝，不依赖运行时代码。
+ * <p>
+ * <b>红线</b>：{@code /internal/**} 下禁止出现列表查询。无登录上下文时
+ * {@code MerchantScopedRepositoryImpl} 不追加 {@code merchant_id} 条件，列表会跨商户泄漏。
  * <p>
  * 工作模式:
- * - 如果配置了 service.url.youyu-user: 直接使用该 URL(K8s 环境,负载均衡由 K8s 处理)
- * - 如果未配置 service.url.youyu-user: 使用 name 从注册中心查找(传统微服务架构,客户端负载均衡)
+ * - 如果配置了 service.url.user-service: 直接使用该 URL(K8s 环境,负载均衡由 K8s 处理)
+ * - 如果未配置 service.url.user-service: 使用 name 从注册中心查找(传统微服务架构,客户端负载均衡)
+ * <p>
+ * <b>name 修正</b>：{@code youyu-user} → {@code user-service}。原值不是 Nacos 实际注册名
+ * （见 {@code youyu-user-bootstrap} 的 {@code spring.application.name}），
+ * dev 环境靠 {@code url} 直连侥幸能通，<b>生产走服务发现必然找不到服务</b>。
  */
-@FeignClient(name = "youyu-user", path = "/user", url = "${service.url.youyu-user:}")
+@FeignClient(name = "user-service", path = "/internal/user", url = "${service.url.user-service:}")
 public interface UserFeignClient {
 
     /**
@@ -63,15 +73,6 @@ public interface UserFeignClient {
     Result<AddressDTO> getDefaultAddress(@PathVariable("userId") Long userId);
 
     /**
-     * 获取用户的角色编码列表
-     *
-     * @param userId 用户ID
-     * @return 用户角色信息
-     */
-    @GetMapping("/roles/{userId}")
-    Result<UserRoleInfo> getUserRoles(@PathVariable("userId") Long userId);
-
-    /**
      * 检查用户名是否存在
      */
     @PostMapping("/check-username")
@@ -100,20 +101,9 @@ public interface UserFeignClient {
 
     /**
      * 创建用户（供auth服务调用）
+     * <p>
+     * 对应 {@code UserInternalController#createUser}（{@code /internal/user/create}）。
      */
     @PostMapping("/create")
     Result<Long> createUser(@RequestBody CreateUserRequest request);
-
-    /**
-     * 分配角色给用户
-     */
-    @PostMapping("/assign-role")
-    Result<Void> assignRoleToUser(@RequestParam("userId") Long userId,
-                                  @RequestParam("roleId") Long roleId);
-
-    /**
-     * 获取用户的角色ID列表
-     */
-    @GetMapping("/role-ids/{userId}")
-    Result<List<Long>> getUserRoleIds(@PathVariable("userId") Long userId);
 }

@@ -9,7 +9,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 /**
  * 下载中心记录 Feign 客户端
  */
-@FeignClient(name = "youyu-basics", contextId = "downloadRecordFeignClient", path = "/api/v1/download-records", url = "${service.url.youyu-basics:}")
+@FeignClient(name = "basics-service", contextId = "downloadRecordFeignClient", path = "/api/v1/download-records", url = "${service.url.basics-service:}")
 public interface DownloadRecordFeignClient extends DownloadRecordServiceApi {
 
     @Override

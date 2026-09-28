@@ -1,6 +1,7 @@
 package com.youyu.seckill.interfaces.listener;
 
 import com.alibaba.fastjson2.JSON;
+import com.youyu.framework.context.MerchantContextHolder;
 import com.youyu.framework.mq.core.annotation.MqConsumer;
 import com.youyu.framework.mq.core.annotation.MqHandler;
 import com.youyu.seckill.api.dto.SeckillStockRollbackMessage;
@@ -31,6 +32,13 @@ public class SeckillStockRollbackConsumer {
     public void handle(String message) {
         log.info("收到秒杀库存回滚消息: {}", message);
 
+        // MQ 消费线程没有登录上下文（UserContextHolder 为 UserInfo.EMPTY）。
+        // 秒杀库存回滚按 activityId / productId 定位，属系统级补偿操作，
+        // 显式声明平台作用域以通过 MerchantScopedRepositoryImpl 的 fail closed 校验。
+        MerchantContextHolder.runAsPlatform(() -> doHandle(message));
+    }
+
+    private void doHandle(String message) {
         SeckillStockRollbackMessage rollbackMessage = JSON.parseObject(message, SeckillStockRollbackMessage.class);
         stockRollbackService.rollback(rollbackMessage);
 

@@ -65,7 +65,11 @@ security:
 
 service:
   url:
-    youyu-user: http://localhost:9005
+    user-service: http://localhost:9005
+    # 权限判定回源（AuthServiceClient → AuthFeignClient → 本服务的 internal 端点）。
+    # dev 下 Nacos 已禁用，必须直连，否则带业务权限码的端点会因回源失败而全部 403。
+    # 指向自己不是问题：internal 端点零 @Permission，切面不会介入，不会递归。
+    auth-service: http://localhost:9001
 
 # 日志配置（开发环境详细日志）
 logging:

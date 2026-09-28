@@ -20,6 +20,11 @@ public class Category implements Serializable {
         this.id = id;
     }
 
+    /**
+     * 所属商户ID，null 表示平台公共分类
+     */
+    private Long merchantId;
+
     private String categoryName;
     private Long parentId;
     private Integer level;
@@ -28,6 +33,10 @@ public class Category implements Serializable {
     private List<Category> children = new ArrayList<>();
 
     public Category() {
+    }
+
+    public void setMerchantId(Long merchantId) {
+        this.merchantId = merchantId;
     }
 
     public static Category createRoot(String categoryName, Integer sortOrder) {
@@ -58,10 +67,11 @@ public class Category implements Serializable {
         return category;
     }
 
-    public static Category restore(Long id, String categoryName, Long parentId,
+    public static Category restore(Long id, Long merchantId, String categoryName, Long parentId,
                                                                   Integer level, Integer sortOrder, Integer status) {
         Category category = new Category();
         category.id = id;
+        category.merchantId = merchantId;
         category.categoryName = categoryName;
         category.parentId = parentId != null ? parentId : 0L;
         category.level = level != null ? level : 1;

@@ -20,7 +20,16 @@ import java.util.List;
  */
 @Slf4j
 @RestController
-@RequestMapping("/api/seckill")
+/**
+ * 秒杀接口（对外）
+ * <p>
+ * 路径为短路径 {@code /seckill}，对外入口是 {@code /api/seckill/**}
+ * （网关 {@code seckill-service} 路由 {@code Path=/api/seckill/**} + {@code StripPrefix=2}）。
+ * <p>
+ * 原为 {@code /api/seckill}，与网关规则冲突：网关已剥掉 {@code /api/seckill}，
+ * 下游收到的是 {@code /list} 这类相对路径，拼不上 {@code /api/seckill} 前缀，实际 404。
+ */
+@RequestMapping("/seckill")
 @RequiredArgsConstructor
 public class SeckillController {
 

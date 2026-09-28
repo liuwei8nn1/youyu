@@ -11,7 +11,7 @@ import lombok.EqualsAndHashCode;
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
-@TableName("sys_menu")
+@TableName("yy_sys_menu")
 public class MenuDO extends LogicDeleteBaseDO {
 
     private Long parentId;

@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.youyu.framework.datasource.mybatis.Bean;
+import com.youyu.framework.datasource.mybatis.MerchantScoped;
 import lombok.Data;
 
 import java.io.Serial;
@@ -12,10 +13,11 @@ import java.time.LocalDateTime;
 
 /**
  * 部门数据对象
+ * <p>平台部门与商户部门同表，用 merchantId 区分（null = 平台部门）
  */
 @Data
-@TableName("sys_dept")
-public class DeptDO implements Bean<Long>, Serializable {
+@TableName("yy_sys_dept")
+public class DeptDO implements Bean<Long>, MerchantScoped, Serializable {
 
     @Serial
     private static final long serialVersionUID = 1L;
@@ -23,6 +25,9 @@ public class DeptDO implements Bean<Long>, Serializable {
     /** 部门ID */
     @TableId(type = IdType.AUTO)
     private Long id;
+
+    /** 所属商户ID（null = 平台部门） */
+    private Long merchantId;
 
     /** 父部门ID */
     private Long parentId;

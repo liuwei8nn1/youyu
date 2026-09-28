@@ -8,7 +8,10 @@
 # 3. 所有业务配置都直接在此文件中管理
 
 server:
-  port: 9000
+  # 网关对外入口端口。9001-9005 是业务服务（auth/user/product/order/seckill），
+  # 9000 是 basics，9010 是 ai —— 网关取 9006，避免与任何服务撞端口
+  # （历史上网关与 basics 都用 9000，本地同时启动会端口占用失败）
+  port: 9006
 spring:
   # ========================================
   # 清空 Nacos 配置导入（必须在最前面，避免触发连接）
@@ -55,79 +58,136 @@ spring:
     gateway:
       server:
         webflux:
+          # ======================================================================
+          # 路由约定（改路由前必读，否则必然 404）
+          # ----------------------------------------------------------------------
+          # 1. 路径形态：对外 /api/{服务标识}/{Controller短名}/xxx
+          #             StripPrefix=2 剥掉 /api/{服务标识}
+          #             下游 Controller 必须只写「短路径」（/orders、/product、/profile），
+          #             绝不能重复写 /api/{服务标识} 前缀，否则拼不上、必然 404。
+          #             例外：basics 对外路径带版本号 /api/v1/**，与 Controller 一致，
+          #             故 StripPrefix=0，不剥。
+          # 2. 内部接口 /internal/{服务标识}/** 禁止出现在任何 Path 谓词中，
+          #    且每条路由都必须显式声明 NotInternal= 谓词。
+          #    缺少该谓词时 InternalRouteGuard 会直接阻止启动（不是告警）。
+          # 3. 顺序即优先级：窄路径必须排在宽路径之前。
+          # 4. 本文件是 dev 的本地覆盖（uri 走 localhost 直连），
+          #    与 nacos-config/youyu-gateway.yml 保持同构，改动要同步两处。
+          # ======================================================================
           routes:
             - id: favicon
               uri: no://op
               predicates:
                 - Path=/favicon.ico,/favicon.svg,/apple-touch-icon.png
+                - NotInternal=
               filters:
                 - SetStatus=204
-            # 认证服务 - 公开接口
+
+            # ---- auth-service (9001) ----
+            # 公开：登录 / 刷新 Token / 注册
             - id: auth-public
               uri: http://localhost:9001
               predicates:
-                - Path=/api/auth/sso/**,/api/auth/role-permission/**
+                - Path=/api/auth/sso/login,/api/auth/sso/refresh,/api/auth/register
+                - NotInternal=
               filters:
                 - StripPrefix=2
 
-            # 认证服务 - 需要认证的接口
+            # B 端：角色权限 / 用户角色分配 / 账号启停（仅平台员工 + 商户员工）
+            # 必须排在 auth-protected 之前，否则会被 LOGIN 级路由先匹配掉
+            - id: auth-staff
+              uri: http://localhost:9001
+              predicates:
+                - Path=/api/auth/role-permission/**,/api/auth/user-role/**,/api/auth/admin/**
+                - NotInternal=
+              filters:
+                - name: PermissionFilter
+                  args:
+                    requiredUserType: STAFF
+                - StripPrefix=2
+
+            # 其余 auth 接口：登出、设备管理、在线状态等，只需登录
             - id: auth-protected
               uri: http://localhost:9001
               predicates:
                 - Path=/api/auth/**
+                - NotInternal=
               filters:
                 - name: PermissionFilter
                   args:
                     requiredUserType: LOGIN
                 - StripPrefix=2
 
+            # ---- order-service (9002) ----
             - id: order-service
               uri: http://localhost:9002
               predicates:
-                - Path=/api/order/**
+                - Path=/api/orders/**
+                - NotInternal=
               filters:
                 - name: PermissionFilter
                   args:
                     requiredUserType: LOGIN
-                - StripPrefix=1
+                - StripPrefix=2
 
-            # 商品服务 - 需要 JWT 验证（所有登录用户）
+            # ---- product-service (9003) ----
             - id: product-service
               uri: http://localhost:9003
               predicates:
                 - Path=/api/product/**
+                - NotInternal=
               filters:
                 - name: PermissionFilter
                   args:
                     requiredUserType: LOGIN
                 - StripPrefix=2
 
+            # ---- youyu-seckill (9004) ----
             - id: seckill-service
               uri: http://localhost:9004
               predicates:
                 - Path=/api/seckill/**
+                - NotInternal=
               filters:
                 - name: PermissionFilter
                   args:
                     requiredUserType: LOGIN
                 - StripPrefix=2
 
+            # ---- user-service (9005) ----
             - id: user-service
               uri: http://localhost:9005
               predicates:
                 - Path=/api/user/**
-              filters:
-                - StripPrefix=2
-
-            # 后台管理 - 需要平台管理员权限
-            - id: admin-service
-              uri: http://localhost:9900
-              predicates:
-                - Path=/api/admin/**
+                - NotInternal=
               filters:
                 - name: PermissionFilter
                   args:
-                    requiredUserType: PLATFORM
+                    requiredUserType: LOGIN
+                - StripPrefix=2
+
+            # ---- basics-service (9000) ----
+            # 对外路径带版本号 /api/v1/**，与 Controller 路径一致，故不剥离
+            - id: basics-service
+              uri: http://localhost:9000
+              predicates:
+                - Path=/api/v1/**
+                - NotInternal=
+              filters:
+                - name: PermissionFilter
+                  args:
+                    requiredUserType: LOGIN
+
+            # ---- ai-service (9010) ----
+            - id: ai-service
+              uri: http://localhost:9010
+              predicates:
+                - Path=/api/ai/**
+                - NotInternal=
+              filters:
+                - name: PermissionFilter
+                  args:
+                    requiredUserType: LOGIN
                 - StripPrefix=2
   
   # Redis 配置（Gateway 需要 Redis 存储 JWT 黑名单等）

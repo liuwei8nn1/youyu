@@ -14,7 +14,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * mq:
  *   compensation:
  *     enabled: true                       # 总开关（默认 true）
- *     table-name: mq_message_compensation
+ *     table-name: yy_mq_message_compensation
  *     max-retry-count: 3
  *     retry-interval-seconds: 60
  *     batch-size: 100
@@ -33,8 +33,8 @@ public class MqCompensationProperties {
     /** 是否启用 MQ 补偿机制（默认 true，关闭后 Repository/Service/Producer 均不装配） */
     private boolean enabled = true;
 
-    /** 表名（默认 mq_message_compensation） */
-    private String tableName = "mq_message_compensation";
+    /** 表名（默认 yy_mq_message_compensation） */
+    private String tableName = "yy_mq_message_compensation";
 
     /** 最大重试次数（默认3次） */
     private int maxRetryCount = 3;

@@ -68,7 +68,7 @@ public class RolePermissionApplicationService {
         role.setRoleCode(roleCode);
         role.setRoleName(roleName);
         role.setDescription(description);
-        role.setUserType(userType != null ? userType : UserType.ENTERPRISE.getValue());
+        role.setUserType(userType != null ? userType : UserType.STAFF.getValue());
         role.setStatus(1);
         role.setSortOrder(sortOrder != null ? sortOrder : 0);
         role.setCreateTime(LocalDateTime.now());
@@ -287,8 +287,8 @@ public class RolePermissionApplicationService {
      * 获取所有菜单(树形结构，带缓存)
      */
     public List<MenuVO> getAllMenus() {
-        // 默认查询企业用户类型的菜单
-        return getAllMenusByUserType(UserType.ENTERPRISE.getValue()).stream()
+        // 默认查询 B 端（员工）菜单；平台菜单与商户菜单同属 B 端，靠 yy_sys_role.scope 区分
+        return getAllMenusByUserType(UserType.STAFF.getValue()).stream()
                 .map(MenuConverter.INSTANCE::toVO)
                 .collect(Collectors.toList());
     }

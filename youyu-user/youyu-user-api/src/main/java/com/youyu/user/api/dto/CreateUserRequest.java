@@ -33,7 +33,20 @@ public class CreateUserRequest {
     private String email;
 
     /**
-     * 用户类型：1-customer, 2-enterprise, 3-platform
+     * 用户类型：1-customer（顾客）, 2-staff（员工）
+     * <p>平台员工与商户员工都是 STAFF，由 {@link #merchantId} 区分归属
      */
     private Integer userType;
+
+    /**
+     * 所属商户ID
+     * <p>null 表示平台员工；非 null 表示商户员工
+     */
+    private Long merchantId;
+
+    /**
+     * 是否商户主账号
+     * <p>主账号拥有所属商户的全部数据权限
+     */
+    private Boolean isOwner;
 }

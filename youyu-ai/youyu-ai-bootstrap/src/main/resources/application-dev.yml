@@ -27,6 +27,12 @@ spring:
 #           temperature: 0.7
 
 
+# 权限判定回源（AuthServiceClient → AuthFeignClient）
+# 直连 auth-service，避免依赖注册中心
+service:
+  url:
+    auth-service: http://localhost:9001
+
 # 日志配置（开发环境详细日志）
 logging:
   level:

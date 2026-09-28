@@ -26,7 +26,7 @@ public class AdminController {
      * @return 操作结果
      */
     @PostMapping("disableUser")
-    @Permission(Permission.PLATFORM)
+    @Permission(Permission.STAFF)
     public Result<Void> disableUser(@RequestParam(value = "userId") Long userId,
                                     @RequestParam(value = "userType") Integer userType,
                                     @RequestParam(value = "reason", required = false) String reason) {
@@ -46,7 +46,7 @@ public class AdminController {
      * @return 操作结果
      */
     @PostMapping("enableUser")
-    @Permission(Permission.PLATFORM)
+    @Permission(Permission.STAFF)
     public Result<Void> enableUser(@RequestParam(value = "userId") Long userId,
                                    @RequestParam(value = "userType") Integer userType) {
         try {
@@ -65,7 +65,7 @@ public class AdminController {
      * @return 操作结果
      */
     @PutMapping("updateLoginMode")
-    @Permission(Permission.PLATFORM)
+    @Permission(Permission.STAFF)
     public Result<Void> updateLoginMode(@RequestParam(value = "mode") String mode) {
         try {
             adminUserService.updateGlobalLoginMode(mode);

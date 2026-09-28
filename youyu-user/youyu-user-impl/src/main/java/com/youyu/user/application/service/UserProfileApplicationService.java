@@ -13,7 +13,6 @@ import com.youyu.user.interfaces.vo.AddressVO;
 import com.youyu.user.interfaces.vo.UserProfileVO;
 import com.youyu.user.domain.repository.CustomerRepository;
 import com.youyu.user.domain.repository.EmployeeRepository;
-import com.youyu.user.domain.repository.PlatformUserRepository;
 import com.youyu.user.domain.repository.UserProfileRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -31,7 +30,6 @@ public class UserProfileApplicationService {
     private final AddressRepository addressRepository;
     private final CustomerRepository customerRepository;
     private final EmployeeRepository employeeRepository;
-    private final PlatformUserRepository platformUserRepository;
 
     /**
      * 注册外部顾客（同时创建customer和user_profile）
@@ -78,8 +76,8 @@ public class UserProfileApplicationService {
         UserType type = UserType.of(userType);
         return switch (type) {
             case CUSTOMER -> customerRepository.existsByUsername(username);
-            case ENTERPRISE -> employeeRepository.existsByUsername(username);
-            case PLATFORM -> platformUserRepository.existsByUsername(username);
+            // 平台员工与商户员工共用 employee 表
+            case STAFF -> employeeRepository.existsByUsername(username);
             default -> false;
         };
     }
@@ -95,8 +93,7 @@ public class UserProfileApplicationService {
         return switch (type) {
             case UNKNOWN -> throw new IllegalArgumentException("未知用户类型");
             case CUSTOMER -> customerRepository.existsByPhone(phone);
-            case ENTERPRISE -> employeeRepository.existsByPhone(phone);
-            case PLATFORM -> platformUserRepository.existsByPhone(phone);
+            case STAFF -> employeeRepository.existsByPhone(phone);
         };
     }
 
@@ -111,8 +108,7 @@ public class UserProfileApplicationService {
         return switch (type) {
 	        case UNKNOWN -> throw new IllegalArgumentException("未知用户类型");
 	        case CUSTOMER -> customerRepository.existsByEmail(email);
-            case ENTERPRISE -> employeeRepository.existsByEmail(email);
-            case PLATFORM -> platformUserRepository.existsByEmail(email);
+            case STAFF -> employeeRepository.existsByEmail(email);
         };
     }
 

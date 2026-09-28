@@ -23,7 +23,7 @@ public class UserProfile implements Serializable {
         this.id = id;
     }
 
-    private Long identityId; // 关联 user_identity.id（Auth领域主键）
+    private Long identityId; // 关联 yy_user_identity.id（Auth领域主键）
     private String username; // 用户名（用于登录）
     private String nickname;
     private String avatar;

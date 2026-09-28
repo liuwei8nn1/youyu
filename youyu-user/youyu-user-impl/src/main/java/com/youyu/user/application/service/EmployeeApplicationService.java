@@ -5,6 +5,7 @@ import com.youyu.auth.api.client.UserIdentityCreateApi;
 import com.youyu.auth.api.dto.CreateUserIdentityRequest;
 import com.youyu.auth.api.dto.CreateUserIdentityResponse;
 import com.youyu.common.model.Result;
+import com.youyu.framework.context.UserContextHolder;
 import com.youyu.framework.context.UserType;
 import com.youyu.user.domain.model.Employee;
 import com.youyu.user.domain.repository.EmployeeRepository;
@@ -62,7 +63,7 @@ public class EmployeeApplicationService {
         authRequest.setUsername(request.getUsername());
         authRequest.setPassword(request.getPassword());
         authRequest.setPhone(request.getPhone());
-        authRequest.setUserType(UserType.ENTERPRISE.getValue());
+        authRequest.setUserType(UserType.STAFF.getValue());
         authRequest.setEnabled(true);
 
         Result<CreateUserIdentityResponse> authResult = userIdentityCreateApi.createUserIdentity(authRequest);
@@ -74,7 +75,14 @@ public class EmployeeApplicationService {
         log.info("用户身份创建成功，identityId: {}", identityId);
 
         // 3. 创建 employee 记录
-        Employee employee = Employee.create(identityId, request.getUsername(), request.getPhone(), request.getEmail());
+        // 商户归属由当前登录者决定：商户员工建出的员工自动归属本商户，平台员工建出的为平台员工。
+        // MerchantScopedRepositoryImpl.save() 会再次强制覆盖，防止请求体伪造商户归属。
+        Long merchantId = UserContextHolder.getMerchantId();
+        if (merchantId == null && Boolean.TRUE.equals(request.getIsOwner())) {
+            throw new IllegalArgumentException("平台员工不能作为商户主账号创建");
+        }
+        Employee employee = Employee.create(identityId, request.getUsername(), request.getPhone(), request.getEmail(),
+                merchantId, request.getIsOwner());
         employee.setDeptId(request.getDeptId());
         employee.setPosition(request.getPosition());
         employee.setStatus(request.getStatus() != null ? request.getStatus() : 1);
@@ -132,6 +140,11 @@ public class EmployeeApplicationService {
         // 注意：角色移除由前端调用 Auth 服务的 API 完成
         // userRoleApplicationService.removeAllRolesFromUser(employee.getUserId());
 
+        // 主账号是商户的最后一道防线，删掉商户就再也进不了后台
+        if (employee.isOwnerAccount()) {
+            throw new IllegalArgumentException("商户主账号不可删除: " + id);
+        }
+
         // 逻辑删除
         employeeRepository.removeById(id);
         log.info("员工删除成功，id: {}", id);
@@ -168,6 +181,11 @@ public class EmployeeApplicationService {
         private String position;
         private Integer status;
         private List<Long> roleIds;
+        /**
+         * 是否商户主账号
+         * <p>仅当创建者是商户员工时可为 true
+         */
+        private Boolean isOwner;
     }
 
     @Data

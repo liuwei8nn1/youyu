@@ -4,11 +4,9 @@ import com.youyu.framework.context.UserType;
 import com.youyu.user.api.dto.CreateUserRequest;
 import com.youyu.user.domain.model.Customer;
 import com.youyu.user.domain.model.Employee;
-import com.youyu.user.domain.model.PlatformUser;
 import com.youyu.user.domain.model.UserProfile;
 import com.youyu.user.domain.repository.CustomerRepository;
 import com.youyu.user.domain.repository.EmployeeRepository;
-import com.youyu.user.domain.repository.PlatformUserRepository;
 import com.youyu.user.domain.repository.UserProfileRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -17,6 +15,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 用户创建应用服务
+ * <p>
+ * 平台员工与商户员工统一走 employee 表，靠 {@code merchantId} 区分：
+ * null = 平台员工，非 null = 商户员工。
  */
 @Slf4j
 @Service
@@ -25,7 +26,6 @@ public class UserCreateApplicationService {
 
     private final CustomerRepository customerRepository;
     private final EmployeeRepository employeeRepository;
-    private final PlatformUserRepository platformUserRepository;
     private final UserProfileRepository userProfileRepository;
 
     /**
@@ -45,11 +45,9 @@ public class UserCreateApplicationService {
             case CUSTOMER:
                 createCustomer(request);
                 break;
-            case ENTERPRISE:
+            case STAFF:
+                // 平台员工与商户员工共用 employee 表，由 merchantId 区分
                 createEmployee(request);
-                break;
-            case PLATFORM:
-                createPlatformUser(request);
                 break;
             default:
                 throw new IllegalArgumentException("不支持的用户类型: " + userType);
@@ -108,7 +106,7 @@ public class UserCreateApplicationService {
     }
 
     /**
-     * 创建企业员工资料
+     * 创建员工资料（平台员工 merchantId 为 null，商户员工带 merchantId）
      */
     private void createEmployee(CreateUserRequest request) {
         // 孤儿档案吸收：用户名被其他身份占用，为上次注册失败的残留（auth 注册前已校验身份表用户名可用），删除后重建
@@ -140,39 +138,12 @@ public class UserCreateApplicationService {
                 request.getUserId(),
                 request.getUsername(),
                 request.getPhone(),
-                request.getEmail()
+                request.getEmail(),
+                request.getMerchantId(),
+                Boolean.TRUE.equals(request.getIsOwner())
         );
         employeeRepository.save(employee);
-        log.info("Employee创建成功，userId: {}", request.getUserId());
-    }
-
-    /**
-     * 创建平台管理员资料
-     */
-    private void createPlatformUser(CreateUserRequest request) {
-        // 检查唯一性
-        if (platformUserRepository.existsByUsername(request.getUsername())) {
-            throw new IllegalArgumentException("用户名已存在: " + request.getUsername());
-        }
-        if (request.getPhone() != null && !request.getPhone().isEmpty()) {
-            if (platformUserRepository.existsByPhone(request.getPhone())) {
-                throw new IllegalArgumentException("手机号已被注册: " + request.getPhone());
-            }
-        }
-        if (request.getEmail() != null && !request.getEmail().isEmpty()) {
-            if (platformUserRepository.existsByEmail(request.getEmail())) {
-                throw new IllegalArgumentException("邮箱已被注册: " + request.getEmail());
-            }
-        }
-
-        // 创建platform_user记录
-        PlatformUser platformUser = PlatformUser.create(
-                request.getUserId(),
-                request.getUsername(),
-                request.getPhone(),
-                request.getEmail()
-        );
-        platformUserRepository.save(platformUser);
-        log.info("PlatformUser创建成功，userId: {}", request.getUserId());
+        log.info("Employee创建成功，userId: {}, merchantId: {}, isOwner: {}",
+                request.getUserId(), request.getMerchantId(), request.getIsOwner());
     }
 }

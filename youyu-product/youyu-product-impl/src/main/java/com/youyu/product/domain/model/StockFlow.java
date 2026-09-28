@@ -19,6 +19,9 @@ public class StockFlow implements Serializable {
         this.id = id;
     }
 
+    /** 所属商户ID，随商品归属 */
+    private Long merchantId;
+
     private Long productId;
     private Long beforeStock;
     private Integer changeQuantity;
@@ -28,12 +31,17 @@ public class StockFlow implements Serializable {
     private String operator;
     private LocalDateTime createTime;
 
+    public void setMerchantId(Long merchantId) {
+        this.merchantId = merchantId;
+    }
+
     public StockFlow() {
     }
 
-    public static StockFlow create(Long productId, Long beforeStock, Integer changeQuantity,
+    public static StockFlow create(Long merchantId, Long productId, Long beforeStock, Integer changeQuantity,
                                     String flowType, String orderNo, String remark, String operator) {
         StockFlow flow = new StockFlow();
+        flow.merchantId = merchantId;
         flow.productId = productId;
         flow.beforeStock = beforeStock;
         flow.changeQuantity = changeQuantity;
@@ -45,11 +53,12 @@ public class StockFlow implements Serializable {
         return flow;
     }
 
-    public static StockFlow restore(Long id, Long productId, Long beforeStock,
+    public static StockFlow restore(Long id, Long merchantId, Long productId, Long beforeStock,
                                      Integer changeQuantity, String flowType, String orderNo,
                                      String remark, String operator, LocalDateTime createTime) {
         StockFlow flow = new StockFlow();
         flow.id = id;
+        flow.merchantId = merchantId;
         flow.productId = productId;
         flow.beforeStock = beforeStock;
         flow.changeQuantity = changeQuantity;

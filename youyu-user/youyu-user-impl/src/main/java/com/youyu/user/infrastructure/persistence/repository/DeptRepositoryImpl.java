@@ -1,7 +1,9 @@
 package com.youyu.user.infrastructure.persistence.repository;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.youyu.framework.datasource.mybatis.BaseRepositoryImpl;
+import java.util.List;
+import java.util.Optional;
+
+import com.youyu.framework.datasource.mybatis.MerchantScopedRepositoryImpl;
 import com.youyu.framework.datasource.mybatis.SmartQueryWrapper;
 import com.youyu.user.domain.model.Dept;
 import com.youyu.user.domain.repository.DeptRepository;
@@ -11,46 +13,44 @@ import com.youyu.user.infrastructure.persistence.mapper.DeptMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Repository;
 
-import java.util.List;
-import java.util.Optional;
-import java.util.stream.Collectors;
-
 /**
  * 部门仓储实现
+ * <p>
+ * 继承 {@link MerchantScopedRepositoryImpl}，商户边界由基类保证：
+ * 商户员工的部门树在本商户内自成体系，看不到也改不了别家（以及平台）的部门。
  */
 @Slf4j
 @Repository
-public class DeptRepositoryImpl extends BaseRepositoryImpl<DeptDO, DeptMapper, Long> implements DeptRepository {
+public class DeptRepositoryImpl extends MerchantScopedRepositoryImpl<DeptDO, DeptMapper, Long>
+        implements DeptRepository {
 
     @Override
     public Long save(Dept dept) {
         DeptDO deptDO = DeptConverter.INSTANCE.toDO(dept);
-        baseDao.insert(deptDO);
-        log.info("部门保存成功，deptId: {}", deptDO.getId());
+        super.save(deptDO);
+        log.info("部门保存成功，deptId: {}, merchantId: {}", deptDO.getId(), deptDO.getMerchantId());
         return deptDO.getId();
     }
 
     @Override
     public void update(Dept dept) {
         DeptDO deptDO = DeptConverter.INSTANCE.toDO(dept);
-        baseDao.updateById(deptDO);
-        log.info("部门更新成功，deptId: {}", deptDO.getId());
+        super.update(deptDO);
+        log.info("部门更新成功，deptId: {}", dept.getId());
     }
 
     @Override
     public Optional<Dept> findById(Long id) {
-        DeptDO deptDO = baseDao.selectById(id);
-        return Optional.ofNullable(DeptConverter.INSTANCE.toDomain(deptDO));
+        return Optional.ofNullable(DeptConverter.INSTANCE.toDomain(super.get(id)));
     }
 
     @Override
     public List<Dept> listAll() {
-        LambdaQueryWrapper<DeptDO> wrapper = new LambdaQueryWrapper<DeptDO>()
-                .orderByAsc(DeptDO::getSortOrder);
-        List<DeptDO> deptDOList = baseDao.selectList(wrapper);
-        return deptDOList.stream()
+        SmartQueryWrapper<DeptDO> wrapper = new SmartQueryWrapper<DeptDO>()
+                .orderByAsc(DeptDO.SORT_ORDER);
+        return selectList(wrapper).stream()
                 .map(DeptConverter.INSTANCE::toDomain)
-                .collect(Collectors.toList());
+                .toList();
     }
 
     @Override
@@ -58,34 +58,34 @@ public class DeptRepositoryImpl extends BaseRepositoryImpl<DeptDO, DeptMapper, L
         SmartQueryWrapper<DeptDO> wrapper = new SmartQueryWrapper<DeptDO>()
                 .eq(DeptDO.PARENT_ID, parentId)
                 .orderByAsc(DeptDO.SORT_ORDER);
-        List<DeptDO> deptDOList = baseDao.selectList(wrapper);
-        return deptDOList.stream()
+        return selectList(wrapper).stream()
                 .map(DeptConverter.INSTANCE::toDomain)
-                .collect(Collectors.toList());
+                .toList();
     }
 
     @Override
     public Optional<Dept> findByDeptCode(String deptCode) {
         SmartQueryWrapper<DeptDO> wrapper = new SmartQueryWrapper<DeptDO>()
                 .eq(DeptDO.DEPT_CODE, deptCode);
-        DeptDO deptDO = baseDao.selectOne(wrapper);
-        return Optional.ofNullable(DeptConverter.INSTANCE.toDomain(deptDO));
+        return Optional.ofNullable(DeptConverter.INSTANCE.toDomain(selectOne(wrapper)));
     }
 
     @Override
     public boolean removeById(Long id) {
-        int result = baseDao.deleteById(id);
-        if (result > 0) {
+        boolean removed = super.deleteById(id);
+        if (removed) {
             log.info("部门删除成功，deptId: {}", id);
+        } else {
+            log.warn("部门删除未命中（可能不属于当前商户），deptId: {}", id);
         }
-        return result > 0;
+        return removed;
     }
 
     @Override
     public boolean hasChildren(Long parentId) {
         SmartQueryWrapper<DeptDO> wrapper = new SmartQueryWrapper<DeptDO>()
                 .eq(DeptDO.PARENT_ID, parentId);
-        return baseDao.selectCount(wrapper) > 0;
+        return count(wrapper) > 0;
     }
 
     @Override

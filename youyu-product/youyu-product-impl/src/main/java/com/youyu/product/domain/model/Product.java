@@ -20,6 +20,12 @@ public class Product implements Serializable {
         this.id = id;
     }
 
+    /**
+     * 所属商户ID
+     * <p>一商品一商户（淘宝式模型），无品牌自营代卖
+     */
+    private Long merchantId;
+
     private String productName;
     private String description;
     private BigDecimal price;
@@ -30,6 +36,10 @@ public class Product implements Serializable {
     private LocalDateTime seckillEndTime;
 
     public Product() {
+    }
+
+    public void setMerchantId(Long merchantId) {
+        this.merchantId = merchantId;
     }
 
     public static Product create(String productName, String description, BigDecimal price, Long stock) {
@@ -58,12 +68,13 @@ public class Product implements Serializable {
         return product;
     }
 
-    public static Product restore(Long id, String productName, String description,
+    public static Product restore(Long id, Long merchantId, String productName, String description,
                                   BigDecimal price, Long stock, Integer status,
                                   Boolean isSeckill, LocalDateTime seckillStartTime,
                                   LocalDateTime seckillEndTime) {
         Product product = new Product();
         product.id = id;
+        product.merchantId = merchantId;
         product.productName = productName;
         product.description = description;
         product.price = price;

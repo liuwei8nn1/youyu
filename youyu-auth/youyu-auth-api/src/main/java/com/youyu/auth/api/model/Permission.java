@@ -16,12 +16,10 @@ public @interface Permission {
 	String LOGIN = "LOGIN";
 	/** 权限码：外部顾客(顾客用户登录即可访问) */
 	String CUSTOMER = "CUSTOMER";
-	/** 权限码：企业 + 平台(员工登录即可访问) */
-	String EMP = "EMP";
-	/** 权限码：企业(企业员工登录即可访问) */
-	String ENTERPRISE = "ENTERPRISE";
-	/** 权限码：平台管理员 */
-	String PLATFORM = "PLATFORM";
+	/** 权限码：员工(平台员工 + 商户员工登录即可访问) */
+	String STAFF = "STAFF";
+	/** 权限码：商户员工(仅 merchantId 非空的员工，商户后台入口用) */
+	String MERCHANT = "MERCHANT";
 
 	/**
 	 * 具体权限码

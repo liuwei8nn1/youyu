@@ -72,15 +72,48 @@ public class UserContextHolder {
         return userInfo.getUserId();
     }
 
-    /** 填充用户信息到请求头 */
+    /**
+     * 获取当前用户所属商户ID
+     * @return 商户ID，平台员工或未登录时返回 null
+     */
+    @Nullable
+    public static Long getMerchantId() {
+        return getUserInfo().getMerchantId();
+    }
+
+    /**
+     * 判断当前用户是否受商户数据边界约束
+     * @return true 表示只能访问本商户数据；false 表示平台员工，可见全平台数据
+     */
+    public static boolean isMerchantScoped() {
+        UserInfo userInfo = getUserInfo();
+        return userInfo.isMerchantStaff();
+    }
+
+    /**
+     * 填充用户信息到请求头
+     * <p>供 Feign / RestTemplate / JDK HttpClient 拦截器透传身份使用。
+     * <p>注意：所有值均做空值保护，任一字段为空不应导致透传失败。
+     */
     public static void fillUserInfo2Header(Consumer<Pair<String, String>> consumer) {
         final UserInfo userInfo = UserContextHolder.getUserInfo();
-        if (userInfo.isLogin()) {
-            consumer.accept(Pair.of(UserContextUtils.USER_ID_HEADER, userInfo.getUserId().toString()));
-            consumer.accept(Pair.of(UserContextUtils.USER_TYPE_HEADER, userInfo.getUserType().toString()));
-            consumer.accept(Pair.of(UserContextUtils.USER_NAME_HEADER, userInfo.getUsername()));
-            consumer.accept(Pair.of(UserContextUtils.USER_ROLES_HEADER, userInfo.getRoles()));
-            consumer.accept(Pair.of(UserContextUtils.DEVICE_ID_HEADER, userInfo.getDeviceId().toString()));
+        if (!userInfo.isLogin()) {
+            return;
         }
+        accept(consumer, UserContextUtils.USER_ID_HEADER, userInfo.getUserId());
+        accept(consumer, UserContextUtils.SID_HEADER, userInfo.getSid());
+        accept(consumer, UserContextUtils.USER_TYPE_HEADER, userInfo.getUserType());
+        accept(consumer, UserContextUtils.USER_NAME_HEADER, userInfo.getUsername());
+        accept(consumer, UserContextUtils.USER_ROLES_HEADER, userInfo.getRoles());
+        accept(consumer, UserContextUtils.DEVICE_ID_HEADER, userInfo.getDeviceId());
+        accept(consumer, UserContextUtils.MERCHANT_ID_HEADER, userInfo.getMerchantId());
+        accept(consumer, UserContextUtils.IS_OWNER_HEADER, userInfo.isOwnerAccount() ? Boolean.TRUE : null);
+    }
+
+    private static void accept(Consumer<Pair<String, String>> consumer, String header, @Nullable Object value) {
+        if (value == null) {
+            return;
+        }
+        consumer.accept(Pair.of(header, String.valueOf(value)));
     }
 }

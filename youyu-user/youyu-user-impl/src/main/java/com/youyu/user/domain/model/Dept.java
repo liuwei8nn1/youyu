@@ -12,6 +12,12 @@ import java.util.List;
 
 /**
  * 部门领域模型
+ * <p>
+ * 平台部门与商户部门统一存放于本表，用 {@link #merchantId} 区分：
+ * <ul>
+ *   <li>{@code merchantId == null} 平台部门</li>
+ *   <li>{@code merchantId != null} 商户内部的部门，部门树在商户内自成体系</li>
+ * </ul>
  */
 @Getter
 @Setter
@@ -19,6 +25,12 @@ public class Dept extends BaseDO implements Serializable {
 
     @Serial
     private static final long serialVersionUID = 1L;
+
+    /**
+     * 所属商户ID
+     * <p>null 表示平台部门；非 null 表示该商户的部门
+     */
+    private Long merchantId;
 
     /** 父部门ID */
     private Long parentId;
@@ -54,12 +66,13 @@ public class Dept extends BaseDO implements Serializable {
     private List<Dept> children = new ArrayList<>();
 
     /** 创建部门 */
-    public static Dept create(Long parentId, String deptName, String deptCode, Integer sortOrder) {
+    public static Dept create(Long merchantId, Long parentId, String deptName, String deptCode, Integer sortOrder) {
         if (deptName == null || deptName.trim().isEmpty()) {
             throw new IllegalArgumentException("部门名称不能为空");
         }
 
         Dept dept = new Dept();
+        dept.merchantId = merchantId;
         dept.parentId = parentId != null ? parentId : 0L;
         dept.deptName = deptName;
         dept.deptCode = deptCode;
@@ -67,6 +80,13 @@ public class Dept extends BaseDO implements Serializable {
         dept.status = 1; // 默认启用
         dept.initTime(LocalDateTime.now());
         return dept;
+    }
+
+    /**
+     * 是否平台部门
+     */
+    public boolean isPlatformDept() {
+        return merchantId == null;
     }
 
     /**

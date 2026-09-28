@@ -1,6 +1,6 @@
 package com.youyu.order.infrastructure.persistence.repository;
 
-import com.youyu.framework.datasource.mybatis.BaseRepositoryImpl;
+import com.youyu.framework.datasource.mybatis.MerchantScopedRepositoryImpl;
 import com.youyu.framework.datasource.mybatis.SmartQueryWrapper;
 import com.youyu.order.domain.model.Order;
 import com.youyu.order.domain.repository.OrderRepository;
@@ -12,19 +12,24 @@ import org.springframework.stereotype.Repository;
 
 import java.util.Optional;
 
+/**
+ * 订单仓储实现
+ * <p>继承 {@link MerchantScopedRepositoryImpl}，商户员工只能处理本商户的订单
+ */
 @Slf4j
 @Repository
-public class OrderRepositoryImpl extends BaseRepositoryImpl<OrderDO, OrderMapper, Long> implements OrderRepository {
+public class OrderRepositoryImpl extends MerchantScopedRepositoryImpl<OrderDO, OrderMapper, Long>
+        implements OrderRepository {
 
     @Override
     public void save(Order order) {
         OrderDO orderDO = OrderConverter.INSTANCE.toDO(order);
         if (orderDO.getId() == null) {
-            baseDao.insert(orderDO);
+            super.save(orderDO);
             order.setId(orderDO.getId());
-            log.info("订单保存成功，orderId: {}", orderDO.getId());
+            log.info("订单保存成功，orderId: {}, merchantId: {}", orderDO.getId(), orderDO.getMerchantId());
         } else {
-            baseDao.updateById(orderDO);
+            super.update(orderDO);
             log.info("订单更新成功，orderId: {}", orderDO.getId());
         }
     }
@@ -32,32 +37,18 @@ public class OrderRepositoryImpl extends BaseRepositoryImpl<OrderDO, OrderMapper
     @Override
     public void update(Order order) {
         OrderDO orderDO = OrderConverter.INSTANCE.toDO(order);
-        baseDao.updateById(orderDO);
+        super.update(orderDO);
         log.info("订单更新成功，orderId: {}", orderDO.getId());
     }
 
     @Override
     public Optional<Order> findById(Long orderId) {
-        OrderDO orderDO = baseDao.selectById(orderId);
-        return Optional.ofNullable(OrderConverter.INSTANCE.toAggregate(orderDO));
+        return Optional.ofNullable(OrderConverter.INSTANCE.toAggregate(super.get(orderId)));
     }
 
     @Override
     public Optional<Order> findByOrderNo(String orderNo) {
         SmartQueryWrapper<OrderDO> wrapper = new SmartQueryWrapper<OrderDO>().eq(OrderDO.ORDER_NO, orderNo);
-        OrderDO orderDO = baseDao.selectOne(wrapper);
-        return Optional.ofNullable(OrderConverter.INSTANCE.toAggregate(orderDO));
-    }
-
-    @Override
-    public void rollbackStock(Long productId, Integer quantity) {
-        log.info("开始回滚普通订单库存，productId: {}, quantity: {}", productId, quantity);
-        int rows = baseDao.rollbackStock(productId, quantity);
-        if (rows > 0) {
-            log.info("普通订单库存回滚成功，productId: {}, quantity: {}", productId, quantity);
-        } else {
-            log.warn("普通订单库存回滚失败，productId: {}, quantity: {}", productId, quantity);
-            throw new RuntimeException("库存回滚失败");
-        }
+        return Optional.ofNullable(OrderConverter.INSTANCE.toAggregate(selectOne(wrapper)));
     }
 }

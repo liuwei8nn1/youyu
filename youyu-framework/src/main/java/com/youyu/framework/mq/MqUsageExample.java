@@ -144,7 +144,7 @@ public class MqUsageExample {
 
     // ==================== ⑤ 失败处理策略一览 ====================
 
-    // RETRY_AND_DLQ     // 框架重试（ZSet 指数退避）→ 耗尽进 mq_dead_letter 表 → ACK（默认）
+    // RETRY_AND_DLQ     // 框架重试（ZSet 指数退避）→ 耗尽进 yy_mq_dead_letter 表 → ACK（默认）
     // RETRY_AND_HANDLE  // 框架重试 → 耗尽交给 ConsumeFailHandler Bean（业务可覆盖默认实现）
     // RETRY_AND_REJECT  // 框架重试 → 耗尽抛异常给底层（RocketMQ RECONSUME_LATER / Redis Stream 留 Pending）
     // FAIL_HANDLE       // 不重试 → 直接交给 ConsumeFailHandler

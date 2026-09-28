@@ -4,9 +4,11 @@
 spring:
   application:
     name: order-service
-  # 默认激活 prod 环境（生产环境）
+  # 默认激活 dev 环境（本地开发，不依赖 Nacos）
+  # 与其余 7 个服务保持一致：本地直接启动即可跑通，不需要先起 Nacos。
+  # 部署到生产时用 --spring.profiles.active=prod 或环境变量覆盖。
   profiles:
-    active: prod
+    active: dev
   cloud:
     nacos:
       config:

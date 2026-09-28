@@ -21,21 +21,40 @@ import org.jspecify.annotations.Nullable;
 /**
  * 认证服务 SDK 客户端
  * <p>
- * 提供权限检查能力，使用 Caffeine 本地缓存（3分钟TTL）
- * 
+ * 提供权限检查能力，权限码集合走 Caffeine 本地缓存（{@code expireAfterAccess} 30 分钟，
+ * 最大 5 万条）。另有一个独立的「回源失败抑制」缓存（3 分钟），
+ * 避免 auth-service 挂掉时把每个请求都打成一次超时。
+ * <p>
+ * 权限码分两类：
+ * <ul>
+ *   <li><b>内置码</b>（{@code NONE}/{@code LOGIN}/{@code CUSTOMER}/{@code STAFF}/{@code MERCHANT}）：
+ *       纯本地判断，不查 auth-service</li>
+ *   <li><b>业务权限码</b>（如 {@code order:view}）：回源 auth-service 取该用户的权限码集合</li>
+ * </ul>
  * <p>使用示例:</p>
  * <pre>{@code
  * @Autowired
  * private AuthServiceClient authServiceClient;
- * 
+ *
  * public void checkPermission() {
- *     // 检查当前用户是否有某个权限
- *     boolean hasPermission = authServiceClient.hasPermission("product:view");
- *     
- *     // 检查指定用户是否有某个权限
- *     boolean hasPermission = authServiceClient.hasPermission(userId, userType, "product:view");
+ *     // 用当前请求上下文里的用户（推荐：UserContextHolder / RequestContextUtil 取到的）
+ *     UserInfo me = UserContextHolder.getUserInfo();
+ *
+ *     // 内置码，零远程调用
+ *     boolean isMerchant = authServiceClient.hasPermission(me, Permission.MERCHANT);
+ *
+ *     // 业务权限码，回源 auth-service
+ *     boolean canCreate = authServiceClient.hasPermission(me, "order:create");
+ *
+ *     // 附加校验用户类型（不写 @Permission(userType=) 时在业务层手动加）
+ *     boolean canExport = authServiceClient.hasPermission(me, "order:export", UserType.STAFF);
  * }
  * }</pre>
+ * <p>
+ * <b>反模式</b>：不要用 {@code hasPermission(Long, Integer, String, UserType)} 这个
+ * 「按 id 查」的 4 参重载去做「当前用户能否操作某条数据」鉴权 —— 它构造的 UserInfo
+ * 不带 merchantId，{@code MERCHANT} 内置码会恒为 false（fail closed）。
+ * 「能操作哪些数据」由 {@code MerchantScopedRepositoryImpl} 的 merchant_id 边界负责。
  */
 @Slf4j
 public class AuthServiceClient implements CacheCleanHandler {
@@ -84,11 +103,65 @@ public class AuthServiceClient implements CacheCleanHandler {
             log.warn("用户未登录，无法检查权限");
             return false;
         }
-        return hasPermission(userInfo.getUserId(), userInfo.getUserType(), permissionCode, UserType.UNKNOWN);
+        return hasPermission(userInfo, permissionCode, UserType.UNKNOWN);
+    }
+
+    /**
+     * 检查指定登录用户是否有指定权限
+     * <p>
+     * 内置权限码（NONE/LOGIN/CUSTOMER/STAFF/MERCHANT）走 {@link PermissionLevel}
+     * 内存判断，其余走角色-菜单权限码查询。
+     *
+     * @param userInfo       登录用户信息（需含 merchantId 才能判定 MERCHANT 级别）
+     * @param permissionCode 权限码
+     * @return true-有权限，false-无权限
+     */
+    public boolean hasPermission(UserInfo userInfo, String permissionCode) {
+        return hasPermission(userInfo, permissionCode, UserType.UNKNOWN);
+    }
+
+    /**
+     * 检查指定登录用户是否有指定权限，并可附加用户类型限制
+     *
+     * @param userInfo       登录用户信息
+     * @param permissionCode 权限码
+     * @param checkUserType  额外的用户类型限制，{@link UserType#UNKNOWN} 表示不限制
+     * @return true-有权限，false-无权限
+     */
+    public boolean hasPermission(UserInfo userInfo, String permissionCode, UserType checkUserType) {
+        if (userInfo == null || !userInfo.isLogin() || permissionCode == null) {
+            log.warn("参数不能为空: userInfo={}, permissionCode={}", userInfo, permissionCode);
+            return false;
+        }
+
+        final String code = permissionCode.toUpperCase();
+        boolean hasPermission = switch (code) {
+            // 内置权限码：通过 PermissionLevel 快速判断（不需要查数据库）
+            case Permission.NONE -> true;
+            case Permission.LOGIN,
+                 Permission.CUSTOMER,
+                 Permission.STAFF,
+                 Permission.MERCHANT -> PermissionLevel.fromCode(code).isAllowed(userInfo);
+            // 自定义权限码：查询数据库的角色-菜单权限
+            default -> getUserPermissions(userInfo.getUserId(), userInfo.getUserType()).contains(permissionCode);
+        };
+
+        // 附加的用户类型限制
+        if (hasPermission && checkUserType != UserType.UNKNOWN) {
+            hasPermission = checkUserType == UserType.of(userInfo.getUserType());
+        }
+
+        log.debug("权限检查: userId={}, userType={}, merchantId={}, permissionCode={}, result={}",
+                userInfo.getUserId(), userInfo.getUserType(), userInfo.getMerchantId(), permissionCode, hasPermission);
+        return hasPermission;
     }
 
     /**
      * 检查指定用户是否有指定权限
+     * <p>
+     * <b>注意</b>：本方法拿不到 {@code merchantId}，因此 {@link Permission#MERCHANT}
+     * 级别恒为 false（fail closed）。需要商户维度的判断请用
+     * {@link #hasPermission(UserInfo, String)}。
      *
      * @param userId         用户ID
      * @param userType       用户类型
@@ -100,32 +173,11 @@ public class AuthServiceClient implements CacheCleanHandler {
             log.warn("参数不能为空: userId={}, userType={}, permissionCode={}", userId, userType, permissionCode);
             return false;
         }
-        
-        UserType userTypeEnum = UserType.of(userType);
-        boolean hasPermission = switch (permissionCode.toUpperCase()) {
-	        case Permission.NONE -> true;
-	        case Permission.LOGIN -> PermissionLevel.LOGIN.isAllowed(userTypeEnum);
-	        case Permission.CUSTOMER -> PermissionLevel.CUSTOMER.isAllowed(userTypeEnum);
-	        case Permission.EMP -> PermissionLevel.EMP.isAllowed(userTypeEnum);
-	        case Permission.ENTERPRISE -> PermissionLevel.ENTERPRISE.isAllowed(userTypeEnum);
-	        case Permission.PLATFORM -> PermissionLevel.PLATFORM.isAllowed(userTypeEnum);
-	        default -> {
-		        // 2. 自定义权限码：查询数据库的角色-菜单权限
-		        Set<String> permissions = getUserPermissions(userId, userType);
-		        yield permissions.contains(permissionCode);
-	        }
-        };
-        
-        // 1. 内置权限码：通过 PermissionLevel 快速判断（不需要查数据库）
-
-	    // 3. 如果有额外的用户类型限制，需要二次校验
-        if (hasPermission && checkUserType != UserType.UNKNOWN) {
-            hasPermission = checkUserType == userTypeEnum;
-        }
-        
-        log.debug("权限检查: userId={}, userType={}, permissionCode={}, result={}", 
-                userId, userType, permissionCode, hasPermission);
-        return hasPermission;
+        UserInfo userInfo = UserInfo.builder()
+                .userId(userId)
+                .userType(userType)
+                .build();
+        return hasPermission(userInfo, permissionCode, checkUserType);
     }
 
     /**
@@ -201,7 +253,14 @@ public class AuthServiceClient implements CacheCleanHandler {
     }
 
     /**
-     * 获取用户的权限码集合（带二级缓存：Caffeine + Redis）
+     * 获取用户的权限码集合（本地 Caffeine 缓存 + 框架分布式失效通道）
+     * <p>
+     * 注意：这里<b>没有</b> Redis 值缓存。Caffeine 是唯一的值存储，
+     * 跨节点失效靠 {@link #cacheSync}（框架的缓存同步通道）广播。
+     * <p>
+     * <b>fail closed</b>：回源失败（auth-service 不可用）时
+     * {@link #remoteGetUserPermissions} 返回 null，此处转成空集合，
+     * 即「查不到权限」= 拒绝，而不是放行。
      *
      * @param userId   用户ID
      * @param userType 用户类型
@@ -211,8 +270,8 @@ public class AuthServiceClient implements CacheCleanHandler {
     public Set<String> getUserPermissions(Long userId, Integer userType) {
         String cacheKey = buildCacheKey(userId, userType);
         Set<String> cachedPermissions =  permissionCache.get(cacheKey,(k) -> {
-                // 缓存未命中，远程调用获取权限
-                log.debug("Caffeine userId：{} userType：{} L1缓存命中: {}", userId, userType, k);
+                // Caffeine 的 loader 只在未命中时执行，这里即缓存 miss（随后写入）
+                log.debug("Caffeine 未命中，回源 auth-service: userId：{} userType：{} cacheKey：{}", userId, userType, k);
                 return remoteGetUserPermissions(userId, userType, cacheKey);
             }
         );

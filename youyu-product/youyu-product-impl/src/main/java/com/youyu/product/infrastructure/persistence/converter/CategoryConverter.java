@@ -16,6 +16,7 @@ public interface CategoryConverter {
         }
         return Category.restore(
             categoryDO.getId(),
+            categoryDO.getMerchantId(),
             categoryDO.getCategoryName(),
             categoryDO.getParentId(),
             categoryDO.getLevel(),

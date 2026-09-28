@@ -64,9 +64,10 @@ public class OrderApplicationService {
         ShippingAddress shippingAddress = userRepository.findDefaultAddress(userId)
             .orElseThrow(() -> new DomainException("未找到默认收货地址"));
 
-        // 3. 调用领域服务创建订单（内部完成金额计算）
+        // 3. 调用领域服务创建订单
+        // 商户归属从商品继承：顾客不属于任何商户，登录上下文里没有 merchantId
         Order order = orderDomainService.createNormalOrder(
-            userId, productId, quantity, product.getPrice(), shippingAddress
+            userId, productId, product.getMerchantId(), quantity, product.getPrice(), shippingAddress
         );
 
         // 4. 保存订单到数据库
@@ -112,15 +113,20 @@ public class OrderApplicationService {
         ShippingAddress shippingAddress = userRepository.findDefaultAddress(userId)
             .orElseThrow(() -> new RuntimeException("未找到默认收货地址，userId: " + userId));
 
-        // 2. 调用领域服务创建订单(价格已从 MQ 消息中获取，无需再查)
+        // 2. 查商品拿商户归属（价格已从 MQ 消息中拿到，商户归属拿不到，只能再查一次）
+        Long merchantId = productRepository.findById(productId)
+            .map(ProductDetailDTO::getMerchantId)
+            .orElseThrow(() -> new DomainException("商品不存在，productId: " + productId));
+
+        // 3. 调用领域服务创建订单
         Order order = orderDomainService.createSeckillOrder(
-            userId, productId, quantity, amount, activityId, shippingAddress
+            userId, productId, merchantId, quantity, amount, activityId, shippingAddress
         );
 
-        // 3. 保存订单到数据库
+        // 4. 保存订单到数据库
         orderRepository.save(order);
 
-        // 4. 发送订单超时延时消息（5分钟后检查是否支付）
+        // 5. 发送订单超时延时消息（5分钟后检查是否支付）
         orderTimeoutMessageProducer.sendOrderTimeoutMessage(
             order.getId(),
             userId,

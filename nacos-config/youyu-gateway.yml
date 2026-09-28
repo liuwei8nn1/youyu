@@ -25,76 +25,130 @@ spring:
     gateway:
       server:
         webflux:
+          # ======================================================================
+          # 路由约定（改路由前必读，否则必然 404）
+          # ----------------------------------------------------------------------
+          # 1. 路径形态：对外 /api/{服务标识}/{Controller短名}/xxx
+          #             StripPrefix=2 剥掉 /api/{服务标识}
+          #             下游 Controller 必须只写「短路径」（/orders、/product、/profile），
+          #             绝不能重复写 /api/{服务标识} 前缀，否则拼不上、必然 404。
+          #             例外：basics 对外路径带版本号 /api/v1/**，与 Controller 一致，
+          #             故 StripPrefix=0，不剥。
+          # 2. 内部接口：/internal/{服务标识}/** 禁止出现在任何 Path 谓词中。
+          #             外部流量匹配不到路由 → 404（配置层默认拒绝，主防线）；
+          #             万一配置漂移漏了，InternalPathBlockFilter 会兜底 403。
+          # 3. 顺序即优先级：窄路径必须排在宽路径之前。
+          # 4. lb:// 目标必须是 Nacos 实际注册名（各 bootstrap 的 spring.application.name）。
+          #             注意是 youyu-seckill，不是 seckill-service。
+          # 5. 管理接口（/admin/**）在 auth-service 内，不存在 admin-service。
+          # ======================================================================
           routes:
-            # 认证服务 - 公开接口(登录、刷新Token)
+            # ---- auth-service (9001) ----
+            # 公开：登录 / 刷新 Token / 注册
             - id: auth-public
               uri: lb://auth-service
               predicates:
-                - Path=/api/auth/login,/api/auth/refresh
+                - Path=/api/auth/sso/login,/api/auth/sso/refresh,/api/auth/register
+                - NotInternal=
               filters:
-                - StripPrefix=1
+                - StripPrefix=2
 
-            # 认证服务 - 需要认证的接口(登出、设备管理)
+            # B 端：角色权限 / 用户角色分配 / 账号启停（仅平台员工 + 商户员工）
+            # 商户数据边界由下游 MerchantScopedRepositoryImpl 保证，此处只管身份
+            # 必须排在 auth-protected 之前，否则会被 LOGIN 级路由先匹配掉
+            - id: auth-staff
+              uri: lb://auth-service
+              predicates:
+                - Path=/api/auth/role-permission/**,/api/auth/user-role/**,/api/auth/admin/**
+                - NotInternal=
+              filters:
+                - name: PermissionFilter
+                  args:
+                    requiredUserType: STAFF
+                - StripPrefix=2
+
+            # 其余 auth 接口：登出、设备管理、在线状态等，只需登录
             - id: auth-protected
               uri: lb://auth-service
               predicates:
-                - Path=/api/auth/logout,/api/auth/logout-all,/api/auth/sessions,/api/auth/session/kick
+                - Path=/api/auth/**
+                - NotInternal=
               filters:
                 - name: PermissionFilter
                   args:
                     requiredUserType: LOGIN
-                - StripPrefix=1
+                - StripPrefix=2
 
+            # ---- order-service (9002) ----
             - id: order-service
               uri: lb://order-service
               predicates:
-                - Path=/api/order/**
+                - Path=/api/orders/**
+                - NotInternal=
               filters:
                 - name: PermissionFilter
                   args:
                     requiredUserType: LOGIN
-                - StripPrefix=1
+                - StripPrefix=2
 
-            # 商品服务 - 需要 JWT 验证（所有登录用户）
+            # ---- product-service (9003) ----
             - id: product-service
               uri: lb://product-service
               predicates:
                 - Path=/api/product/**
+                - NotInternal=
               filters:
                 - name: PermissionFilter
                   args:
                     requiredUserType: LOGIN
                 - StripPrefix=2
 
+            # ---- youyu-seckill (9004) ----
             - id: seckill-service
-              uri: lb://seckill-service
+              uri: lb://youyu-seckill
               predicates:
                 - Path=/api/seckill/**
+                - NotInternal=
               filters:
                 - name: PermissionFilter
                   args:
                     requiredUserType: LOGIN
                 - StripPrefix=2
 
+            # ---- user-service (9005) ----
             - id: user-service
               uri: lb://user-service
               predicates:
                 - Path=/api/user/**
+                - NotInternal=
               filters:
                 - name: PermissionFilter
                   args:
                     requiredUserType: LOGIN
                 - StripPrefix=2
 
-            # 后台管理 - 需要管理员权限
-            - id: admin-service
-              uri: lb://admin-service
+            # ---- basics-service (9000) ----
+            # 对外路径带版本号 /api/v1/**，与 Controller 路径一致，故不剥离
+            - id: basics-service
+              uri: lb://basics-service
               predicates:
-                - Path=/api/admin/**
+                - Path=/api/v1/**
+                - NotInternal=
               filters:
                 - name: PermissionFilter
                   args:
-                    requiredUserType: ADMIN
+                    requiredUserType: LOGIN
+
+            # ---- ai-service ----
+            - id: ai-service
+              uri: lb://ai-service
+              predicates:
+                - Path=/api/ai/**
+                - NotInternal=
+              filters:
+                - name: PermissionFilter
+                  args:
+                    requiredUserType: LOGIN
                 - StripPrefix=2
 
 # ========================================

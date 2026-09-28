@@ -58,16 +58,11 @@ public class PermissionCheckAspect {
         String permissionCode = PermissionCodeResolver.resolve(permission);
         UserType userType = permission.userType();
 
-        log.debug("开始权限检查: userId={}, userType={}, permissionCode={}",
-                userInfo.getUserId(), userInfo.getUserType(), permissionCode);
+        log.debug("开始权限检查: userId={}, userType={}, merchantId={}, permissionCode={}",
+                userInfo.getUserId(), userInfo.getUserType(), userInfo.getMerchantId(), permissionCode);
 
         // 5. 检查是否有任一权限码的权限
-        if (!authServiceClient.hasPermission(
-                userInfo.getUserId(),
-                userInfo.getUserType(),
-                permissionCode,
-                userType
-        )) {
+        if (!authServiceClient.hasPermission(userInfo, permissionCode, userType)) {
             log.warn("权限不足: userId={}, userType={}, permissionCode={}, method={}.{}",
                     userInfo.getUserId(), userInfo.getUserType(), permissionCode,
                     method.getDeclaringClass().getSimpleName(), method.getName());

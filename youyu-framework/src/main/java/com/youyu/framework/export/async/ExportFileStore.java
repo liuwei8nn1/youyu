@@ -11,7 +11,7 @@ import java.nio.file.Path;
  * <p>
  * 返回<b>文件 ID</b> 而非访问 URL：下载中心记录凭 fileId 关联文件，
  * 访问地址由下载中心实时换取——域名变更/存储迁移只改文件服务一处配置，
- * 且 URL 不在 download_record 与 file 表重复落库。
+ * 且 URL 不在 yy_download_record 与 file 表重复落库。
  * <p>
  * 若未注册实现，异步导出不可用（任务提交时直接返回错误提示改用同步）。
  */

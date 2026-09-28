@@ -516,7 +516,8 @@ spring:
 
 **方法1: 使用 ab 压测**
 ```bash
-ab -n 1000 -c 50 http://localhost:9000/api/order/list
+# 走网关 9006（订单是 9002、商品是 9003，不要直接压业务端口）
+ab -n 1000 -c 50 http://localhost:9006/api/user/user/list
 ```
 
 **方法2: 使用 JMeter**
@@ -526,6 +527,6 @@ ab -n 1000 -c 50 http://localhost:9000/api/order/list
 **方法3: 简单循环请求**
 ```bash
 for i in {1..100}; do
-  curl -H "X-User-Id: 123" http://localhost:9000/api/order/list
+  curl -H "X-User-Id: 123" http://localhost:9006/api/user/user/list
 done
 ```

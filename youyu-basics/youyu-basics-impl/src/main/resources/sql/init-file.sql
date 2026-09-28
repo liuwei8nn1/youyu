@@ -2,7 +2,7 @@
 -- 文件表初始化脚本（youyu-basics file 服务）
 -- 执行顺序：随 basics 服务所在库执行（公共库）。
 -- =====================================================
-CREATE TABLE IF NOT EXISTS `file` (
+CREATE TABLE IF NOT EXISTS `yy_file` (
     `id`           BIGINT        NOT NULL AUTO_INCREMENT COMMENT '主键',
     `file_id`      VARCHAR(64)   NOT NULL COMMENT '文件ID（业务侧）',
     `file_name`    VARCHAR(255)  DEFAULT NULL COMMENT '文件名',
@@ -24,7 +24,7 @@ CREATE TABLE IF NOT EXISTS `file` (
 --      不落库下载地址：file_id 关联 file 表，访问 URL 由下载中心凭 fileId 实时换取，
 --      域名变更/存储迁移只改文件服务一处配置。
 -- =====================================================
-CREATE TABLE IF NOT EXISTS `download_record` (
+CREATE TABLE IF NOT EXISTS `yy_download_record` (
     `id`            BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键',
     `user_id`       BIGINT       DEFAULT NULL COMMENT '用户ID',
     `filename`      VARCHAR(255) NOT NULL COMMENT '导出文件名（含扩展名）',

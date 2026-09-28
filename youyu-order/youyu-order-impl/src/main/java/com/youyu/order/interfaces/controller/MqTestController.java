@@ -100,7 +100,7 @@ public class MqTestController {
         return ok("delayed sent, will deliver in " + delayMs + "ms", payload);
     }
 
-    /** 发一条会触发消费失败的立即消息（验证重试→死信链路：重试 2 次后进 mq_dead_letter 表） */
+    /** 发一条会触发消费失败的立即消息（验证重试→死信链路：重试 2 次后进 yy_mq_dead_letter 表） */
     @PostMapping("/fail-consume")
     public Map<String, Object> sendFailConsume(
             @RequestParam(value = "msg", defaultValue = "boom") String msg) {
@@ -112,7 +112,7 @@ public class MqTestController {
         return ok("fail-consume sent, will retry 2 times then enter DLQ", payload);
     }
 
-    /** 查询死信表 mq_dead_letter（验证重试→死信链路是否写入） */
+    /** 查询死信表 yy_mq_dead_letter（验证重试→死信链路是否写入） */
     @GetMapping("/dead-letter")
     public Map<String, Object> deadLetters() {
         Map<String, Object> r = new HashMap<>();

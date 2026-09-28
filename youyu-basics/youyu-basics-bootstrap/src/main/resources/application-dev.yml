@@ -48,7 +48,7 @@ mybatis-plus:
 
 service:
   url:
-    youyu-auth: http://localhost:9001
+    auth-service: http://localhost:9001
 
 # 日志配置（开发环境详细日志）
 logging:

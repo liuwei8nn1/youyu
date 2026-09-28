@@ -3,18 +3,27 @@ package com.youyu.auth.api.model;
 import java.lang.annotation.*;
 
 /**
- * 菜单注解 - 用于从方法参数中提取动态权限码
+ * 菜单注解 - 用于按请求参数动态挑选权限码
  * <p>
- * 使用示例：
+ * <b>唯一有效的用法是写在 {@link Permission#menus()} 里</b>（即方法级）：
  * <pre>{@code
- * @Permission("product:view")
- * public Result<Void> updateProduct(
- *     @Menu(name = "status", args = {"type"}) String type,
- *     @RequestBody ProductDTO product
- * ) {
- *     // 最终权限码 = "product:view-" + type的值
+ * @Permission(value = "order", menus = {
+ *         @Menu(name = "已取消", args = {"status", "3"}, value = "order:cancel"),
+ *         @Menu(name = "已完成", args = {"status", "4"}, value = "order:finish")
+ * })
+ * public Result<Void> updateStatus(@RequestParam("status") String status) {
+ *     // status=3 -> 校验 "order:cancel"
+ *     // status=4 -> 校验 "order:finish"
  * }
  * }</pre>
+ * <p>
+ * <b>不要</b>把 {@code @Menu} 标在方法参数上：{@link PermissionCodeResolver} 只读取
+ * 方法上 {@code @Permission} 的 {@code menus} 属性，从不扫描方法参数，
+ * 标在参数上不会产生任何效果。
+ * <p>
+ * 注意：{@code args} 的匹配值取自 {@code request.getParameter}，
+ * 所以受检参数必须放在 URL query string 或 form data 里，
+ * 放进 {@code @RequestBody} 的 JSON 是读不到的。
  */
 @Target({ElementType.PARAMETER, ElementType.FIELD})
 @Retention(RetentionPolicy.RUNTIME)

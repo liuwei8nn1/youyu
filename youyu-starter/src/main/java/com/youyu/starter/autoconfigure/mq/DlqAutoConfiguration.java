@@ -22,7 +22,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 /**
  * 死信队列（DLQ）自动配置
  * <p>
- * 职责：把消费最终失败（重试耗尽）的消息持久化到 MySQL 表 {@code mq_dead_letter}。
+ * 职责：把消费最终失败（重试耗尽）的消息持久化到 MySQL 表 {@code yy_mq_dead_letter}。
  * <p>
  * 与 {@link MqCompensationAutoConfiguration} 同一套装配思路：
  * <ul>
@@ -44,7 +44,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 @AutoConfigureAfter(YouYuMqAutoConfiguration.class)
 public class DlqAutoConfiguration {
 
-    /** 死信仓储 JDBC 实现（表名来自 youyu.mq.dlq.table-name，默认 mq_dead_letter） */
+    /** 死信仓储 JDBC 实现（表名来自 youyu.mq.dlq.table-name，默认 yy_mq_dead_letter） */
     @Bean
     @ConditionalOnMissingBean(DeadLetterRepository.class)
     public JdbcDeadLetterRepository deadLetterRepository(JdbcTemplate jdbcTemplate,

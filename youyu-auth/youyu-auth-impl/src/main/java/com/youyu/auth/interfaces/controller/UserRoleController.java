@@ -1,5 +1,6 @@
 package com.youyu.auth.interfaces.controller;
 
+import com.youyu.auth.api.model.Permission;
 import com.youyu.auth.application.service.UserRoleApplicationService;
 import com.youyu.auth.domain.repository.UserIdentityRepository;
 import com.youyu.common.model.Result;
@@ -17,7 +18,16 @@ import java.util.List;
  */
 @Slf4j
 @RestController
-@RequestMapping("/api/auth/user-role")
+/**
+ * 用户-角色分配接口（对外，仅 B 端员工）
+ * <p>
+ * 路径为短路径 {@code /user-role}，对外入口是 {@code /api/auth/user-role/**}
+ * （网关 {@code auth-staff} 路由 {@code StripPrefix=2} + {@code requiredUserType: STAFF}）。
+ * <p>
+ * 原为 {@code /api/auth/user-role}，与网关规则冲突：网关已剥掉 {@code /api/auth}，
+ * 下游收到的是 {@code /user-role/assign}，与原类路径重复，实际 404。
+ */
+@RequestMapping("/user-role")
 @RequiredArgsConstructor
 public class UserRoleController {
 
@@ -31,6 +41,7 @@ public class UserRoleController {
      * @return 操作结果
      */
     @PostMapping("/assign")
+    @Permission("user:update")
     public Result<Void> assignRole(@RequestBody AssignRoleRequest request) {
         userRoleApplicationService.assignRoleToUser(
                 request.getUserIdentityId(),
@@ -48,6 +59,7 @@ public class UserRoleController {
      * @return 操作结果
      */
     @PostMapping("/assignBatch")
+    @Permission("user:update")
     public Result<Void> assignRoles(@RequestBody AssignRolesRequest request) {
         // 如果没有提供 userIdentityId，则根据 userId + userType 查询
         Long userIdentityId = request.getUserIdentityId();
@@ -71,6 +83,7 @@ public class UserRoleController {
      * @return 操作结果
      */
     @PostMapping("/revoke")
+    @Permission("user:update")
     public Result<Void> revokeRole(@RequestBody RevokeRoleRequest request) {
         userRoleApplicationService.revokeRoleFromUser(
                 request.getUserIdentityId(),
@@ -86,6 +99,7 @@ public class UserRoleController {
      * @return 操作结果
      */
     @PostMapping("/revokeAll")
+    @Permission("user:update")
     public Result<Void> revokeAllRoles(@RequestParam Long userIdentityId) {
         userRoleApplicationService.revokeAllRolesFromUser(userIdentityId);
         return Result.success();
@@ -98,6 +112,7 @@ public class UserRoleController {
      * @return 角色ID列表
      */
     @GetMapping("/roles/byIdentity")
+    @Permission(Permission.LOGIN)
     public Result<List<Long>> getUserRolesByIdentity(@RequestParam Long userIdentityId) {
         List<Long> roleIds = userRoleApplicationService.getUserRoleIds(userIdentityId);
         return Result.success(roleIds);
@@ -111,6 +126,7 @@ public class UserRoleController {
      * @return 角色ID列表
      */
     @GetMapping("/roles/byUser")
+    @Permission(Permission.LOGIN)
     public Result<List<Long>> getUserRolesByUser(
             @RequestParam Long userId,
             @RequestParam Integer userType
@@ -126,6 +142,7 @@ public class UserRoleController {
      * @return 用户身份ID列表
      */
     @GetMapping("/users/byRole")
+    @Permission("role:view")
     public Result<List<Long>> getUsersByRole(@RequestParam Long roleId) {
         List<Long> userIdentityIds = userRoleApplicationService.getUsersByRoleId(roleId);
         return Result.success(userIdentityIds);
@@ -138,6 +155,7 @@ public class UserRoleController {
      * @return 用户数量
      */
     @GetMapping("/count/byRole")
+    @Permission("role:view")
     public Result<Integer> countUsersByRole(@RequestParam Long roleId) {
         int count = userRoleApplicationService.countUsersByRoleId(roleId);
         return Result.success(count);
@@ -151,6 +169,7 @@ public class UserRoleController {
      * @return true-拥有，false-不拥有
      */
     @GetMapping("/hasRole")
+    @Permission(Permission.LOGIN)
     public Result<Boolean> hasRole(
             @RequestParam Long userIdentityId,
             @RequestParam Long roleId
@@ -176,7 +195,7 @@ public class UserRoleController {
     @Data
     public static class AssignRoleRequest {
         /**
-         * 用户身份ID (user_identity.id)
+         * 用户身份ID (yy_user_identity.id)
          */
         private Long userIdentityId;
 
@@ -202,7 +221,7 @@ public class UserRoleController {
     @Data
     public static class AssignRolesRequest {
         /**
-         * 用户身份ID (user_identity.id)
+         * 用户身份ID (yy_user_identity.id)
          */
         private Long userIdentityId;
 
@@ -228,7 +247,7 @@ public class UserRoleController {
     @Data
     public static class RevokeRoleRequest {
         /**
-         * 用户身份ID (user_identity.id)
+         * 用户身份ID (yy_user_identity.id)
          */
         private Long userIdentityId;
 

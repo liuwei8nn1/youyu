@@ -13,13 +13,13 @@ import java.time.LocalDateTime;
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
-@TableName("user_profile")
+@TableName("yy_user_profile")
 public class UserProfileDO extends BaseDO {
 
     @Serial
     private static final long serialVersionUID = 1L;
 
-    private Long identityId; // 关联 user_identity.id（Auth领域主键）
+    private Long identityId; // 关联 yy_user_identity.id（Auth领域主键）
     private String username; // 用户名（用于登录）
     private String nickname;
     private String avatar;

@@ -73,10 +73,12 @@ public class GatewaySentinelConfig {
     private void initApiDefinitions() {
         Set<ApiDefinition> definitions = new HashSet<>();
 
-        // 示例：订单相关 API 分组
+        // 订单相关 API 分组
+        // 注意路径必须与网关路由的对外路径一致（order-service 路由是 /api/orders/**），
+        // 否则该组的限流规则永远不会命中，看起来像「限流没生效」
         ApiDefinition orderApi = new ApiDefinition("order-api")
             .setPredicateItems(new HashSet<ApiPredicateItem>() {{
-                add(new ApiPathPredicateItem().setPattern("/api/order/**"));
+                add(new ApiPathPredicateItem().setPattern("/api/orders/**"));
                 add(new ApiPathPredicateItem().setPattern("/api/seckill/**"));
             }});
         definitions.add(orderApi);

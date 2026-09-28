@@ -16,7 +16,7 @@ import lombok.EqualsAndHashCode;
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
-@TableName("download_record")
+@TableName("yy_download_record")
 public class DownloadRecordDO extends BaseDO {
 
     @Serial

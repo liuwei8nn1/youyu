@@ -375,7 +375,7 @@ Controller  →  ApplicationService  →  DomainService / Aggregate
 | 形态 | 适用服务 | 特征 |
 |------|---------|------|
 | **单域平铺** | auth / user / product / order / seckill / ai | DDD 四层直接平铺，无二级 domain 前缀：`infrastructure/persistence/entity/` 直接放 DO |
-| **按域分包** | basics | 每个业务域作为二级前缀：`infrastructure/file/persistence/entity/`、`infrastructure/notification/persistence/entity/` |
+| **按域分包** | basics | 每个业务域作为二级前缀：`infrastructure/file/persistence/entity/`（通知域尚未开工，暂无持久层目录） |
 
 判定规则：impl 内是否有 2+ 个独立业务域。**禁止单域平铺与按域分包混用**。若单域服务后期扩展为多域，需整体切换。
 

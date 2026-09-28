@@ -10,7 +10,7 @@ package com.youyu.framework.export.async;
  * 记录 ID 固定为 {@link String}（basics 主键、内存占位实现均如此），不过度泛型。
  * <p>
  * 默认由 {@code youyu-starter} 提供内存占位实现兜底；引了 basics-sdk 的业务服务，
- * 会被 basics 实现自动覆盖（落 basics 的 {@code download_record} 表，下载中心归口 basics 文件服务）。
+ * 会被 basics 实现自动覆盖（落 basics 的 {@code yy_download_record} 表，下载中心归口 basics 文件服务）。
  */
 public interface DownloadRecordService {
 

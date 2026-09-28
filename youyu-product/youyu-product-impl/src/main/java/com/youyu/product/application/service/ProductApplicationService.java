@@ -3,6 +3,7 @@ package com.youyu.product.application.service;
 import java.math.BigDecimal;
 import java.util.List;
 
+import com.youyu.framework.context.UserContextHolder;
 import com.youyu.product.api.dto.ProductDetailDTO;
 import com.youyu.product.domain.model.*;
 import com.youyu.product.domain.repository.*;
@@ -45,11 +46,20 @@ public class ProductApplicationService {
     public Long createProduct(String productName, String description, BigDecimal price, Long stock) {
         log.info("开始创建商品，productName: {}", productName);
 
+        // 一商品一商户：商品必须归属于某个商户。
+        // 平台员工（merchantId 为空）没有店铺身份，无法建商品——这是刻意的 fail closed，
+        // 否则会插入 merchant_id=NULL 的孤儿商品，后续商户后台永远看不到也清理不掉。
+        Long merchantId = UserContextHolder.getMerchantId();
+        if (merchantId == null) {
+            throw new IllegalArgumentException("商品必须归属于某个商户，平台员工无法直接创建商品");
+        }
+
         Product product = Product.create(productName, description, price, stock);
+        product.setMerchantId(merchantId);
         product.validate();
         productRepository.save(product);
 
-        log.info("商品创建成功，productId: {}", product.getId());
+        log.info("商品创建成功，productId: {}, merchantId: {}", product.getId(), merchantId);
         return product.getId();
     }
 
@@ -61,8 +71,10 @@ public class ProductApplicationService {
             .orElseThrow(() -> new RuntimeException("商品不存在，productId: " + productId));
 
         if (price != null && !price.equals(product.getPrice())) {
+            // 商户归属从商品继承：平台员工改价时上下文没有 merchantId，
+            // 若不显式带上就会插入 NULL，违反 yy_price_history.merchant_id NOT NULL
             PriceHistory priceHistory = PriceHistory.create(
-                productId, product.getPrice(), price, "商品更新", "system"
+                product.getMerchantId(), productId, product.getPrice(), price, "商品更新", "system"
             );
             priceHistoryRepository.save(priceHistory);
         }
@@ -167,6 +179,7 @@ public class ProductApplicationService {
         // 转换为 DTO
         ProductDetailDTO dto = new ProductDetailDTO();
         dto.setProductId(product.getId());
+        dto.setMerchantId(product.getMerchantId());
         dto.setProductName(product.getProductName());
         dto.setPrice(product.getPrice());
         dto.setStock(product.getStock());

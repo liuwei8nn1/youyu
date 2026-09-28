@@ -14,6 +14,7 @@ import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.cloud.gateway.filter.GlobalFilter;
 import org.springframework.core.Ordered;
@@ -83,15 +84,12 @@ public class JwtFilter implements GlobalFilter, Ordered {
 		final String token = extractToken(request);
 		
 		if (StringUtil.isEmpty(token)) {
-			// 没有 Token，也直接放行
+			// 没有 Token：剥离客户端可能伪造的身份 header，只透传 TraceId
 			final UserInfo userInfo = UserInfo.EMPTY;
 			exchange.getAttributes().put(JWT_USERINFO, userInfo);
-			
-			// 只传递根 TraceId 到下游请求头
-			final ServerHttpRequest modifiedRequest = request.mutate()
-					.header(TraceIdGenerator.ROOT_TRACE_ID_HEADER, finalRootTraceId)
-					.build();
-			
+
+			final ServerHttpRequest modifiedRequest = buildDownstreamRequest(request, finalRootTraceId, userInfo);
+
 			return chain.filter(exchange.mutate().request(modifiedRequest).build());
 		}
 
@@ -114,15 +112,8 @@ public class JwtFilter implements GlobalFilter, Ordered {
 						// 4️⃣ 将用户信息存入 attributes（供后续 Filter 使用）
 						exchange.getAttributes().put(JWT_USERINFO, userInfo);
 
-						// 5️⃣ 只传递根 TraceId 到下游请求头
-						final ServerHttpRequest modifiedRequest = request.mutate()
-								.header(TraceIdGenerator.ROOT_TRACE_ID_HEADER, finalRootTraceId)
-								.header(UserContextUtils.USER_ID_HEADER, userInfo.getUserId().toString())
-								.header(UserContextUtils.USER_TYPE_HEADER, userInfo.getUserType().toString())
-								.header(UserContextUtils.USER_NAME_HEADER, userInfo.getUsername())
-								.header(UserContextUtils.USER_ROLES_HEADER, userInfo.getRoles())
-								.header(UserContextUtils.DEVICE_ID_HEADER, userInfo.getDeviceId().toString())
-								.build();
+						// 5️⃣ 剥离伪造 header 后按 Token 重新注入 + 透传根 TraceId
+						final ServerHttpRequest modifiedRequest = buildDownstreamRequest(request, finalRootTraceId, userInfo);
 
 						return chain.filter(exchange.mutate().request(modifiedRequest).build());
 					});
@@ -134,6 +125,53 @@ public class JwtFilter implements GlobalFilter, Ordered {
 			// Token 无效
 			log.error("JWT Token 验证失败: {}", e.getMessage(), e);
 			return writeUnauthorizedResponse(exchange, BaseI18nKey.AUTH_TOKEN_INVALID);
+		}
+	}
+
+	/**
+	 * 构造转发给下游服务的请求
+	 * <p>
+	 * <b>安全要点</b>：必须先无条件移除 {@link UserContextUtils#TRUSTED_HEADERS}
+	 * 中的所有身份 header。客户端可以随意伪造 {@code X-User-Id} /
+	 * {@code X-Merchant-Id} 等 header，若不剥离，下游 {@code UserContextUtils.extract}
+	 * 会直接信任，等同于任意越权。剥离后再按 Token 内容重新注入，保证可信。
+	 *
+	 * @param request   原始请求
+	 * @param rootTraceId 根链路追踪ID
+	 * @param userInfo  由 Token 解析出的用户信息（未登录时为 {@link UserInfo#EMPTY}）
+	 * @return 净化并注入身份信息后的请求
+	 */
+	private ServerHttpRequest buildDownstreamRequest(ServerHttpRequest request, String rootTraceId, UserInfo userInfo) {
+		return request.mutate()
+				.headers(headers -> {
+					// 1. 剥离客户端伪造的身份 header
+					for (String trusted : UserContextUtils.TRUSTED_HEADERS) {
+						headers.remove(trusted);
+					}
+					// 2. 透传根 TraceId
+					headers.set(TraceIdGenerator.ROOT_TRACE_ID_HEADER, rootTraceId);
+					// 3. 按 Token 内容重新注入身份（空值一律不传，避免下游解析到 "null" 字符串）
+					setIfPresent(headers, UserContextUtils.USER_ID_HEADER, userInfo.getUserId());
+					setIfPresent(headers, UserContextUtils.SID_HEADER, userInfo.getSid());
+					setIfPresent(headers, UserContextUtils.USER_TYPE_HEADER, userInfo.getUserType());
+					setIfPresent(headers, UserContextUtils.USER_NAME_HEADER, userInfo.getUsername());
+					setIfPresent(headers, UserContextUtils.USER_ROLES_HEADER, userInfo.getRoles());
+					setIfPresent(headers, UserContextUtils.DEVICE_ID_HEADER, userInfo.getDeviceId());
+					// 商户维度：平台员工无 merchantId，天然不受商户数据边界约束
+					setIfPresent(headers, UserContextUtils.MERCHANT_ID_HEADER, userInfo.getMerchantId());
+					if (userInfo.isOwnerAccount()) {
+						headers.set(UserContextUtils.IS_OWNER_HEADER, Boolean.TRUE.toString());
+					}
+				})
+				.build();
+	}
+
+	/**
+	 * 值非空时才写入 header
+	 */
+	private static void setIfPresent(org.springframework.http.HttpHeaders headers, String name, @Nullable Object value) {
+		if (value != null) {
+			headers.set(name, String.valueOf(value));
 		}
 	}
 

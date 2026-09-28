@@ -2,6 +2,7 @@ package com.youyu.product.infrastructure.persistence.entity;
 
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.youyu.framework.datasource.mybatis.LogicDeleteBaseDO;
+import com.youyu.framework.datasource.mybatis.MerchantScoped;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
@@ -10,11 +11,15 @@ import java.time.LocalDateTime;
 
 /**
  * 商品数据对象
+ * <p>一商品一商户（淘宝式模型），无品牌自营代卖
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
-@TableName("t_product")
-public class ProductDO extends LogicDeleteBaseDO {
+@TableName("yy_product")
+public class ProductDO extends LogicDeleteBaseDO implements MerchantScoped {
+
+    /** 所属商户ID */
+    private Long merchantId;
 
     private String productName;
     private String description;
@@ -26,6 +31,7 @@ public class ProductDO extends LogicDeleteBaseDO {
     private LocalDateTime seckillEndTime;
 
     // ==================== 字段常量定义 ====================
+    public static final String MERCHANT_ID = "merchant_id";
     public static final String PRODUCT_NAME = "product_name";
     public static final String DESCRIPTION = "description";
     public static final String PRICE = "price";

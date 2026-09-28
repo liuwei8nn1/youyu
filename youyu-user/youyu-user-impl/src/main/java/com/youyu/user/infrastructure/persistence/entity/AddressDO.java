@@ -13,7 +13,7 @@ import java.io.Serial;
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
-@TableName("address")
+@TableName("yy_address")
 public class AddressDO extends BaseDO {
 
     @Serial

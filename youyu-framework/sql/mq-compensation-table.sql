@@ -8,13 +8,13 @@
 --    或自己注入 MessageCompensationService.execute() 交给 XXL-Job 等分布式调度
 --    （触发方式详见 docs/框架组件/MQ消息补偿.md，不需要业务自己写任务类）
 -- 3. 框架不内置任何 HTTP 运维入口：统计/明细/重置请注入 MessageCompensationAdminRepository 自己包 Controller
--- 4. 支持自定义表名（默认：mq_message_compensation）
+-- 4. 支持自定义表名（默认：yy_mq_message_compensation）
 -- 5. 每个使用 YouYuMqTemplate 的服务，都要在**自己的业务库**中建这张表
 -- ============================================
 
--- DROP TABLE IF EXISTS `mq_message_compensation`;
+-- DROP TABLE IF EXISTS `yy_mq_message_compensation`;
 
-CREATE TABLE IF NOT EXISTS `mq_message_compensation` (
+CREATE TABLE IF NOT EXISTS `yy_mq_message_compensation` (
     `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
     `message_id` VARCHAR(100) NOT NULL COMMENT '消息ID（业务唯一标识）',
     `topic` VARCHAR(100) NOT NULL COMMENT 'MQ Topic（纯 topic，不要拼 tag）',
@@ -37,7 +37,7 @@ CREATE TABLE IF NOT EXISTS `mq_message_compensation` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='MQ消息补偿表';
 
 -- 迁移旧表（如果之前建过旧版）：
--- ALTER TABLE mq_message_compensation
+-- ALTER TABLE yy_mq_message_compensation
 --   CHANGE COLUMN `topic` `topic` VARCHAR(100) NOT NULL COMMENT 'MQ Topic（纯 topic，不要拼 tag）',
 --   CHANGE COLUMN `delay_level` `delay_millis` BIGINT NOT NULL DEFAULT 0 COMMENT '原始延时毫秒数',
 --   ADD COLUMN `message_key` VARCHAR(100) DEFAULT NULL COMMENT 'MQ Key（业务唯一标识 / 分区键 / 局部有序）' AFTER `tag`;
@@ -48,7 +48,7 @@ CREATE TABLE IF NOT EXISTS `mq_message_compensation` (
 -- 注意：MQ 客户端自身重试、或异步回调线程与主线程并发时，同一 messageId 可能被插入多条；
 -- 唯一索引可以拦住重复，但 tag 为 NULL 时 MySQL 认为 NULL 互不相等，唯一约束会失效。
 -- 因此**只有当业务方保证 tag 非空（或不使用 tag 时传空串）**才建议启用：
--- ALTER TABLE `mq_message_compensation` ADD UNIQUE KEY `uk_message_id_topic_tag` (`message_id`, `topic`, `tag`);
+-- ALTER TABLE `yy_mq_message_compensation` ADD UNIQUE KEY `uk_message_id_topic_tag` (`message_id`, `topic`, `tag`);
 --
 -- 启用后，重复插入会抛 DuplicateKeyException。补偿重发本身对消费端是"至少一次"语义，
 -- 是否启用请结合业务的消费端幂等能力评估，不要盲目打开。
@@ -58,11 +58,11 @@ CREATE TABLE IF NOT EXISTS `mq_message_compensation` (
 -- --------------------------------------------
 -- `status = 3` 是终态（不在扫描范围内）；MQ 恢复后如需重放，注入 MessageCompensationAdminRepository 调 requeueFailed(N)
 -- （或自己包的运维 Controller），也可直接执行下面的语句（先查再改，确认数量）：
--- SELECT COUNT(*) FROM `mq_message_compensation` WHERE status = 3;
--- UPDATE `mq_message_compensation` SET status = 0, retry_count = 0, next_retry_time = NOW()
+-- SELECT COUNT(*) FROM `yy_mq_message_compensation` WHERE status = 3;
+-- UPDATE `yy_mq_message_compensation` SET status = 0, retry_count = 0, next_retry_time = NOW()
 --   WHERE status = 3 AND create_time >= DATE_SUB(NOW(), INTERVAL 7 DAY);
 
 -- --------------------------------------------
 -- 【清理】成功记录会持续膨胀，建议归档/清理（示例：保留 7 天）
 -- --------------------------------------------
--- DELETE FROM `mq_message_compensation` WHERE status = 2 AND create_time < DATE_SUB(NOW(), INTERVAL 7 DAY);
+-- DELETE FROM `yy_mq_message_compensation` WHERE status = 2 AND create_time < DATE_SUB(NOW(), INTERVAL 7 DAY);

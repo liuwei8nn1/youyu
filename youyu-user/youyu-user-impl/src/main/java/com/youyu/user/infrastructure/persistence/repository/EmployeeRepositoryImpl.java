@@ -2,10 +2,9 @@ package com.youyu.user.infrastructure.persistence.repository;
 
 import java.util.List;
 import java.util.Optional;
-import java.util.stream.Collectors;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.youyu.framework.datasource.mybatis.BaseRepositoryImpl;
+import com.youyu.framework.datasource.mybatis.MerchantScopedRepositoryImpl;
 import com.youyu.framework.datasource.mybatis.SmartQueryWrapper;
 import com.youyu.framework.web.util.PageUtil;
 import com.youyu.user.domain.model.Employee;
@@ -18,84 +17,80 @@ import org.springframework.stereotype.Repository;
 import org.springframework.util.StringUtils;
 
 /**
- * 企业员工资料仓储实现
+ * 员工资料仓储实现
+ * <p>
+ * 继承 {@link MerchantScopedRepositoryImpl}，商户边界由基类保证：
+ * 商户员工只能读写本商户的员工，平台员工可见全平台。
+ * <p>
+ * <b>约定</b>：登录链路（findByUsername / findByPhone / findByEmail / existsByXxx）
+ * 由 auth 服务在无用户上下文时调用，username/phone 全局唯一，无需商户维度。
  */
 @Slf4j
 @Repository
-public class EmployeeRepositoryImpl extends BaseRepositoryImpl<EmployeeDO, EmployeeMapper, Long> implements EmployeeRepository {
+public class EmployeeRepositoryImpl extends MerchantScopedRepositoryImpl<EmployeeDO, EmployeeMapper, Long>
+        implements EmployeeRepository {
 
     @Override
     public Long save(Employee employee) {
         EmployeeDO employeeDO = EmployeeConverter.INSTANCE.toDO(employee);
-        baseDao.insert(employeeDO);
-        log.info("企业员工资料保存成功，identityId: {}", employeeDO.getIdentityId());
+        super.save(employeeDO);
+        log.info("员工资料保存成功，identityId: {}, merchantId: {}", employeeDO.getIdentityId(), employeeDO.getMerchantId());
         return employeeDO.getId();
     }
 
     @Override
     public void update(Employee employee) {
         EmployeeDO employeeDO = EmployeeConverter.INSTANCE.toDO(employee);
-        baseDao.updateById(employeeDO);
-        log.info("企业员工资料更新成功，id: {}", employee.getId());
+        super.update(employeeDO);
+        log.info("员工资料更新成功，id: {}", employee.getId());
     }
 
     @Override
     public Optional<Employee> findById(Long id) {
-        EmployeeDO employeeDO = baseDao.selectById(id);
-        return Optional.ofNullable(EmployeeConverter.INSTANCE.toDomain(employeeDO));
+        return Optional.ofNullable(EmployeeConverter.INSTANCE.toDomain(super.get(id)));
     }
 
     @Override
     public Optional<Employee> findByUserId(Long identityId) {
         SmartQueryWrapper<EmployeeDO> wrapper = new SmartQueryWrapper<EmployeeDO>()
                 .eq(EmployeeDO.IDENTITY_ID, identityId);
-        EmployeeDO employeeDO = baseDao.selectOne(wrapper);
-        return Optional.ofNullable(EmployeeConverter.INSTANCE.toDomain(employeeDO));
+        return Optional.ofNullable(EmployeeConverter.INSTANCE.toDomain(selectOne(wrapper)));
     }
 
     @Override
     public Optional<Employee> findByUsername(String username) {
         SmartQueryWrapper<EmployeeDO> wrapper = new SmartQueryWrapper<EmployeeDO>()
                 .eq(EmployeeDO.USERNAME, username);
-        EmployeeDO employeeDO = baseDao.selectOne(wrapper);
-        return Optional.ofNullable(EmployeeConverter.INSTANCE.toDomain(employeeDO));
+        return Optional.ofNullable(EmployeeConverter.INSTANCE.toDomain(selectOne(wrapper)));
     }
 
     @Override
     public Optional<Employee> findByPhone(String phone) {
         SmartQueryWrapper<EmployeeDO> wrapper = new SmartQueryWrapper<EmployeeDO>()
                 .eq(EmployeeDO.PHONE, phone);
-        EmployeeDO employeeDO = baseDao.selectOne(wrapper);
-        return Optional.ofNullable(EmployeeConverter.INSTANCE.toDomain(employeeDO));
+        return Optional.ofNullable(EmployeeConverter.INSTANCE.toDomain(selectOne(wrapper)));
     }
 
     @Override
     public Optional<Employee> findByEmail(String email) {
         SmartQueryWrapper<EmployeeDO> wrapper = new SmartQueryWrapper<EmployeeDO>()
                 .eq(EmployeeDO.EMAIL, email);
-        EmployeeDO employeeDO = baseDao.selectOne(wrapper);
-        return Optional.ofNullable(EmployeeConverter.INSTANCE.toDomain(employeeDO));
+        return Optional.ofNullable(EmployeeConverter.INSTANCE.toDomain(selectOne(wrapper)));
     }
 
     @Override
     public boolean existsByUsername(String username) {
-        SmartQueryWrapper<EmployeeDO> wrapper = new SmartQueryWrapper<EmployeeDO>()
-                .eq(EmployeeDO.USERNAME, username);
-        return baseDao.selectCount(wrapper) > 0;
+        return count(new SmartQueryWrapper<EmployeeDO>().eq(EmployeeDO.USERNAME, username)) > 0;
     }
 
     @Override
     public boolean existsByPhone(String phone) {
-        SmartQueryWrapper<EmployeeDO> wrapper = new SmartQueryWrapper<EmployeeDO>()
-                .eq(EmployeeDO.PHONE, phone);
-        return baseDao.selectCount(wrapper) > 0;
+        return count(new SmartQueryWrapper<EmployeeDO>().eq(EmployeeDO.PHONE, phone)) > 0;
     }
 
     @Override
     public boolean existsByEmail(String email) {
-        SmartQueryWrapper<EmployeeDO> wrapper = new SmartQueryWrapper<EmployeeDO>()
-                .eq(EmployeeDO.EMAIL, email);
-        return baseDao.selectCount(wrapper) > 0;
+        return count(new SmartQueryWrapper<EmployeeDO>().eq(EmployeeDO.EMAIL, email)) > 0;
     }
 
     @Override
@@ -116,35 +111,35 @@ public class EmployeeRepositoryImpl extends BaseRepositoryImpl<EmployeeDO, Emplo
             wrapper.eq(EmployeeDO.STATUS, status);
         }
 
-        log.debug("查询员工列表 - page: {}, size: {}, keyword: {}, deptId: {}, status: {}", 
+        log.debug("查询员工列表 - page: {}, size: {}, keyword: {}, deptId: {}, status: {}",
                 page.getCurrent(), page.getSize(), keyword, deptId, status);
-        
-        Page<EmployeeDO> doPage = baseDao.selectPage(page, wrapper);
-        
-        log.debug("查询结果 - total: {}, records count: {}", doPage.getTotal(), 
+
+        // 复用基类的 scope() 追加商户边界（baseDao 收到的是已加条件的 wrapper）
+        Page<EmployeeDO> doPage = baseDao.selectPage(page, scope(wrapper));
+
+        log.debug("查询结果 - total: {}, records count: {}", doPage.getTotal(),
                 doPage.getRecords() != null ? doPage.getRecords().size() : 0);
-        
+
         // 使用 PageUtil 转换，不创建新对象
         return PageUtil.convert(doPage, EmployeeConverter.INSTANCE::toDomain);
     }
 
     @Override
     public void removeById(Long id) {
-        baseDao.deleteById(id);
-        log.info("企业员工资料删除成功，id: {}", id);
+        boolean removed = super.deleteById(id);
+        log.info("员工资料删除{}，id: {}", removed ? "成功" : "未命中（可能不属于当前商户）", id);
     }
 
     @Override
     public void removeByIdentityId(Long identityId) {
-        baseDao.delete(new SmartQueryWrapper<EmployeeDO>().eq(EmployeeDO.IDENTITY_ID, identityId));
-        log.info("企业员工资料删除成功，identityId: {}", identityId);
+        int removed = baseDao.delete(scope(new SmartQueryWrapper<EmployeeDO>().eq(EmployeeDO.IDENTITY_ID, identityId)));
+        log.info("员工资料删除完成，identityId: {}, 影响行数: {}", identityId, removed);
     }
 
     @Override
     public List<Employee> listAll() {
-        List<EmployeeDO> doList = baseDao.selectList(null);
-        return doList.stream()
+        return findAll().stream()
                 .map(EmployeeConverter.INSTANCE::toDomain)
-                .collect(Collectors.toList());
+                .toList();
     }
 }

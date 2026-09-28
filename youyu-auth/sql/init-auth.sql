@@ -2,21 +2,21 @@
 -- Auth Service - 认证授权模块 DDL
 -- ============================================
 
-DROP TABLE IF EXISTS `user_identity`;
-DROP TABLE IF EXISTS `sys_role`;
-DROP TABLE IF EXISTS `sys_menu`;
-DROP TABLE IF EXISTS `sys_role_menu`;
-DROP TABLE IF EXISTS `user_role`;
-DROP TABLE IF EXISTS `user_device`;
+DROP TABLE IF EXISTS `yy_user_identity`;
+DROP TABLE IF EXISTS `yy_sys_role`;
+DROP TABLE IF EXISTS `yy_sys_menu`;
+DROP TABLE IF EXISTS `yy_sys_role_menu`;
+DROP TABLE IF EXISTS `yy_user_role`;
+DROP TABLE IF EXISTS `yy_user_device`;
 
 -- 1. 用户身份表(统一认证表,存储所有类型用户的登录凭证)
-CREATE TABLE IF NOT EXISTS `user_identity` (
+CREATE TABLE IF NOT EXISTS `yy_user_identity` (
     `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT 'ID',
     `user_id` BIGINT NOT NULL COMMENT '用户id',
     `username` VARCHAR(50) NOT NULL COMMENT '用户名',
     `password` VARCHAR(200) NOT NULL COMMENT '密码',
     `phone` VARCHAR(20) DEFAULT NULL COMMENT '手机号',
-    `user_type` TINYINT NOT NULL DEFAULT 1 COMMENT '用户类型: 0-UNKNOWN, 1-CUSTOMER, 2-ENTERPRISE, 3-PLATFORM',
+    `user_type` TINYINT NOT NULL DEFAULT 1 COMMENT '用户类型: 1-顾客, 2-员工(平台员工与商户员工统一)',
     `enabled` TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否启用',
     `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
@@ -30,12 +30,16 @@ CREATE TABLE IF NOT EXISTS `user_identity` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用户身份表(统一认证)';
 
 -- 2. 角色表
-CREATE TABLE IF NOT EXISTS `sys_role` (
+--    scope     : 角色作用域，决定角色能挂到哪类用户身上
+--    data_scope: 数据权限，决定该角色能看到哪些数据
+CREATE TABLE IF NOT EXISTS `yy_sys_role` (
     `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '角色ID',
     `role_code` VARCHAR(50) NOT NULL COMMENT '角色编码',
     `role_name` VARCHAR(100) NOT NULL COMMENT '角色名称',
     `description` VARCHAR(500) DEFAULT NULL COMMENT '角色描述',
-    `user_type` TINYINT NOT NULL DEFAULT 1 COMMENT '用户类型: 0-UNKNOWN, 1-CUSTOMER, 2-ENTERPRISE, 3-PLATFORM',
+    `user_type` TINYINT NOT NULL DEFAULT 2 COMMENT '适用的用户类型: 1-顾客, 2-员工',
+    `scope` TINYINT NOT NULL DEFAULT 1 COMMENT '角色作用域: 1-平台角色, 2-商户角色, 3-通用角色',
+    `data_scope` TINYINT NOT NULL DEFAULT 1 COMMENT '数据权限: 1-全部, 2-本部门, 3-本部门及下级, 4-仅本人, 5-指定商户',
     `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态: 0-禁用, 1-启用',
     `sort_order` INT NOT NULL DEFAULT 0 COMMENT '排序号',
     `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -45,11 +49,14 @@ CREATE TABLE IF NOT EXISTS `sys_role` (
     `delete_time` BIGINT NULL DEFAULT NULL COMMENT '逻辑删除时间戳(NULL-未删除)',
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_role_code_delete_time` (`role_code`, `delete_time`),
-    KEY `idx_user_type` (`user_type`)
+    KEY `idx_user_type` (`user_type`),
+    KEY `idx_scope` (`scope`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='角色表';
 
 -- 3. 菜单表（包含权限信息）
-CREATE TABLE IF NOT EXISTS `sys_menu` (
+--    target_user_type 只区分 C 端(1) 与 B 端(2)
+--    平台菜单与商户菜单的区分由 yy_sys_role_menu 关联关系决定，不靠菜单字段
+CREATE TABLE IF NOT EXISTS `yy_sys_menu` (
     `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '菜单ID',
     `parent_id` BIGINT NOT NULL DEFAULT 0 COMMENT '父菜单ID',
     `name` VARCHAR(100) NOT NULL COMMENT '菜单名称',
@@ -58,7 +65,7 @@ CREATE TABLE IF NOT EXISTS `sys_menu` (
     `icon` VARCHAR(50) DEFAULT NULL COMMENT '图标',
     `permission_code` VARCHAR(100) DEFAULT NULL COMMENT '权限编码(DIRECTORY类型可为空)',
     `type` TINYINT NOT NULL DEFAULT 2 COMMENT '菜单类型: 1-目录, 2-菜单, 3-按钮',
-    `target_user_type` TINYINT NOT NULL DEFAULT 1 COMMENT '目标用户类型: 0-UNKNOWN, 1-CUSTOMER, 2-ENTERPRISE, 3-PLATFORM',
+    `target_user_type` TINYINT NOT NULL DEFAULT 2 COMMENT '目标用户类型: 1-顾客(C端), 2-员工(B端)',
     `visible` TINYINT NOT NULL DEFAULT 1 COMMENT '是否可见: 0-隐藏, 1-显示',
     `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态: 0-禁用, 1-启用',
     `sort_order` INT NOT NULL DEFAULT 0 COMMENT '排序号',
@@ -75,7 +82,7 @@ CREATE TABLE IF NOT EXISTS `sys_menu` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='菜单表';
 
 -- 4. 角色-菜单关联表
-CREATE TABLE IF NOT EXISTS `sys_role_menu` (
+CREATE TABLE IF NOT EXISTS `yy_sys_role_menu` (
     `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
     `role_id` BIGINT NOT NULL COMMENT '角色ID',
     `menu_id` BIGINT NOT NULL COMMENT '菜单ID',
@@ -89,12 +96,12 @@ CREATE TABLE IF NOT EXISTS `sys_role_menu` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='角色-菜单关联表';
 
 -- 5. 用户-角色关联表（DDD: 属于 Auth 领域 - 授权关系）
-CREATE TABLE IF NOT EXISTS `user_role` (
+CREATE TABLE IF NOT EXISTS `yy_user_role` (
     `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
-    `user_identity_id` BIGINT NOT NULL COMMENT '用户身份ID（引用 user_identity.id）',
+    `user_identity_id` BIGINT NOT NULL COMMENT '用户身份ID（引用 yy_user_identity.id）',
     `user_id` BIGINT NOT NULL COMMENT '用户业务ID（冗余字段，便于查询）',
-    `user_type` TINYINT NOT NULL COMMENT '用户类型: 0-UNKNOWN, 1-CUSTOMER, 2-ENTERPRISE, 3-PLATFORM',
-    `role_id` BIGINT NOT NULL COMMENT '角色ID（引用 sys_role.id）',
+    `user_type` TINYINT NOT NULL COMMENT '用户类型: 1-顾客, 2-员工',
+    `role_id` BIGINT NOT NULL COMMENT '角色ID（引用 yy_sys_role.id）',
     `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     `create_by` BIGINT DEFAULT NULL COMMENT '创建人',
@@ -105,11 +112,11 @@ CREATE TABLE IF NOT EXISTS `user_role` (
     KEY `idx_role_id` (`role_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用户-角色关联表';
 
--- 7. 用户设备表
-CREATE TABLE IF NOT EXISTS `user_device` (
-    `id` BIGINT PRIMARY KEY AUTO_INCREMENT COMMENT '主键ID',
-    `identity_id` BIGINT NOT NULL COMMENT '用户身份ID（关联 user_identity.id）',
-    `user_type` TINYINT NOT NULL DEFAULT 1 COMMENT '用户类型: 0-UNKNOWN, 1-CUSTOMER, 2-ENTERPRISE, 3-PLATFORM',
+-- 6. 用户设备表
+CREATE TABLE IF NOT EXISTS `yy_user_device` (
+    `id` BIGINT NOT NULL PRIMARY KEY AUTO_INCREMENT COMMENT '主键ID',
+    `identity_id` BIGINT NOT NULL COMMENT '用户身份ID（关联 yy_user_identity.id）',
+    `user_type` TINYINT NOT NULL DEFAULT 2 COMMENT '用户类型: 1-顾客, 2-员工',
     `device_unique_id` VARCHAR(64) NOT NULL COMMENT '客户端唯一标识(前端生成)',
     `device_name` VARCHAR(100) COMMENT '设备名称(用户自定义或自动获取)',
     `os` VARCHAR(50) COMMENT '操作系统',
@@ -131,116 +138,124 @@ CREATE TABLE IF NOT EXISTS `user_device` (
 -- 初始化数据
 -- ============================================
 
--- 初始化角色（包含所有用户类型）
-INSERT INTO `sys_role` (`id`, `role_code`, `role_name`, `description`, `user_type`, `status`, `sort_order`) VALUES
--- 外部顾客角色 (user_type=1)
-(1, 'CUSTOMER_USER', '外部顾客', '基础顾客权限', 1, 1, 1),
--- 企业用户角色 (user_type=2)
-(2, 'ENTERPRISE_ADMIN', '企业管理员', '拥有企业管理权限', 2, 1, 1),
-(3, 'ENTERPRISE_USER', '企业普通用户', '基础企业用户权限', 2, 1, 2),
--- 平台管理员角色 (user_type=3)
-(4, 'PLATFORM_ADMIN', '平台管理员', '拥有平台管理权限', 3, 1, 1);
+-- 初始化角色
+-- 平台角色(scope=1)只挂平台员工，商户角色(scope=2)只挂商户员工，通用角色(scope=3)两类都能挂
+INSERT INTO `yy_sys_role` (`id`, `role_code`, `role_name`, `description`, `user_type`, `scope`, `data_scope`, `status`, `sort_order`) VALUES
+-- 顾客 (user_type=1, 通用)
+(1, 'CUSTOMER_USER', '顾客', 'C端购物用户', 1, 3, 1, 1, 1),
+-- 平台角色 (user_type=2, scope=1)
+(2, 'PLATFORM_ADMIN', '平台超管', '平台最高权限，可见全平台数据', 2, 1, 1, 1, 1),
+(3, 'PLATFORM_OPERATOR', '平台运营', '负责商户入驻与运营管理', 2, 1, 1, 1, 2),
+-- 商户角色 (user_type=2, scope=2)
+(4, 'MERCHANT_OWNER', '商户主账号', '商户店铺所有者，拥有全部权限且不可删除', 2, 2, 1, 1, 1),
+(5, 'MERCHANT_ADMIN', '商户管理员', '商户内的日常管理者', 2, 2, 1, 1, 2),
+(6, 'MERCHANT_STAFF', '商户员工', '商户内的普通员工', 2, 2, 4, 1, 3);
 
--- 初始化菜单（包含权限码）
--- 注意：target_user_type 字段表示该菜单对哪些用户类型可见：0-未知, 1-顾客, 2-企业, 3-平台
-INSERT INTO `sys_menu` (`id`, `parent_id`, `name`, `path`, `component`, `icon`, `permission_code`, `type`, `target_user_type`, `visible`, `sort_order`) VALUES
--- ============================================
--- 企业用户 (user_type=2) 的菜单结构
--- ============================================
--- 系统管理目录 (企业)
+-- 初始化菜单（target_user_type: 1-顾客C端, 2-员工B端）
+-- 平台菜单与商户菜单同属 B 端，靠角色关联区分
+INSERT INTO `yy_sys_menu` (`id`, `parent_id`, `name`, `path`, `component`, `icon`, `permission_code`, `type`, `target_user_type`, `visible`, `sort_order`) VALUES
+-- ============
+-- 系统管理（B端，平台与商户共用的管理能力）
+-- ============
 (1, 0, '系统管理', '/system', 'Layout', 'Setting', NULL, 1, 2, 1, 1),
--- 用户管理菜单 (企业)
 (2, 1, '用户管理', '/system/user', 'system/user/index', 'user', 'system:user', 2, 2, 1, 1),
 (3, 2, '查看用户', '', '', '', 'user:view', 3, 2, 1, 1),
 (4, 2, '创建用户', '', '', '', 'user:create', 3, 2, 1, 2),
 (5, 2, '修改用户', '', '', '', 'user:update', 3, 2, 1, 3),
--- 角色管理菜单 (企业)
-(6, 1, '角色管理', '/system/role', 'system/role/index', 'team', 'system:role', 2, 2, 1, 2),
-(7, 6, '查看角色', '', '', '', 'role:view', 3, 2, 1, 1),
-(8, 6, '创建角色', '', '', '', 'role:create', 3, 2, 1, 2),
-(9, 6, '修改角色', '', '', '', 'role:update', 3, 2, 1, 3),
-(10, 6, '分配权限', '', '', '', 'role:assign_menu', 3, 2, 1, 4),
--- 菜单管理菜单 (企业 - 只读)
-(11, 1, '菜单管理', '/system/menu', 'system/menu/index', 'menu', 'system:menu', 2, 2, 1, 3),
-(12, 11, '查看菜单', '', '', '', 'menu:view', 3, 2, 1, 1),
--- 企业管理目录 (企业)
-(20, 0, '企业管理', '/enterprise', 'Layout', 'OfficeBuilding', NULL, 1, 2, 1, 10),
--- 部门管理
-(21, 20, '部门管理', '/enterprise/dept', 'enterprise/dept/index', 'tree', 'enterprise:dept', 2, 2, 1, 1),
-(22, 21, '查看部门', '', '', '', 'dept:view', 3, 2, 1, 1),
-(23, 21, '创建部门', '', '', '', 'dept:create', 3, 2, 1, 2),
-(24, 21, '修改部门', '', '', '', 'dept:update', 3, 2, 1, 3),
-(25, 21, '删除部门', '', '', '', 'dept:delete', 3, 2, 1, 4),
--- 员工管理
-(26, 20, '员工管理', '/enterprise/employee', 'enterprise/employee/index', 'user', 'enterprise:employee', 2, 2, 1, 2),
-(27, 26, '查看员工', '', '', '', 'employee:view', 3, 2, 1, 1),
-(28, 26, '创建员工', '', '', '', 'employee:create', 3, 2, 1, 2),
-(29, 26, '修改员工', '', '', '', 'employee:update', 3, 2, 1, 3),
-(30, 26, '删除员工', '', '', '', 'employee:delete', 3, 2, 1, 4),
-(31, 26, '分配角色', '', '', '', 'employee:assignrole', 3, 2, 1, 5),
+(6, 2, '删除用户', '', '', '', 'user:delete', 3, 2, 1, 4),
+(7, 1, '角色管理', '/system/role', 'system/role/index', 'team', 'system:role', 2, 2, 1, 2),
+(8, 7, '查看角色', '', '', '', 'role:view', 3, 2, 1, 1),
+(9, 7, '创建角色', '', '', '', 'role:create', 3, 2, 1, 2),
+(10, 7, '修改角色', '', '', '', 'role:update', 3, 2, 1, 3),
+(11, 7, '删除角色', '', '', '', 'role:delete', 3, 2, 1, 4),
+(12, 7, '分配权限', '', '', '', 'role:assign_menu', 3, 2, 1, 5),
+(13, 1, '菜单管理', '/system/menu', 'system/menu/index', 'menu', 'system:menu', 2, 2, 1, 3),
+(14, 13, '查看菜单', '', '', '', 'menu:view', 3, 2, 1, 1),
+(15, 13, '创建菜单', '', '', '', 'menu:create', 3, 2, 1, 2),
+(16, 13, '修改菜单', '', '', '', 'menu:update', 3, 2, 1, 3),
+(17, 13, '删除菜单', '', '', '', 'menu:delete', 3, 2, 1, 4),
 
--- ============================================
--- 平台管理员 (user_type=3) 的菜单结构
--- ============================================
--- 系统管理目录 (平台)
-(101, 0, '系统管理', '/system', 'Layout', 'Setting', NULL, 1, 3, 1, 1),
--- 用户管理菜单 (平台)
-(102, 101, '用户管理', '/system/user', 'system/user/index', 'user', 'system:user', 2, 3, 1, 1),
-(103, 102, '查看用户', '', '', '', 'user:view', 3, 3, 1, 1),
-(104, 102, '创建用户', '', '', '', 'user:create', 3, 3, 1, 2),
-(105, 102, '修改用户', '', '', '', 'user:update', 3, 3, 1, 3),
-(106, 102, '删除用户', '', '', '', 'user:delete', 3, 3, 1, 4),
--- 角色管理菜单 (平台)
-(107, 101, '角色管理', '/system/role', 'system/role/index', 'team', 'system:role', 2, 3, 1, 2),
-(108, 107, '查看角色', '', '', '', 'role:view', 3, 3, 1, 1),
-(109, 107, '创建角色', '', '', '', 'role:create', 3, 3, 1, 2),
-(110, 107, '修改角色', '', '', '', 'role:update', 3, 3, 1, 3),
-(111, 107, '删除角色', '', '', '', 'role:delete', 3, 3, 1, 4),
-(112, 107, '分配权限', '', '', '', 'role:assign_menu', 3, 3, 1, 5),
--- 菜单管理菜单 (平台 - 完整权限)
-(113, 101, '菜单管理', '/system/menu', 'system/menu/index', 'menu', 'system:menu', 2, 3, 1, 3),
-(114, 113, '查看菜单', '', '', '', 'menu:view', 3, 3, 1, 1),
-(115, 113, '创建菜单', '', '', '', 'menu:create', 3, 3, 1, 2),
-(116, 113, '修改菜单', '', '', '', 'menu:update', 3, 3, 1, 3),
-(117, 113, '删除菜单', '', '', '', 'menu:delete', 3, 3, 1, 4),
+-- ============
+-- 平台管理（仅平台角色可见，商户后台不出现）
+-- ============
+(20, 0, '平台管理', '/platform', 'Layout', 'Platform', NULL, 1, 2, 1, 2),
+(21, 20, '商户管理', '/platform/merchant', 'platform/merchant/index', 'Shop', 'platform:merchant', 2, 2, 1, 1),
+(22, 21, '查看商户', '', '', '', 'merchant:view', 3, 2, 1, 1),
+(23, 21, '创建商户', '', '', '', 'merchant:create', 3, 2, 1, 2),
+(24, 21, '修改商户', '', '', '', 'merchant:update', 3, 2, 1, 3),
+(25, 21, '删除商户', '', '', '', 'merchant:delete', 3, 2, 1, 4),
 
--- ============================================
--- 企业管理目录 (平台管理员 user_type=3)
--- ============================================
-(201, 0, '企业管理', '/enterprise', 'Layout', 'office', NULL, 1, 3, 1, 2),
--- 部门管理
-(202, 201, '部门管理', '/enterprise/dept', 'enterprise/dept/index', 'tree', 'enterprise:dept', 2, 3, 1, 1),
-(203, 202, '查看部门', '', '', '', 'dept:view', 3, 3, 1, 1),
-(204, 202, '创建部门', '', '', '', 'dept:create', 3, 3, 1, 2),
-(205, 202, '修改部门', '', '', '', 'dept:update', 3, 3, 1, 3),
-(206, 202, '删除部门', '', '', '', 'dept:delete', 3, 3, 1, 4),
--- 员工管理
-(207, 201, '员工管理', '/enterprise/employee', 'enterprise/employee/index', 'user', 'enterprise:employee', 2, 3, 1, 2),
-(208, 207, '查看员工', '', '', '', 'employee:view', 3, 3, 1, 1),
-(209, 207, '创建员工', '', '', '', 'employee:create', 3, 3, 1, 2),
-(210, 207, '修改员工', '', '', '', 'employee:update', 3, 3, 1, 3),
-(211, 207, '删除员工', '', '', '', 'employee:delete', 3, 3, 1, 4),
-(212, 207, '分配角色', '', '', '', 'employee:assign_role', 3, 3, 1, 5);
+-- ============
+-- 商户后台（仅商户角色可见）
+-- ============
+(40, 0, '商品中心', '/goods', 'Layout', 'Goods', NULL, 1, 2, 1, 3),
+(41, 40, '商品管理', '/goods/product', 'goods/product/index', 'Goods', 'goods:product', 2, 2, 1, 1),
+(42, 41, '查看商品', '', '', '', 'product:view', 3, 2, 1, 1),
+(43, 41, '创建商品', '', '', '', 'product:create', 3, 2, 1, 2),
+(44, 41, '修改商品', '', '', '', 'product:update', 3, 2, 1, 3),
+(45, 41, '删除商品', '', '', '', 'product:delete', 3, 2, 1, 4),
+(46, 40, '分类管理', '/goods/category', 'goods/category/index', 'Category', 'goods:category', 2, 2, 1, 2),
+(47, 46, '查看分类', '', '', '', 'category:view', 3, 2, 1, 1),
+(48, 46, '创建分类', '', '', '', 'category:create', 3, 2, 1, 2),
+(49, 46, '修改分类', '', '', '', 'category:update', 3, 2, 1, 3),
+(50, 40, '库存流水', '/goods/stock-flow', 'goods/stockFlow/index', 'Record', 'goods:stockflow', 2, 2, 1, 3),
+(51, 50, '查看流水', '', '', '', 'stockflow:view', 3, 2, 1, 1),
+(60, 0, '交易中心', '/trade', 'Layout', 'Trade', NULL, 1, 2, 1, 4),
+(61, 60, '订单管理', '/trade/order', 'trade/order/index', 'List', 'trade:order', 2, 2, 1, 1),
+(62, 61, '查看订单', '', '', '', 'order:view', 3, 2, 1, 1),
+(63, 61, '发货订单', '', '', '', 'order:ship', 3, 2, 1, 2),
+(64, 61, '取消订单', '', '', '', 'order:cancel', 3, 2, 1, 3),
+
+-- ============
+-- 组织架构（商户内部的部门与员工；平台员工同结构，merchant_id=NULL）
+-- ============
+(70, 0, '组织架构', '/org', 'Layout', 'Tree', NULL, 1, 2, 1, 5),
+(71, 70, '部门管理', '/org/dept', 'org/dept/index', 'Tree', 'org:dept', 2, 2, 1, 1),
+(72, 71, '查看部门', '', '', '', 'dept:view', 3, 2, 1, 1),
+(73, 71, '创建部门', '', '', '', 'dept:create', 3, 2, 1, 2),
+(74, 71, '修改部门', '', '', '', 'dept:update', 3, 2, 1, 3),
+(75, 71, '删除部门', '', '', '', 'dept:delete', 3, 2, 1, 4),
+(76, 70, '员工管理', '/org/employee', 'org/employee/index', 'User', 'org:employee', 2, 2, 1, 2),
+(77, 76, '查看员工', '', '', '', 'employee:view', 3, 2, 1, 1),
+(78, 76, '创建员工', '', '', '', 'employee:create', 3, 2, 1, 2),
+(79, 76, '修改员工', '', '', '', 'employee:update', 3, 2, 1, 3),
+(80, 76, '删除员工', '', '', '', 'employee:delete', 3, 2, 1, 4),
+(81, 76, '分配角色', '', '', '', 'employee:assign_role', 3, 2, 1, 5),
+
+-- ============
+-- C 端商城（target_user_type=1）
+-- ============
+(90, 0, '商城', '/mall', 'Layout', 'Shop', NULL, 1, 1, 1, 1),
+(91, 90, '首页', '/mall/home', 'mall/home/index', 'HomeFilled', 'mall:home', 2, 1, 1, 1),
+(92, 90, '店铺主页', '/mall/shop', 'mall/shop/index', 'Shop', 'mall:shop', 2, 1, 1, 2),
+(93, 90, '我的订单', '/mall/order', 'mall/order/index', 'List', 'mall:order', 2, 1, 1, 3),
+(94, 90, '个人中心', '/mall/user', 'mall/user/index', 'User', 'mall:user', 2, 1, 1, 4);
 
 -- 初始化角色-菜单关联关系
--- 平台管理员 (role_id=4) 拥有所有菜单权限 (target_user_type=3)
-INSERT INTO `sys_role_menu` (`role_id`, `menu_id`) 
-SELECT 4, id FROM `sys_menu` WHERE target_user_type = 3;
 
--- 企业管理员 (role_id=2) 拥有除删除操作外的所有菜单权限 (target_user_type=2)
-INSERT INTO `sys_role_menu` (`role_id`, `menu_id`) 
-SELECT 2, id FROM `sys_menu` 
-WHERE target_user_type = 2 
-AND permission_code NOT IN ('user:delete', 'role:delete', 'menu:create', 'menu:update', 'menu:delete', 'dept:delete', 'employee:delete');
+-- 平台超管 (role_id=2) 拥有所有 B 端菜单
+INSERT INTO `yy_sys_role_menu` (`role_id`, `menu_id`)
+SELECT 2, id FROM `yy_sys_menu` WHERE target_user_type = 2;
 
--- 企业普通用户 (role_id=3) 只能查看 (target_user_type=2)
-INSERT INTO `sys_role_menu` (`role_id`, `menu_id`) 
-SELECT 3, id FROM `sys_menu` 
-WHERE target_user_type = 2 
-AND permission_code IN ('user:view', 'role:view', 'menu:view', 'dept:view', 'employee:view');
+-- 平台运营 (role_id=3) 拥有除危险删除外的 B 端菜单
+INSERT INTO `yy_sys_role_menu` (`role_id`, `menu_id`)
+SELECT 3, id FROM `yy_sys_menu`
+WHERE target_user_type = 2
+  AND permission_code NOT IN ('user:delete', 'role:delete', 'menu:create', 'menu:update', 'menu:delete', 'merchant:delete');
 
--- 外部顾客 (role_id=1) 只能查看基本信息 (target_user_type=1)
--- 目前没有为顾客初始化菜单，如需添加可自行补充
+-- 商户主账号 (role_id=4) 与商户管理员 (role_id=5) 拥有商户后台全部菜单
+INSERT INTO `yy_sys_role_menu` (`role_id`, `menu_id`)
+SELECT 4, id FROM `yy_sys_menu` WHERE id BETWEEN 40 AND 81;
+INSERT INTO `yy_sys_role_menu` (`role_id`, `menu_id`)
+SELECT 5, id FROM `yy_sys_menu` WHERE id BETWEEN 40 AND 81;
+
+-- 商户员工 (role_id=6) 只有查看权限
+INSERT INTO `yy_sys_role_menu` (`role_id`, `menu_id`)
+SELECT 6, id FROM `yy_sys_menu` WHERE id BETWEEN 40 AND 81 AND permission_code LIKE '%:view';
+
+-- 顾客 (role_id=1) 拥有 C 端全部菜单
+INSERT INTO `yy_sys_role_menu` (`role_id`, `menu_id`)
+SELECT 1, id FROM `yy_sys_menu` WHERE target_user_type = 1;
 
 -- 插入测试用户数据(密码均为BCrypt加密)
 -- 原始密码: 所有账号统一使用 Admin123
@@ -248,20 +263,24 @@ AND permission_code IN ('user:view', 'role:view', 'menu:view', 'dept:view', 'emp
 -- 如需生成新密码，可使用以下Java代码:
 -- import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 -- System.out.println(new BCryptPasswordEncoder().encode("your_password"));
-INSERT INTO `user_identity` (`user_id`, `username`, `password`, `user_type`, `enabled`) VALUES
--- 平台管理员 (user_type=3) - 密码: Admin123
-(1, 'platform_admin', '$2a$10$hV54g36ey1OnWfgLWXtzz.CwYBIdk.RqHN4FpVmyg.cgKGqEDuPAq', 3, 1),
--- 企业管理员 (user_type=2) - 密码: Admin123
-(2, 'enterprise_admin', '$2a$10$hV54g36ey1OnWfgLWXtzz.CwYBIdk.RqHN4FpVmyg.cgKGqEDuPAq', 2, 1),
+INSERT INTO `yy_user_identity` (`id`, `user_id`, `username`, `password`, `phone`, `user_type`, `enabled`) VALUES
+-- 平台员工 (user_type=2, merchant_id=NULL) - 密码: Admin123
+(1, 1, 'platform_admin', '$2a$10$hV54g36ey1OnWfgLWXtzz.CwYBIdk.RqHN4FpVmyg.cgKGqEDuPAq', '13800000001', 2, 1),
+-- 商户1主账号 (user_type=2, merchant_id=1) - 密码: Admin123
+(2, 2, 'merchant_owner', '$2a$10$hV54g36ey1OnWfgLWXtzz.CwYBIdk.RqHN4FpVmyg.cgKGqEDuPAq', '13800000002', 2, 1),
 -- 外部顾客 (user_type=1) - 密码: Admin123
-(3, 'customer01', '$2a$10$hV54g36ey1OnWfgLWXtzz.CwYBIdk.RqHN4FpVmyg.cgKGqEDuPAq', 1, 1);
+(3, 3, 'customer01', '$2a$10$hV54g36ey1OnWfgLWXtzz.CwYBIdk.RqHN4FpVmyg.cgKGqEDuPAq', '13800000003', 1, 1),
+-- 商户2主账号 (user_type=2, merchant_id=2) - 密码: Admin123
+(4, 4, 'youpin_owner', '$2a$10$hV54g36ey1OnWfgLWXtzz.CwYBIdk.RqHN4FpVmyg.cgKGqEDuPAq', '13800000004', 2, 1);
 
 -- 初始化用户-角色关联关系
--- 注意: user_identity_id 是 user_identity 表的 id 字段，不是 user_id
--- platform_admin (user_identity_id=1) -> PLATFORM_ADMIN (role_id=4)
-INSERT INTO `user_role` (`user_identity_id`, `user_id`, `user_type`, `role_id`) VALUES
-(1, 1, 3, 4),
--- enterprise_admin (user_identity_id=2) -> ENTERPRISE_ADMIN (role_id=2)
-(2, 2, 2, 2),
+-- 注意: user_identity_id 是 yy_user_identity 表的 id 字段，不是 user_id
+INSERT INTO `yy_user_role` (`user_identity_id`, `user_id`, `user_type`, `role_id`) VALUES
+-- platform_admin (user_identity_id=1) -> PLATFORM_ADMIN (role_id=2)
+(1, 1, 2, 2),
+-- merchant_owner (user_identity_id=2) -> MERCHANT_OWNER (role_id=4)
+(2, 2, 2, 4),
 -- customer01 (user_identity_id=3) -> CUSTOMER_USER (role_id=1)
-(3, 3, 1, 1);
+(3, 3, 1, 1),
+-- youpin_owner (user_identity_id=4) -> MERCHANT_OWNER (role_id=4)
+(4, 4, 2, 4);

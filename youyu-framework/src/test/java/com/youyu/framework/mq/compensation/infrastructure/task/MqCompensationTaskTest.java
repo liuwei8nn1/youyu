@@ -26,7 +26,7 @@ import static org.mockito.Mockito.when;
  */
 class MqCompensationTaskTest {
 
-	private static final String LOCK_KEY = "yy:mq:compensation:youyu-order:mq_message_compensation";
+	private static final String LOCK_KEY = "yy:mq:compensation:youyu-order:yy_mq_message_compensation";
 
 	private MessageCompensationService compensationService;
 	private MqCompensationProperties properties;

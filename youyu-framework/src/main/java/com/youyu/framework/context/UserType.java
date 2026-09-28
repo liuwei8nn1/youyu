@@ -6,17 +6,17 @@ import lombok.Getter;
 /**
  * 用户类型枚举
  *
- * <p>用于区分不同业务场景的用户类型：
+ * <p>只区分「谁是用户」，不区分「用户属于哪个组织」。平台员工与商户员工
+ * 都是 {@link #STAFF}，归属差异由 {@code employee.merchant_id} + 角色表达。
  * <ul>
  *   <li>{@link #UNKNOWN}  0: 未知类型，通常用于未登录或异常情况</li>
  *   <li>{@link #CUSTOMER}  1: C端顾客，用于商城、秒杀等面向消费者的业务</li>
- *   <li>{@link #ENTERPRISE}  2: B端企业员工，用于企业后台管理系统</li>
- *   <li>{@link #PLATFORM}  3: 平台管理员，用于平台运营管理</li>
+ *   <li>{@link #STAFF}  2: 员工（平台员工 + 商户员工），用于各类后台管理</li>
  * </ul>
  *
  * <p><b>注意：</b>
  * <ul>
- *   <li>新增用户类型时，需要在数据库 {@code sys_role} 表的 {@code user_type} 字段同步添加</li>
+ *   <li>新增用户类型时，需要在数据库 {@code yy_sys_role} 表的 {@code user_type} 字段同步添加</li>
  *   <li>菜单权限通过 {@code target_user_type} 字段控制可见范围</li>
  * </ul>
  */
@@ -28,7 +28,7 @@ public enum UserType {
      * <p>通常用于未登录或异常情况，不建议在业务中使用
      */
     UNKNOWN("unknown", "未知用户类型"),
-    
+
     /**
      * 外部顾客
      * <p>value: 1
@@ -37,18 +37,13 @@ public enum UserType {
     CUSTOMER("customer", "外部顾客"),
 
     /**
-     * 企业员工
+     * 员工
      * <p>value: 2
-     * <p>适用场景：企业后台管理、订单处理等B端业务
+     * <p>适用场景：平台后台、商户后台等 B 端管理业务
+     * <p>平台员工与商户员工的区别不在这里，见 {@code employee.merchant_id}
+     * （NULL 表示平台员工，非 NULL 表示该商户的员工）
      */
-    ENTERPRISE("enterprise", "企业员工"),
-
-    /**
-     * 平台管理员
-     * <p>value: 3
-     * <p>适用场景：平台运营管理、系统配置等
-     */
-    PLATFORM("platform", "平台管理员");
+    STAFF("staff", "员工");
 
     @EnumValue
     private final Integer value;

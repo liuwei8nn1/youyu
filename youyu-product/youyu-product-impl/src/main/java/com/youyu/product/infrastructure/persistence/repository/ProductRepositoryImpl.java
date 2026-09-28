@@ -1,6 +1,6 @@
 package com.youyu.product.infrastructure.persistence.repository;
 
-import com.youyu.framework.datasource.mybatis.BaseRepositoryImpl;
+import com.youyu.framework.datasource.mybatis.MerchantScopedRepositoryImpl;
 import com.youyu.product.domain.model.Product;
 import com.youyu.product.domain.repository.ProductRepository;
 import com.youyu.product.infrastructure.persistence.converter.ProductConverter;
@@ -11,33 +11,42 @@ import org.springframework.stereotype.Repository;
 
 import java.util.Optional;
 
+/**
+ * 商品仓储实现
+ * <p>
+ * 继承 {@link MerchantScopedRepositoryImpl}：商户员工只能操作本商户的商品。
+ * <p>
+ * <b>注意</b>：{@link ProductMapper#deductStock} / {@link ProductMapper#rollbackStock}
+ * 是手写 SQL，无法自动追加商户条件。但它们的入参 productId 必然来自已通过
+ * {@link #findById}（受商户边界保护）读出的商品，跨商户商品ID 拿不到，因此是安全的。
+ */
 @Slf4j
 @Repository
-public class ProductRepositoryImpl extends BaseRepositoryImpl<ProductDO, ProductMapper, Long> implements ProductRepository {
+public class ProductRepositoryImpl extends MerchantScopedRepositoryImpl<ProductDO, ProductMapper, Long>
+        implements ProductRepository {
 
     @Override
     public void save(Product product) {
         ProductDO productDO = ProductConverter.INSTANCE.toDO(product);
         if (productDO.getId() == null) {
-            baseDao.insert(productDO);
+            super.save(productDO);
             product.setId(productDO.getId());
-            log.info("商品保存成功，productId: {}", productDO.getId());
+            log.info("商品保存成功，productId: {}, merchantId: {}", productDO.getId(), productDO.getMerchantId());
         } else {
-            baseDao.updateById(productDO);
+            super.update(productDO);
             log.info("商品更新成功，productId: {}", productDO.getId());
         }
     }
 
     @Override
     public Optional<Product> findById(Long productId) {
-        ProductDO productDO = baseDao.selectById(productId);
-        return Optional.ofNullable(ProductConverter.INSTANCE.toProduct(productDO));
+        return Optional.ofNullable(ProductConverter.INSTANCE.toProduct(super.get(productId)));
     }
 
     @Override
     public void update(Product product) {
         ProductDO productDO = ProductConverter.INSTANCE.toDO(product);
-        baseDao.updateById(productDO);
+        super.update(productDO);
         log.info("商品更新成功，productId: {}", productDO.getId());
     }
 

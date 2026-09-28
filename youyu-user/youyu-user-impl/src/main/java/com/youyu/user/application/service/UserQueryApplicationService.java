@@ -2,14 +2,17 @@ package com.youyu.user.application.service;
 
 import java.util.Optional;
 
+import com.youyu.framework.context.UserType;
 import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.user.api.dto.AddressDTO;
 import com.youyu.user.api.dto.UserLoginInfo;
 import com.youyu.user.application.export.UserProfileExportProvider;
 import com.youyu.user.domain.query.UserQuery;
+import com.youyu.user.domain.model.Employee;
 import com.youyu.user.domain.model.UserProfile;
 import com.youyu.user.domain.model.Address;
 import com.youyu.user.domain.repository.AddressRepository;
+import com.youyu.user.domain.repository.EmployeeRepository;
 import com.youyu.user.domain.repository.UserProfileRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -26,32 +29,42 @@ public class UserQueryApplicationService {
 
     private final UserProfileRepository userProfileRepository;
     private final AddressRepository addressRepository;
+    private final EmployeeRepository employeeRepository;
 
     /**
      * 根据用户名查询用户登录信息
+     *
+     * @param username 用户名
+     * @param userType 用户类型（员工需带出商户归属）
      */
-    public Optional<UserLoginInfo> findByUsername(String username) {
-        log.debug("根据用户名查询用户: {}", username);
+    public Optional<UserLoginInfo> findByUsername(String username, Integer userType) {
+        log.debug("根据用户名查询用户: {}, userType: {}", username, userType);
         return userProfileRepository.findByUsername(username)
-                .map(this::convertToLoginInfo);
+                .map(profile -> convertToLoginInfo(profile, userType));
     }
 
     /**
      * 根据手机号查询用户登录信息
+     *
+     * @param phone    手机号
+     * @param userType 用户类型
      */
-    public Optional<UserLoginInfo> findByPhone(String phone) {
-        log.debug("根据手机号查询用户: {}", phone);
+    public Optional<UserLoginInfo> findByPhone(String phone, Integer userType) {
+        log.debug("根据手机号查询用户: {}, userType: {}", phone, userType);
         return userProfileRepository.findByPhone(phone)
-                .map(this::convertToLoginInfo);
+                .map(profile -> convertToLoginInfo(profile, userType));
     }
 
     /**
      * 根据邮箱查询用户登录信息
+     *
+     * @param email    邮箱
+     * @param userType 用户类型
      */
-    public Optional<UserLoginInfo> findByEmail(String email) {
-        log.debug("根据邮箱查询用户: {}", email);
+    public Optional<UserLoginInfo> findByEmail(String email, Integer userType) {
+        log.debug("根据邮箱查询用户: {}, userType: {}", email, userType);
         return userProfileRepository.findByEmail(email)
-                .map(this::convertToLoginInfo);
+                .map(profile -> convertToLoginInfo(profile, userType));
     }
 
     /**
@@ -68,15 +81,26 @@ public class UserQueryApplicationService {
 
     /**
      * 转换为登录信息 DTO
+     * <p>
+     * 员工额外带出商户归属（{@code merchantId} / {@code isOwner} / {@code deptId}），
+     * auth 服务据此写入 JWT，网关再透传给下游服务作为数据边界。
      */
-    private UserLoginInfo convertToLoginInfo(UserProfile profile) {
-        return UserLoginInfo.builder()
-                .userId(profile.getIdentityId())  // 返回 identityId（user_identity.id）
+    private UserLoginInfo convertToLoginInfo(UserProfile profile, Integer userType) {
+        UserLoginInfo.UserLoginInfoBuilder builder = UserLoginInfo.builder()
+                .userId(profile.getIdentityId())  // 返回 identityId（yy_user_identity.id）
                 .username(profile.getUsername())
                 .phone(profile.getPhone())
                 .email(profile.getEmail())
-                .status(1) // 默认正常状态，实际应该从 auth-service 获取
-                .build();
+                .status(1); // 默认正常状态，实际应该从 auth-service 获取
+
+        if (UserType.STAFF == UserType.of(userType)) {
+            employeeRepository.findByUserId(profile.getIdentityId()).ifPresent(employee -> {
+                builder.merchantId(employee.getMerchantId())
+                        .isOwner(employee.isOwnerAccount())
+                        .deptId(employee.getDeptId());
+            });
+        }
+        return builder.build();
     }
 
     /**

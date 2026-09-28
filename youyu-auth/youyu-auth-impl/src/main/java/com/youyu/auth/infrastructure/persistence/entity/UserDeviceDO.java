@@ -14,7 +14,7 @@ import java.time.LocalDateTime;
  * 用户设备表实体
  */
 @Data
-@TableName("user_device")
+@TableName("yy_user_device")
 public class UserDeviceDO extends BaseDO implements Serializable {
 
     @Serial

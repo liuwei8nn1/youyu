@@ -15,9 +15,12 @@ import org.jspecify.annotations.Nullable;
  * 网关需要在转发请求时添加以下请求头：
  * <ul>
  *   <li>X-User-Id: 用户ID</li>
+ *   <li>X-User-Sid: 用户身份ID（yy_user_identity.id）</li>
  *   <li>X-User-Name: 用户名</li>
- *   <li>X-User-Type: 用户类型（user/merchant/ADMIN）</li>
+ *   <li>X-User-Type: 用户类型（customer/staff）</li>
  *   <li>X-User-Roles: 角色列表（逗号分隔）</li>
+ *   <li>X-Merchant-Id: 所属商户ID（平台员工为空）</li>
+ *   <li>X-Is-Owner: 是否商户主账号（true/false）</li>
  *   <li>X-Device-Id: 设备ID</li>
  *   <li>Yy-RootTrace-Id: 链路追踪ID</li>
  * </ul>
@@ -47,6 +50,8 @@ public class UserContextUtils {
 
     /** 用户ID请求头 */
     public static final String USER_ID_HEADER = "X-User-Id";
+    /** 用户身份ID请求头（yy_user_identity.id，auth 领域主键） */
+    public static final String SID_HEADER = "X-User-Sid";
     /** 用户名请求头 */
     public static final String USER_NAME_HEADER = "X-User-Name";
     /** 用户类型请求头 */
@@ -55,6 +60,18 @@ public class UserContextUtils {
     public static final String USER_ROLES_HEADER = "X-User-Roles";
     /** 设备ID请求头 */
     public static final String DEVICE_ID_HEADER = "X-Device-Id";
+    /** 所属商户ID请求头（平台员工不传） */
+    public static final String MERCHANT_ID_HEADER = "X-Merchant-Id";
+    /** 是否商户主账号请求头 */
+    public static final String IS_OWNER_HEADER = "X-Is-Owner";
+
+    /**
+     * 不可信请求头（客户端伪造则等同于越权，网关必须先剥离再按 Token 重新注入）
+     */
+    public static final String[] TRUSTED_HEADERS = {
+            USER_ID_HEADER, SID_HEADER, USER_NAME_HEADER, USER_TYPE_HEADER, USER_ROLES_HEADER,
+            DEVICE_ID_HEADER, MERCHANT_ID_HEADER, IS_OWNER_HEADER
+    };
 
     /**
      * 从 HTTP 请求中提取用户信息并设置到 UserContextHolder
@@ -89,17 +106,23 @@ public class UserContextUtils {
         }
 
         Long userId = NumberUtil.getLong(userIdStr);
+        Long sid = NumberUtil.getLong(request.getHeader(SID_HEADER));
         String username = request.getHeader(USER_NAME_HEADER);
         Integer userType = NumberUtil.getInt(request.getHeader(USER_TYPE_HEADER));
         String roles = request.getHeader(USER_ROLES_HEADER);
         Long deviceId = NumberUtil.getLong(request.getHeader(DEVICE_ID_HEADER));
+        Long merchantId = NumberUtil.getLong(request.getHeader(MERCHANT_ID_HEADER));
+        Boolean isOwner = Boolean.parseBoolean(request.getHeader(IS_OWNER_HEADER));
 
         return UserInfo.builder()
+                .sid(sid)
                 .userId(userId)
                 .username(username)
                 .userType(userType)
                 .roles(roles)
                 .deviceId(deviceId)
+                .merchantId(merchantId)
+                .isOwner(isOwner)
                 .build();
     }
 

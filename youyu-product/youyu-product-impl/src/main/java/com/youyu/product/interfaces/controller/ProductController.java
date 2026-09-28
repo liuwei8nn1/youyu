@@ -47,7 +47,7 @@ public class ProductController {
         }
     }
 
-    @Permission(value = "product:create", userType = UserType.PLATFORM)
+    @Permission(value = "product:create", userType = UserType.STAFF)
     @PostMapping("/create")
     public Result<Long> createProduct(@RequestParam("productName") String productName,
                                       @RequestParam(value = "description", required = false) String description,

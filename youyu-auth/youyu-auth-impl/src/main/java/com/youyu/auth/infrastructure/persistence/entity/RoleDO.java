@@ -11,7 +11,7 @@ import lombok.EqualsAndHashCode;
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
-@TableName("sys_role")
+@TableName("yy_sys_role")
 public class RoleDO extends LogicDeleteBaseDO {
 
     private String roleCode;

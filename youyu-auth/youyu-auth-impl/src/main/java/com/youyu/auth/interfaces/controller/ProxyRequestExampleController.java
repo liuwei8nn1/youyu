@@ -67,7 +67,7 @@ public class ProxyRequestExampleController {
      * 示例3：与其他参数组合使用
      */
     @GetMapping("/list")
-    @Permission(Permission.PLATFORM)
+    @Permission(Permission.STAFF)
     public Result<String> platformList(ProxyRequest proxyRequest, @Validated QueryDTO query) {
         // 记录操作日志
         log.info("管理员 {} (ID: {}) 查询列表，IP: {}, 查询条件: {}", 
@@ -86,7 +86,7 @@ public class ProxyRequestExampleController {
      * 示例4：权限控制示例
      */
     @GetMapping("/protected-resource")
-    @Permission(Permission.PLATFORM)
+    @Permission(Permission.STAFF)
     public Result<String> accessProtectedResource(ProxyRequest proxyRequest) {
         // 验证用户是否登录
         if (!proxyRequest.isLogin()) {

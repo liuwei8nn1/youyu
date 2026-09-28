@@ -15,7 +15,7 @@ import lombok.EqualsAndHashCode;
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
-@TableName("file")
+@TableName("yy_file")
 public class FileDO extends BaseDO {
 
     @Serial

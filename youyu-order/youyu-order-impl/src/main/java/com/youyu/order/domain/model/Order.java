@@ -31,6 +31,16 @@ public class Order implements Serializable {
         this.id = id;
     }
 
+    public void setMerchantId(Long merchantId) {
+        this.merchantId = merchantId;
+    }
+
+    /**
+     * 所属商户ID
+     * <p>订单归属于下单商品的商户
+     */
+    private Long merchantId;
+
     /**
      * 订单号
      */
@@ -146,16 +156,18 @@ public class Order implements Serializable {
      *
      * @param userId           用户ID
      * @param productId        商品ID
+     * @param merchantId       所属商户ID（从商品继承，顾客本身无商户归属）
      * @param quantity         购买数量
      * @param price            商品单价
      * @param shippingAddress  收货地址快照
      * @return 订单聚合根
      */
-    public static Order createNormalOrder(Long userId, Long productId, Integer quantity,
+    public static Order createNormalOrder(Long userId, Long productId, Long merchantId, Integer quantity,
                                                                        BigDecimal price, ShippingAddress shippingAddress) {
         Order order = new Order();
         order.userId = userId;
         order.productId = productId;
+        order.merchantId = merchantId;
         order.quantity = quantity;
         order.amount = price.multiply(new BigDecimal(quantity));
         order.orderType = ORDER_TYPE_NORMAL;
@@ -169,18 +181,20 @@ public class Order implements Serializable {
      *
      * @param userId           用户ID
      * @param productId        商品ID
+     * @param merchantId       所属商户ID（从商品继承，顾客本身无商户归属）
      * @param quantity         购买数量
      * @param amount           订单金额
      * @param activityId       秒杀活动ID
      * @param shippingAddress  收货地址快照
      * @return 订单聚合根
      */
-    public static Order createSeckillOrder(Long userId, Long productId, Integer quantity,
+    public static Order createSeckillOrder(Long userId, Long productId, Long merchantId, Integer quantity,
                                                                         BigDecimal amount, Long activityId,
                                                                         ShippingAddress shippingAddress) {
         Order order = new Order();
         order.userId = userId;
         order.productId = productId;
+        order.merchantId = merchantId;
         order.quantity = quantity;
         order.amount = amount;
         order.orderType = ORDER_TYPE_SECKILL;
@@ -193,7 +207,7 @@ public class Order implements Serializable {
     /**
      * 从数据库恢复订单（用于查询）
      */
-    public static Order restore(Long id, String orderNo, Long userId, Long productId,
+    public static Order restore(Long id, String orderNo, Long userId, Long productId, Long merchantId,
                                                              Integer quantity, BigDecimal amount, String orderType,
                                                              Long activityId, LocalDateTime payExpireTime,
                                                              Integer status, LocalDateTime createTime, LocalDateTime updateTime) {
@@ -202,6 +216,7 @@ public class Order implements Serializable {
         order.orderNo = orderNo;
         order.userId = userId;
         order.productId = productId;
+        order.merchantId = merchantId;
         order.quantity = quantity;
         order.amount = amount;
         order.orderType = orderType;

@@ -11,7 +11,7 @@ import java.time.LocalDateTime;
  * 外部顾客数据对象
  */
 @Data
-@TableName("customer")
+@TableName("yy_customer")
 public class CustomerDO extends LogicDeleteBaseDO {
 
     @Serial

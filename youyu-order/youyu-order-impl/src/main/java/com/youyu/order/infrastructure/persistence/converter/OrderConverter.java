@@ -21,6 +21,7 @@ public interface OrderConverter {
             orderDO.getOrderNo(),
             orderDO.getUserId(),
             orderDO.getProductId(),
+            orderDO.getMerchantId(),
             orderDO.getQuantity(),
             orderDO.getAmount(),
             Order.ORDER_TYPE_NORMAL, // 默认为普通订单

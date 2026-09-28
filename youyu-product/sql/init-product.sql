@@ -2,13 +2,14 @@
 -- Product Service - 商品模块 DDL
 -- ============================================
 
--- DROP TABLE IF EXISTS `t_category`;
--- DROP TABLE IF EXISTS `t_product`;
--- DROP TABLE IF EXISTS `t_price_history`;
--- DROP TABLE IF EXISTS `t_stock_flow`;
+-- DROP TABLE IF EXISTS `yy_category`;
+-- DROP TABLE IF EXISTS `yy_product`;
+-- DROP TABLE IF EXISTS `yy_price_history`;
+-- DROP TABLE IF EXISTS `yy_stock_flow`;
 
-CREATE TABLE IF NOT EXISTS `t_category` (
+CREATE TABLE IF NOT EXISTS `yy_category` (
     `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+    `merchant_id` BIGINT DEFAULT NULL COMMENT '所属商户ID(NULL-平台公共分类)',
     `category_name` VARCHAR(100) NOT NULL COMMENT '分类名称',
     `parent_id` BIGINT NOT NULL DEFAULT 0 COMMENT '父分类ID',
     `level` TINYINT NOT NULL DEFAULT 1 COMMENT '分类层级',
@@ -20,12 +21,13 @@ CREATE TABLE IF NOT EXISTS `t_category` (
     `update_by` BIGINT DEFAULT NULL COMMENT '更新人',
     `delete_time` BIGINT NULL DEFAULT NULL COMMENT '逻辑删除时间戳(NULL-未删除)',
     PRIMARY KEY (`id`),
-    KEY `idx_parent_id` (`parent_id`)
+    KEY `idx_merchant_parent` (`merchant_id`, `parent_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='商品分类表';
 
 -- 商品表
-CREATE TABLE IF NOT EXISTS `t_product` (
+CREATE TABLE IF NOT EXISTS `yy_product` (
     `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+    `merchant_id` BIGINT NOT NULL COMMENT '所属商户ID(一商品一商户)',
     `product_name` VARCHAR(200) NOT NULL COMMENT '商品名称',
     `description` TEXT DEFAULT NULL COMMENT '商品描述',
     `price` DECIMAL(10,2) NOT NULL COMMENT '商品价格',
@@ -40,13 +42,14 @@ CREATE TABLE IF NOT EXISTS `t_product` (
     `update_by` BIGINT DEFAULT NULL COMMENT '更新人',
     `delete_time` BIGINT NULL DEFAULT NULL COMMENT '逻辑删除时间戳(NULL-未删除)',
     PRIMARY KEY (`id`),
-    KEY `idx_product_name` (`product_name`),
-    KEY `idx_status` (`status`)
+    KEY `idx_merchant_status` (`merchant_id`, `status`),
+    KEY `idx_merchant_name` (`merchant_id`, `product_name`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='商品表';
 
 -- 价格历史表
-CREATE TABLE IF NOT EXISTS `t_price_history` (
+CREATE TABLE IF NOT EXISTS `yy_price_history` (
     `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+    `merchant_id` BIGINT NOT NULL COMMENT '所属商户ID(冗余自商品，便于商户后台直接查询)',
     `product_id` BIGINT NOT NULL COMMENT '商品ID',
     `old_price` DECIMAL(10,2) NOT NULL COMMENT '原价格',
     `new_price` DECIMAL(10,2) NOT NULL COMMENT '新价格',
@@ -62,8 +65,9 @@ CREATE TABLE IF NOT EXISTS `t_price_history` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='价格历史表';
 
 -- 库存流水表
-CREATE TABLE IF NOT EXISTS `t_stock_flow` (
+CREATE TABLE IF NOT EXISTS `yy_stock_flow` (
     `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+    `merchant_id` BIGINT NOT NULL COMMENT '所属商户ID(冗余自商品，便于商户后台直接查询)',
     `product_id` BIGINT NOT NULL COMMENT '商品ID',
     `before_stock` BIGINT NOT NULL COMMENT '变更前库存',
     `change_quantity` INT NOT NULL COMMENT '变更数量',
@@ -77,6 +81,6 @@ CREATE TABLE IF NOT EXISTS `t_stock_flow` (
     `update_by` BIGINT DEFAULT NULL COMMENT '更新人',
     `delete_time` BIGINT NULL DEFAULT NULL COMMENT '逻辑删除时间戳(NULL-未删除)',
     PRIMARY KEY (`id`),
-    KEY `idx_product_id` (`product_id`),
-    KEY `idx_order_no` (`order_no`)
+    KEY `idx_merchant_product` (`merchant_id`, `product_id`),
+    KEY `idx_merchant_order_no` (`merchant_id`, `order_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='库存流水表';

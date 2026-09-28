@@ -14,7 +14,7 @@ import java.io.Serial;
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
-@TableName("user_role")
+@TableName("yy_user_role")
 public class UserRoleDO extends BaseDO {
 
     @Serial
@@ -27,7 +27,7 @@ public class UserRoleDO extends BaseDO {
     private Long id;
 
     /**
-     * 用户身份ID（引用 user_identity.id）
+     * 用户身份ID（引用 yy_user_identity.id）
      */
     private Long userIdentityId;
 
@@ -42,7 +42,7 @@ public class UserRoleDO extends BaseDO {
     private Integer userType;
 
     /**
-     * 角色ID（引用 sys_role.id）
+     * 角色ID（引用 yy_sys_role.id）
      */
     private Long roleId;
 

@@ -31,21 +31,23 @@ public class OrderDomainService {
      *
      * @param userId           用户ID
      * @param productId        商品ID
+     * @param merchantId       所属商户ID（从商品继承）
      * @param quantity         购买数量
      * @param price            商品单价
      * @param shippingAddress  收货地址快照
      * @return 订单聚合根
      */
-    public Order createNormalOrder(Long userId, Long productId, Integer quantity,
+    public Order createNormalOrder(Long userId, Long productId, Long merchantId, Integer quantity,
                                                                 BigDecimal price, ShippingAddress shippingAddress) {
-        log.info("创建普通订单，userId: {}, productId: {}, quantity: {}", userId, productId, quantity);
+        log.info("创建普通订单，userId: {}, productId: {}, merchantId: {}, quantity: {}",
+                userId, productId, merchantId, quantity);
 
         Long orderId = snowflakeIdGenerator.nextId();
         String orderNo = CheckDigitUtil.addCheckDigit(orderId);
         LocalDateTime now = LocalDateTime.now();
         LocalDateTime payExpireTime = now.plusMinutes(Order.NORMAL_ORDER_PAY_TIMEOUT_MINUTES);
 
-        Order order = Order.createNormalOrder(userId, productId, quantity, price, shippingAddress);
+        Order order = Order.createNormalOrder(userId, productId, merchantId, quantity, price, shippingAddress);
         order.initialize(orderId, orderNo, payExpireTime);
         order.validate();
 
@@ -59,23 +61,25 @@ public class OrderDomainService {
      *
      * @param userId           用户ID
      * @param productId        商品ID
+     * @param merchantId       所属商户ID（从商品继承）
      * @param quantity         购买数量
      * @param amount           订单金额
      * @param activityId       秒杀活动ID
      * @param shippingAddress  收货地址快照
      * @return 订单聚合根
      */
-    public Order createSeckillOrder(Long userId, Long productId, Integer quantity,
+    public Order createSeckillOrder(Long userId, Long productId, Long merchantId, Integer quantity,
                                                                  BigDecimal amount, Long activityId,
                                                                  ShippingAddress shippingAddress) {
-        log.info("创建秒杀订单，userId: {}, productId: {}, activityId: {}", userId, productId, activityId);
+        log.info("创建秒杀订单，userId: {}, productId: {}, merchantId: {}, activityId: {}",
+                userId, productId, merchantId, activityId);
 
         Long orderId = snowflakeIdGenerator.nextId();
         String orderNo = CheckDigitUtil.addCheckDigit(orderId);
         LocalDateTime now = LocalDateTime.now();
         LocalDateTime payExpireTime = now.plusMinutes(Order.SECKILL_ORDER_PAY_TIMEOUT_MINUTES);
 
-        Order order = Order.createSeckillOrder(userId, productId, quantity, amount, activityId, shippingAddress);
+        Order order = Order.createSeckillOrder(userId, productId, merchantId, quantity, amount, activityId, shippingAddress);
         order.initialize(orderId, orderNo, payExpireTime);
         order.validate();
 

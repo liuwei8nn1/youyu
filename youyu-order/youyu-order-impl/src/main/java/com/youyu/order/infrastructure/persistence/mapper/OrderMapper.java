@@ -3,19 +3,13 @@ package com.youyu.order.infrastructure.persistence.mapper;
 import com.youyu.framework.datasource.mybatis.BaseDao;
 import com.youyu.order.infrastructure.persistence.entity.OrderDO;
 import org.apache.ibatis.annotations.Mapper;
-import org.apache.ibatis.annotations.Param;
-import org.apache.ibatis.annotations.Update;
 
+/**
+ * 订单 Mapper
+ * <p>
+ * 库存扣减 / 回滚属于 product 域，由 {@code ProductMapper} 承担，
+ * 订单服务通过 MQ 通知 product-service 执行，不在这里跨服务改别人的表。
+ */
 @Mapper
 public interface OrderMapper extends BaseDao<OrderDO> {
-
-    /**
-     * 回滚商品库存（数据库乐观锁）
-     *
-     * @param productId 商品ID
-     * @param quantity  回滚数量
-     * @return 影响行数
-     */
-    @Update("UPDATE product SET stock = stock + #{quantity} WHERE id = #{productId}")
-    int rollbackStock(@Param("productId") Long productId, @Param("quantity") Integer quantity);
 }

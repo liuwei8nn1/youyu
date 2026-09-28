@@ -12,7 +12,7 @@ import java.util.List;
 /**
  * 通知服务 Feign 客户端
  */
-@FeignClient(name = "youyu-basics", contextId = "notificationFeignClient", path = "/api/v1/notifications")
+@FeignClient(name = "basics-service", contextId = "notificationFeignClient", path = "/api/v1/notifications")
 @RequiredArgsConstructor
 public class NotificationFeignClient implements NotificationServiceApi {
     

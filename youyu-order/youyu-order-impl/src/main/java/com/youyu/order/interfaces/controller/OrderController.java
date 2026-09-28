@@ -13,7 +13,16 @@ import org.springframework.web.bind.annotation.*;
  */
 @Slf4j
 @RestController
-@RequestMapping("/api/orders")
+/**
+ * 订单接口（对外）
+ * <p>
+ * 路径为短路径 {@code /orders}，对外入口是 {@code /api/orders/**}
+ * （网关 {@code order-service} 路由 {@code Path=/api/orders/**} + {@code StripPrefix=2}）。
+ * <p>
+ * 原为 {@code /api/orders}，与网关规则冲突：网关已剥掉 {@code /api/orders}，
+ * 下游收到的是 {@code /create} 这类相对路径，拼不上 {@code /api/orders} 前缀，实际 404。
+ */
+@RequestMapping("/orders")
 @RequiredArgsConstructor
 public class OrderController {
 

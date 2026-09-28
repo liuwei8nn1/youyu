@@ -1,4 +1,4 @@
-CREATE TABLE IF NOT EXISTS `mq_dead_letter` (
+CREATE TABLE IF NOT EXISTS `yy_mq_dead_letter` (
     `id`                  BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键',
     `message_id`          VARCHAR(128)  NOT NULL COMMENT '业务消息ID',
     `topic`               VARCHAR(128)  NOT NULL COMMENT '原始Topic',

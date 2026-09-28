@@ -1,5 +1,6 @@
 package com.youyu.user.application.service;
 
+import com.youyu.framework.context.UserContextHolder;
 import com.youyu.user.domain.model.Dept;
 import com.youyu.user.domain.repository.DeptRepository;
 import com.youyu.user.interfaces.converter.DeptConverter;
@@ -43,7 +44,8 @@ public class DeptApplicationService {
             }
         }
 
-        Dept dept = Dept.create(parentId, deptName, deptCode, sortOrder);
+        // 商户归属由当前登录者决定：商户员工的部门树在本商户内自成体系
+        Dept dept = Dept.create(UserContextHolder.getMerchantId(), parentId, deptName, deptCode, sortOrder);
         dept.setLeader(leader);
         dept.setPhone(phone);
         dept.setEmail(email);

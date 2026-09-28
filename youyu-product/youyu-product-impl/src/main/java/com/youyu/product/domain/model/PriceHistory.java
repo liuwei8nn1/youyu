@@ -20,6 +20,9 @@ public class PriceHistory implements Serializable {
         this.id = id;
     }
 
+    /** 所属商户ID，随商品归属 */
+    private Long merchantId;
+
     private Long productId;
     private BigDecimal oldPrice;
     private BigDecimal newPrice;
@@ -27,12 +30,17 @@ public class PriceHistory implements Serializable {
     private String operator;
     private LocalDateTime createTime;
 
+    public void setMerchantId(Long merchantId) {
+        this.merchantId = merchantId;
+    }
+
     public PriceHistory() {
     }
 
-    public static PriceHistory create(Long productId, BigDecimal oldPrice, BigDecimal newPrice,
+    public static PriceHistory create(Long merchantId, Long productId, BigDecimal oldPrice, BigDecimal newPrice,
                                        String changeReason, String operator) {
         PriceHistory history = new PriceHistory();
+        history.merchantId = merchantId;
         history.productId = productId;
         history.oldPrice = oldPrice;
         history.newPrice = newPrice;
@@ -42,11 +50,12 @@ public class PriceHistory implements Serializable {
         return history;
     }
 
-    public static PriceHistory restore(Long id, Long productId, BigDecimal oldPrice,
+    public static PriceHistory restore(Long id, Long merchantId, Long productId, BigDecimal oldPrice,
                                         BigDecimal newPrice, String changeReason,
                                         String operator, LocalDateTime createTime) {
         PriceHistory history = new PriceHistory();
         history.id = id;
+        history.merchantId = merchantId;
         history.productId = productId;
         history.oldPrice = oldPrice;
         history.newPrice = newPrice;

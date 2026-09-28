@@ -17,7 +17,7 @@ import org.springframework.web.bind.annotation.*;
  * {@code SpringEncoder}（其内部委托 {@code feign.form.spring.SpringFormEncoder}）对流式分块读取，
  * 避免大文件整体进内存。
  */
-@FeignClient(name = "youyu-basics", contextId = "fileFeignClient", path = "/api/v1/files", url = "${service.url.youyu-basics:}")
+@FeignClient(name = "basics-service", contextId = "fileFeignClient", path = "/api/v1/files", url = "${service.url.basics-service:}")
 public interface FileFeignClient extends FileServiceApi {
 
     @Override

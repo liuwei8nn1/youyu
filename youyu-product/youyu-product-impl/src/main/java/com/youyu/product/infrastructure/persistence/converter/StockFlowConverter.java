@@ -16,6 +16,7 @@ public interface StockFlowConverter {
         }
         return StockFlow.restore(
             stockFlowDO.getId(),
+            stockFlowDO.getMerchantId(),
             stockFlowDO.getProductId(),
             stockFlowDO.getBeforeStock(),
             stockFlowDO.getChangeQuantity(),

@@ -16,6 +16,7 @@ public interface PriceHistoryConverter {
         }
         return PriceHistory.restore(
             priceHistoryDO.getId(),
+            priceHistoryDO.getMerchantId(),
             priceHistoryDO.getProductId(),
             priceHistoryDO.getOldPrice(),
             priceHistoryDO.getNewPrice(),

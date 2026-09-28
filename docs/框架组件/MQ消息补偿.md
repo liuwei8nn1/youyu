@@ -41,7 +41,7 @@ MQ 消息补偿机制用于保证消息的最终一致性：当 MQ 消息**发�
 
 ```sql
 -- 执行 youyu-framework/sql/mq-compensation-table.sql
-CREATE TABLE IF NOT EXISTS `mq_message_compensation` (
+CREATE TABLE IF NOT EXISTS `yy_mq_message_compensation` (
     `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
     `message_id` VARCHAR(100) NOT NULL COMMENT '消息ID（业务唯一标识）',
     `topic` VARCHAR(100) NOT NULL COMMENT 'MQ Topic',
@@ -88,7 +88,7 @@ CREATE TABLE IF NOT EXISTS `mq_message_compensation` (
 mq:
   compensation:
     enabled: true                          # 总开关（默认 true），false 时整套 Bean 不装配
-    table-name: mq_message_compensation    # 补偿表名（默认：mq_message_compensation）
+    table-name: yy_mq_message_compensation    # 补偿表名（默认：yy_mq_message_compensation）
     max-retry-count: 3                     # 最大重试次数（默认：3）
     retry-interval-seconds: 60             # 重试间隔基准秒数（默认：60），第 n 次为 base * 2^(n-1)
     batch-size: 100                        # 每次批量处理数量（默认：100）
@@ -197,7 +197,7 @@ public class OrderService {
 | youyu-order | ✅ 3 个 producer（超时/普通回滚/秒杀回滚） | ⚠️ 默认未开启 | 同上；多实例部署必须确认已引入 Redis |
 | 其他服务 | — | ⚠️ 默认未开启 | 同上，或自己接 XXL-Job |
 
-> 前提检查（两项）：① 该服务的数据库里已建 `mq_message_compensation` 表；② 已选择下面三种触发方式之一。
+> 前提检查（两项）：① 该服务的数据库里已建 `yy_mq_message_compensation` 表；② 已选择下面三种触发方式之一。
 
 #### 方式1：一行配置开启内置任务
 
@@ -492,8 +492,8 @@ A: 先确认 MQ 已恢复：`status = 3` 意味着已重试到 `max-retry-count`
 -- adminRepository.requeueFailed(100);
 
 -- 方式二：直接改库（先查确认数量，分批带 LIMIT 改）
-SELECT COUNT(*) FROM mq_message_compensation WHERE status = 3;
-UPDATE mq_message_compensation
+SELECT COUNT(*) FROM yy_mq_message_compensation WHERE status = 3;
+UPDATE yy_mq_message_compensation
 SET status = 0, retry_count = 0, next_retry_time = NOW(), error_message = NULL
 WHERE status = 3
 LIMIT 100;
@@ -611,7 +611,7 @@ Spring Boot 启动
 
 ### 1. 接入背景
 
-秒杀的 MQ 发送统一走框架层 `ReliableMessageProducer`，补偿表用统一的 `mq_message_compensation`（建在**秒杀库**），服务内不再有自定义的补偿类与定时任务类。
+秒杀的 MQ 发送统一走框架层 `ReliableMessageProducer`，补偿表用统一的 `yy_mq_message_compensation`（建在**秒杀库**），服务内不再有自定义的补偿类与定时任务类。
 
 ### 2. 服务配置
 
@@ -687,18 +687,18 @@ public class SeckillOrderService {
 
 ```sql
 -- 待处理（会被下一轮补偿扫到；含退避未到点与超时回收的处理中记录）
-SELECT COUNT(*) FROM mq_message_compensation WHERE status = 0;
+SELECT COUNT(*) FROM yy_mq_message_compensation WHERE status = 0;
 
 -- 需人工介入（达最大重试次数，或 MQ 长时间不可用）
 SELECT message_id, topic, tag, retry_count, error_message, update_time
-FROM mq_message_compensation WHERE status = 3 ORDER BY update_time DESC;
+FROM yy_mq_message_compensation WHERE status = 3 ORDER BY update_time DESC;
 
 -- 卡在"处理中"且尚未被回收的记录（超过 processing-timeout-seconds 会自动重新补偿）
-SELECT * FROM mq_message_compensation
+SELECT * FROM yy_mq_message_compensation
 WHERE status = 1 AND update_time < NOW() - INTERVAL 5 MINUTE ORDER BY update_time ASC;
 
 -- 已成功但仍在表里的记录（建议定期清理，见 SQL 脚本末尾）
-SELECT COUNT(*) FROM mq_message_compensation WHERE status = 2;
+SELECT COUNT(*) FROM yy_mq_message_compensation WHERE status = 2;
 ```
 
 > 自己包了运维 Controller 后，上面这些可以用 `adminRepository.stats()` 与 `findByStatus(3, 20)` 代替（见「二.5 方式3」）。

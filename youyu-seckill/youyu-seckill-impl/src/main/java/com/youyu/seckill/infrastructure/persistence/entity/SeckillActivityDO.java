@@ -14,7 +14,7 @@ import java.time.LocalDateTime;
  * 秒杀活动DO（基础设施层 - 数据库实体）
  */
 @Data
-@TableName("seckill_activity")
+@TableName("yy_seckill_activity")
 public class SeckillActivityDO implements Bean<Long>, Serializable {
 
     @Serial

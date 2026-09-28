@@ -45,4 +45,22 @@ public class UserLoginInfo implements Serializable {
      * 用户状态：0-禁用, 1-正常, 2-锁定
      */
     private Integer status;
+
+    /**
+     * 所属商户ID
+     * <p>null 表示平台员工（可见全平台数据）；非 null 表示商户员工
+     * （数据操作被限制在本商户内）
+     */
+    private Long merchantId;
+
+    /**
+     * 是否商户主账号
+     * <p>主账号拥有所属商户的全部数据权限
+     */
+    private Boolean isOwner;
+
+    /**
+     * 所属部门ID（仅员工）
+     */
+    private Long deptId;
 }

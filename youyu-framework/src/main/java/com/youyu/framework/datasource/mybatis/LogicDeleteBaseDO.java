@@ -19,7 +19,7 @@ import lombok.Setter;
  * <p>
  * 数据库索引建议：
  * - 对于有唯一约束的字段，创建联合唯一索引：UNIQUE(field, delete_time)
- * - 示例：ALTER TABLE sys_role ADD UNIQUE INDEX uk_role_code_delete_time (role_code, delete_time);
+ * - 示例：ALTER TABLE yy_sys_role ADD UNIQUE INDEX uk_role_code_delete_time (role_code, delete_time);
  *
  * @author LiuWei
  * @since 2026/4/23

@@ -37,58 +37,49 @@ public class JwtTokenProvider {
     /**
      * 生成 Access Token
      *
-     * @param userIdentityId 用户身份ID (sid)
-     * @param userId   用户ID
-     * @param username 用户名
-     * @param userType 用户类型
-     * @param roles 角色列表,号分隔
-     * @param deviceId 设备ID
+     * @param userInfo 用户信息（sid / userId / username / userType / roles / deviceId /
+     *                 merchantId / isOwner 会被写入 claims）
      * @return JWT Token字符串
      */
-    public String generateAccessToken(Long userIdentityId, Long userId, String username, Integer userType, 
-                                      String roles, Long deviceId) {
-        Map<String, Object> claims = new HashMap<>();
-        claims.put(UserInfo.JWT_SID, userIdentityId);  // 新增 sid
-        claims.put(UserInfo.JWT_USERID, userId);
-        claims.put(UserInfo.JWT_USERNAME, username);
-        claims.put(UserInfo.JWT_USERTYPE, userType);
-        claims.put(UserInfo.JWT_ROLES, roles);
-        claims.put(UserInfo.JWT_DEVICEID, deviceId);
-
-        Date now = new Date();
-        Date expiryDate = new Date(now.getTime() + accessTokenTtl * 1000);
-
-        return Jwts.builder()
-                .claims(claims)
-                .issuedAt(now)
-                .expiration(expiryDate)
-                .signWith(secretKey)
-                .compact();
+    public String generateAccessToken(UserInfo userInfo) {
+        return generateToken(userInfo, accessTokenTtl);
     }
 
     /**
      * 生成 Refresh Token
      *
-     * @param userIdentityId 用户身份ID (sid)
-     * @param userId   用户ID
-     * @param username 用户名
-     * @param userType 用户类型
-     * @param roles 角色列表,号分隔
-     * @param deviceId 设备ID
+     * @param userInfo 用户信息
      * @return JWT Token字符串
      */
-    public String generateRefreshToken(Long userIdentityId, Long userId, String username, Integer userType,
-                                       String roles, Long deviceId) {
+    public String generateRefreshToken(UserInfo userInfo) {
+        return generateToken(userInfo, refreshTokenTtl);
+    }
+
+    /**
+     * 生成 Token
+     *
+     * @param userInfo 用户信息
+     * @param ttlSeconds 有效期（秒）
+     * @return JWT Token字符串
+     */
+    private String generateToken(UserInfo userInfo, long ttlSeconds) {
         Map<String, Object> claims = new HashMap<>();
-        claims.put(UserInfo.JWT_SID, userIdentityId);  // 新增 sid
-        claims.put(UserInfo.JWT_USERID, userId);
-        claims.put(UserInfo.JWT_USERNAME, username);
-        claims.put(UserInfo.JWT_USERTYPE, userType);
-        claims.put(UserInfo.JWT_ROLES, roles);
-        claims.put(UserInfo.JWT_DEVICEID, deviceId);
+        claims.put(UserInfo.JWT_SID, userInfo.getSid());
+        claims.put(UserInfo.JWT_USERID, userInfo.getUserId());
+        claims.put(UserInfo.JWT_USERNAME, userInfo.getUsername());
+        claims.put(UserInfo.JWT_USERTYPE, userInfo.getUserType());
+        claims.put(UserInfo.JWT_ROLES, userInfo.getRoles());
+        claims.put(UserInfo.JWT_DEVICEID, userInfo.getDeviceId());
+        // 商户维度：null（平台员工）或空值不写入 claim，下游解析为 null 即"不受商户边界约束"
+        if (userInfo.getMerchantId() != null) {
+            claims.put(UserInfo.JWT_MERCHANTID, userInfo.getMerchantId());
+        }
+        if (Boolean.TRUE.equals(userInfo.getIsOwner())) {
+            claims.put(UserInfo.JWT_ISOWNER, Boolean.TRUE);
+        }
 
         Date now = new Date();
-        Date expiryDate = new Date(now.getTime() + refreshTokenTtl * 1000);
+        Date expiryDate = new Date(now.getTime() + ttlSeconds * 1000);
 
         return Jwts.builder()
                 .claims(claims)
@@ -171,15 +162,20 @@ public class JwtTokenProvider {
         return claims.get(UserInfo.JWT_DEVICEID, Long.class);
     }
 
-	public UserInfo getUserInfo(Claims claims) {
-        UserInfo userInfo = new UserInfo();
-        userInfo.setSid(claims.get(UserInfo.JWT_SID, Long.class));  // 新增 sid
-        userInfo.setUserId(claims.get(UserInfo.JWT_USERID, Long.class));
-        userInfo.setUserType(claims.get(UserInfo.JWT_USERTYPE, Integer.class));
-        userInfo.setRoles(claims.get(UserInfo.JWT_ROLES, String.class));
-        userInfo.setUsername(claims.get(UserInfo.JWT_USERNAME, String.class));
-        userInfo.setDeviceId(claims.get(UserInfo.JWT_DEVICEID, Long.class));
-        return userInfo;
+    /**
+     * 从 Token claims 还原用户信息
+     */
+    public UserInfo getUserInfo(Claims claims) {
+        return UserInfo.builder()
+                .sid(claims.get(UserInfo.JWT_SID, Long.class))
+                .userId(claims.get(UserInfo.JWT_USERID, Long.class))
+                .userType(claims.get(UserInfo.JWT_USERTYPE, Integer.class))
+                .roles(claims.get(UserInfo.JWT_ROLES, String.class))
+                .username(claims.get(UserInfo.JWT_USERNAME, String.class))
+                .deviceId(claims.get(UserInfo.JWT_DEVICEID, Long.class))
+                .merchantId(claims.get(UserInfo.JWT_MERCHANTID, Long.class))
+                .isOwner(Boolean.TRUE.equals(claims.get(UserInfo.JWT_ISOWNER, Boolean.class)))
+                .build();
     }
 
 }

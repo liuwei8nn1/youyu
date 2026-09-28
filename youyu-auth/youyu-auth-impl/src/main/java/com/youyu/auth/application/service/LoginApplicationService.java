@@ -1,10 +1,14 @@
 package com.youyu.auth.application.service;
 
 import com.youyu.auth.api.model.AuthRedisKey;
+import com.youyu.auth.domain.model.Role;
 import com.youyu.auth.domain.model.UserDevice;
 import com.youyu.auth.domain.model.UserIdentity;
+import com.youyu.auth.domain.model.UserRole;
+import com.youyu.auth.domain.repository.RoleRepository;
 import com.youyu.auth.domain.repository.UserDeviceRepository;
 import com.youyu.auth.domain.repository.UserIdentityRepository;
+import com.youyu.auth.domain.repository.UserRoleRepository;
 import com.youyu.auth.infrastructure.external.adapter.UserServiceAdapter;
 import com.youyu.auth.infrastructure.persistence.config.LoginModeConfig;
 import com.youyu.auth.infrastructure.persistence.redis.AuthRedisService;
@@ -37,6 +41,8 @@ public class LoginApplicationService {
 
     private final UserIdentityRepository userIdentityRepository;
     private final UserDeviceRepository userDeviceRepository;
+    private final UserRoleRepository userRoleRepository;
+    private final RoleRepository roleRepository;
     private final JwtTokenProvider jwtTokenProvider;
     private final AuthRedisService authRedisService;
     private final LoginModeConfig loginModeConfig;
@@ -88,8 +94,8 @@ public class LoginApplicationService {
             throw new RuntimeException("账号已被禁用：" + authRedisService.getDisableReason(userId, userType));
         }
 
-        // 获取用户角色列表（暂时返回空列表，后续从数据库查询）
-        List<String> roleList = Collections.emptyList();
+        // 加载用户角色（写入 Token，前端据此控制菜单显隐）
+        List<String> roleList = loadRoleCodes(userIdentityId);
 
         // 根据登录模式确定需要踢出的设备
         LoginModeConfig.LoginMode mode = loginModeConfig.parseGlobalMode();
@@ -123,26 +129,25 @@ public class LoginApplicationService {
             log.info("踢出设备，userId: {}, devices: {}", userId, devicesToKick);
         }
 
-        String roles = StringUtil.join(roleList, t -> t);
-        // 生成 Access Token + Refresh Token - Token中存储的是 deviceId
-        String accessToken = jwtTokenProvider.generateAccessToken(
-                userIdentityId,  // sid
-                userId,
-                username,
-                userType,
-                roles,
-                deviceId
-        );
-        String refreshToken = jwtTokenProvider.generateRefreshToken(
-                userIdentityId,  // sid
-                userId,
-                username,
-                userType,
-                roles,
-                deviceId); // 不使用 version
+        // 生成 Access Token + Refresh Token
+        // Token 中携带 merchantId / isOwner，网关据此注入 X-Merchant-Id，
+        // 下游服务据此强制商户数据边界（平台员工 merchantId 为 null，不受约束）
+        UserInfo tokenUserInfo = UserInfo.builder()
+                .sid(userIdentityId)
+                .userId(userId)
+                .username(username)
+                .userType(userType)
+                .roles(StringUtil.join(roleList, t -> t))
+                .deviceId(deviceId)
+                .merchantId(userInfo.getMerchantId())
+                .isOwner(Boolean.TRUE.equals(userInfo.getIsOwner()))
+                .build();
+        String accessToken = jwtTokenProvider.generateAccessToken(tokenUserInfo);
+        String refreshToken = jwtTokenProvider.generateRefreshToken(tokenUserInfo);
 
-        log.info("用户登录成功，userId: {}, userType: {}, deviceUniqueId: {}, deviceId: {}",
-                userId, userType, request.getDeviceUniqueId(), deviceId);
+        log.info("用户登录成功，userId: {}, userType: {}, merchantId: {}, isOwner: {}, deviceUniqueId: {}, deviceId: {}",
+                userId, userType, userInfo.getMerchantId(), userInfo.getIsOwner(),
+                request.getDeviceUniqueId(), deviceId);
 
         // 返回登录响应
         return LoginResponse.builder()
@@ -153,6 +158,22 @@ public class LoginApplicationService {
                 .userType(userType)
                 .roles(roleList)
                 .build();
+    }
+
+    /**
+     * 加载用户角色编码列表
+     *
+     * @param userIdentityId 用户身份ID
+     * @return 角色编码列表，无角色时返回空列表
+     */
+    private List<String> loadRoleCodes(Long userIdentityId) {
+        List<UserRole> userRoles = userRoleRepository.findByUserIdentityId(userIdentityId);
+        if (CollectionUtil.isEmpty(userRoles)) {
+            return Collections.emptyList();
+        }
+        List<Long> roleIds = CollectionUtil.toList(userRoles, UserRole::getRoleId);
+        List<Role> roles = roleRepository.findByIds(roleIds);
+        return CollectionUtil.toList(roles, Role::getRoleCode);
     }
 
     /**
@@ -220,32 +241,27 @@ public class LoginApplicationService {
             throw new RuntimeException("设备未登录或已被踢下线");
         }
 
-        // 【优化】直接从 Token 中获取用户信息，无需查询数据库
-        // Token 中已包含：userId, username, userType, roles, deviceId
-        List<String> roleList = Collections.emptyList(); // TODO: 如果需要角色，可以从 Token 中解析
+        // 4. 角色直接从 Token 中带出，不额外查库（角色变更在 Token 过期后生效）
+        List<String> roleList = userInfo.getRoleList();
 
-        // 4. 生成新的 Access Token - Token中存储的是 deviceId（Long类型）
-        String roles = StringUtil.join(roleList, t -> t);
-        String newAccessToken = jwtTokenProvider.generateAccessToken(
-                userIdentityId,  // sid
-                userId,
-                username,
-                userType,
-                roles,
-                deviceId
-        );
+        // 5. 生成新的 Access Token
+        // 沿用 Token 中的 merchantId / isOwner；若用户归属已变更，最迟在 Token 过期后生效
+        UserInfo tokenUserInfo = UserInfo.builder()
+                .sid(userIdentityId)
+                .userId(userId)
+                .username(username)
+                .userType(userType)
+                .roles(StringUtil.join(roleList, t -> t))
+                .deviceId(deviceId)
+                .merchantId(userInfo.getMerchantId())
+                .isOwner(userInfo.getIsOwner())
+                .build();
+        String newAccessToken = jwtTokenProvider.generateAccessToken(tokenUserInfo);
 
-        // 5. 生成新的 Refresh Token（滚动刷新）
-        String newRefreshToken = jwtTokenProvider.generateRefreshToken(
-                userIdentityId,  // sid
-                userId,
-                username,
-                userType,
-                roles,
-                deviceId
-        );
+        // 6. 生成新的 Refresh Token（滚动刷新）
+        String newRefreshToken = jwtTokenProvider.generateRefreshToken(tokenUserInfo);
 
-        // 6. 更新在线状态（利用 Token 刷新机制，每15分钟更新一次）
+        // 7. 更新在线状态（利用 Token 刷新机制，每15分钟更新一次）
         authRedisService.updatePresence(userId, userType, deviceId);
 
         log.info("Token刷新成功，userId: {}, deviceId: {}", userId, deviceId);

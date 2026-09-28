@@ -12,7 +12,7 @@ import lombok.Data;
  * 用户身份数据对象 - 对应user_identity表
  */
 @Data
-@TableName("user_identity")
+@TableName("yy_user_identity")
 public class UserIdentityDO extends BaseDO implements Serializable {
 
     @Serial

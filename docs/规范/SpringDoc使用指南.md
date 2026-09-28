@@ -72,13 +72,19 @@ public class CreateRoleRequest {
 ```
 
 ### 对应的枚举定义（framework 模块）
+
+`com.youyu.framework.context.UserType` 只区分「谁是用户」，**不区分「属于哪个组织」**：
+平台员工与商户员工都是 `STAFF`，归属差异由 `employee.merchant_id`（NULL = 平台员工）+ 角色表达。
+
 ```java
 @Getter
 public enum UserType {
+    /** value: 0 未登录 / 异常情况 */
     UNKNOWN("unknown", "未知用户类型"),
+    /** value: 1 C 端顾客（商城、秒杀） */
     CUSTOMER("customer", "外部顾客"),
-    ENTERPRISE("enterprise", "企业员工"),
-    PLATFORM("platform", "平台管理员");
+    /** value: 2 员工（平台员工 + 商户员工），用于各类 B 端后台 */
+    STAFF("staff", "员工");
 
     @EnumValue  // MyBatis-Plus 使用此字段存储到数据库
     private final Integer value;
@@ -86,12 +92,16 @@ public enum UserType {
     private final String description;
 
     UserType(String code, String description) {
-        this.value = ordinal(); 
+        this.value = ordinal();
         this.code = code;
         this.description = description;
     }
 }
 ```
+
+> 历史上曾有 `ENTERPRISE` / `PLATFORM` 两个值，已在「淘宝式平台模型」重构中删除。
+> 常见配套工具方法：`UserType.of(Integer)`（越界返回 `UNKNOWN`）、
+> `UserType.fromCode(String)`（无效 code 抛 `IllegalArgumentException`）。
 
 ### 优势说明
 1. ✅ **API 文档清晰**: Swagger/Knife4j 会自动显示枚举的可选项

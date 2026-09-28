@@ -165,17 +165,11 @@ public class UserIdentity extends BaseDO implements Serializable {
     }
 
     /**
-     * 检查是否为平台管理员
+     * 检查是否为员工（平台员工 + 商户员工）
+     * <p>平台与商户的归属差异不在 userType，而在 {@code employee.merchant_id}
      */
-    public boolean isPlatformAdmin() {
-        return Objects.equals(UserType.PLATFORM.getValue(), this.userType);
-    }
-
-    /**
-     * 检查是否为企业员工
-     */
-    public boolean isEnterprise() {
-        return Objects.equals(UserType.ENTERPRISE.getValue(), this.userType);
+    public boolean isStaff() {
+        return Objects.equals(UserType.STAFF.getValue(), this.userType);
     }
 
     /**

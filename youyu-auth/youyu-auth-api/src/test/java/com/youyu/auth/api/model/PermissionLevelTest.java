@@ -1,5 +1,6 @@
 package com.youyu.auth.api.model;
 
+import com.youyu.framework.context.UserInfo;
 import com.youyu.framework.context.UserType;
 import org.junit.Test;
 
@@ -12,15 +13,16 @@ import static org.junit.Assert.*;
  */
 public class PermissionLevelTest {
 
+    // ==================== UserType 维度 ====================
+
     /**
      * 测试 NONE 权限 - 所有人都可以访问
      */
     @Test
     public void testNonePermission() {
-        assertTrue("NONE 应该允许所有用户类型", PermissionLevel.NONE.isAllowed(null));
+        assertTrue("NONE 应该允许未登录用户", PermissionLevel.NONE.isAllowed((UserType) null));
         assertTrue("NONE 应该允许 CUSTOMER", PermissionLevel.NONE.isAllowed(UserType.CUSTOMER));
-        assertTrue("NONE 应该允许 ENTERPRISE", PermissionLevel.NONE.isAllowed(UserType.ENTERPRISE));
-        assertTrue("NONE 应该允许 PLATFORM", PermissionLevel.NONE.isAllowed(UserType.PLATFORM));
+        assertTrue("NONE 应该允许 STAFF", PermissionLevel.NONE.isAllowed(UserType.STAFF));
     }
 
     /**
@@ -28,10 +30,9 @@ public class PermissionLevelTest {
      */
     @Test
     public void testLoginPermission() {
-        assertFalse("LOGIN 不应该允许未登录用户", PermissionLevel.LOGIN.isAllowed(null));
+        assertFalse("LOGIN 不应该允许未登录用户", PermissionLevel.LOGIN.isAllowed((UserType) null));
         assertTrue("LOGIN 应该允许 CUSTOMER", PermissionLevel.LOGIN.isAllowed(UserType.CUSTOMER));
-        assertTrue("LOGIN 应该允许 ENTERPRISE", PermissionLevel.LOGIN.isAllowed(UserType.ENTERPRISE));
-        assertTrue("LOGIN 应该允许 PLATFORM", PermissionLevel.LOGIN.isAllowed(UserType.PLATFORM));
+        assertTrue("LOGIN 应该允许 STAFF", PermissionLevel.LOGIN.isAllowed(UserType.STAFF));
     }
 
     /**
@@ -39,73 +40,90 @@ public class PermissionLevelTest {
      */
     @Test
     public void testCustomerPermission() {
-        assertFalse("CUSTOMER 不应该允许未登录用户", PermissionLevel.CUSTOMER.isAllowed(null));
+        assertFalse("CUSTOMER 不应该允许未登录用户", PermissionLevel.CUSTOMER.isAllowed((UserType) null));
         assertTrue("CUSTOMER 应该允许 CUSTOMER", PermissionLevel.CUSTOMER.isAllowed(UserType.CUSTOMER));
-        assertFalse("CUSTOMER 不应该允许 ENTERPRISE", PermissionLevel.CUSTOMER.isAllowed(UserType.ENTERPRISE));
-        assertFalse("CUSTOMER 不应该允许 PLATFORM", PermissionLevel.CUSTOMER.isAllowed(UserType.PLATFORM));
+        assertFalse("CUSTOMER 不应该允许 STAFF", PermissionLevel.CUSTOMER.isAllowed(UserType.STAFF));
     }
 
     /**
-     * 测试 EMP 权限 - 企业员工和平台管理员都可以访问
+     * 测试 STAFF 权限 - 平台员工与商户员工都可以访问
      */
     @Test
-    public void testEmpPermission() {
-        assertFalse("EMP 不应该允许未登录用户", PermissionLevel.EMP.isAllowed(null));
-        assertFalse("EMP 不应该允许 CUSTOMER", PermissionLevel.EMP.isAllowed(UserType.CUSTOMER));
-        assertTrue("EMP 应该允许 ENTERPRISE", PermissionLevel.EMP.isAllowed(UserType.ENTERPRISE));
-        assertTrue("EMP 应该允许 PLATFORM", PermissionLevel.EMP.isAllowed(UserType.PLATFORM));
+    public void testStaffPermission() {
+        assertFalse("STAFF 不应该允许未登录用户", PermissionLevel.STAFF.isAllowed((UserType) null));
+        assertFalse("STAFF 不应该允许 CUSTOMER", PermissionLevel.STAFF.isAllowed(UserType.CUSTOMER));
+        assertTrue("STAFF 应该允许 STAFF", PermissionLevel.STAFF.isAllowed(UserType.STAFF));
     }
 
+    // ==================== UserInfo 维度（商户判定） ====================
+
     /**
-     * 测试 ENTERPRISE 权限 - 仅企业员工可以访问
+     * 测试 MERCHANT 权限 - 仅商户员工（merchantId 非空）可以访问
      */
     @Test
-    public void testEnterprisePermission() {
-        assertFalse("ENTERPRISE 不应该允许未登录用户", PermissionLevel.ENTERPRISE.isAllowed(null));
-        assertFalse("ENTERPRISE 不应该允许 CUSTOMER", PermissionLevel.ENTERPRISE.isAllowed(UserType.CUSTOMER));
-        assertTrue("ENTERPRISE 应该允许 ENTERPRISE", PermissionLevel.ENTERPRISE.isAllowed(UserType.ENTERPRISE));
-        assertFalse("ENTERPRISE 不应该允许 PLATFORM", PermissionLevel.ENTERPRISE.isAllowed(UserType.PLATFORM));
+    public void testMerchantPermission() {
+        UserInfo platformStaff = UserInfo.builder()
+                .userId(1L).userType(UserType.STAFF.getValue()).merchantId(null).build();
+        UserInfo merchantStaff = UserInfo.builder()
+                .userId(2L).userType(UserType.STAFF.getValue()).merchantId(10L).build();
+        UserInfo customer = UserInfo.builder()
+                .userId(3L).userType(UserType.CUSTOMER.getValue()).build();
+
+        assertTrue("MERCHANT 应该允许商户员工", PermissionLevel.MERCHANT.isAllowed(merchantStaff));
+        assertFalse("MERCHANT 不应该允许平台员工", PermissionLevel.MERCHANT.isAllowed(platformStaff));
+        assertFalse("MERCHANT 不应该允许顾客", PermissionLevel.MERCHANT.isAllowed(customer));
+        assertFalse("MERCHANT 不应该允许未登录用户", PermissionLevel.MERCHANT.isAllowed((UserInfo) null));
     }
 
     /**
-     * 测试 PLATFORM 权限 - 仅平台管理员可以访问
+     * 测试 STAFF 权限在 UserInfo 维度下依然只判身份类型，不看商户
      */
     @Test
-    public void testPlatformPermission() {
-        assertFalse("PLATFORM 不应该允许未登录用户", PermissionLevel.PLATFORM.isAllowed(null));
-        assertFalse("PLATFORM 不应该允许 CUSTOMER", PermissionLevel.PLATFORM.isAllowed(UserType.CUSTOMER));
-        assertFalse("PLATFORM 不应该允许 ENTERPRISE", PermissionLevel.PLATFORM.isAllowed(UserType.ENTERPRISE));
-        assertTrue("PLATFORM 应该允许 PLATFORM", PermissionLevel.PLATFORM.isAllowed(UserType.PLATFORM));
+    public void testStaffPermissionWithUserInfo() {
+        UserInfo platformStaff = UserInfo.builder()
+                .userId(1L).userType(UserType.STAFF.getValue()).merchantId(null).build();
+        assertTrue("STAFF 应该允许平台员工", PermissionLevel.STAFF.isAllowed(platformStaff));
     }
 
+    // ==================== 静态方法 ====================
+
     /**
-     * 测试静态方法 hasPermission - 满足任一权限级别即可
+     * 测试 hasPermission - 满足任一权限级别即可
      */
     @Test
     public void testHasPermissionWithSet() {
-        // 场景1: 要求 EMP 或 PLATFORM 权限，ENTERPRISE 用户应该可以通过
-        Set<PermissionLevel> empOrPlatform = Set.of(PermissionLevel.EMP, PermissionLevel.PLATFORM);
-        assertTrue("ENTERPRISE 应该有 EMP 或 PLATFORM 权限",
-                PermissionLevel.hasPermission(empOrPlatform, com.youyu.framework.context.UserType.ENTERPRISE));
+        UserInfo staff = UserInfo.builder()
+                .userId(1L).userType(UserType.STAFF.getValue()).merchantId(10L).build();
+        UserInfo customer = UserInfo.builder()
+                .userId(2L).userType(UserType.CUSTOMER.getValue()).build();
 
-        // 场景2: 要求 EMP 或 PLATFORM 权限，CUSTOMER 用户应该不能通过
-        assertFalse("CUSTOMER 不应该有 EMP 或 PLATFORM 权限",
-                PermissionLevel.hasPermission(empOrPlatform, com.youyu.framework.context.UserType.CUSTOMER));
+        // 场景1: 要求 STAFF 权限，商户员工应该可以通过
+        Set<PermissionLevel> staffOnly = Set.of(PermissionLevel.STAFF);
+        assertTrue("商户员工应该有 STAFF 权限", PermissionLevel.hasPermission(staffOnly, staff));
 
-        // 场景3: 要求 CUSTOMER 权限，CUSTOMER 用户可以通过
-        Set<PermissionLevel> customerOnly = Set.of(PermissionLevel.CUSTOMER);
-        assertTrue("CUSTOMER 应该有 CUSTOMER 权限",
-                PermissionLevel.hasPermission(customerOnly, com.youyu.framework.context.UserType.CUSTOMER));
+        // 场景2: 要求 STAFF 权限，顾客应该不能通过
+        assertFalse("顾客不应该有 STAFF 权限", PermissionLevel.hasPermission(staffOnly, customer));
 
-        // 场景4: 未登录用户只能访问 NONE
-        Set<PermissionLevel> loginRequired = Set.of(PermissionLevel.LOGIN);
+        // 场景3: 要求 MERCHANT 权限，商户员工可以通过，平台员工不可以
+        Set<PermissionLevel> merchantOnly = Set.of(PermissionLevel.MERCHANT);
+        assertTrue("商户员工应该有 MERCHANT 权限", PermissionLevel.hasPermission(merchantOnly, staff));
+
+        UserInfo platformStaff = UserInfo.builder()
+                .userId(3L).userType(UserType.STAFF.getValue()).merchantId(null).build();
+        assertFalse("平台员工不应该有 MERCHANT 权限", PermissionLevel.hasPermission(merchantOnly, platformStaff));
+
+        // 场景4: 要求 STAFF 或 MERCHANT，两者都可接受
+        Set<PermissionLevel> staffOrMerchant = Set.of(PermissionLevel.STAFF, PermissionLevel.MERCHANT);
+        assertTrue("平台员工应该有 STAFF 权限", PermissionLevel.hasPermission(staffOrMerchant, platformStaff));
+
+        // 场景5: 未登录用户只能访问 NONE
         assertFalse("未登录用户不应该有 LOGIN 权限",
-                PermissionLevel.hasPermission(loginRequired, null));
-
-        Set<PermissionLevel> noneRequired = Set.of(PermissionLevel.NONE);
+                PermissionLevel.hasPermission(Set.of(PermissionLevel.LOGIN), null));
         assertTrue("未登录用户应该有 NONE 权限",
-                PermissionLevel.hasPermission(noneRequired, null));
+                PermissionLevel.hasPermission(Set.of(PermissionLevel.NONE), null));
     }
+
+    // ==================== fromCode ====================
 
     /**
      * 测试 fromCode 方法
@@ -115,13 +133,12 @@ public class PermissionLevelTest {
         assertEquals("应该解析 NONE", PermissionLevel.NONE, PermissionLevel.fromCode("none"));
         assertEquals("应该解析 LOGIN", PermissionLevel.LOGIN, PermissionLevel.fromCode("login"));
         assertEquals("应该解析 CUSTOMER", PermissionLevel.CUSTOMER, PermissionLevel.fromCode("customer"));
-        assertEquals("应该解析 EMP", PermissionLevel.EMP, PermissionLevel.fromCode("emp"));
-        assertEquals("应该解析 ENTERPRISE", PermissionLevel.ENTERPRISE, PermissionLevel.fromCode("enterprise"));
-        assertEquals("应该解析 PLATFORM", PermissionLevel.PLATFORM, PermissionLevel.fromCode("platform"));
+        assertEquals("应该解析 STAFF", PermissionLevel.STAFF, PermissionLevel.fromCode("staff"));
+        assertEquals("应该解析 MERCHANT", PermissionLevel.MERCHANT, PermissionLevel.fromCode("merchant"));
 
         // 大小写不敏感
-        assertEquals("应该忽略大小写", PermissionLevel.PLATFORM, PermissionLevel.fromCode("PLATFORM"));
-        assertEquals("应该忽略大小写", PermissionLevel.EMP, PermissionLevel.fromCode("Emp"));
+        assertEquals("应该忽略大小写", PermissionLevel.STAFF, PermissionLevel.fromCode("STAFF"));
+        assertEquals("应该忽略大小写", PermissionLevel.MERCHANT, PermissionLevel.fromCode("Merchant"));
 
         // 无效值返回 NONE
         assertEquals("无效值应该返回 NONE", PermissionLevel.NONE, PermissionLevel.fromCode(null));
@@ -137,8 +154,7 @@ public class PermissionLevelTest {
         assertEquals("NONE level 应该是 0", 0, PermissionLevel.NONE.getLevel());
         assertEquals("LOGIN level 应该是 1", 1, PermissionLevel.LOGIN.getLevel());
         assertEquals("CUSTOMER level 应该是 2", 2, PermissionLevel.CUSTOMER.getLevel());
-        assertEquals("EMP level 应该是 3", 3, PermissionLevel.EMP.getLevel());
-        assertEquals("ENTERPRISE level 应该是 4", 4, PermissionLevel.ENTERPRISE.getLevel());
-        assertEquals("PLATFORM level 应该是 5", 5, PermissionLevel.PLATFORM.getLevel());
+        assertEquals("STAFF level 应该是 3", 3, PermissionLevel.STAFF.getLevel());
+        assertEquals("MERCHANT level 应该是 4", 4, PermissionLevel.MERCHANT.getLevel());
     }
 }

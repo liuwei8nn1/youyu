@@ -15,6 +15,12 @@
     <description>YouYu AI Service Implementation - DDD Domain Logic</description>
 
     <dependencies>
+        <!-- Auth Service SDK（@Permission 切面 + AuthServiceClient 权限判定） -->
+        <!-- 不引这个依赖，方法上的 @Permission 就是纯装饰、一行都不执行 -->
+        <dependency>
+            <groupId>com.youyu</groupId>
+            <artifactId>youyu-auth-sdk</artifactId>
+        </dependency>
         <!-- AI Service API -->
         <dependency>
             <groupId>com.youyu</groupId>
@@ -74,6 +80,16 @@
         <dependency>
             <groupId>org.springframework.ai</groupId>
             <artifactId>spring-ai-starter-model-openai</artifactId>
+            <exclusions>
+                <!-- 排除 log4j-to-slf4j：spring-ai starter 经 spring-boot-starter 传递引入，
+                     与本项目统一的 log4j2 实现（log4j-slf4j2-impl）冲突，
+                     会让 LogManager 静态初始化抛 ExceptionInInitializerError。
+                     本服务的 *-bootstrap 已同样排除。 -->
+                <exclusion>
+                    <groupId>org.apache.logging.log4j</groupId>
+                    <artifactId>log4j-to-slf4j</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
 
         <!-- Spring AI Alibaba DashScope (通义千问) -->

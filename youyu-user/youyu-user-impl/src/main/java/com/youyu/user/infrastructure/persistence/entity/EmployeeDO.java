@@ -9,11 +9,12 @@ import java.io.Serializable;
 import java.time.LocalDateTime;
 
 /**
- * 企业员工资料数据对象
+ * 员工资料数据对象
+ * <p>平台员工与商户员工同表，用 merchantId 区分（null = 平台员工）
  */
 @Data
-@TableName("employee")
-public class EmployeeDO extends LogicDeleteBaseDO {
+@TableName("yy_employee")
+public class EmployeeDO extends LogicDeleteBaseDO implements MerchantScoped {
 
     @Serial
     private static final long serialVersionUID = 1L;
@@ -23,6 +24,16 @@ public class EmployeeDO extends LogicDeleteBaseDO {
      * 关联user_identity.id（Auth领域主键，用于授权）
      */
     private Long identityId;
+
+    /**
+     * 所属商户ID（null = 平台员工）
+     */
+    private Long merchantId;
+
+    /**
+     * 是否商户主账号
+     */
+    private Boolean isOwner;
 
     /**
      * 用户名

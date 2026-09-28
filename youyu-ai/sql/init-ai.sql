@@ -7,7 +7,7 @@ CREATE DATABASE IF NOT EXISTS `youyu_ai` DEFAULT CHARACTER SET utf8mb4 COLLATE u
 USE `youyu_ai`;
 
 -- AI 调用记录表
-CREATE TABLE IF NOT EXISTS `ai_call_record` (
+CREATE TABLE IF NOT EXISTS `yy_ai_call_record` (
     `id` BIGINT NOT NULL COMMENT '主键ID',
     `user_id` BIGINT DEFAULT NULL COMMENT '用户ID',
     `call_type` VARCHAR(50) NOT NULL COMMENT '调用类型: polish-润色, generate-生成',
@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS `ai_call_record` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='AI 调用记录表';
 
 -- AI 使用统计表
-CREATE TABLE IF NOT EXISTS `ai_usage_stats` (
+CREATE TABLE IF NOT EXISTS `yy_ai_usage_stats` (
     `id` BIGINT NOT NULL COMMENT '主键ID',
     `user_id` BIGINT DEFAULT NULL COMMENT '用户ID',
     `stat_date` DATE NOT NULL COMMENT '统计日期',

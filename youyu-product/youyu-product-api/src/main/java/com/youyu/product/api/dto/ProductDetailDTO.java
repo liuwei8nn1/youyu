@@ -27,6 +27,14 @@ public class ProductDetailDTO implements Serializable {
     private Long productId;
 
     /**
+     * 所属商户ID
+     * <p>
+     * 一商品一商户。下单时 order-service 从这里继承商户归属，
+     * 因为顾客本身不属于任何商户，不能从登录上下文拿。
+     */
+    private Long merchantId;
+
+    /**
      * 商品名称
      */
     private String productName;

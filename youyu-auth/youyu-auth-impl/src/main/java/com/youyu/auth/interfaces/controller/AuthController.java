@@ -145,7 +145,7 @@ public class AuthController {
      * @return true=在线，false=离线
      */
     @GetMapping("checkPresence")
-    @Permission(Permission.EMP)
+    @Permission(Permission.STAFF)
     public Result<Boolean> checkPresence(@RequestParam Long userId,
                                          @RequestParam Integer userType) {
         try {
@@ -165,7 +165,7 @@ public class AuthController {
      * @return 最后活跃时间戳（毫秒），null表示离线
      */
     @GetMapping("getLastActiveTime")
-    @Permission(Permission.EMP)
+    @Permission(Permission.STAFF)
     public Result<Long> getLastActiveTime(@RequestParam Long userId,
                                           @RequestParam Integer userType) {
         try {
@@ -185,7 +185,7 @@ public class AuthController {
      * @return 最后活跃信息，null表示离线
      */
     @GetMapping("getPresenceInfo")
-    @Permission(Permission.EMP)
+    @Permission(Permission.STAFF)
     public Result<AuthRedisService.PresenceInfo> getPresenceInfo(@RequestParam Long userId,
                                                                  @RequestParam Integer userType) {
         try {

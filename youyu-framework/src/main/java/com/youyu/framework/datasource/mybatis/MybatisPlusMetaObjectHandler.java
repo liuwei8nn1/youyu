@@ -3,6 +3,7 @@ package com.youyu.framework.datasource.mybatis;
 import java.time.LocalDateTime;
 
 import com.baomidou.mybatisplus.core.handlers.MetaObjectHandler;
+import com.youyu.framework.context.UserContextHolder;
 import org.apache.ibatis.reflection.MetaObject;
 import org.springframework.stereotype.Component;
 
@@ -26,6 +27,11 @@ public class MybatisPlusMetaObjectHandler implements MetaObjectHandler {
         if (metaObject.getValue("updateTime") == null) {
             this.strictInsertFill(metaObject, "updateTime", LocalDateTime.class, LocalDateTime.now());
         }
+        final Long userId = UserContextHolder.getUserId();
+        if (userId != null) {
+            this.strictInsertFill(metaObject, "createBy", Long.class, userId);
+            this.strictInsertFill(metaObject, "updateBy", Long.class, userId);
+        }
     }
 
     /**
@@ -35,5 +41,9 @@ public class MybatisPlusMetaObjectHandler implements MetaObjectHandler {
     public void updateFill(MetaObject metaObject) {
         // 更新时自动填充 updateTime
         this.strictUpdateFill(metaObject, "updateTime", LocalDateTime.class, LocalDateTime.now());
+        final Long userId = UserContextHolder.getUserId();
+        if (userId != null) {
+            this.strictUpdateFill(metaObject, "updateBy", Long.class, userId);
+        }
     }
 }

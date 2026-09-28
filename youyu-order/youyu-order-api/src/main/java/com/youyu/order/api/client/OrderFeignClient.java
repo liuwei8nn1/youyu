@@ -15,7 +15,17 @@ import org.springframework.web.bind.annotation.RequestBody;
  *  * - 如果配置了 service.url.order-service: 直接使用该 URL(K8s 环境,负载均衡由 K8s 处理)
  *  * - 如果未配置 service.url.order-service: 使用 name 从注册中心查找(传统微服务架构,客户端负载均衡)
  */
-@FeignClient(name = "order-service", path = "/api/order", url = "${service.url.order-service:}")
+/**
+ * 订单服务 Feign 客户端（服务间调用）
+ * <p>
+ * <b>path 必须是 Controller 的短路径</b>，不是网关对外路径。Feign 走
+ * {@code service.url.order-service}（服务发现/直连），<b>不经过网关</b>，
+ * 因此不适用网关的 {@code StripPrefix} 剥离规则。
+ * <p>
+ * 原为 {@code /api/order}，与 {@code OrderController} 的实际路径不匹配，调用必然 404。
+ * Controller 已统一为短路径 {@code /orders}，此处对齐。
+ */
+@FeignClient(name = "order-service", path = "/orders", url = "${service.url.order-service:}")
 public interface OrderFeignClient {
 
     /**

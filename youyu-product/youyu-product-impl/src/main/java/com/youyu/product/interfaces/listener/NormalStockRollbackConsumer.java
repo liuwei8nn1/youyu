@@ -1,6 +1,7 @@
 package com.youyu.product.interfaces.listener;
 
 import com.alibaba.fastjson2.JSON;
+import com.youyu.framework.context.MerchantContextHolder;
 import com.youyu.framework.mq.core.annotation.MqConsumer;
 import com.youyu.framework.mq.core.annotation.MqHandler;
 import com.youyu.order.api.dto.NormalStockRollbackMessage;
@@ -29,6 +30,13 @@ public class NormalStockRollbackConsumer {
     public void handle(String message) {
         log.info("收到普通订单库存回滚消息，message: {}", message);
 
+        // MQ 消费线程没有登录上下文（UserContextHolder 为 UserInfo.EMPTY）。
+        // 库存回滚是按 productId 定位的系统级补偿操作，显式声明平台作用域
+        // 以通过 MerchantScopedRepositoryImpl 的 fail closed 校验。
+        MerchantContextHolder.runAsPlatform(() -> doHandle(message));
+    }
+
+    private void doHandle(String message) {
         // 1. 解析消息
         NormalStockRollbackMessage rollbackMessage = JSON.parseObject(message, NormalStockRollbackMessage.class);
 

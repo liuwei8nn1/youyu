@@ -1,8 +1,6 @@
 package com.youyu.gateway.filter;
 
 import com.youyu.auth.api.model.PermissionLevel;
-import com.youyu.framework.context.UserType;
-import com.youyu.common.util.CollectionUtil;
 import com.youyu.common.util.StringUtil;
 import com.youyu.common.constant.BaseI18nKey;
 import com.youyu.framework.context.I18N;
@@ -21,7 +19,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -42,15 +42,28 @@ import static com.youyu.framework.context.UserInfo.JWT_USERINFO;
  * filters:
  *   - name: PermissionFilter
  *     args:
- *       requiredUserType: LOGIN        # 只需登录
- *       # requiredUserType: ADMIN      # 需要管理员
- *       # requiredUserType: ADMIN,EMP  # 管理员或员工
+ *       requiredUserType: LOGIN           # 只需登录（顾客或员工）
+ *       # requiredUserType: STAFF         # 员工（平台员工 + 商户员工）
+ *       # requiredUserType: CUSTOMER      # 仅外部顾客
+ *       # requiredUserType: CUSTOMER,STAFF  # 顾客或员工
  * </pre>
+ * <p>
+ * <b>可选值就是 {@link PermissionLevel} 枚举名，不多不少</b>：
+ * {@code NONE} / {@code LOGIN} / {@code CUSTOMER} / {@code STAFF} / {@code MERCHANT}。
+ * 大小写不敏感，支持逗号分隔多值。
  * <p>
  * 注意：
  * - 如果不配置 requiredUserType 或配置为空，表示无需权限，直接放行
+ * - <b>拼错会阻止网关启动</b>：无法识别的值直接抛 {@link IllegalArgumentException}，
+ *   而不是在启动期静默降级为「不鉴权」——那样等于整条路由裸奔。
+ *   改完路由配置后务必重启网关确认。
  * - 如果配置了权限要求但 userInfo 为 null（未登录），返回 401
  * - 如果已登录但用户类型不满足要求，返回 403
+ * - {@code MERCHANT} 与 {@code STAFF} 的用户类型集合都是 {@code Set.of(STAFF)}，
+ *   但**并不等价**：{@code MERCHANT} 额外要求 {@code merchantId != null}
+ *   （见 {@code PermissionLevel#isAllowed(UserInfo)}），因此网关层能区分
+ *   平台员工（merchantId 为空）与商户员工。merchantId 来自 JWT claims，
+ *   由 {@code JwtFilter} 透传进 {@code UserInfo}。
  */
 @Component
 public class PermissionFilter extends AbstractGatewayFilterFactory<PermissionFilter.Config> {
@@ -82,9 +95,8 @@ public class PermissionFilter extends AbstractGatewayFilterFactory<PermissionFil
 
 			UserInfo userInfo = (UserInfo) userInfoObj;
 			
-			// 检查用户类型权限
-			UserType userType = UserType.of(userInfo.getUserType());
-			boolean hasPermission = PermissionLevel.hasPermission(requiredLevels, userType);
+			// 检查用户权限（MERCHANT 级别需要 merchantId，故传整个 UserInfo）
+			boolean hasPermission = PermissionLevel.hasPermission(requiredLevels, userInfo);
 			
 			if (!hasPermission) {
 				// 权限不足
@@ -138,13 +150,17 @@ public class PermissionFilter extends AbstractGatewayFilterFactory<PermissionFil
 		 * 要求的权限级别，支持以下值：
 		 * - "" 或 "NONE": 无需权限，直接放行
 		 * - "LOGIN": 只需登录即可
-		 * - "USER": 仅普通用户
-		 * - "EMP": 仅员工
-		 * - "ADMIN": 仅管理员
+		 * - "CUSTOMER": 仅顾客
+		 * - "STAFF": 仅员工（平台员工 + 商户员工）
+		 * - "MERCHANT": 仅商户员工（merchantId 非空）
 		 * <p>
 		 * 支持逗号分隔多个权限，满足其一即可，例如：
-		 * - "ADMIN,EMP": 管理员或员工都可以访问
-		 * - "USER,EMP,ADMIN": 所有登录用户都可以访问
+		 * - "MERCHANT,STAFF": 员工都可以访问
+		 * - "CUSTOMER,STAFF": 所有登录用户都可以访问
+		 * <p>
+		 * <b>注意</b>：未识别的取值会抛 {@link IllegalArgumentException}，
+		 * 从而<b>阻止网关启动</b>。这是有意的 fail-fast —— 拼错成 NONE 意味着整条路由裸奔，
+		 * 远不如启动失败安全。改完路由配置后务必重启网关确认。
 		 */
 		private String requiredUserType = "";
 		
@@ -174,6 +190,7 @@ public class PermissionFilter extends AbstractGatewayFilterFactory<PermissionFil
 		 * 解析权限配置（使用高性能的 StringUtil.splitAsStringList）
 		 * 
 		 * @return 权限级别列表
+		 * @throws IllegalArgumentException 配置了非法的权限级别时
 		 */
 		private Set<PermissionLevel> parseRequiredLevels() {
 			if (requiredUserType == null || requiredUserType.trim().isEmpty()) {
@@ -185,7 +202,22 @@ public class PermissionFilter extends AbstractGatewayFilterFactory<PermissionFil
 			if (parts.isEmpty()) {
 				return Collections.emptySet();
 			}
-			return CollectionUtil.toSet(parts, PermissionLevel::fromCode);
+			Set<PermissionLevel> levels = new HashSet<>(parts.size());
+			for (String part : parts) {
+				String name = part.trim();
+				if (name.isEmpty()) {
+					continue;
+				}
+				// 拼错的权限级别若静默降级为 NONE，等于整条路由不鉴权。
+				// 这属于严重配置错误，必须在启动时立即失败，而不是带病上线。
+				levels.add(Arrays.stream(PermissionLevel.values())
+						.filter(level -> level.name().equalsIgnoreCase(name))
+						.findFirst()
+						.orElseThrow(() -> new IllegalArgumentException(
+								"非法的权限级别 requiredUserType: '" + name + "'，可选值: "
+										+ Arrays.toString(PermissionLevel.values()))));
+			}
+			return levels;
 		}
 	}
 }

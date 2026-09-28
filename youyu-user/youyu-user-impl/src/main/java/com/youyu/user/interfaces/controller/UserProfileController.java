@@ -11,8 +11,21 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
+/**
+ * 用户资料与收货地址（对外）
+ * <p>
+ * 路径为短路径 {@code /profile}，对外访问入口是 {@code /api/user/profile/**}
+ * （网关 {@code user-service} 路由 {@code Path=/api/user/**} + {@code StripPrefix=2}）。
+ * <p>
+ * 原为 {@code /api/user/profile}，与网关的 StripPrefix 规则冲突：外部请求
+ * {@code /api/user/profile/1} 剥掉 {@code api/user} 后下游收到 {@code /profile/1}，
+ * 与原类路径 {@code /api/user} 拼不上，实际 404。已统一到短路径约定。
+ * <p>
+ * 服务间调用请走 {@code /internal/user/**}（见
+ * {@code interfaces.controller.internal.UserInternalController}）。
+ */
 @RestController
-@RequestMapping("/api/user")
+@RequestMapping("/profile")
 @RequiredArgsConstructor
 public class UserProfileController {
 
@@ -21,7 +34,7 @@ public class UserProfileController {
     /**
      * 获取用户资料
      */
-    @GetMapping("/profile/{userId}")
+    @GetMapping("/{userId}")
     public Result<UserProfileVO> getUserProfile(@PathVariable Long userId) {
         Optional<UserProfileVO> profile = userProfileApplicationService.getUserProfile(userId);
         return profile.map(Result::success)
@@ -31,7 +44,7 @@ public class UserProfileController {
     /**
      * 保存或更新用户资料
      */
-    @PostMapping("/profile")
+    @PostMapping
     public Result<Void> saveOrUpdateUserProfile(
             @RequestParam(value = "userId") Long userId,
             @RequestParam(value = "nickname", required = false) String nickname,
