@@ -12,14 +12,17 @@ import org.jspecify.annotations.Nullable;
  * <p>
  * 提供从 HTTP 请求中提取用户信息并自动设置到 UserContextHolder 的功能
  * <p>
- * 网关需要在转发请求时添加以下请求头：
+ * 网关需要在转发请求时添加以下请求头。
+ * <b>注意：除 X-User-Id 外，其余都是「值非 null 才写」，所以「header 缺失」= 「该字段为 null」</b>
+ * （最典型的是 X-Merchant-Id，顾客与平台员工都没有）：
  * <ul>
  *   <li>X-User-Id: 用户ID</li>
  *   <li>X-User-Sid: 用户身份ID（yy_user_identity.id）</li>
  *   <li>X-User-Name: 用户名</li>
  *   <li>X-User-Type: 用户类型（customer/staff）</li>
  *   <li>X-User-Roles: 角色列表（逗号分隔）</li>
- *   <li>X-Merchant-Id: 所属商户ID（平台员工为空）</li>
+ *   <li>X-Merchant-Id: 所属商户ID。<b>平台员工与顾客没有这个 header</b>，
+ *       解析结果为 null，语义是「不受商户数据边界约束」</li>
  *   <li>X-Is-Owner: 是否商户主账号（true/false）</li>
  *   <li>X-Device-Id: 设备ID</li>
  *   <li>Yy-RootTrace-Id: 链路追踪ID</li>
@@ -90,6 +93,24 @@ public class UserContextUtils {
 
     /**
      * 从 HTTP 请求中提取用户信息（不设置到 ThreadLocal）
+     * <p>
+     * <b>「缺失的请求头」与「值为 null」在这套体系里是同一件事</b>：网关
+     * {@code JwtFilter} 只在值非 null 时才写入对应 header，所以「没有这个 header」
+     * 就等于「这个字段是 null」。因此下面每个可选字段都必须用
+     * {@link NumberUtil} 的<b>可空重载</b>解析：
+     * <ul>
+     *   <li>{@code merchantId}：顾客与平台员工天然为 null（他们不属于任何商户），
+     *       网关不会写 {@code X-Merchant-Id} → <b>这是最常缺失的一个</b></li>
+     *   <li>{@code deviceId} / {@code sid} / {@code userType}：老 Token 或非登录态
+     *       来源的调用都可能缺失</li>
+     * </ul>
+     * <p>
+     * <b>绝不能用 {@code NumberUtil.getLong(Object)} / {@code getInt(Object)} 单参重载</b>
+     * —— 那两个重载没有 null 保护，内部是 {@code value instanceof Number ? ... : value.toString()}，
+     * 传 null 会直接 {@code NullPointerException}。本方法是 {@code GlobalLogFilter} 在
+     * 每个请求的最前面调用的，一旦 NPE 就是整条链路 500，且只对「经网关 + 顾客/平台员工
+     * token」的请求触发（Feign 内部调用不带 {@code X-User-Id}，在下面 early return 了），
+     * 很容易漏测。
      *
      * @param request HTTP 请求
      * @return 用户信息对象，如果请求为空或缺少用户ID则返回空的 UserInfo {@link UserInfo#EMPTY}
@@ -105,13 +126,15 @@ public class UserContextUtils {
             return UserInfo.EMPTY;
         }
 
+        // userId 上面已保证非空，用单参重载安全；其余字段一律用可空重载
         Long userId = NumberUtil.getLong(userIdStr);
-        Long sid = NumberUtil.getLong(request.getHeader(SID_HEADER));
+        Long sid = NumberUtil.getLong(request.getHeader(SID_HEADER), (Long) null);
         String username = request.getHeader(USER_NAME_HEADER);
-        Integer userType = NumberUtil.getInt(request.getHeader(USER_TYPE_HEADER));
+        Integer userType = NumberUtil.getInteger(request.getHeader(USER_TYPE_HEADER), null);
         String roles = request.getHeader(USER_ROLES_HEADER);
-        Long deviceId = NumberUtil.getLong(request.getHeader(DEVICE_ID_HEADER));
-        Long merchantId = NumberUtil.getLong(request.getHeader(MERCHANT_ID_HEADER));
+        Long deviceId = NumberUtil.getLong(request.getHeader(DEVICE_ID_HEADER), (Long) null);
+        // null = 平台员工 / 顾客（不受商户数据边界约束），见 UserInfo#isPlatformStaff
+        Long merchantId = NumberUtil.getLong(request.getHeader(MERCHANT_ID_HEADER), (Long) null);
         Boolean isOwner = Boolean.parseBoolean(request.getHeader(IS_OWNER_HEADER));
 
         return UserInfo.builder()

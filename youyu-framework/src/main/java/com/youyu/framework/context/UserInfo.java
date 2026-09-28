@@ -10,19 +10,37 @@ import lombok.*;
 /**
  * 用户上下文信息
  * <p>
- * 从网关传递的请求头中提取的用户信息
+ * 从网关传递的请求头中提取的用户信息。
+ * <p>
+ * <b>本类刻意做成不可变</b>（只留 getter，没有 setter），原因有二：
+ * <ol>
+ *   <li>{@link #EMPTY} 是<b>全局共享的单例</b>，任何一处 {@code UserInfo.EMPTY.setMerchantId(x)}
+ *       都会让之后所有「未登录」请求都带上这个商户 —— 于是
+ *       {@code MerchantScopedRepositoryImpl} 的 {@code merchant_id} 边界被整体绕过，
+ *       且污染范围是整个进程、跨请求、跨用户</li>
+ *   <li>它承载的是<b>鉴权与数据边界</b>（{@link #isPlatformStaff()} /
+ *       {@link #isMerchantStaff()} 直接决定能看到哪些数据），可变的身份对象
+ *       天然不该存在于这个位置</li>
+ * </ol>
+ * 需要构造请用 {@link #builder()}。
+ * <p>
+ * {@code merchantId} 语义：{@code null} = 平台员工 / 顾客（不受商户边界约束），
+ * 非 null = 该商户员工。
  */
-@Data
+@Getter
 @Builder
-@NoArgsConstructor
 @AllArgsConstructor
+@ToString
+@EqualsAndHashCode
 public class UserInfo implements Serializable {
 
     @Serial
     private static final long serialVersionUID = 1L;
 
-    public static final UserInfo EMPTY = new UserInfo();
-    public static final List<String> emptyRoles = Collections.emptyList();
+    /** 未登录用户的单例。全局共享且不可变，放心引用 */
+    public static final UserInfo EMPTY = UserInfo.builder().build();
+
+    private static final List<String> EMPTY_ROLES = Collections.emptyList();
 
     public static final String JWT_USERINFO = "userInfo";
     public static final String JWT_SID = "sid";  // 用户身份ID (yy_user_identity.id)
@@ -39,41 +57,49 @@ public class UserInfo implements Serializable {
      * <p>
      * Auth 领域的主键，用于授权相关查询
      */
-    private Long sid;
+    private final Long sid;
 
     /** 用户ID */
-    private Long userId;
+    private final Long userId;
 
     /** 用户名 */
-    private String username;
+    private final String username;
 
     /**
      * 用户类型
      * @see com.youyu.framework.context.UserType
      */
-    private Integer userType;
+    private final Integer userType;
 
     /**
      * 所属商户ID
      * <p>null 表示平台员工（不受商户数据边界约束，可见全平台数据）
      * <p>非 null 表示该商户的员工，B 端数据查询必须限定在此商户内
      */
-    private Long merchantId;
+    private final Long merchantId;
 
     /**
      * 是否商户主账号
      * <p>主账号拥有所属商户的全部数据权限，且不可被删除（避免商户把自己锁死）
      */
-    private Boolean isOwner;
+    private final Boolean isOwner;
 
     /** 角色列表（逗号分隔） */
-    private String roles;
+    private final String roles;
 
+    /**
+     * {@link #roles} 拆分成列表后的结果，按需计算一次
+     * <p>
+     * 唯一的可变成员，但它只是 {@link #roles} 的派生缓存，
+     * 所以必须排除在 {@code equals}/{@code hashCode}/{@code toString} 之外，
+     * 否则「先调过 getRoleList() 再比较」会得到不同结果。
+     */
+    @EqualsAndHashCode.Exclude
+    @ToString.Exclude
     private transient List<String> roleList;
 
     /** 设备id */
-    private Long deviceId;
-    
+    private final Long deviceId;
 
     /** 判断是否为空（userId 为 null 表示未登录）*/
     public boolean isEmpty() {
@@ -89,9 +115,9 @@ public class UserInfo implements Serializable {
     @NonNull
     public List<String> getRoleList() {
         if (roleList == null) {
-            if(StringUtil.isEmpty(roles)){
-                roleList = emptyRoles;
-            }else {
+            if (StringUtil.isEmpty(roles)) {
+                roleList = EMPTY_ROLES;
+            } else {
 	            roleList = StringUtil.splitAsStringList(roles);
             }
         }

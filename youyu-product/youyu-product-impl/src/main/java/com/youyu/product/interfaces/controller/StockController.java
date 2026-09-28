@@ -1,5 +1,6 @@
 package com.youyu.product.interfaces.controller;
 
+import com.youyu.auth.api.model.Permission;
 import com.youyu.common.model.Result;
 import com.youyu.product.application.service.ProductApplicationService;
 import lombok.RequiredArgsConstructor;
@@ -14,6 +15,7 @@ public class StockController {
 
     private final ProductApplicationService productApplicationService;
 
+    @Permission(Permission.STAFF)
     @PostMapping("/init")
     public Result<Void> initStock(@RequestParam Long productId, @RequestParam Long stock) {
         try {
@@ -25,6 +27,7 @@ public class StockController {
         }
     }
 
+    @Permission(Permission.LOGIN)
     @GetMapping("/{productId}")
     public Result<Long> getStock(@PathVariable Long productId) {
         try {

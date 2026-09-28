@@ -1,0 +1,196 @@
+package com.youyu.order.application.service;
+
+import com.youyu.common.exception.DomainException;
+import com.youyu.framework.context.UserContextHolder;
+import com.youyu.framework.context.UserInfo;
+import com.youyu.framework.context.UserType;
+import com.youyu.order.domain.model.Order;
+import com.youyu.order.domain.repository.OrderRepository;
+import com.youyu.order.domain.service.OrderDomainService;
+import com.youyu.order.infrastructure.messaging.NormalStockRollbackMessageProducer;
+import com.youyu.order.infrastructure.messaging.OrderTimeoutMessageProducer;
+import com.youyu.order.infrastructure.messaging.SeckillStockRollbackMessageProducer;
+import com.youyu.order.domain.repository.ProductRepository;
+import com.youyu.order.domain.repository.UserRepository;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.junit.jupiter.MockitoSettings;
+import org.mockito.quality.Strictness;
+
+import java.math.BigDecimal;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.when;
+
+/**
+ * {@code OrderApplicationService} 订单可见范围判定的测试。
+ * <p>
+ * 顾客查别人的订单曾完全无拦截，遍历 {@code /api/orders/{id}} 能拉出全平台订单
+ * （含收货人姓名、电话、详细地址）。{@code @Permission} 只管身份级准入，挡不住这个。
+ */
+@ExtendWith(MockitoExtension.class)
+@MockitoSettings(strictness = Strictness.LENIENT)
+class OrderApplicationServiceVisibilityTest {
+
+    private static final Long ORDER_ID = 9001L;
+    private static final Long ORDER_USER_ID = 1001L;
+    private static final Long ORDER_MERCHANT_ID = 2001L;
+
+    @Mock
+    private OrderRepository orderRepository;
+    @Mock
+    private OrderDomainService orderDomainService;
+    @Mock
+    private OrderTimeoutMessageProducer orderTimeoutMessageProducer;
+    @Mock
+    private NormalStockRollbackMessageProducer normalStockRollbackMessageProducer;
+    @Mock
+    private SeckillStockRollbackMessageProducer seckillStockRollbackMessageProducer;
+    @Mock
+    private UserRepository userRepository;
+    @Mock
+    private ProductRepository productRepository;
+
+    @InjectMocks
+    private OrderApplicationService orderApplicationService;
+
+    @AfterEach
+    void clearContext() {
+        UserContextHolder.clear();
+    }
+
+    private static Order orderOf(Long userId, Long merchantId) {
+        Order order = Order.createNormalOrder(userId, 5001L, merchantId, 1,
+                new BigDecimal("10.00"), null);
+        order.setId(ORDER_ID);
+        return order;
+    }
+
+    private void givenOrder(Order order) {
+        when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(order));
+    }
+
+    private static void loginAsCustomer(Long userId) {
+        UserContextHolder.setUserInfo(UserInfo.builder()
+                .userId(userId)
+                .userType(UserType.CUSTOMER.getValue())
+                .build());
+    }
+
+    private static void loginAsPlatformStaff() {
+        UserContextHolder.setUserInfo(UserInfo.builder()
+                .userId(1L)
+                .userType(UserType.STAFF.getValue())
+                .merchantId(null)
+                .build());
+    }
+
+    private static void loginAsMerchantStaff(Long merchantId) {
+        UserContextHolder.setUserInfo(UserInfo.builder()
+                .userId(2L)
+                .userType(UserType.STAFF.getValue())
+                .merchantId(merchantId)
+                .build());
+    }
+
+    @Nested
+    @DisplayName("顾客")
+    class Customer {
+
+        @Test
+        @DisplayName("查自己的订单可以")
+        void canViewOwnOrder() {
+            givenOrder(orderOf(ORDER_USER_ID, ORDER_MERCHANT_ID));
+            loginAsCustomer(ORDER_USER_ID);
+
+            assertNotNull(orderApplicationService.getOrderById(ORDER_ID));
+        }
+
+        @Test
+        @DisplayName("查别人的订单被拒（原来是全平台订单裸奔）")
+        void cannotViewOtherUsersOrder() {
+            givenOrder(orderOf(9999L, ORDER_MERCHANT_ID));
+            loginAsCustomer(ORDER_USER_ID);
+
+            assertThrows(DomainException.class, () -> orderApplicationService.getOrderById(ORDER_ID));
+        }
+
+        @Test
+        @DisplayName("顾客即便 merchantId 恰好等于订单商户，也只能按 userId 判")
+        void merchantIdAloneDoesNotGrantAccess() {
+            givenOrder(orderOf(ORDER_USER_ID, ORDER_MERCHANT_ID));
+            loginAsCustomer(ORDER_USER_ID);
+
+            assertNotNull(orderApplicationService.getOrderById(ORDER_ID));
+        }
+    }
+
+    @Nested
+    @DisplayName("商户员工")
+    class MerchantStaff {
+
+        @Test
+        @DisplayName("看本商户的订单可以")
+        void canViewOwnMerchantOrder() {
+            givenOrder(orderOf(9999L, ORDER_MERCHANT_ID));
+            loginAsMerchantStaff(ORDER_MERCHANT_ID);
+
+            assertNotNull(orderApplicationService.getOrderById(ORDER_ID));
+        }
+
+        @Test
+        @DisplayName("看别家商户的订单被拒")
+        void cannotViewOtherMerchantOrder() {
+            givenOrder(orderOf(ORDER_USER_ID, 7777L));
+            loginAsMerchantStaff(ORDER_MERCHANT_ID);
+
+            assertThrows(DomainException.class, () -> orderApplicationService.getOrderById(ORDER_ID));
+        }
+    }
+
+    @Nested
+    @DisplayName("平台员工")
+    class PlatformStaff {
+
+        @Test
+        @DisplayName("看任意商户的订单可以")
+        void canViewAnyOrder() {
+            givenOrder(orderOf(9999L, 7777L));
+            loginAsPlatformStaff();
+
+            assertNotNull(orderApplicationService.getOrderById(ORDER_ID));
+        }
+    }
+
+    @Nested
+    @DisplayName("报错文案")
+    class ErrorMessage {
+
+        @Test
+        @DisplayName("「无权查看」与「订单不存在」用同一句，避免用返回值枚举订单号")
+        void denialIsIndistinguishableFromNotFound() {
+            givenOrder(orderOf(9999L, ORDER_MERCHANT_ID));
+            loginAsCustomer(ORDER_USER_ID);
+
+            final String denied = assertThrows(DomainException.class,
+                    () -> orderApplicationService.getOrderById(ORDER_ID)).getMessage();
+
+            when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.empty());
+            final String notFound = assertThrows(DomainException.class,
+                    () -> orderApplicationService.getOrderById(ORDER_ID)).getMessage();
+
+            assertEquals(notFound, denied);
+            assertTrue(denied.contains("无权查看"));
+        }
+    }
+}

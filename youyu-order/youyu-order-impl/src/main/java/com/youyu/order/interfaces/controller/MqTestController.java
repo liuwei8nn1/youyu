@@ -1,5 +1,6 @@
 package com.youyu.order.interfaces.controller;
 
+import com.youyu.auth.api.model.Permission;
 import com.youyu.framework.mq.core.SendRequest;
 import com.youyu.framework.mq.core.YouYuMqTemplate;
 import com.youyu.framework.mq.enhancer.dlq.DeadLetterAdminService;
@@ -23,6 +24,7 @@ import java.util.Set;
 @RestController
 @RequestMapping("/test/mq")
 @Profile("dev")
+@Permission(Permission.STAFF)
 public class MqTestController {
 
     private final YouYuMqTemplate mq;

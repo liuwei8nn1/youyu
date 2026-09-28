@@ -22,6 +22,7 @@ public class ProductController {
 
     private final ProductApplicationService productApplicationService;
 
+    @Permission(Permission.STAFF)
     @PostMapping("/initStock")
     public Result<Void> initProductStock(@RequestParam Long productId, @RequestParam Long stock) {
         try {
@@ -62,6 +63,7 @@ public class ProductController {
         }
     }
 
+    @Permission(Permission.STAFF)
     @PutMapping("/update/{productId}")
     public Result<Void> updateProduct(@PathVariable Long productId,
                                       @RequestParam(value = "productName", required = false) String productName,
@@ -76,6 +78,7 @@ public class ProductController {
         }
     }
 
+    @Permission(Permission.STAFF)
     @PostMapping("/putOnShelf/{productId}")
     public Result<Void> putOnShelf(@PathVariable Long productId) {
         try {
@@ -87,6 +90,7 @@ public class ProductController {
         }
     }
 
+    @Permission(Permission.STAFF)
     @PostMapping("/takeOffShelf/{productId}")
     public Result<Void> takeOffShelf(@PathVariable Long productId) {
         try {
@@ -98,6 +102,7 @@ public class ProductController {
         }
     }
 
+    @Permission(Permission.STAFF)
     @DeleteMapping("/delete/{productId}")
     public Result<Void> deleteProduct(@PathVariable Long productId) {
         try {
@@ -109,6 +114,7 @@ public class ProductController {
         }
     }
 
+    @Permission(Permission.STAFF)
     @PostMapping("/category/create")
     public Result<Long> createCategory(@RequestParam(value = "categoryName") String categoryName,
                                        @RequestParam(value = "parentId", defaultValue = "0") Long parentId,
@@ -123,6 +129,7 @@ public class ProductController {
         }
     }
 
+    @Permission(Permission.LOGIN)
     @GetMapping("/category/tree")
     public Result<?> getCategoryTree() {
         try {
@@ -134,6 +141,7 @@ public class ProductController {
         }
     }
 
+    @Permission(Permission.LOGIN)
     @GetMapping("/priceHistory/{productId}")
     public Result<?> getPriceHistory(@PathVariable Long productId,
                                      @RequestParam(value = "limit", defaultValue = "10") Integer limit) {
@@ -146,6 +154,7 @@ public class ProductController {
         }
     }
 
+    @Permission(Permission.LOGIN)
     @GetMapping("/stockFlow/{productId}")
     public Result<?> getStockFlow(@PathVariable Long productId,
                                   @RequestParam(value = "limit", defaultValue = "10") Integer limit) {
@@ -159,7 +168,11 @@ public class ProductController {
     }
 
     /**
-     * 根据商品ID查询商品详情(供其他微服务调用)
+     * 根据商品ID查询商品详情
+     * <p>
+     * <b>不要加 {@code @Permission}</b>：本方法是 {@code ProductFeignClient}
+     * （{@code /product/detail/{productId}}）的 Feign 入口，服务间调用没有登录上下文。
+     * 要收口得迁到 {@code /internal/product/**}。
      *
      * @param productId 商品ID
      * @return 商品详情

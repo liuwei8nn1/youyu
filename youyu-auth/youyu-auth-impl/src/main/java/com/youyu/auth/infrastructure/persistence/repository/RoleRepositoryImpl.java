@@ -3,7 +3,7 @@ package com.youyu.auth.infrastructure.persistence.repository;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.youyu.auth.domain.model.Role;
 import com.youyu.auth.domain.repository.RoleRepository;
-import com.youyu.auth.infrastructure.external.adapter.UserServiceAdapter;
+import com.youyu.auth.domain.repository.UserRoleRepository;
 import com.youyu.auth.infrastructure.persistence.converter.RoleConverter;
 import com.youyu.auth.infrastructure.persistence.entity.RoleDO;
 import com.youyu.auth.infrastructure.persistence.mapper.RoleMapper;
@@ -25,7 +25,7 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class RoleRepositoryImpl extends BaseRepositoryImpl<RoleDO, RoleMapper, Long> implements RoleRepository {
 
-    private final UserServiceAdapter userServiceAdapter;
+    private final UserRoleRepository userRoleRepository;
 
     @Override
     public int update(Role role) {
@@ -150,14 +150,7 @@ public class RoleRepositoryImpl extends BaseRepositoryImpl<RoleDO, RoleMapper, L
 
     @Override
     public boolean isUsedByUsers(Long roleId) {
-        // 通过Feign调用User服务检查是否有用户关联此角色
-        try {
-            int count = userServiceAdapter.countUsersByRoleId(roleId);
-            return count > 0;
-        } catch (Exception e) {
-            log.error("检查角色是否被用户使用失败，roleId: {}", roleId, e);
-            // 异常情况下保守处理，认为被使用，防止误删
-            return true;
-        }
+        // yy_user_role 就在 auth 自己的库里，直接查
+        return userRoleRepository.countByRoleId(roleId) > 0;
     }
 }

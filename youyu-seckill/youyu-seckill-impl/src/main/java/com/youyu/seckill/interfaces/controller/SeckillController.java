@@ -2,6 +2,7 @@ package com.youyu.seckill.interfaces.controller;
 
 import com.alibaba.csp.sentinel.annotation.SentinelResource;
 import com.alibaba.csp.sentinel.slots.block.BlockException;
+import com.youyu.auth.api.model.Permission;
 import com.youyu.common.model.Result;
 import com.youyu.framework.context.I18N;
 import com.youyu.seckill.application.dto.SeckillOrderResponse;
@@ -16,20 +17,15 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 /**
- * 秒杀控制器（接口层）
+ * 秒杀接口（对外）
+ * <p>
+ * 短路径 {@code /seckill}，对外入口 {@code /api/seckill/**}
+ * （网关 {@code seckill-service} 路由 {@code Path=/api/seckill/**} + {@code StripPrefix=2}）。
  */
 @Slf4j
 @RestController
-/**
- * 秒杀接口（对外）
- * <p>
- * 路径为短路径 {@code /seckill}，对外入口是 {@code /api/seckill/**}
- * （网关 {@code seckill-service} 路由 {@code Path=/api/seckill/**} + {@code StripPrefix=2}）。
- * <p>
- * 原为 {@code /api/seckill}，与网关规则冲突：网关已剥掉 {@code /api/seckill}，
- * 下游收到的是 {@code /list} 这类相对路径，拼不上 {@code /api/seckill} 前缀，实际 404。
- */
 @RequestMapping("/seckill")
+@Permission(Permission.LOGIN)
 @RequiredArgsConstructor
 public class SeckillController {
 
@@ -73,6 +69,7 @@ public class SeckillController {
     /**
      * 创建秒杀活动
      */
+    @Permission(Permission.STAFF)
     @PostMapping("/save")
     public Result<Void> save(@RequestBody SeckillActivityRequest request) {
         try {
@@ -89,6 +86,7 @@ public class SeckillController {
     /**
      * 更新秒杀活动
      */
+    @Permission(Permission.STAFF)
     @PutMapping("/update")
     public Result<Void> update(@RequestBody SeckillActivityRequest request) {
         try {
@@ -102,6 +100,7 @@ public class SeckillController {
     /**
      * 删除秒杀活动
      */
+    @Permission(Permission.STAFF)
     @DeleteMapping("/delete/{id}")
     public Result<Void> delete(@PathVariable Long id) {
         try {

@@ -2,6 +2,7 @@ package com.youyu.auth.sdk;
 
 import java.util.*;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
@@ -9,7 +10,6 @@ import com.youyu.auth.api.client.AuthFeignClient;
 import com.youyu.auth.api.model.Permission;
 import com.youyu.auth.api.model.PermissionLevel;
 import com.youyu.framework.context.UserType;
-import com.youyu.common.util.CollectionUtil;
 import com.youyu.framework.cache.sync.core.CacheCleanHandler;
 import com.youyu.framework.context.UserInfo;
 import com.youyu.framework.context.web.util.RequestContextUtil;
@@ -134,7 +134,8 @@ public class AuthServiceClient implements CacheCleanHandler {
             return false;
         }
 
-        final String code = permissionCode.toUpperCase();
+        // 内置权限码常量是大写（NONE/LOGIN/CUSTOMER/STAFF/MERCHANT），入参统一大写后匹配
+        final String code = permissionCode.toUpperCase(Locale.ROOT);
         boolean hasPermission = switch (code) {
             // 内置权限码：通过 PermissionLevel 快速判断（不需要查数据库）
             case Permission.NONE -> true;
@@ -142,8 +143,10 @@ public class AuthServiceClient implements CacheCleanHandler {
                  Permission.CUSTOMER,
                  Permission.STAFF,
                  Permission.MERCHANT -> PermissionLevel.fromCode(code).isAllowed(userInfo);
-            // 自定义权限码：查询数据库的角色-菜单权限
-            default -> getUserPermissions(userInfo.getUserId(), userInfo.getUserType()).contains(permissionCode);
+            // 自定义权限码：查询数据库的角色-菜单权限。
+            // 这里必须用 normalize() 而不是原始 permissionCode —— 集合侧已统一小写，
+            // 否则写 @Permission("Role:Create") 会静默判否（fail closed，表现为「有权限却 403」）。
+            default -> hasBusinessPermission(userInfo, permissionCode);
         };
 
         // 附加的用户类型限制
@@ -209,7 +212,7 @@ public class AuthServiceClient implements CacheCleanHandler {
 
         Set<String> permissions = getUserPermissions(userId, userType);
         for (String code : permissionCodes) {
-            if (permissions.contains(code)) {
+            if (code != null && permissions.contains(normalize(code))) {
                 return true;
             }
         }
@@ -245,11 +248,41 @@ public class AuthServiceClient implements CacheCleanHandler {
 
         Set<String> permissions = getUserPermissions(userId, userType);
         for (String code : permissionCodes) {
-            if (!permissions.contains(code)) {
+            if (code == null || !permissions.contains(normalize(code))) {
                 return false;
             }
         }
         return true;
+    }
+
+    /**
+     * 业务权限码的规范化：统一小写。
+     * <p>
+     * <b>为什么要统一</b>：权限码在 DB（{@code yy_sys_menu.permission_code}）里是
+     * 小写冒号风格（{@code user:view}、{@code role:create}），而调用方写
+     * {@code @Permission("...")} 时可能手写成任意大小写。两侧不归一就会
+     * 「集合里有、查询不中」→ 静默判否（fail closed），现场表现是
+     * 「明明授权了还是 403」，极难排查。
+     * <p>
+     * 归一方向选小写，是因为 DB 是唯一数据源、也是约定俗成的写法；
+     * 集合侧在 {@link #remoteGetUserPermissions} 装缓存时就地归一，
+     * 所以即使有人手工往 DB 里写了大写权限码也能匹配上。
+     * <p>
+     * 用 {@link Locale#ROOT} 而不是默认 locale：土耳其语环境下
+     * {@code "I".toLowerCase()} 会变成无点的 {@code ı}，导致权限码错配。
+     * 内置码的 {@code toUpperCase} 同理。
+     */
+    @NonNull
+    private static String normalize(@NonNull String permissionCode) {
+        return permissionCode.trim().toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * 判断业务权限码（非内置码）是否命中用户的角色-菜单权限集合
+     */
+    private boolean hasBusinessPermission(@NonNull UserInfo userInfo, @NonNull String permissionCode) {
+        return getUserPermissions(userInfo.getUserId(), userInfo.getUserType())
+                .contains(normalize(permissionCode));
     }
 
     /**
@@ -261,10 +294,12 @@ public class AuthServiceClient implements CacheCleanHandler {
      * <b>fail closed</b>：回源失败（auth-service 不可用）时
      * {@link #remoteGetUserPermissions} 返回 null，此处转成空集合，
      * 即「查不到权限」= 拒绝，而不是放行。
+     * <p>
+     * <b>返回值已统一小写</b>（{@link #normalize}），与 {@code @Permission} 的大小写写法无关。
      *
      * @param userId   用户ID
      * @param userType 用户类型
-     * @return 权限码集合
+     * @return 权限码集合（全小写）
      */
     @NonNull
     public Set<String> getUserPermissions(Long userId, Integer userType) {
@@ -283,11 +318,17 @@ public class AuthServiceClient implements CacheCleanHandler {
             if(remoteGetUserPermissionsErr.getIfPresent(cacheKey) == null){
                 Result<List<String>> result = authFeignClient.getUserPermissions(userId, userType);
                 if (result != null && result.isSuccess() && result.getData() != null) {
+                    // 集合侧就地归一为小写，与 normalize() 的查询侧对齐（见 normalize 的说明）。
+                    // 不归一的话，手写大写权限码会「有权限却 403」。
                     // 对权限码调用 intern()，利用 JVM 字符串常量池减少重复字符串的内存占用
                     // 原理：相同内容的字符串共享同一对象引用，避免堆上创建多个副本
                     // 适用场景：权限码种类有限（< 1000 种）、重复率高
                     // 内存节省：对于 50000 用户 × 20 权限/用户，可节省约 60-70 MB
-                    return CollectionUtil.toSet(result.getData(), String::intern);
+                    return result.getData().stream()
+                            .filter(Objects::nonNull)
+                            .map(AuthServiceClient::normalize)
+                            .map(String::intern)
+                            .collect(Collectors.toCollection(LinkedHashSet::new));
                 }
             }
         } catch (Exception e) {

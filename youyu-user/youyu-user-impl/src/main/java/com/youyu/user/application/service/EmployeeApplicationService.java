@@ -71,7 +71,8 @@ public class EmployeeApplicationService {
             throw new IllegalArgumentException("创建登录账号失败: " + authResult.getMessage());
         }
 
-        Long identityId = authResult.getData().getUserId();
+        // auth 返回的是 yy_user_identity.id（身份主键），不是 yy_user.id —— 一个业务用户有多套身份
+        Long identityId = authResult.getData().getIdentityId();
         log.info("用户身份创建成功，identityId: {}", identityId);
 
         // 3. 创建 employee 记录

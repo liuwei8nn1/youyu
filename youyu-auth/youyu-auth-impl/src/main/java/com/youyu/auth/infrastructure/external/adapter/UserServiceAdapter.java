@@ -99,19 +99,6 @@ public class UserServiceAdapter {
     }
 
     /**
-     * 统计使用指定角色的用户数量
-     * @param roleId 角色ID
-     * @return 用户数量
-     */
-    public int countUsersByRoleId(Long roleId) {
-        // TODO: 需要在User服务中实现此接口
-        // 当前简化实现：返回0，表示未被使用
-        // 实际应该调用 user-service 的 /api/user/roles/{roleId}/users/count 接口
-        log.warn("countUsersByRoleId 尚未在User服务中实现，roleId: {}", roleId);
-        return 0;
-    }
-
-    /**
      * 创建用户（供注册使用，一次性完成用户资料创建和默认角色分配）
      */
     public Long createUser(com.youyu.user.api.dto.CreateUserRequest request) {

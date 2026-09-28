@@ -14,6 +14,10 @@ import org.springframework.web.multipart.MultipartFile;
 
 /**
  * 文件服务 REST 接口
+ * <p>
+ * <b>不要加 {@code @Permission}</b>：整类是 {@code FileFeignClient} 的 Feign 入口，
+ * {@code /upload-bytes} 还由异步导出线程调用，那条链路没有登录上下文，加了必然 403。
+ * 要收口得先拆成 {@code /internal/basics/files/**}。
  */
 @RestController
 @RequestMapping("/api/v1/files")

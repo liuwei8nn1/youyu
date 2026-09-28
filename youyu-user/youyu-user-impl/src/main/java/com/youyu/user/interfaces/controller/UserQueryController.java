@@ -1,5 +1,6 @@
 package com.youyu.user.interfaces.controller;
 
+import com.youyu.auth.api.model.Permission;
 import com.youyu.common.model.Result;
 import com.youyu.framework.context.web.resolver.ProxyRequest;
 import com.youyu.framework.datasource.mybatis.Page;
@@ -34,6 +35,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Slf4j
 @RestController
 @RequestMapping("/user")
+@Permission(Permission.STAFF)
 @RequiredArgsConstructor
 public class UserQueryController {
 

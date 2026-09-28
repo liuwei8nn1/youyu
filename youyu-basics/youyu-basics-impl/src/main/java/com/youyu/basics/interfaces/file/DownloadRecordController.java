@@ -11,6 +11,10 @@ import org.springframework.web.bind.annotation.*;
 
 /**
  * 下载中心记录 REST 接口
+ * <p>
+ * <b>不要加 {@code @Permission}</b>：整类是 {@code DownloadRecordFeignClient} 的 Feign 入口，
+ * 由框架异步导出任务在无请求上下文的线程里调用，加了必然 403。
+ * 要收口得迁到 {@code /internal/basics/**}。
  */
 @RestController
 @RequestMapping("/api/v1/download-records")

@@ -1,5 +1,6 @@
 package com.youyu.user.interfaces.controller;
 
+import com.youyu.auth.api.model.Permission;
 import com.youyu.common.model.Result;
 import com.youyu.user.application.service.DeptApplicationService;
 import com.youyu.user.interfaces.vo.DeptVO;
@@ -16,6 +17,7 @@ import java.util.List;
 @Slf4j
 @RestController
 @RequestMapping("/dept")
+@Permission(Permission.STAFF)
 @RequiredArgsConstructor
 public class DeptController {
 

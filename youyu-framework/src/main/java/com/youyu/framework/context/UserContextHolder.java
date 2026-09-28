@@ -2,6 +2,7 @@ package com.youyu.framework.context;
 
 import java.util.function.Consumer;
 
+import com.youyu.common.exception.DomainException;
 import org.apache.commons.lang3.tuple.Pair;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
@@ -88,6 +89,36 @@ public class UserContextHolder {
     public static boolean isMerchantScoped() {
         UserInfo userInfo = getUserInfo();
         return userInfo.isMerchantStaff();
+    }
+
+    /**
+     * 取当前用户ID，未登录抛 {@link DomainException}
+     * <p>
+     * 「操作自己」的端点一律用这个，不要把 userId 作为入参。
+     *
+     * @throws DomainException 未登录
+     */
+    public static long requireUserId() {
+        Long userId = getUserId();
+        if (userId == null) {
+            throw new DomainException("未登录");
+        }
+        return userId;
+    }
+
+    /**
+     * 取当前用户身份ID（{@code yy_user_identity.id}），未登录抛 {@link DomainException}
+     * <p>
+     * 与 {@link #requireUserId()} 不同：资料类数据按身份ID存，订单/地址类按 userId 存。
+     *
+     * @throws DomainException 未登录
+     */
+    public static long requireSid() {
+        Long sid = getUserInfo().getSid();
+        if (sid == null) {
+            throw new DomainException("未登录");
+        }
+        return sid;
     }
 
     /**

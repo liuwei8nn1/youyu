@@ -1,1 +1,2 @@
 com.youyu.auth.sdk.autoconfigure.AuthServiceSdkAutoConfiguration
+com.youyu.auth.sdk.autoconfigure.AuthPermissionWiringAutoConfiguration

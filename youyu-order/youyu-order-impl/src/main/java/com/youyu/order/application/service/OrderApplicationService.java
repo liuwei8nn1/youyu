@@ -3,6 +3,8 @@ package com.youyu.order.application.service;
 import com.youyu.common.exception.DomainException;
 import com.youyu.common.util.CheckDigitUtil;
 import com.youyu.framework.context.I18N;
+import com.youyu.framework.context.UserContextHolder;
+import com.youyu.framework.context.UserInfo;
 import com.youyu.order.api.dto.SeckillOrderTimeoutMessage;
 import com.youyu.order.domain.model.Order;
 import com.youyu.order.domain.model.ShippingAddress;
@@ -18,6 +20,7 @@ import com.youyu.order.infrastructure.messaging.SeckillStockRollbackMessageProdu
 import com.youyu.product.api.dto.ProductDetailDTO;
 
 import java.math.BigDecimal;
+import java.util.Objects;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -28,6 +31,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class OrderApplicationService {
+
+    /** 「无权查看」和「不存在」必须同一句，否则能用返回值枚举出哪些订单真实存在 */
+    private static final String ORDER_NOT_VISIBLE = "订单不存在或无权查看";
 
     private final OrderDomainService orderDomainService;
     private final OrderRepository orderRepository;
@@ -252,16 +258,44 @@ public class OrderApplicationService {
         log.info("秒杀订单库存回滚消息发送成功，orderId: {}, activityId: {}", orderId, activityId);
     }
 
+    /**
+     * 按订单ID查询订单
+     *
+     * @throws DomainException 订单不存在或当前用户无权查看
+     */
     public OrderVO getOrderById(Long orderId) {
         return orderRepository.findById(orderId)
+                .filter(this::canView)
                 .map(OrderConverter.INSTANCE::toVO)
-                .orElseThrow(() -> new RuntimeException("订单不存在，orderId: " + orderId));
+                .orElseThrow(() -> new DomainException(ORDER_NOT_VISIBLE));
     }
 
+    /**
+     * 按订单号查询订单
+     *
+     * @throws DomainException 订单不存在或当前用户无权查看
+     */
     public OrderVO getOrderByOrderNo(String orderNo) {
         I18N.assertTrue(CheckDigitUtil.validate(orderNo));
         return orderRepository.findByOrderNo(orderNo)
+                .filter(this::canView)
                 .map(OrderConverter.INSTANCE::toVO)
-                .orElseThrow(() -> new RuntimeException("订单不存在，orderNo: " + orderNo));
+                .orElseThrow(() -> new DomainException(ORDER_NOT_VISIBLE));
+    }
+
+    /**
+     * 订单可见范围：平台员工全平台 / 商户员工限本商户 / 其他限本人。
+     * <p>
+     * 身份来自登录上下文，不是请求参数。这是数据级判断，{@code @Permission} 替代不了。
+     */
+    private boolean canView(Order order) {
+        UserInfo userInfo = UserContextHolder.getUserInfo();
+        if (userInfo.isPlatformStaff()) {
+            return true;
+        }
+        if (userInfo.isMerchantStaff()) {
+            return Objects.equals(order.getMerchantId(), userInfo.getMerchantId());
+        }
+        return Objects.equals(order.getUserId(), userInfo.getUserId());
     }
 }

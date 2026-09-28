@@ -53,10 +53,10 @@ public class UserIdentityApplicationService {
         // 5. 保存
         userIdentityRepository.save(userIdentity);
 
-        log.info("用户身份创建成功，userId: {}", userIdentity.getId());
+        log.info("用户身份创建成功，identityId: {}", userIdentity.getId());
 
         return CreateUserIdentityResponse.builder()
-                .userId(userIdentity.getId())
+                .identityId(userIdentity.getId())
                 .username(request.getUsername())
                 .build();
     }

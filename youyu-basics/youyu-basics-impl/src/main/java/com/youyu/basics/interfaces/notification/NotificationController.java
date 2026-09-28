@@ -10,6 +10,9 @@ import java.util.List;
 
 /**
  * 通知服务 REST 接口
+ * <p>
+ * <b>不要加 {@code @Permission}</b>：整类是 {@code NotificationFeignClient} 的 Feign 入口。
+ * 用户查自己通知等对外需求请另开 Controller。
  */
 @RestController
 @RequestMapping("/api/v1/notifications")

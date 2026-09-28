@@ -1,7 +1,7 @@
 package com.youyu.user.interfaces.controller;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.youyu.auth.api.model.Permission;
 import com.youyu.common.model.Result;
 import com.youyu.framework.context.web.resolver.ProxyRequest;
 import com.youyu.user.application.service.EmployeeApplicationService;
@@ -20,6 +20,7 @@ import java.util.Map;
 @Slf4j
 @RestController
 @RequestMapping("/employee")
+@Permission(Permission.STAFF)
 @RequiredArgsConstructor
 public class EmployeeController {
 

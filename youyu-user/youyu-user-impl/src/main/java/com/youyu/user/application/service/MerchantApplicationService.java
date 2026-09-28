@@ -31,7 +31,12 @@ import java.util.List;
  *         且<b>不能改营业状态</b>——那是平台的开关</li>
  *     <li>顾客：完全无权，走 {@link #getPublicShop} 这类公开只读接口</li>
  * </ul>
- * 所有校验都走 {@link #assertOperable}，避免新增接口时忘记加边界判断。
+ * 所有校验都收敛到三个私有方法，避免新增接口时忘记加边界判断：
+ * <ul>
+ *     <li>{@link #requirePlatformStaff} —— 平台专属操作的前置校验</li>
+ *     <li>{@link #loadForRead} —— 加载商户并做可见性校验（额外要求已登录）</li>
+ *     <li>{@link #loadForWrite}</li>
+ * </ul>
  */
 @Slf4j
 @Service

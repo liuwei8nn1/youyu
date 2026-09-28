@@ -1,7 +1,7 @@
 # ========================================
 # Gateway 服务专属配置（Nacos）
 # ========================================
-# 
+#
 # 使用说明：
 # 1. 此文件是 Nacos 配置中心的 gateway-service 专属配置
 # 2. Nacos 配置信息：
@@ -10,11 +10,11 @@
 #    - Namespace: youyu-cloud
 #    - 配置格式: YAML
 #
-# 使用方式：在 application.yml 中导入
-#   spring:
-#     config:
-#       import:
-#         - "nacos:gateway-service.yaml"
+# ⚠️ 当前状态：本文件尚未被任何服务引用。
+#    youyu-gateway-bootstrap 的 application.yml 里既没有 spring.cloud.nacos
+#    也没有 spring.config.import，网关路由只来自本地 application.yml +
+#    application-dev.yml。要么给 gateway 接上 Nacos 并在这里维护路由，
+#    要么删掉本文件，避免出现「改了这里却不生效」的假象。
 # ========================================
 
 # ========================================
