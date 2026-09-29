@@ -5,8 +5,6 @@ import lombok.Getter;
 /**
  * AI 文本处理结果（领域模型）
  *
- * @author YouYu Team
- * @since 2026/09/08
  */
 @Getter
 public class AiTextResult {

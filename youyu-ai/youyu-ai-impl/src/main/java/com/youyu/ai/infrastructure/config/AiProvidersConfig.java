@@ -12,8 +12,6 @@ import java.util.Map;
  * <p>
  * 从配置文件读取多个 AI 提供商的配置信息
  *
- * @author YouYu Team
- * @since 2026/05/07
  */
 @Data
 @Component
@@ -29,24 +27,16 @@ public class AiProvidersConfig {
     
     @Data
     public static class ProviderConfig {
-        /**
-         * API Key
-         */
+        /** API Key */
         private String apiKey;
         
-        /**
-         * Base URL（OpenAI 兼容接口需要）
-         */
+        /** Base URL（OpenAI 兼容接口需要）*/
         private String baseUrl;
         
-        /**
-         * 模型名称
-         */
+        /** 模型名称 */
         private String model;
         
-        /**
-         * 类型：openai 或 dashscope
-         */
+        /** 类型：openai 或 dashscope */
         private String type = "openai";
     }
 }

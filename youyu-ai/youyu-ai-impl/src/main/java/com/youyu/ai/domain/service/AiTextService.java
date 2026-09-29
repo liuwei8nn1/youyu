@@ -9,8 +9,6 @@ import com.youyu.ai.domain.model.TextPolishCommand;
  * <p>
  * 实现位于 infrastructure/external/adapter（Spring AI 多模型接入）
  *
- * @author YouYu Team
- * @since 2026/05/07
  */
 public interface AiTextService {
 

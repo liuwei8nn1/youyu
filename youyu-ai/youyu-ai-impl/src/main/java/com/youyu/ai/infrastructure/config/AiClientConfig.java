@@ -26,8 +26,6 @@ import java.util.Map;
  * 注意：为了支持 Tool Calling、Retry、Observation 等高级功能，
  * 需要注入 Spring AI 自动配置的组件
  *
- * @author YouYu Team
- * @since 2026/05/07
  */
 @Slf4j
 @Configuration
@@ -36,19 +34,13 @@ public class AiClientConfig {
     
     private final AiProvidersConfig providersConfig;
     
-    /**
-     * 工具调用管理器（由 Spring AI 自动配置提供）
-     */
+    /** 工具调用管理器（由 Spring AI 自动配置提供） */
     private final ToolCallingManager toolCallingManager;
     
-    /**
-     * 重试模板（由 Spring AI 自动配置提供）
-     */
+    /** 重试模板（由 Spring AI 自动配置提供） */
     private final RetryTemplate retryTemplate;
     
-    /**
-     * 监控注册表（由 Spring Boot Actuator 提供）
-     */
+    /** 监控注册表（由 Spring Boot Actuator 提供） */
     private final ObservationRegistry observationRegistry;
     
     /**

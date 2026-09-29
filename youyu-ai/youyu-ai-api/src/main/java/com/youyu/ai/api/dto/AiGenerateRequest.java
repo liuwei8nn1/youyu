@@ -5,13 +5,12 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.io.Serial;
 import java.io.Serializable;
 
 /**
  * AI 文本生成请求 DTO
  *
- * @author YouYu Team
- * @since 2026/05/07
  */
 @Data
 @Builder
@@ -19,16 +18,13 @@ import java.io.Serializable;
 @AllArgsConstructor
 public class AiGenerateRequest implements Serializable {
 
+    @Serial
     private static final long serialVersionUID = 1L;
 
-    /**
-     * 生成提示词
-     */
+    /** 生成提示词 */
     private String prompt;
 
-    /**
-     * 生成主题（可选）
-     */
+    /** 生成主题（可选） */
     private String topic;
 
     /**
@@ -39,13 +35,9 @@ public class AiGenerateRequest implements Serializable {
      */
     private String length;
 
-    /**
-     * 创造性程度（0-1，默认 0.7）
-     */
+    /** 创造性程度（0-1，默认 0.7） */
     private Double temperature;
 
-    /**
-     * 最大 Token 数（可选）
-     */
+    /** 最大 Token 数（可选） */
     private Integer maxTokens;
 }

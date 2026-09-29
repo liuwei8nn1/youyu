@@ -14,8 +14,6 @@ import org.springframework.stereotype.Service;
  * <p>
  * 负责 api DTO ↔ 领域模型转换，编排领域端口调用
  *
- * @author YouYu Team
- * @since 2026/05/07
  */
 @Slf4j
 @Service

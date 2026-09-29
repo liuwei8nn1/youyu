@@ -22,8 +22,6 @@ import java.util.Map;
  * 1. 默认使用第一个配置的提供商
  * 2. 可以通过 getChatClient(providerName) 指定提供商
  *
- * @author YouYu Team
- * @since 2026/05/07
  */
 @Slf4j
 @Service
@@ -37,9 +35,7 @@ public class AiTextServiceImpl implements AiTextService {
      */
     private final Map<String, ChatClient> chatClients;
 
-    /**
-     * 获取默认的 ChatClient（使用第一个可用的提供商）
-     */
+    /** 获取默认的 ChatClient（使用第一个可用的提供商） */
     private ChatClient getDefaultChatClient() {
         if (chatClients.isEmpty()) {
             throw new IllegalStateException("未配置任何 AI 提供商，请在 application.yml 中配置 ai.providers");

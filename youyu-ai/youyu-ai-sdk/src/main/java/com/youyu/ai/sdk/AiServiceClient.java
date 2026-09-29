@@ -14,9 +14,6 @@ import java.util.concurrent.TimeUnit;
  * AI 服务客户端
  * <p>
  * 提供本地缓存和重试机制
- *
- * @author YouYu Team
- * @since 2026/05/07
  */
 @Slf4j
 @RequiredArgsConstructor
@@ -79,9 +76,7 @@ public class AiServiceClient {
         }
     }
 
-    /**
-     * 生成缓存 key
-     */
+    /** 生成缓存 key */
     private String generateCacheKey(AiPolishRequest request) {
         return String.format("%s:%s:%s:%d",
             request.getOriginalText(),
@@ -91,9 +86,7 @@ public class AiServiceClient {
         );
     }
 
-    /**
-     * 清除缓存
-     */
+    /** 清除缓存 */
     public void clearCache() {
         polishCache.invalidateAll();
         log.info("AI 润色缓存已清除");

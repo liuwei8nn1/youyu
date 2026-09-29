@@ -14,8 +14,6 @@ import org.springframework.context.annotation.Configuration;
  * 1. AiFeignClient 被注入容器（说明引入了 ai-service-api）
  * 2. Caffeine 库存在（用于本地缓存）
  *
- * @author YouYu Team
- * @since 2026/05/07
  */
 @Configuration
 @ConditionalOnBean(AiFeignClient.class)

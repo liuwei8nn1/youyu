@@ -5,8 +5,6 @@ import lombok.Getter;
 /**
  * 文本生成指令（领域值对象）
  *
- * @author YouYu Team
- * @since 2026/09/08
  */
 @Getter
 public class TextGenerateCommand {

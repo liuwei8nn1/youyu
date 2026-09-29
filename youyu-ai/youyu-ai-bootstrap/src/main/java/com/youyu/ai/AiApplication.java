@@ -12,8 +12,6 @@ import org.springframework.cloud.openfeign.EnableFeignClients;
  * {@code AuthFeignClient} 用于权限判定回源：它的存在与否决定
  * {@code @Permission} 切面是否装配（见 {@code AuthServiceSdkAutoConfiguration}）。
  *
- * @author YouYu Team
- * @since 2026/05/07
  */
 @SpringBootApplication
 @EnableDiscoveryClient
@@ -23,7 +21,7 @@ public class AiApplication extends BaseApplication {
     public static void main(String[] args) {
         startup(AiApplication.class, args);
         System.out.println("========================================");
-        System.out.println("   YouYu AI Service Started Successfully!");
+        System.out.println("   Youyu AI Service Started Successfully!");
         System.out.println("========================================");
     }
 }

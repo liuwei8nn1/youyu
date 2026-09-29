@@ -16,8 +16,6 @@ import org.springframework.web.bind.annotation.*;
  * <b>不要加 {@code @Permission}</b>：整类是 {@code AiFeignClient} 的 Feign 入口，
  * 由 {@code youyu-ai-sdk} 在服务间调用，没有登录上下文。
  *
- * @author YouYu Team
- * @since 2026/05/07
  */
 @Slf4j
 @RestController
