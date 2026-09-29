@@ -4,7 +4,7 @@ import com.youyu.auth.domain.model.UserDevice;
 import com.youyu.auth.domain.repository.UserDeviceRepository;
 import com.youyu.auth.infrastructure.persistence.config.LoginModeConfig;
 import com.youyu.auth.infrastructure.persistence.redis.AuthRedisService;
-import lombok.RequiredArgsConstructor;
+import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,13 +17,14 @@ import java.util.stream.Collectors;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class AdminUserService {
 
-    private final AuthRedisService authRedisService;
-    private final UserDeviceRepository userDeviceRepository;
-    private final LoginModeConfig loginModeConfig;
-    private final LoginApplicationService loginApplicationService;
+    @Resource
+    private AuthRedisService authRedisService;
+    @Resource
+    private UserDeviceRepository userDeviceRepository;
+    @Resource
+    private LoginModeConfig loginModeConfig;
 
     /**
      * 禁用用户

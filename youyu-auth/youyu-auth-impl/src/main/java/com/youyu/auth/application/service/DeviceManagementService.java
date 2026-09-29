@@ -4,7 +4,7 @@ import com.youyu.auth.domain.model.UserDevice;
 import com.youyu.auth.domain.repository.UserDeviceRepository;
 import com.youyu.auth.infrastructure.persistence.redis.AuthRedisService;
 import com.youyu.auth.interfaces.dto.DeviceInfoDTO;
-import lombok.RequiredArgsConstructor;
+import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,11 +17,12 @@ import java.util.stream.Collectors;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class DeviceManagementService {
 
-    private final UserDeviceRepository userDeviceRepository;
-    private final AuthRedisService authRedisService;
+    @Resource
+    private UserDeviceRepository userDeviceRepository;
+    @Resource
+    private AuthRedisService authRedisService;
 
     /**
      * 获取当前用户所有在线设备列表

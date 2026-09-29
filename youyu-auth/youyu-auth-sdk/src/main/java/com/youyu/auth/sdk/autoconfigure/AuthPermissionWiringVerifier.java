@@ -30,8 +30,6 @@ import org.springframework.context.ConfigurableApplicationContext;
  * <p>
  * 对不使用权限的服务零影响：它本来就没有 {@code @Permission} 声明，直接跳过。
  *
- * @author LiuWei
- * @since 2026/9/28
  */
 public class AuthPermissionWiringVerifier implements SmartInitializingSingleton {
 
@@ -46,13 +44,13 @@ public class AuthPermissionWiringVerifier implements SmartInitializingSingleton 
     @Override
     public void afterSingletonsInstantiated() throws BeansException {
         if (applicationContext.getBeanNamesForType(PermissionCheckAspect.class).length > 0) {
-            log.debug("权限切面装配正常");
+            log.debug("===========>>>>>>>权限切面装配正常");
             return;
         }
 
         // 切面不在。先确认代码里到底有没有 @Permission 声明，避免对「没用权限」的服务误报
         if (!hasPermissionDeclarations()) {
-            log.debug("容器内无 {}，且代码中无 @Permission 声明，无需权限自检",
+            log.debug("===========>>>>>>>容器内无 {}，且代码中无 @Permission 声明，无需权限自检",
                     PermissionCheckAspect.class.getSimpleName());
             return;
         }

@@ -3,7 +3,7 @@ package com.youyu.auth.infrastructure.external.adapter;
 import com.youyu.common.model.Result;
 import com.youyu.user.api.client.UserFeignClient;
 import com.youyu.user.api.dto.UserLoginInfo;
-import lombok.RequiredArgsConstructor;
+import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
@@ -11,14 +11,14 @@ import java.util.Optional;
 
 /**
  * 用户服务适配器
- * 封装对 user-service 的调用，提供统一的异常处理
+ * 封装对 user-service 的调用，提供统一的异常处理(以及熔断、限流等等)
  */
 @Slf4j
 @Component
-@RequiredArgsConstructor
 public class UserServiceAdapter {
 
-    private final UserFeignClient userFeignClient;
+    @Resource
+    private UserFeignClient userFeignClient;
 
     /**
      * 根据用户名查询用户

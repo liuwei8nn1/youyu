@@ -6,9 +6,9 @@ import java.util.concurrent.TimeUnit;
 import com.youyu.auth.api.JwtTokenProvider;
 import com.youyu.auth.api.model.AuthRedisKey;
 import com.youyu.framework.cache.redis.RedisUtil;
+import jakarta.annotation.Resource;
 import lombok.*;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 
 /**
@@ -16,11 +16,10 @@ import org.springframework.stereotype.Component;
  */
 @Slf4j
 @Component
-@RequiredArgsConstructor
 public class AuthRedisService {
 
-    private final StringRedisTemplate redisTemplate;
-    private final JwtTokenProvider jwtTokenProvider;
+    @Resource
+    private JwtTokenProvider jwtTokenProvider;
 
     /**
      * 禁用用户
@@ -30,7 +29,7 @@ public class AuthRedisService {
      */
     public void disableUser(Long identityId, Integer userType, String reason) {
         String redisKey = AuthRedisKey.calcUserDisableKey(identityId, userType);
-        redisTemplate.opsForValue().set(redisKey, reason != null ? reason : "disabled");
+        RedisUtil.opsForValue().set(redisKey, reason != null ? reason : "disabled");
     }
 
     /**
@@ -40,7 +39,7 @@ public class AuthRedisService {
      */
     public void enableUser(Long identityId, Integer userType) {
         String redisKey = AuthRedisKey.calcUserDisableKey(identityId, userType);
-        redisTemplate.delete(redisKey);
+        RedisUtil.template().delete(redisKey);
     }
 
     /**
@@ -51,7 +50,7 @@ public class AuthRedisService {
      */
     public boolean isUserDisabled(Long identityId, Integer userType) {
         String redisKey = AuthRedisKey.calcUserDisableKey(identityId, userType);
-        return Boolean.TRUE.equals(redisTemplate.hasKey(redisKey));
+        return Boolean.TRUE.equals(RedisUtil.template().hasKey(redisKey));
     }
 
     /**
@@ -62,7 +61,7 @@ public class AuthRedisService {
      */
     public String getDisableReason(Long identityId,Integer userType) {
         String redisKey = AuthRedisKey.calcUserDisableKey(identityId, userType);
-        return redisTemplate.opsForValue().get(redisKey);
+        return RedisUtil.template().opsForValue().get(redisKey);
     }
 
     /**
@@ -81,7 +80,7 @@ public class AuthRedisService {
     public void markDeviceOnline(Long identityId, Integer userType, Long deviceId, long ttl) {
         // 正常在线不需要在 Redis 中存储，直接删除可能存在的"exit"标记
         String key = AuthRedisKey.calcDeviceKey(identityId, userType, String.valueOf(deviceId));
-        redisTemplate.delete(key);
+        RedisUtil.template().delete(key);
         log.debug("标记设备在线: identityId={}, userType={}, deviceId={}", identityId, userType, deviceId);
     }
 
@@ -105,7 +104,7 @@ public class AuthRedisService {
     public void markDeviceOffline(Long identityId, Integer userType, Long deviceId) {
         String key = AuthRedisKey.calcDeviceKey(identityId, userType, String.valueOf(deviceId));
         long ttl = jwtTokenProvider.getRefreshTokenTtl();
-        redisTemplate.opsForValue().set(key, "exit", ttl, TimeUnit.SECONDS);
+        RedisUtil.template().opsForValue().set(key, "exit", ttl, TimeUnit.SECONDS);
         log.debug("标记设备离线: identityId={}, userType={}, deviceId={}, ttl={}s", identityId, userType, deviceId, ttl);
     }
 
@@ -123,7 +122,7 @@ public class AuthRedisService {
      */
     public boolean isDeviceOnline(Long identityId, Integer userType, Long deviceId) {
         String key = AuthRedisKey.calcDeviceKey(identityId, userType, String.valueOf(deviceId));
-        String value = redisTemplate.opsForValue().get(key);
+        String value = RedisUtil.template().opsForValue().get(key);
         
         // key 不存在或已过期 = 在线
         // key 存在且值为 "exit" = 已退出
@@ -152,7 +151,7 @@ public class AuthRedisService {
         RedisUtil.execInPipeline((opt) -> {
             deviceIds.forEach(deviceId -> {
                 String key = AuthRedisKey.calcDeviceKey(identityId, userType, String.valueOf(deviceId));
-                redisTemplate.opsForValue().set(key, "exit", ttl, TimeUnit.SECONDS);
+                RedisUtil.template().opsForValue().set(key, "exit", ttl, TimeUnit.SECONDS);
             });
         });
     }
@@ -187,7 +186,7 @@ public class AuthRedisService {
         String value = deviceId + ":" + now;
         // TTL = AccessToken TTL (900s) + 缓冲时间 (60s) = 960s = 16分钟
         long ttl = jwtTokenProvider.getAccessTokenTtl() + 60;
-        redisTemplate.opsForValue().set(key, value, ttl, TimeUnit.SECONDS);
+        RedisUtil.template().opsForValue().set(key, value, ttl, TimeUnit.SECONDS);
         log.debug("更新在线状态: identityId={}, deviceId={}, timestamp={}, ttl={}s", identityId, deviceId, now, ttl);
     }
 
@@ -202,7 +201,7 @@ public class AuthRedisService {
      */
     public boolean isUserOnline(Long identityId, Integer userType) {
         String key = AuthRedisKey.calcPresenceKey(identityId, userType);
-        return Boolean.TRUE.equals(redisTemplate.hasKey(key));
+        return Boolean.TRUE.equals(RedisUtil.template().hasKey(key));
     }
 
     /**
@@ -214,7 +213,7 @@ public class AuthRedisService {
      */
     public PresenceInfo getLastActiveInfo(Long identityId, Integer userType) {
         String key = AuthRedisKey.calcPresenceKey(identityId, userType);
-        String value = redisTemplate.opsForValue().get(key);
+        String value = RedisUtil.template().opsForValue().get(key);
         
         if (value == null) {
             return null;

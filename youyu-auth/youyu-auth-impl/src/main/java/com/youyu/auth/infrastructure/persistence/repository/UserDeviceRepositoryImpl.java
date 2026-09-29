@@ -14,17 +14,17 @@ import com.youyu.auth.infrastructure.persistence.entity.UserDeviceDO;
 import com.youyu.auth.infrastructure.persistence.mapper.UserDeviceMapper;
 import com.youyu.common.util.CollectionUtil;
 import com.youyu.framework.datasource.mybatis.SmartQueryWrapper;
-import lombok.RequiredArgsConstructor;
+import jakarta.annotation.Resource;
 import org.springframework.stereotype.Repository;
 
 /**
  * 用户设备仓储实现
  */
 @Repository
-@RequiredArgsConstructor
 public class UserDeviceRepositoryImpl implements UserDeviceRepository {
 
-    private final UserDeviceMapper userDeviceMapper;
+    @Resource
+    private UserDeviceMapper userDeviceMapper;
 
     @Override
     public void save(UserDevice device) {

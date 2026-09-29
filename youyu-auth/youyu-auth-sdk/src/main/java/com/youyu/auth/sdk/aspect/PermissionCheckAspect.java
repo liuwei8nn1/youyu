@@ -11,14 +11,12 @@ import com.youyu.common.util.StringUtil;
 import com.youyu.framework.context.*;
 import com.youyu.framework.context.web.util.RequestContextUtil;
 import com.youyu.common.exception.PermissionException;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.aspectj.lang.JoinPoint;
 import org.aspectj.lang.annotation.Aspect;
 import org.aspectj.lang.annotation.Before;
 import org.aspectj.lang.reflect.MethodSignature;
 import org.jspecify.annotations.Nullable;
-import org.springframework.stereotype.Component;
 import org.springframework.util.ClassUtils;
 
 /**
@@ -51,11 +49,13 @@ import org.springframework.util.ClassUtils;
  */
 @Slf4j
 @Aspect
-@Component
-@RequiredArgsConstructor
 public class PermissionCheckAspect {
 
     private final AuthServiceClient authServiceClient;
+
+    public PermissionCheckAspect(AuthServiceClient authServiceClient) {
+        this.authServiceClient = authServiceClient;
+    }
 
     /**
      * 在方法执行前检查权限

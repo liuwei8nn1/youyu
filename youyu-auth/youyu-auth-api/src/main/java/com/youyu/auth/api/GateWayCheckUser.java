@@ -9,8 +9,6 @@ import org.jspecify.annotations.*;
 
 /**
  *
- * @author LiuWei
- * @since 2026/4/22
  */
 public class GateWayCheckUser {
 

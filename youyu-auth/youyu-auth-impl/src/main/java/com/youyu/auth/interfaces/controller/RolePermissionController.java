@@ -5,13 +5,14 @@ import java.util.List;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.youyu.auth.api.model.Permission;
 import com.youyu.auth.application.service.RolePermissionApplicationService;
+import com.youyu.auth.interfaces.controller.internal.AuthPermissionInternalControllerClient;
 import com.youyu.auth.interfaces.vo.MenuVO;
 import com.youyu.auth.interfaces.vo.RoleVO;
 import com.youyu.common.model.Result;
 import com.youyu.framework.context.UserType;
 import com.youyu.framework.context.web.resolver.ProxyRequest;
+import jakarta.annotation.Resource;
 import lombok.Data;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
 
@@ -21,10 +22,10 @@ import org.springframework.web.bind.annotation.*;
 @Slf4j
 @RestController
 @RequestMapping("/role-permission")
-@RequiredArgsConstructor
 public class RolePermissionController {
 
-    private final RolePermissionApplicationService rolePermissionService;
+    @Resource
+    private RolePermissionApplicationService rolePermissionService;
 
     // ==================== 角色管理 ====================
 
@@ -138,7 +139,7 @@ public class RolePermissionController {
      * {@code GlobalLogFilter} 从可信请求头填充），不接受调用方指定 userId。
      * <p>
      * 需要按任意 userId 查权限码的走
-     * {@link com.youyu.auth.interfaces.controller.internal.AuthPermissionInternalController}
+     * {@link AuthPermissionInternalControllerClient}
      * （服务间 internal 端点，网关不可达）。
      */
     @GetMapping("/getMyPermissions")

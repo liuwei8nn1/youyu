@@ -18,7 +18,7 @@ import com.youyu.auth.infrastructure.persistence.entity.RoleDO;
 import com.youyu.common.util.CollectionUtil;
 import com.youyu.framework.cache.sync.core.CacheSyncPublisher;
 import com.youyu.framework.context.UserType;
-import lombok.RequiredArgsConstructor;
+import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,14 +34,18 @@ import java.util.stream.Collectors;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class RolePermissionApplicationService {
 
-    private final RoleRepository roleRepository;
-    private final MenuRepository menuRepository;
-    private final RoleMenuRepository roleMenuRepository;
-    private final UserRoleRepository userRoleRepository;  // 新增：本地查询用户角色
-    private final CacheSyncPublisher cacheSyncPublisher;  // 缓存同步发布器：权限变更后通知各业务服务失效本地缓存
+    @Resource
+    private RoleRepository roleRepository;
+    @Resource
+    private MenuRepository menuRepository;
+    @Resource
+    private RoleMenuRepository roleMenuRepository;
+    @Resource
+    private UserRoleRepository userRoleRepository;  // 新增：本地查询用户角色
+    @Resource
+    private CacheSyncPublisher cacheSyncPublisher;  // 缓存同步发布器：权限变更后通知各业务服务失效本地缓存
 
     /**
      * 全量菜单树缓存（按用户类型区分）

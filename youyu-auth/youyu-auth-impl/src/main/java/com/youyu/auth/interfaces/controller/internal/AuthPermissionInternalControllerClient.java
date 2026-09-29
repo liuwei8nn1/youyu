@@ -2,9 +2,10 @@ package com.youyu.auth.interfaces.controller.internal;
 
 import java.util.List;
 
+import com.youyu.auth.api.client.AuthFeignClient;
 import com.youyu.auth.application.service.RolePermissionApplicationService;
 import com.youyu.common.model.Result;
-import lombok.RequiredArgsConstructor;
+import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -36,10 +37,10 @@ import org.springframework.web.bind.annotation.RestController;
 @Slf4j
 @RestController
 @RequestMapping("/internal/auth/permission")
-@RequiredArgsConstructor
-public class AuthPermissionInternalController {
+public class AuthPermissionInternalControllerClient implements AuthFeignClient {
 
-    private final RolePermissionApplicationService rolePermissionService;
+    @Resource
+    private RolePermissionApplicationService rolePermissionService;
 
     /**
      * 获取指定用户的权限码列表（{@code AuthServiceClient} 的回源目标）
@@ -53,6 +54,7 @@ public class AuthPermissionInternalController {
      * @return 权限码列表；无角色或无授权时返回空列表（fail closed，由调用方拒绝）
      */
     @GetMapping("/getUserPermissions")
+    @Override
     public Result<List<String>> getUserPermissions(@RequestParam("userId") Long userId,
                                                    @RequestParam("userType") Integer userType) {
         return Result.success(rolePermissionService.getUserPermissions(userId, userType));

@@ -5,7 +5,7 @@ import com.youyu.auth.api.dto.RegisterResponse;
 import com.youyu.auth.api.model.Permission;
 import com.youyu.auth.application.service.RegisterApplicationService;
 import com.youyu.common.model.Result;
-import lombok.RequiredArgsConstructor;
+import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -18,10 +18,10 @@ import org.springframework.web.bind.annotation.RestController;
 @Slf4j
 @RestController
 @RequestMapping("/auth")
-@RequiredArgsConstructor
 public class RegisterController {
 
-    private final RegisterApplicationService registerApplicationService;
+    @Resource
+    private RegisterApplicationService registerApplicationService;
 
     /**
      * 用户注册

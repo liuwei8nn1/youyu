@@ -1,16 +1,17 @@
 package com.youyu.auth.api.client;
 
+import java.util.List;
+
 import com.youyu.common.model.Result;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
-import java.util.List;
-
 /**
  * 认证服务 Feign 客户端（服务间调用）
  */
-@FeignClient(name = "auth-service", contextId = "authFeignClient", path = "/internal/auth/permission", url = "${service.url.auth-service:}")
+@FeignClient(name = "auth-service", contextId = "authFeignClient",
+        path = "/internal/auth/permission", url = "${service.url.auth-service:}")
 public interface AuthFeignClient {
 
     /**

@@ -3,7 +3,7 @@ package com.youyu.auth.interfaces.controller;
 import com.youyu.auth.api.model.Permission;
 import com.youyu.auth.application.service.UserIdentityApplicationService;
 import com.youyu.common.model.Result;
-import lombok.RequiredArgsConstructor;
+import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -23,10 +23,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/user")
 @Permission(Permission.LOGIN)
-@RequiredArgsConstructor
 public class UserIdentityController {
 
-    private final UserIdentityApplicationService userIdentityApplicationService;
+    @Resource
+    private UserIdentityApplicationService userIdentityApplicationService;
 
     /**
      * 修改密码

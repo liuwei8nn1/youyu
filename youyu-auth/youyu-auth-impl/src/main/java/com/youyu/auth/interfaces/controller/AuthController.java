@@ -11,7 +11,7 @@ import com.youyu.auth.interfaces.dto.RefreshTokenResponse;
 import com.youyu.common.model.Result;
 import com.youyu.framework.context.UserInfo;
 import com.youyu.framework.context.web.resolver.ProxyRequest;
-import lombok.RequiredArgsConstructor;
+import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
 
@@ -23,12 +23,14 @@ import java.util.List;
 @Slf4j
 @RestController
 @RequestMapping("/sso")
-@RequiredArgsConstructor
 public class AuthController {
 
-    private final LoginApplicationService loginApplicationService;
-    private final DeviceManagementService deviceManagementService;
-    private final AuthRedisService authRedisService;
+    @Resource
+    private LoginApplicationService loginApplicationService;
+    @Resource
+    private DeviceManagementService deviceManagementService;
+    @Resource
+    private AuthRedisService authRedisService;
 
     /**
      * 用户登录

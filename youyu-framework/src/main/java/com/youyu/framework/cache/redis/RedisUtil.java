@@ -81,14 +81,6 @@ public abstract class RedisUtil {
 		RedisUtil.redisHash = stringRedisTemplate.opsForHash();
 	}
 
-	/**
-	 * @deprecated 请使用 {@link #template() }替代
-	 */
-	@Deprecated
-	public static StringRedisTemplate getStringRedisTemplate() {
-		return stringRedisTemplate;
-	}
-
 	public static StringRedisTemplate template() {
 		return stringRedisTemplate;
 	}

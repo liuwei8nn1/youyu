@@ -7,7 +7,7 @@ import com.youyu.auth.infrastructure.persistence.entity.UserRoleDO;
 import com.youyu.auth.infrastructure.persistence.mapper.UserRoleMapper;
 import com.youyu.common.util.CollectionUtil;
 import com.youyu.framework.datasource.mybatis.SmartQueryWrapper;
-import lombok.RequiredArgsConstructor;
+import jakarta.annotation.Resource;
 import org.springframework.stereotype.Repository;
 import org.springframework.util.CollectionUtils;
 
@@ -19,10 +19,10 @@ import java.util.Optional;
  * 用户-角色关联仓储实现
  */
 @Repository
-@RequiredArgsConstructor
 public class UserRoleRepositoryImpl implements UserRoleRepository {
 
-    private final UserRoleMapper userRoleMapper;
+    @Resource
+    private UserRoleMapper userRoleMapper;
 
     @Override
     public void save(UserRole userRole) {

@@ -20,7 +20,7 @@ import com.youyu.framework.cache.redis.RedisUtil;
 import com.youyu.framework.context.UserInfo;
 import com.youyu.user.api.dto.UserLoginInfo;
 import io.jsonwebtoken.Claims;
-import lombok.RequiredArgsConstructor;
+import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.tuple.Pair;
 import org.jspecify.annotations.Nullable;
@@ -36,17 +36,24 @@ import java.util.concurrent.TimeUnit;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class LoginApplicationService {
 
-    private final UserIdentityRepository userIdentityRepository;
-    private final UserDeviceRepository userDeviceRepository;
-    private final UserRoleRepository userRoleRepository;
-    private final RoleRepository roleRepository;
-    private final JwtTokenProvider jwtTokenProvider;
-    private final AuthRedisService authRedisService;
-    private final LoginModeConfig loginModeConfig;
-    private final UserServiceAdapter userServiceAdapter;
+    @Resource
+    private UserIdentityRepository userIdentityRepository;
+    @Resource
+    private UserDeviceRepository userDeviceRepository;
+    @Resource
+    private UserRoleRepository userRoleRepository;
+    @Resource
+    private RoleRepository roleRepository;
+    @Resource
+    private JwtTokenProvider jwtTokenProvider;
+    @Resource
+    private AuthRedisService authRedisService;
+    @Resource
+    private LoginModeConfig loginModeConfig;
+    @Resource
+    private UserServiceAdapter userServiceAdapter;
 
     /**
      * 用户登录

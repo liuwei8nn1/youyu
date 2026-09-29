@@ -4,8 +4,8 @@ import com.youyu.auth.api.model.Permission;
 import com.youyu.auth.application.service.UserRoleApplicationService;
 import com.youyu.auth.domain.repository.UserIdentityRepository;
 import com.youyu.common.model.Result;
+import jakarta.annotation.Resource;
 import lombok.Data;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
 
@@ -25,11 +25,12 @@ import java.util.List;
  * （网关 {@code auth-staff} 路由 {@code StripPrefix=2} + {@code requiredUserType: STAFF}）。
  */
 @RequestMapping("/user-role")
-@RequiredArgsConstructor
 public class UserRoleController {
 
-    private final UserRoleApplicationService userRoleApplicationService;
-    private final UserIdentityRepository userIdentityRepository;  // 新增：查询用户身份
+    @Resource
+    private UserRoleApplicationService userRoleApplicationService;
+    @Resource
+    private UserIdentityRepository userIdentityRepository;
 
     /**
      * 为用户分配单个角色

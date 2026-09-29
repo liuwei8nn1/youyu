@@ -17,9 +17,6 @@ import org.springframework.context.annotation.Bean;
  * 真正的检查逻辑在 {@link AuthPermissionWiringVerifier}：
  * 只有在「代码里存在 {@code @Permission} 声明」且「切面不在容器里」时才让启动失败，
  * 对不使用权限的服务零影响。
- *
- * @author LiuWei
- * @since 2026/9/28
  */
 @AutoConfiguration
 @ConditionalOnClass(Permission.class)

@@ -10,9 +10,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 /**
  * 用户身份创建 Feign 客户端（服务间调用）
  */
-@FeignClient(name = "auth-service", contextId = "userIdentityCreateApi",
+@FeignClient(name = "auth-service", contextId = "userIdentityFeignClient",
         path = "/internal/auth/user", url = "${service.url.auth-service:}")
-public interface UserIdentityCreateApi {
+public interface UserIdentityFeignClient {
 
     /**
      * 创建用户身份

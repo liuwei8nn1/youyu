@@ -5,7 +5,7 @@ import com.youyu.auth.api.dto.CreateUserIdentityResponse;
 import com.youyu.auth.domain.model.UserIdentity;
 import com.youyu.auth.domain.repository.UserIdentityRepository;
 import com.youyu.framework.context.UserType;
-import lombok.RequiredArgsConstructor;
+import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,10 +15,10 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class UserIdentityApplicationService {
 
-    private final UserIdentityRepository userIdentityRepository;
+    @Resource
+    private UserIdentityRepository userIdentityRepository;
 
     /**
      * 创建用户身份

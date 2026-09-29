@@ -10,7 +10,7 @@ import com.youyu.auth.infrastructure.persistence.mapper.RoleMapper;
 import com.youyu.common.util.CollectionUtil;
 import com.youyu.framework.datasource.mybatis.BaseRepositoryImpl;
 import com.youyu.framework.datasource.mybatis.SmartQueryWrapper;
-import lombok.RequiredArgsConstructor;
+import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Repository;
 
@@ -22,10 +22,10 @@ import java.util.Optional;
  */
 @Slf4j
 @Repository
-@RequiredArgsConstructor
 public class RoleRepositoryImpl extends BaseRepositoryImpl<RoleDO, RoleMapper, Long> implements RoleRepository {
 
-    private final UserRoleRepository userRoleRepository;
+    @Resource
+    private UserRoleRepository userRoleRepository;
 
     @Override
     public int update(Role role) {

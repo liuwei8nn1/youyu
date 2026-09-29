@@ -7,7 +7,7 @@ import com.youyu.auth.domain.model.UserIdentity;
 import com.youyu.auth.domain.repository.UserIdentityRepository;
 import com.youyu.auth.infrastructure.external.adapter.UserServiceAdapter;
 import com.youyu.user.api.dto.CreateUserRequest;
-import lombok.RequiredArgsConstructor;
+import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,11 +17,12 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class RegisterApplicationService {
 
-    private final UserIdentityRepository userIdentityRepository;
-    private final UserServiceAdapter userServiceAdapter;
+    @Resource
+    private UserIdentityRepository userIdentityRepository;
+    @Resource
+    private UserServiceAdapter userServiceAdapter;
 
     /**
      * 用户注册

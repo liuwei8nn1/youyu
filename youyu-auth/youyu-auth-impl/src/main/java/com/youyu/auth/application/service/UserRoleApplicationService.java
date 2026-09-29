@@ -4,7 +4,7 @@ import com.youyu.auth.domain.model.Role;
 import com.youyu.auth.domain.model.UserRole;
 import com.youyu.auth.domain.repository.RoleRepository;
 import com.youyu.auth.domain.repository.UserRoleRepository;
-import lombok.RequiredArgsConstructor;
+import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,11 +19,12 @@ import java.util.stream.Collectors;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class UserRoleApplicationService {
 
-    private final UserRoleRepository userRoleRepository;
-    private final RoleRepository roleRepository;
+    @Resource
+    private UserRoleRepository userRoleRepository;
+    @Resource
+    private RoleRepository roleRepository;
 
     /**
      * 为用户分配角色

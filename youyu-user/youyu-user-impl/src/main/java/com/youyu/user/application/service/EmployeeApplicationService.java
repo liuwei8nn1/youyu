@@ -1,7 +1,7 @@
 package com.youyu.user.application.service;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.youyu.auth.api.client.UserIdentityCreateApi;
+import com.youyu.auth.api.client.UserIdentityFeignClient;
 import com.youyu.auth.api.dto.CreateUserIdentityRequest;
 import com.youyu.auth.api.dto.CreateUserIdentityResponse;
 import com.youyu.common.model.Result;
@@ -33,7 +33,7 @@ import java.util.stream.Collectors;
 public class EmployeeApplicationService {
 
     private final EmployeeRepository employeeRepository;
-    private final UserIdentityCreateApi userIdentityCreateApi;
+    private final UserIdentityFeignClient userIdentityFeignClient;
 
     /**
      * 创建员工（同时创建登录账号）
@@ -66,7 +66,7 @@ public class EmployeeApplicationService {
         authRequest.setUserType(UserType.STAFF.getValue());
         authRequest.setEnabled(true);
 
-        Result<CreateUserIdentityResponse> authResult = userIdentityCreateApi.createUserIdentity(authRequest);
+        Result<CreateUserIdentityResponse> authResult = userIdentityFeignClient.createUserIdentity(authRequest);
         if (!authResult.isSuccess()) {
             throw new IllegalArgumentException("创建登录账号失败: " + authResult.getMessage());
         }

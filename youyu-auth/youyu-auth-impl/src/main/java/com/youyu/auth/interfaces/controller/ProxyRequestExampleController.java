@@ -3,8 +3,8 @@ package com.youyu.auth.interfaces.controller;
 import com.youyu.auth.api.model.Permission;
 import com.youyu.framework.context.web.resolver.ProxyRequest;
 import com.youyu.common.model.Result;
+import jakarta.annotation.Resource;
 import lombok.Data;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -22,7 +22,6 @@ import org.springframework.web.bind.annotation.RestController;
 @Slf4j
 @RestController
 @RequestMapping("/proxy-request")
-@RequiredArgsConstructor
 public class ProxyRequestExampleController {
 
     /**

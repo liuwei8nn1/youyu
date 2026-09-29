@@ -84,7 +84,7 @@ public class MqConsumerScanner implements SmartInitializingSingleton, Applicatio
     public void afterSingletonsInstantiated() {
         Map<String, Object> consumerBeans = applicationContext.getBeansWithAnnotation(MqConsumer.class);
         if (consumerBeans.isEmpty()) {
-            log.debug("未发现 @MqConsumer 注解的 Bean，跳过消费者注册");
+            log.debug("===========>>>>>>> 未发现 @MqConsumer 注解的 Bean，跳过消费者注册");
             return;
         }
 

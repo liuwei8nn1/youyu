@@ -1,10 +1,11 @@
 package com.youyu.auth.interfaces.controller.internal;
 
+import com.youyu.auth.api.client.UserIdentityFeignClient;
 import com.youyu.auth.api.dto.CreateUserIdentityRequest;
 import com.youyu.auth.api.dto.CreateUserIdentityResponse;
 import com.youyu.auth.application.service.UserIdentityApplicationService;
 import com.youyu.common.model.Result;
-import lombok.RequiredArgsConstructor;
+import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -40,15 +41,16 @@ import org.springframework.web.bind.annotation.RestController;
 @Slf4j
 @RestController
 @RequestMapping("/internal/auth/user")
-@RequiredArgsConstructor
-public class AuthIdentityInternalController {
+public class AuthIdentityInternalControllerClient implements UserIdentityFeignClient {
 
-    private final UserIdentityApplicationService userIdentityApplicationService;
+    @Resource
+    private UserIdentityApplicationService userIdentityApplicationService;
 
     /**
      * 创建用户身份（供内部服务调用）
      */
     @PostMapping("/createIdentity")
+    @Override
     public Result<CreateUserIdentityResponse> createUserIdentity(@RequestBody CreateUserIdentityRequest request) {
         log.info("内部服务创建用户身份，username: {}, userType: {}", request.getUsername(), request.getUserType());
 
