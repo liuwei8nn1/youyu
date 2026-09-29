@@ -97,10 +97,10 @@ interfaces → application → domain ← infrastructure
 | 子包 | 含义与职责 |
 |------|------------|
 | `controller` | 端点/路由定义，接收请求、调用应用服务、返回响应；只做协议适配 |
-| `converter` | 接口层对象 ↔ 应用层 DTO 的转换器（请求对象转 DTO、DTO 转 VO） |
-| `request` | 入参请求对象（含 `@Valid` 校验注解），不携带业务逻辑 |
-| `vo` | 出参视图对象（View Object），面向展示层，字段按前端需要组织 |
-| `dto` | 接口层与应用层之间传递的输入/输出对象（部分团队将 request/vo 合并到此包） |
+| `converter` | 接口层对象 ↔ 应用层 DTO 的转换器（请求对象转 DTO、DTO 转 VO、Domain → VO 直接转换） |
+| `form` | 入参表单对象（含 `@CheckForm` + `@Valid` 校验注解），可选：当需要分离 HTTP 校验关注点与业务 DTO 时使用。类名以 `Form` 结尾（如 `LoginForm`），和项目 `Form` 接口命名一致 |
+| `vo` | 出参视图对象（View Object），面向展示层，Long 类型用 String 避免 JS 精度丢失 |
+| `dto` | 接口层与应用层之间传递的输入/输出对象，主要用于 Feign/MQ 等内部通信 |
 | `listener` | MQ 消费者、外部事件监听入口；拿到消息后转交给应用层，自身不处理业务 |
 | `task` | 定时任务入口（调度触发），业务处理仍委托应用层 |
 
@@ -143,8 +143,8 @@ interfaces → application → domain ← infrastructure
 | 子包 | 含义与职责 |
 |------|------------|
 | `service` | 应用服务（ApplicationService），一个方法对应一个用例，编排领域对象完成用例 |
-| `dto` | 应用层输入/输出对象，跨层（接口层↔应用层↔领域层边界）传递 |
-| `converter` | 领域对象 ↔ DTO 的转换器 |
+| `dto` | 应用层输入/输出对象，可包含 `@CheckForm` + `implements Form` 的请求对象。若 Controller 直接将该 DTO 传给 AppService（无额外转换），则此 DTO 属于应用层而非接口层，以避免 application 依赖 interfaces 的反向依赖 |
+| `converter` | 领域对象 ↔ 应用层 DTO 的转换器（当存在单独的应用层 DTO 时）。若 AppService 直接返回 VO，则 Converter 应放在接口层 |
 | `assembler` | 装配器（可选），组装多个来源的数据形成完整输出对象 |
 | `facade` | 门面（可选），对下层服务做聚合，供接口层或外部模块调用 |
 | `event` | 应用事件/事件发布器（可选），应用层协调异步事件 |

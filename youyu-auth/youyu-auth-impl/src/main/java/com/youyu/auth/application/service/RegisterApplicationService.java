@@ -34,10 +34,8 @@ public class RegisterApplicationService {
     public RegisterResponse register(RegisterRequest request) {
         log.info("用户注册，username: {}, userType: {}", request.getUsername(), request.getUserType());
 
-        // 1. 参数校验
-        validateRegisterRequest(request);
-
-        // 2. 检查用户名唯一性（在auth服务的UserIdentity中检查）
+        // 1. 检查用户名唯一性（在auth服务的UserIdentity中检查）
+        // 参数校验已通过 @CheckForm + validate() 在 RegisterRequest 中完成
         Integer userType = request.getUserType() != null ? request.getUserType() : UserType.CUSTOMER.getValue();
         if (userIdentityRepository.existsByUsername(request.getUsername(), userType)) {
             throw new IllegalArgumentException("用户名已存在: " + request.getUsername());
@@ -75,35 +73,5 @@ public class RegisterApplicationService {
                 .userId(userId)
                 .username(request.getUsername())
                 .build();
-    }
-
-    /**
-     * 校验注册请求参数
-     */
-    private void validateRegisterRequest(RegisterRequest request) {
-        if (request.getUsername() == null || request.getUsername().trim().isEmpty()) {
-            throw new IllegalArgumentException("用户名不能为空");
-        }
-        if (request.getUsername().length() < 3 || request.getUsername().length() > 50) {
-            throw new IllegalArgumentException("用户名长度必须在3-50个字符之间");
-        }
-        if (request.getPassword() == null || request.getPassword().isEmpty()) {
-            throw new IllegalArgumentException("密码不能为空");
-        }
-        if (request.getPassword().length() < 6) {
-            throw new IllegalArgumentException("密码长度不能少于6位");
-        }
-        // 验证手机号格式（如果提供）
-        if (request.getPhone() != null && !request.getPhone().isEmpty()) {
-            if (!request.getPhone().matches("^1[3-9]\\d{9}$")) {
-                throw new IllegalArgumentException("手机号格式不正确");
-            }
-        }
-        // 验证邮箱格式（如果提供）
-        if (request.getEmail() != null && !request.getEmail().isEmpty()) {
-            if (!request.getEmail().matches("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+$")) {
-                throw new IllegalArgumentException("邮箱格式不正确");
-            }
-        }
     }
 }

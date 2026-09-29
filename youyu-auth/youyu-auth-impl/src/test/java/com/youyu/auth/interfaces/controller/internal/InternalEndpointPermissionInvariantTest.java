@@ -33,7 +33,7 @@ public class InternalEndpointPermissionInvariantTest {
 	@Test
 	public void internalEndpointsHaveNoPermissionAnnotation() {
 		List<String> offenders = new ArrayList<>();
-		for (Method m : AuthPermissionInternalControllerClient.class.getDeclaredMethods()) {
+		for (Method m : AuthPermissionInternalController.class.getDeclaredMethods()) {
 			if (m.isAnnotationPresent(Permission.class)) {
 				offenders.add(m.getName() + " " + Arrays.toString(m.getAnnotations()));
 			}
@@ -45,7 +45,7 @@ public class InternalEndpointPermissionInvariantTest {
 	@Test
 	public void internalControllerExposesLookupEndpoint() throws NoSuchMethodException {
 		// 反向断言：确保上面的"零 @Permission"不是因为我什么都不反射而空过一遍
-		Method m = AuthPermissionInternalControllerClient.class
+		Method m = AuthPermissionInternalController.class
 				.getDeclaredMethod("getUserPermissions", Long.class, Integer.class);
 		Assert.assertTrue("回源入口应保留 @GetMapping，否则 AuthFeignClient 拿不到权限码",
 				m.isAnnotationPresent(GetMapping.class));

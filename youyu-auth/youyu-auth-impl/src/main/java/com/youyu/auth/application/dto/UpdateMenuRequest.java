@@ -1,0 +1,28 @@
+package com.youyu.auth.application.dto;
+
+import com.youyu.common.validator.CheckForm;
+import com.youyu.common.validator.Form;
+import com.youyu.common.validator.ValidateException;
+import com.youyu.framework.context.UserType;
+import lombok.Data;
+
+@Data
+@CheckForm(label = "更新菜单")
+public class UpdateMenuRequest implements Form {
+    private String name;
+    private String path;
+    private String component;
+    private String icon;
+    private String permissionCode;
+    private Integer targetUserType;
+    private Integer visible;
+    private Integer sortOrder;
+    private String redirect;
+
+    @Override
+    public void validate() {
+        if (name == null || name.isBlank()) {
+            throw new ValidateException("菜单名称不能为空");
+        }
+    }
+}

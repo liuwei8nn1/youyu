@@ -140,10 +140,9 @@ public class UserCreateApplicationService {
                 request.getPhone(),
                 request.getEmail(),
                 request.getMerchantId(),
-                Boolean.TRUE.equals(request.getIsOwner())
-        );
+                Boolean.TRUE.equals(request.getOwner()));
         employeeRepository.save(employee);
-        log.info("Employee创建成功，userId: {}, merchantId: {}, isOwner: {}",
-                request.getUserId(), request.getMerchantId(), request.getIsOwner());
+        log.info("Employee创建成功，userId: {}, merchantId: {}, owner: {}",
+                request.getUserId(), request.getMerchantId(), request.getOwner());
     }
 }

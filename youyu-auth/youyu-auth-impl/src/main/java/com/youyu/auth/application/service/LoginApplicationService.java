@@ -1,6 +1,7 @@
 package com.youyu.auth.application.service;
 
 import com.youyu.auth.api.model.AuthRedisKey;
+import com.youyu.auth.application.dto.*;
 import com.youyu.auth.domain.model.Role;
 import com.youyu.auth.domain.model.UserDevice;
 import com.youyu.auth.domain.model.UserIdentity;
@@ -9,11 +10,12 @@ import com.youyu.auth.domain.repository.RoleRepository;
 import com.youyu.auth.domain.repository.UserDeviceRepository;
 import com.youyu.auth.domain.repository.UserIdentityRepository;
 import com.youyu.auth.domain.repository.UserRoleRepository;
+import com.youyu.auth.domain.service.LoginPolicyDomainService;
+import com.youyu.auth.domain.service.LoginPolicyDomainService.LoginMode;
 import com.youyu.auth.infrastructure.external.adapter.UserServiceAdapter;
 import com.youyu.auth.infrastructure.persistence.config.LoginModeConfig;
 import com.youyu.auth.infrastructure.persistence.redis.AuthRedisService;
 import com.youyu.auth.api.JwtTokenProvider;
-import com.youyu.auth.interfaces.dto.*;
 import com.youyu.common.util.CollectionUtil;
 import com.youyu.common.util.StringUtil;
 import com.youyu.framework.cache.redis.RedisUtil;
@@ -22,7 +24,6 @@ import com.youyu.user.api.dto.UserLoginInfo;
 import io.jsonwebtoken.Claims;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.lang3.tuple.Pair;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -54,6 +55,8 @@ public class LoginApplicationService {
     private LoginModeConfig loginModeConfig;
     @Resource
     private UserServiceAdapter userServiceAdapter;
+
+    private final LoginPolicyDomainService loginPolicyDomainService = new LoginPolicyDomainService();
 
     /**
      * 用户登录
@@ -104,15 +107,21 @@ public class LoginApplicationService {
         // 加载用户角色（写入 Token，前端据此控制菜单显隐）
         List<String> roleList = loadRoleCodes(userIdentityId);
 
-        // 根据登录模式确定需要踢出的设备
-        LoginModeConfig.LoginMode mode = loginModeConfig.parseGlobalMode();
-        Pair<List<Long>, UserDevice> devicesToKickPair = determineDevicesToKick(userIdentityId, request.getDeviceUniqueId(), mode);
-        List<Long> devicesToKick = devicesToKickPair.getKey();
-        UserDevice currDevice = devicesToKickPair.getValue();
-        
-        // 处理当前设备（determineDevicesToKick 可能已经找到了当前设备）
+        // 根据登录模式确定需要踢出的设备（委托领域服务做纯业务决策）
+        LoginModeConfig.LoginMode configMode = loginModeConfig.parseGlobalMode();
+        LoginMode domainMode = convertLoginMode(configMode);
+        int maxDevices = configMode.getMaxDevices();
+
+        List<UserDevice> onlineDevices = userDeviceRepository.findOnlineByIdentityId(userIdentityId);
+        List<Long> devicesToKick = loginPolicyDomainService.determineDevicesToKick(
+                onlineDevices, request.getDeviceUniqueId(), domainMode, maxDevices);
+
+        // 从在线设备列表中查找当前设备
+        UserDevice currDevice = CollectionUtil.findFirst(onlineDevices,
+                d -> d.getDeviceUniqueId().equals(request.getDeviceUniqueId()));
+
+        // 当前设备不在在线列表中，需要从数据库查询（可能是离线状态）
         if (currDevice == null) {
-            // 当前设备不在在线列表中，需要从数据库查询（可能是离线状态）
             currDevice = userDeviceRepository.findByIdentityIdAndDeviceUniqueId(userIdentityId, request.getDeviceUniqueId()).orElse(null);
         }
         
@@ -147,13 +156,13 @@ public class LoginApplicationService {
                 .roles(StringUtil.join(roleList, t -> t))
                 .deviceId(deviceId)
                 .merchantId(userInfo.getMerchantId())
-                .isOwner(Boolean.TRUE.equals(userInfo.getIsOwner()))
+                .isOwner(Boolean.TRUE.equals(userInfo.getOwner()))
                 .build();
         String accessToken = jwtTokenProvider.generateAccessToken(tokenUserInfo);
         String refreshToken = jwtTokenProvider.generateRefreshToken(tokenUserInfo);
 
         log.info("用户登录成功，userId: {}, userType: {}, merchantId: {}, isOwner: {}, deviceUniqueId: {}, deviceId: {}",
-                userId, userType, userInfo.getMerchantId(), userInfo.getIsOwner(),
+                userId, userType, userInfo.getMerchantId(), userInfo.getOwner(),
                 request.getDeviceUniqueId(), deviceId);
 
         // 返回登录响应
@@ -273,7 +282,7 @@ public class LoginApplicationService {
 
         log.info("Token刷新成功，userId: {}, deviceId: {}", userId, deviceId);
 
-        return com.youyu.auth.interfaces.dto.RefreshTokenResponse.builder()
+        return RefreshTokenResponse.builder()
                 .accessToken(newAccessToken)
                 .refreshToken(newRefreshToken)
                 .build();
@@ -377,57 +386,13 @@ public class LoginApplicationService {
     }
 
     /**
-     * 根据登录模式确定需要踢出的设备
-     *
-     * @param identityId 用户身份ID
-     * @param deviceUniqueId  当前设备唯一ID（String类型）
-     * @param mode      登录模式
-     * @return Pair<需要踢出的设备ID列表, 当前设备（如果存在且在线）>
+     * 将配置层 LoginMode 转换为领域层 LoginMode
      */
-    private Pair<List<Long>, UserDevice> determineDevicesToKick(Long identityId, String deviceUniqueId, LoginModeConfig.LoginMode mode) {
-        List<UserDevice> onlineDevices = userDeviceRepository.findOnlineByIdentityId(identityId);
-        
-        // 找到当前设备（如果在线）
-        UserDevice currDevice = CollectionUtil.findFirst(onlineDevices, d -> d.getDeviceUniqueId().equals(deviceUniqueId));
-        
-        // 排除当前设备后的其他在线设备
-        List<UserDevice> otherDevices = CollectionUtil.filter(onlineDevices, d -> !d.getDeviceUniqueId().equals(deviceUniqueId));
-        
-        List<Long> toKickList;
-        switch (mode) {
-            case SINGLE:
-                // 唯一登录，踢出所有其他设备
-                toKickList = CollectionUtil.toList(otherDevices, UserDevice::getId);
-                break;
-                        
-            case MAX:
-                // 最多 n 端登录
-                int maxDevices = mode.getMaxDevices();
-                
-                // 计算当前占用的设备数（当前设备如果存在且在线，算1个）
-                int currentCount = currDevice != null ? 1 : 0;
-                int availableSlots = maxDevices - currentCount;
-                
-                if (otherDevices.size() <= availableSlots) {
-                    // 未达到上限，不需要踢出
-                    toKickList = Collections.emptyList();
-                } else {
-                    // 达到上限，踢出最旧的设备,查询时已经排序了的
-                    // 踢出超出限制的设备
-                    toKickList = CollectionUtil.toList(
-                            otherDevices.subList(availableSlots, otherDevices.size()),
-                            UserDevice::getId
-                    );
-                }
-                break;
-                
-            case MULTI:
-            default:
-                // 无限制多端登录，不需要踢出
-                toKickList = Collections.emptyList();
-                break;
-        }
-        
-        return Pair.of(toKickList, currDevice);
+    private LoginMode convertLoginMode(LoginModeConfig.LoginMode configMode) {
+        return switch (configMode) {
+            case SINGLE -> LoginMode.SINGLE;
+            case MAX -> LoginMode.MAX;
+            case MULTI -> LoginMode.MULTI;
+        };
     }
 }

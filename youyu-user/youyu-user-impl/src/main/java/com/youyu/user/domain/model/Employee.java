@@ -37,7 +37,7 @@ public class Employee extends BaseDO implements Serializable {
      * 是否商户主账号
      * <p>主账号拥有所属商户的全部数据权限，且不可被删除（避免商户把自己锁死）
      */
-    private Boolean isOwner;
+    private Boolean owner;
 
     /** 用户名 */
     private String username;
@@ -68,10 +68,10 @@ public class Employee extends BaseDO implements Serializable {
      * @param phone     手机号
      * @param email     邮箱
      * @param merchantId 所属商户ID，null 表示平台员工
-     * @param isOwner   是否商户主账号
+     * @param owner     是否商户主账号
      */
     public static Employee create(Long identityId, String username, String phone, String email,
-                                  Long merchantId, Boolean isOwner) {
+                                  Long merchantId, Boolean owner) {
         if (identityId == null || identityId <= 0) {
             throw new IllegalArgumentException("用户身份ID必须大于0");
         }
@@ -79,7 +79,7 @@ public class Employee extends BaseDO implements Serializable {
             throw new IllegalArgumentException("用户名不能为空");
         }
         // 主账号必然属于某个商户，否则"主账号"概念无意义
-        if (Boolean.TRUE.equals(isOwner) && merchantId == null) {
+        if (Boolean.TRUE.equals(owner) && merchantId == null) {
             throw new IllegalArgumentException("主账号必须归属于某个商户");
         }
 
@@ -89,7 +89,7 @@ public class Employee extends BaseDO implements Serializable {
         employee.phone = phone;
         employee.email = email;
         employee.merchantId = merchantId;
-        employee.isOwner = Boolean.TRUE.equals(isOwner);
+        employee.owner = Boolean.TRUE.equals(owner);
         employee.status = 1; // 默认启用
         employee.hireDate = LocalDateTime.now();
         employee.initTime(LocalDateTime.now());
@@ -114,6 +114,6 @@ public class Employee extends BaseDO implements Serializable {
      * 是否商户主账号
      */
     public boolean isOwnerAccount() {
-        return Boolean.TRUE.equals(isOwner);
+        return Boolean.TRUE.equals(owner);
     }
 }

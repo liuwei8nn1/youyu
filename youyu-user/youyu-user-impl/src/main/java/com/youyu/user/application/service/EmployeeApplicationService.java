@@ -79,11 +79,11 @@ public class EmployeeApplicationService {
         // 商户归属由当前登录者决定：商户员工建出的员工自动归属本商户，平台员工建出的为平台员工。
         // MerchantScopedRepositoryImpl.save() 会再次强制覆盖，防止请求体伪造商户归属。
         Long merchantId = UserContextHolder.getMerchantId();
-        if (merchantId == null && Boolean.TRUE.equals(request.getIsOwner())) {
+        if (merchantId == null && Boolean.TRUE.equals(request.getOwner())) {
             throw new IllegalArgumentException("平台员工不能作为商户主账号创建");
         }
         Employee employee = Employee.create(identityId, request.getUsername(), request.getPhone(), request.getEmail(),
-                merchantId, request.getIsOwner());
+                merchantId, request.getOwner());
         employee.setDeptId(request.getDeptId());
         employee.setPosition(request.getPosition());
         employee.setStatus(request.getStatus() != null ? request.getStatus() : 1);
@@ -186,7 +186,7 @@ public class EmployeeApplicationService {
          * 是否商户主账号
          * <p>仅当创建者是商户员工时可为 true
          */
-        private Boolean isOwner;
+        private Boolean owner;
     }
 
     @Data

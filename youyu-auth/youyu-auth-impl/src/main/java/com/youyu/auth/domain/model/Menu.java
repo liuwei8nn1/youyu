@@ -124,6 +124,32 @@ public class Menu extends BaseDO {
     }
 
     /**
+     * 浅拷贝菜单，避免修改缓存中的原始对象
+     * <p>
+     * 用于从缓存读取菜单树后，需要独立修改 children 等引用类型字段的场景。
+     * 不复制 children（由调用方自行决定 children 的值）。
+     */
+    public Menu shallowCopy() {
+        Menu copy = new Menu();
+        copy.setId(this.getId());
+        copy.setParentId(this.getParentId());
+        copy.setName(this.getName());
+        copy.setPath(this.getPath());
+        copy.setComponent(this.getComponent());
+        copy.setIcon(this.getIcon());
+        copy.setPermissionCode(this.getPermissionCode());
+        copy.setType(this.getType());
+        copy.setTargetUserType(this.getTargetUserType());
+        copy.setVisible(this.getVisible());
+        copy.setStatus(this.getStatus());
+        copy.setSortOrder(this.getSortOrder());
+        copy.setRedirect(this.getRedirect());
+        copy.setCreateTime(this.getCreateTime());
+        copy.setUpdateTime(this.getUpdateTime());
+        return copy;
+    }
+
+    /**
      * 获取子菜单列表(返回不可变列表)
      */
     public List<Menu> getChildren() {

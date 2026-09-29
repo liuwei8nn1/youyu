@@ -82,7 +82,7 @@ public class UserQueryApplicationService {
     /**
      * 转换为登录信息 DTO
      * <p>
-     * 员工额外带出商户归属（{@code merchantId} / {@code isOwner} / {@code deptId}），
+     * 员工额外带出商户归属（{@code merchantId} / {@code owner} / {@code deptId}），
      * auth 服务据此写入 JWT，网关再透传给下游服务作为数据边界。
      */
     private UserLoginInfo convertToLoginInfo(UserProfile profile, Integer userType) {
@@ -96,7 +96,7 @@ public class UserQueryApplicationService {
         if (UserType.STAFF == UserType.of(userType)) {
             employeeRepository.findByUserId(profile.getIdentityId()).ifPresent(employee -> {
                 builder.merchantId(employee.getMerchantId())
-                        .isOwner(employee.isOwnerAccount())
+                        .owner(employee.isOwnerAccount())
                         .deptId(employee.getDeptId());
             });
         }

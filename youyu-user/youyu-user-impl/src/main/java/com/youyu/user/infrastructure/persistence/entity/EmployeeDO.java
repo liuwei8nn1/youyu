@@ -27,7 +27,7 @@ public class EmployeeDO extends LogicDeleteBaseDO implements MerchantScoped {
     private Long merchantId;
 
     /** 是否商户主账号 */
-    private Boolean isOwner;
+    private Boolean owner;
 
     /** 用户名 */
     private String username;

@@ -592,29 +592,7 @@ public abstract class StringUtil {
 		return new String(chars, 0, count);
 	}
 
-	/**
-	 * 将指定字符串的 <code>beginIndex</code> 到 <code>endIndex</code> (不包括 <code>endIndex</code> ) 之间的字符全部替换为字符 <code>ch</code>
-	 *
-	 * @param str 指定的字符串
-	 * @param ch 指定的字符
-	 * @param beginIndex 指定的字符串起始索引(可以为负数，表示 <code>beginIndex + str.length()</code> )
-	 * @param endIndex 指定的字符串结束索引(可以为负数，表示 <code>endIndex + str.length()</code> )
-	 * @since 0.1.1
-	 */
-	public static String replaceChars(@Nullable String str, char ch, int beginIndex, int endIndex) {
-		final int length = length(str);
-		int[] range = ensureRangeSafe(beginIndex, endIndex, length);
-		if (range == null) {
-			return str;
-		}
-		// todo
-		return null;
-		// final CharReplacer chars = CharReplacer.of(str, ch >>> 8 == 0);
-		// for (int i = range[0]; i < range[1]; i++) {
-		// 	chars.setCharAt(i, ch);
-		// }
-		// return chars.toString();
-	}
+
 
 	/**
 	 * 确保起始和结束索引的范围边界安全，并返回范围安全的 [开始索引, 结束索引] 数组<br>
@@ -657,17 +635,6 @@ public abstract class StringUtil {
 		return range;
 	}
 
-	/**
-	 * 将指定字符串的 <code>beginIndex</code> 到末尾之间的字符全部替换为字符 <code>ch</code>
-	 *
-	 * @param str 指定的字符串
-	 * @param ch 指定的字符
-	 * @param beginIndex 指定的字符串起始索引(可以为负数，表示 <code>beginIndex + str.length()</code> )
-	 * @since 0.1.1
-	 */
-	public static String replaceChars(@Nullable String str, char ch, int beginIndex) {
-		return str == null ? null : replaceChars(str, ch, beginIndex, str.length());
-	}
 
 	/**
 	 * 将指定字符串的 <code>beginIndex</code> 到 <code>endIndex</code> (不包括 <code>endIndex</code> ) 之间的子字符串全部替换为指定的字符串 <code>replacement</code>

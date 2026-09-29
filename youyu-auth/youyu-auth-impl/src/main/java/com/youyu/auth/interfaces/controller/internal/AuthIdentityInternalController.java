@@ -41,7 +41,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Slf4j
 @RestController
 @RequestMapping("/internal/auth/user")
-public class AuthIdentityInternalControllerClient implements UserIdentityFeignClient {
+public class AuthIdentityInternalController implements UserIdentityFeignClient {
 
     @Resource
     private UserIdentityApplicationService userIdentityApplicationService;

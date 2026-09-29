@@ -16,7 +16,7 @@ public class EmployeeVO {
     private Long merchantId;
 
     /** 是否商户主账号（主账号不可删除） */
-    private Boolean isOwner;
+    private Boolean owner;
 
     private String username;
     private String phone;

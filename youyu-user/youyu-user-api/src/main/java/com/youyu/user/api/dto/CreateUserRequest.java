@@ -38,5 +38,19 @@ public class CreateUserRequest {
      * 是否商户主账号
      * <p>主账号拥有所属商户的全部数据权限
      */
-    private Boolean isOwner;
+    private Boolean owner;
+
+    public CreateUserRequest of(Long userId, String username, String nickname, String phone, String email, Integer userType, Long merchantId, Boolean owner) {
+        CreateUserRequest dto = new CreateUserRequest();
+        dto.setUserId(userId);
+        dto.setUsername(username);
+        dto.setNickname(nickname);
+        dto.setPhone(phone);
+        dto.setEmail(email);
+        dto.setUserType(userType);
+        dto.setMerchantId(merchantId);
+        dto.setOwner(owner);
+        return dto;
+    }
+
 }

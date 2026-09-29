@@ -1,4 +1,4 @@
-package com.youyu.auth.interfaces.dto;
+package com.youyu.auth.application.dto;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;

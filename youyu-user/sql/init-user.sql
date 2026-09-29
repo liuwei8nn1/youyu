@@ -105,7 +105,7 @@ CREATE TABLE IF NOT EXISTS `yy_employee` (
     `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
     `identity_id` BIGINT NOT NULL COMMENT '关联user_identity.id（Auth领域主键）',
     `merchant_id` BIGINT DEFAULT NULL COMMENT '所属商户ID(NULL-平台员工)',
-    `is_owner` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否商户主账号(拥有全部权限且不可删除)',
+    `owner` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否商户主账号(拥有全部权限且不可删除)',
     `username` VARCHAR(50) NOT NULL COMMENT '用户名',
     `phone` VARCHAR(20) DEFAULT NULL COMMENT '手机号',
     `email` VARCHAR(100) DEFAULT NULL COMMENT '邮箱',

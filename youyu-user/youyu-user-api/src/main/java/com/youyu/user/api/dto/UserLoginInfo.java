@@ -47,7 +47,7 @@ public class UserLoginInfo implements Serializable {
      * 是否商户主账号
      * <p>主账号拥有所属商户的全部数据权限
      */
-    private Boolean isOwner;
+    private Boolean owner;
 
     /** 所属部门ID（仅员工） */
     private Long deptId;

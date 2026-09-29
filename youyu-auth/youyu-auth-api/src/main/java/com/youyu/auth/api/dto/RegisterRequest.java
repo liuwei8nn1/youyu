@@ -1,27 +1,39 @@
 package com.youyu.auth.api.dto;
 
+import com.youyu.common.validator.*;
+import com.youyu.framework.context.UserType;
 import lombok.Data;
 
 /**
- * 用户注册请求DTO
+ * 用户注册请求
  */
 @Data
-public class RegisterRequest {
-    /** 用户名（必填） */
+@CheckForm(label = "用户注册")
+public class RegisterRequest implements Form {
+
+    @Check
     private String username;
-
-    /** 密码（必填，明文） */
+    @Check
     private String password;
-
-    /** 手机号（可选） */
+    @Phone
     private String phone;
-
-    /** 邮箱（可选） */
+    @Email
     private String email;
-
-    /** 用户类型：1-普通用户, 2-商户, 3-管理员 */
+    /**
+     * 用户类型
+     * @see UserType
+     */
     private Integer userType;
-
-    /** 昵称（可选） */
+    @Check
     private String nickname;
+
+    @Override
+    public void validate() {
+        if (username.length() < 3 || username.length() > 50) {
+            throw new ValidateException("用户名长度必须在3-50个字符之间");
+        }
+        if (password.length() < 6) {
+            throw new ValidateException("密码长度不能少于6位");
+        }
+    }
 }
