@@ -7,18 +7,12 @@ import lombok.Data;
  */
 @Data
 public class SendNotificationResponse {
-    /**
-     * 消息ID
-     */
+    /** 消息ID */
     private String messageId;
     
-    /**
-     * 是否发送成功
-     */
+    /** 是否发送成功 */
     private Boolean success;
     
-    /**
-     * 失败原因（如果失败）
-     */
+    /** 失败原因（如果失败） */
     private String failReason;
 }

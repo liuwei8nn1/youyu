@@ -21,29 +21,19 @@ public class UserLoginInfo implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    /**
-     * 用户ID
-     */
+    /** 用户ID */
     private Long userId;
 
-    /**
-     * 用户名
-     */
+    /** 用户名 */
     private String username;
 
-    /**
-     * 手机号
-     */
+    /** 手机号 */
     private String phone;
 
-    /**
-     * 邮箱
-     */
+    /** 邮箱 */
     private String email;
 
-    /**
-     * 用户状态：0-禁用, 1-正常, 2-锁定
-     */
+    /** 用户状态：0-禁用, 1-正常, 2-锁定 */
     private Integer status;
 
     /**
@@ -59,8 +49,6 @@ public class UserLoginInfo implements Serializable {
      */
     private Boolean isOwner;
 
-    /**
-     * 所属部门ID（仅员工）
-     */
+    /** 所属部门ID（仅员工） */
     private Long deptId;
 }

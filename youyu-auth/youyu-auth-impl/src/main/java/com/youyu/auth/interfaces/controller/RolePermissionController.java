@@ -229,9 +229,7 @@ public class RolePermissionController {
         private String roleCode;
         private String roleName;
         private String description;
-        /**
-         * @see UserType
-         */
+        /** @see UserType */
         private Integer userType;
         private Integer sortOrder;
     }
@@ -241,9 +239,7 @@ public class RolePermissionController {
         private Long roleId;
         private String roleName;
         private String description;
-        /**
-         * @see UserType
-         */
+        /** @see UserType */
         private Integer userType;
         private Integer sortOrder;
     }
@@ -268,9 +264,7 @@ public class RolePermissionController {
          */
         private Integer type;
 
-        /**
-         * @see UserType
-         */
+        /** @see UserType */
         private Integer targetUserType;
         private Integer visible;
         private Integer sortOrder;
@@ -284,9 +278,7 @@ public class RolePermissionController {
         private String component;
         private String icon;
         private String permissionCode;
-        /**
-         * @see UserType
-         */
+        /** @see UserType */
         private Integer targetUserType;
         private Integer visible;
         private Integer sortOrder;

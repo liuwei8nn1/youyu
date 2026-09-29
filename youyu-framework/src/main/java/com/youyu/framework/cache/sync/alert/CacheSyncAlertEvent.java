@@ -16,47 +16,29 @@ import lombok.Setter;
 @Setter
 public class CacheSyncAlertEvent {
     
-    /**
-     * 告警类型
-     */
+    /** 告警类型 */
     private CacheSyncAlertType type;
     
-    /**
-     * 告警级别
-     */
+    /** 告警级别 */
     private CacheSyncAlertLevel level;
     
-    /**
-     * 告警消息
-     */
+    /** 告警消息 */
     private String message;
 
-    /**
-     * 原始消息
-     */
+    /** 原始消息 */
     private InternalMessage originalMessage;
     
-    /**
-     * 异常信息（可选）
-     */
+    /** 异常信息（可选） */
     private Throwable exception;
     
-    /**
-     * 告警发生时间
-     */
+    /** 告警发生时间 */
     private LocalDateTime timestamp;
     
-    /**
-     * 实例ID
-     */
+    /** 实例ID */
     private String instanceId;
-    /**
-     * 消费者名称
-     */
+    /** 消费者名称 */
     private String consumerName;
-    /**
-     * 分组名称
-     */
+    /** 分组名称 */
     private String groupName;
 
     public static CacheSyncAlertEvent of(CacheSyncAlertType type, String message, InternalMessage originalMessage, Throwable exception,

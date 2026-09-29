@@ -22,49 +22,31 @@ public class SeckillActivity implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    /**
-     * 活动ID
-     */
+    /** 活动ID */
     private Long id;
 
-    /**
-     * 商品ID
-     */
+    /** 商品ID */
     private Long productId;
 
-    /**
-     * 活动开始时间
-     */
+    /** 活动开始时间 */
     private LocalDateTime startTime;
 
-    /**
-     * 活动结束时间
-     */
+    /** 活动结束时间 */
     private LocalDateTime endTime;
 
-    /**
-     * 秒杀库存
-     */
+    /** 秒杀库存 */
     private Integer stock;
 
-    /**
-     * 每人限购数量
-     */
+    /** 每人限购数量 */
     private Integer limitPerUser;
 
-    /**
-     * 秒杀价格
-     */
+    /** 秒杀价格 */
     private BigDecimal seckillPrice;
 
-    /**
-     * 创建时间
-     */
+    /** 创建时间 */
     private LocalDateTime createTime;
 
-    /**
-     * 更新时间
-     */
+    /** 更新时间 */
     private LocalDateTime updateTime;
 
     // ==================== 常量定义 ====================

@@ -21,9 +21,7 @@ public class Order implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    /**
-     * 订单ID
-     */
+    /** 订单ID */
     @Getter
     private Long id;
 
@@ -41,64 +39,40 @@ public class Order implements Serializable {
      */
     private Long merchantId;
 
-    /**
-     * 订单号
-     */
+    /** 订单号 */
     private String orderNo;
 
-    /**
-     * 用户ID
-     */
+    /** 用户ID */
     private Long userId;
 
-    /**
-     * 商品ID
-     */
+    /** 商品ID */
     private Long productId;
 
-    /**
-     * 购买数量
-     */
+    /** 购买数量 */
     private Integer quantity;
 
-    /**
-     * 订单金额
-     */
+    /** 订单金额 */
     private BigDecimal amount;
 
-    /**
-     * 订单类型：NORMAL-普通订单，SECKILL-秒杀订单
-     */
+    /** 订单类型：NORMAL-普通订单，SECKILL-秒杀订单 */
     private String orderType;
 
-    /**
-     * 关联的秒杀活动ID（仅秒杀订单）
-     */
+    /** 关联的秒杀活动ID（仅秒杀订单） */
     private Long activityId;
 
-    /**
-     * 支付过期时间
-     */
+    /** 支付过期时间 */
     private LocalDateTime payExpireTime;
 
-    /**
-     * 订单状态：0-待支付, 1-已支付, 2-已发货, 3-已完成, 4-已取消
-     */
+    /** 订单状态：0-待支付, 1-已支付, 2-已发货, 3-已完成, 4-已取消 */
     private Integer status;
 
-    /**
-     * 创建时间
-     */
+    /** 创建时间 */
     private LocalDateTime createTime;
 
-    /**
-     * 更新时间
-     */
+    /** 更新时间 */
     private LocalDateTime updateTime;
 
-    /**
-     * 收货地址值对象（订单快照）
-     */
+    /** 收货地址值对象（订单快照） */
     private ShippingAddress shippingAddress;
 
     // ==================== 常量定义 ====================

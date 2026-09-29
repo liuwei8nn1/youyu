@@ -22,9 +22,7 @@ public class DownloadRecordVO {
     /** 下载地址（非落库字段：由 fileId 实时向文件服务换取，SUCCESS 状态才有值） */
     private String url;
 
-    /**
-     * 状态：GENERATING-生成中 / SUCCESS-成功 / FAIL-失败
-     */
+    /** 状态：GENERATING-生成中 / SUCCESS-成功 / FAIL-失败 */
     private String status;
 
     /** 文件大小（字节） */

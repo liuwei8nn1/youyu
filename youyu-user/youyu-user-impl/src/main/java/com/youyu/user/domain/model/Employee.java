@@ -24,9 +24,7 @@ public class Employee extends BaseDO implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    /**
-     * 关联user_identity.id（Auth领域主键，用于授权）
-     */
+    /** 关联user_identity.id（Auth领域主键，用于授权） */
     private Long identityId;
 
     /**
@@ -41,39 +39,25 @@ public class Employee extends BaseDO implements Serializable {
      */
     private Boolean isOwner;
 
-    /**
-     * 用户名
-     */
+    /** 用户名 */
     private String username;
 
-    /**
-     * 手机号
-     */
+    /** 手机号 */
     private String phone;
 
-    /**
-     * 邮箱
-     */
+    /** 邮箱 */
     private String email;
 
-    /**
-     * 部门ID
-     */
+    /** 部门ID */
     private Long deptId;
 
-    /**
-     * 职位
-     */
+    /** 职位 */
     private String position;
 
-    /**
-     * 状态: 0-禁用, 1-启用
-     */
+    /** 状态: 0-禁用, 1-启用 */
     private Integer status;
 
-    /**
-     * 入职时间
-     */
+    /** 入职时间 */
     private LocalDateTime hireDate;
 
     /**

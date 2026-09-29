@@ -14,14 +14,10 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class SeckillOrderResponse {
 
-    /**
-     * 订单ID
-     */
+    /** 订单ID */
     private String orderId;
 
-    /**
-     * 提示信息（如：排队中、抢购成功等）
-     */
+    /** 提示信息（如：排队中、抢购成功等） */
     private String tipMessage;
 
     /**

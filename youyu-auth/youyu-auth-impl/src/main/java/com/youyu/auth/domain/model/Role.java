@@ -13,19 +13,13 @@ import lombok.experimental.Accessors;
 @Accessors(chain = true)
 public class Role extends BaseDO {
 
-    /**
-     * 角色编码(唯一)
-     */
+    /** 角色编码(唯一) */
     private String roleCode;
 
-    /**
-     * 角色名称
-     */
+    /** 角色名称 */
     private String roleName;
 
-    /**
-     * 角色描述
-     */
+    /** 角色描述 */
     private String description;
 
     /**
@@ -34,14 +28,10 @@ public class Role extends BaseDO {
      */
     private Integer userType;
 
-    /**
-     * 状态: 0-禁用, 1-启用
-     */
+    /** 状态: 0-禁用, 1-启用 */
     private Integer status;
 
-    /**
-     * 排序号
-     */
+    /** 排序号 */
     private Integer sortOrder;
 
     /**

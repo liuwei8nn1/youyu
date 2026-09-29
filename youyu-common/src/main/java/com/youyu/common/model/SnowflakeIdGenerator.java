@@ -99,14 +99,10 @@ public class SnowflakeIdGenerator {
      */
     private final long workerId;
 
-    /**
-     * 毫秒内序列号
-     */
+    /** 毫秒内序列号 */
     private long sequence = 0L;
 
-    /**
-     * 上次生成ID的时间戳
-     */
+    /** 上次生成ID的时间戳 */
     private long lastTimestamp = -1L;
 
     /**

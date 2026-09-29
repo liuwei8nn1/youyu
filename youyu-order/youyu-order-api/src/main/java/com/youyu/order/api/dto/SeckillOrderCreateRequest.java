@@ -17,28 +17,18 @@ public class SeckillOrderCreateRequest implements Serializable {
     
     private static final long serialVersionUID = 1L;
     
-    /**
-     * 用户ID
-     */
+    /** 用户ID */
     private Long userId;
     
-    /**
-     * 商品ID
-     */
+    /** 商品ID */
     private Long productId;
     
-    /**
-     * 购买数量
-     */
+    /** 购买数量 */
     private Integer quantity;
     
-    /**
-     * 订单金额
-     */
+    /** 订单金额 */
     private BigDecimal amount;
     
-    /**
-     * 秒杀活动ID
-     */
+    /** 秒杀活动ID */
     private Long activityId;
 }

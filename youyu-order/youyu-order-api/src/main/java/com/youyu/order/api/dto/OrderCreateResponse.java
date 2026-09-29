@@ -16,13 +16,9 @@ public class OrderCreateResponse implements Serializable {
     
     private static final long serialVersionUID = 1L;
     
-    /**
-     * 订单ID
-     */
+    /** 订单ID */
     private Long orderId;
     
-    /**
-     * 订单号
-     */
+    /** 订单号 */
     private String orderNo;
 }

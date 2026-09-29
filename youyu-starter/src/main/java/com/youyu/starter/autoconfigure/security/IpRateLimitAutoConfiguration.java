@@ -71,24 +71,16 @@ public class IpRateLimitAutoConfiguration {
     @Data
     public static class IpRateLimitProperties {
         
-        /**
-         * 是否启用 IP 限流 (默认 false)
-         */
+        /** 是否启用 IP 限流 (默认 false) */
         private boolean enabled = false;
         
-        /**
-         * 资源名称 (默认 api_rate_limit)
-         */
+        /** 资源名称 (默认 api_rate_limit) */
         private String resourceName = "api_rate_limit";
         
-        /**
-         * 每个 IP 每秒最大请求数 (默认 50)
-         */
+        /** 每个 IP 每秒最大请求数 (默认 50) */
         private int maxRequestsPerSecond = 50;
         
-        /**
-         * Filter 执行顺序 (默认最高优先级)
-         */
+        /** Filter 执行顺序 (默认最高优先级) */
         private int order = Ordered.HIGHEST_PRECEDENCE;
     }
 }

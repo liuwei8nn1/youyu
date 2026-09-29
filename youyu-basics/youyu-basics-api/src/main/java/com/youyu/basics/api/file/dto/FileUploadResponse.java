@@ -7,23 +7,15 @@ import lombok.Data;
  */
 @Data
 public class FileUploadResponse {
-    /**
-     * 文件ID
-     */
+    /** 文件ID */
     private String fileId;
     
-    /**
-     * 文件访问URL
-     */
+    /** 文件访问URL */
     private String fileUrl;
     
-    /**
-     * 文件名称
-     */
+    /** 文件名称 */
     private String fileName;
     
-    /**
-     * 文件大小（字节）
-     */
+    /** 文件大小（字节） */
     private Long fileSize;
 }

@@ -16,33 +16,21 @@ public class SeckillOrderTimeoutMessage implements Serializable {
 
     private static final long serialVersionUID = 1L;
 
-    /**
-     * 订单ID
-     */
+    /** 订单ID */
     private Long orderId;
 
-    /**
-     * 用户ID
-     */
+    /** 用户ID */
     private Long userId;
 
-    /**
-     * 商品ID
-     */
+    /** 商品ID */
     private Long productId;
 
-    /**
-     * 购买数量
-     */
+    /** 购买数量 */
     private Integer quantity;
 
-    /**
-     * 订单类型：NORMAL-普通订单，SECKILL-秒杀订单
-     */
+    /** 订单类型：NORMAL-普通订单，SECKILL-秒杀订单 */
     private String orderType;
 
-    /**
-     * 活动ID（仅秒杀订单有值）
-     */
+    /** 活动ID（仅秒杀订单有值） */
     private Long activityId;
 }

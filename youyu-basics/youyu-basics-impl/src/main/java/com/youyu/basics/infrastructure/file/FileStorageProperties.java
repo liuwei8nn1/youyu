@@ -21,9 +21,7 @@ import org.springframework.stereotype.Component;
 @ConfigurationProperties(prefix = "youyu.file")
 public class FileStorageProperties {
 
-    /**
-     * 本地文件存储绝对目录。
-     */
+    /** 本地文件存储绝对目录。 */
     private String localDir = "./upload";
 
     /**

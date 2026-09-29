@@ -12,9 +12,7 @@ import org.springframework.stereotype.Component;
 @ConfigurationProperties(prefix = "security.login-mode")
 public class LoginModeConfig {
 
-    /**
-     * 全局登录模式：MULTI / SINGLE / MAX:n (如 MAX:3)
-     */
+    /** 全局登录模式：MULTI / SINGLE / MAX:n (如 MAX:3) */
     private String global = "MULTI";
     
     /**

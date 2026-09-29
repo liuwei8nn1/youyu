@@ -17,34 +17,22 @@ public class CustomerDO extends LogicDeleteBaseDO {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    /**
-     * 关联user_identity.id
-     */
+    /** 关联user_identity.id */
     private Long identityId;
 
-    /**
-     * 用户名
-     */
+    /** 用户名 */
     private String username;
 
-    /**
-     * 手机号
-     */
+    /** 手机号 */
     private String phone;
 
-    /**
-     * 邮箱
-     */
+    /** 邮箱 */
     private String email;
 
-    /**
-     * 状态: 0-禁用, 1-启用
-     */
+    /** 状态: 0-禁用, 1-启用 */
     private Integer status;
 
-    /**
-     * 注册时间
-     */
+    /** 注册时间 */
     private LocalDateTime registerTime;
 
     public static final String ID = "id";

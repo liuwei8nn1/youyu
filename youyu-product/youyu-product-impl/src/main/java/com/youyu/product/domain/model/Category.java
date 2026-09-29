@@ -20,9 +20,7 @@ public class Category implements Serializable {
         this.id = id;
     }
 
-    /**
-     * 所属商户ID，null 表示平台公共分类
-     */
+    /** 所属商户ID，null 表示平台公共分类 */
     private Long merchantId;
 
     private String categoryName;

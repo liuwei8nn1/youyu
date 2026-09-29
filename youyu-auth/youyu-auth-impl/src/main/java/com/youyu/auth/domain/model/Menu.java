@@ -17,34 +17,22 @@ import lombok.experimental.Accessors;
 @Accessors(chain = true)
 public class Menu extends BaseDO {
 
-    /**
-     * 父菜单ID
-     */
+    /** 父菜单ID */
     private Long parentId;
 
-    /**
-     * 菜单名称
-     */
+    /** 菜单名称 */
     private String name;
 
-    /**
-     * 路由路径
-     */
+    /** 路由路径 */
     private String path;
 
-    /**
-     * 前端组件路径
-     */
+    /** 前端组件路径 */
     private String component;
 
-    /**
-     * 图标
-     */
+    /** 图标 */
     private String icon;
 
-    /**
-     * 关联的权限编码
-     */
+    /** 关联的权限编码 */
     private String permissionCode;
 
     /**
@@ -59,29 +47,19 @@ public class Menu extends BaseDO {
      */
     private Integer targetUserType;
 
-    /**
-     * 是否可见: 0-隐藏, 1-显示
-     */
+    /** 是否可见: 0-隐藏, 1-显示 */
     private Integer visible;
 
-    /**
-     * 状态: 0-禁用, 1-启用
-     */
+    /** 状态: 0-禁用, 1-启用 */
     private Integer status;
 
-    /**
-     * 排序号
-     */
+    /** 排序号 */
     private Integer sortOrder;
 
-    /**
-     * 重定向路径
-     */
+    /** 重定向路径 */
     private String redirect;
 
-    /**
-     * 子菜单列表(用于树形结构)
-     */
+    /** 子菜单列表(用于树形结构) */
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)
     private List<Menu> children = new ArrayList<>();

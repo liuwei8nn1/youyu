@@ -7,29 +7,19 @@ import lombok.Data;
  */
 @Data
 public class CreateUserRequest {
-    /**
-     * 用户ID（关联user_identity.id）
-     */
+    /** 用户ID（关联user_identity.id） */
     private Long userId;
 
-    /**
-     * 用户名
-     */
+    /** 用户名 */
     private String username;
 
-    /**
-     * 昵称
-     */
+    /** 昵称 */
     private String nickname;
 
-    /**
-     * 手机号
-     */
+    /** 手机号 */
     private String phone;
 
-    /**
-     * 邮箱
-     */
+    /** 邮箱 */
     private String email;
 
     /**

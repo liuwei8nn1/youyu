@@ -17,9 +17,7 @@ import org.springframework.util.StringUtils;
 @Getter
 @ConfigurationProperties(prefix = "cache.sync")
 public class CacheSyncProperties implements ApplicationContextAware {
-    /**
-     * 是否启用缓存同步功能(默认关闭),也就是消费者是否开启
-     */
+    /** 是否启用缓存同步功能(默认关闭),也就是消费者是否开启 */
     private boolean enabled = false;
     /**
      * 是否启用延时消息处理
@@ -44,9 +42,7 @@ public class CacheSyncProperties implements ApplicationContextAware {
      */
     private long delayedMessageTtlSeconds = 300;
 
-    /**
-     * Redis Stream 键名前缀
-     */
+    /** Redis Stream 键名前缀 */
     private String prefixKey = "cache:sync";
     
     /**
@@ -63,39 +59,25 @@ public class CacheSyncProperties implements ApplicationContextAware {
      */
     private long messageTimeoutSeconds = 60 * 5;
     
-    /**
-     * 最大重试次数，超过此次数的消息将被丢弃
-     */
+    /** 最大重试次数，超过此次数的消息将被丢弃 */
     private int maxRetry = 3;
     
-    /**
-     * 批量消费消息数量
-     */
+    /** 批量消费消息数量 */
     private int batchSize = 500;
     
-    /**
-     * 阻塞等待消息的时间（秒），避免频繁轮询
-     */
+    /** 阻塞等待消息的时间（秒），避免频繁轮询 */
     private long blockSeconds = 5;
     
-    /**
-     * Stream 最大长度，用于限制内存占用
-     */
+    /** Stream 最大长度，用于限制内存占用 */
     private long maxLen = 10000;
     
-    /**
-     * 消费线程池大小（使用虚拟线程，无需过大, 过大其实也没什么意义）
-     */
+    /** 消费线程池大小（使用虚拟线程，无需过大, 过大其实也没什么意义） */
     private int threadPoolSize = 1;
     
-    /**
-     * 是否启用监控指标（Micrometer Metrics）
-     */
+    /** 是否启用监控指标（Micrometer Metrics） */
     private boolean enableMetrics = true;
     
-    /**
-     * 是否自动清理离线的消费者
-     */
+    /** 是否自动清理离线的消费者 */
     private boolean autoCleanOfflineConsumers = false;
     
     /**
@@ -104,9 +86,7 @@ public class CacheSyncProperties implements ApplicationContextAware {
      */
     private long offlineConsumerTimeoutMinutes = 60 * 8;
     
-    /**
-     * 是否启用告警功能
-     */
+    /** 是否启用告警功能 */
     private boolean enableAlert = true;
     
     /**

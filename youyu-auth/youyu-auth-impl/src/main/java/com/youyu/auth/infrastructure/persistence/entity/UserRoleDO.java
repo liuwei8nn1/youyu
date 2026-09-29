@@ -20,30 +20,20 @@ public class UserRoleDO extends BaseDO {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    /**
-     * 主键ID
-     */
+    /** 主键ID */
     @TableId(type = IdType.AUTO)
     private Long id;
 
-    /**
-     * 用户身份ID（引用 yy_user_identity.id）
-     */
+    /** 用户身份ID（引用 yy_user_identity.id） */
     private Long userIdentityId;
 
-    /**
-     * 用户业务ID（冗余字段，便于查询）
-     */
+    /** 用户业务ID（冗余字段，便于查询） */
     private Long userId;
 
-    /**
-     * 用户类型: 0-UNKNOWN, 1-CUSTOMER, 2-ENTERPRISE, 3-PLATFORM
-     */
+    /** 用户类型: 0-UNKNOWN, 1-CUSTOMER, 2-ENTERPRISE, 3-PLATFORM */
     private Integer userType;
 
-    /**
-     * 角色ID（引用 yy_sys_role.id）
-     */
+    /** 角色ID（引用 yy_sys_role.id） */
     private Long roleId;
 
     // ==================== 字段常量 ====================

@@ -25,8 +25,6 @@ public class CreateUserIdentityResponse {
      */
     private Long identityId;
 
-    /**
-     * 用户名
-     */
+    /** 用户名 */
     private String username;
 }

@@ -21,13 +21,9 @@ public class UserRoleInfo implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    /**
-     * 用户ID
-     */
+    /** 用户ID */
     private Long userId;
 
-    /**
-     * 角色编码列表
-     */
+    /** 角色编码列表 */
     private List<String> roleCodes;
 }

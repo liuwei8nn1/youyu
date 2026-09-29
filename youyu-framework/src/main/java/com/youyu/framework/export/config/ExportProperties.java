@@ -26,8 +26,6 @@ public class ExportProperties {
      */
     private long maxRows = 100_000L;
 
-    /**
-     * 分批取数每批条数（同步/异步导出统一使用；STREAM 模式按此攒批）。
-     */
+    /** 分批取数每批条数（同步/异步导出统一使用；STREAM 模式按此攒批）。 */
     private int batchSize = 5;
 }

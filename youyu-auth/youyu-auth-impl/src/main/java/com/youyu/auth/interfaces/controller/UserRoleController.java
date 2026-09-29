@@ -191,24 +191,16 @@ public class UserRoleController {
      */
     @Data
     public static class AssignRoleRequest {
-        /**
-         * 用户身份ID (yy_user_identity.id)
-         */
+        /** 用户身份ID (yy_user_identity.id) */
         private Long userIdentityId;
 
-        /**
-         * 用户业务ID
-         */
+        /** 用户业务ID */
         private Long userId;
 
-        /**
-         * 用户类型
-         */
+        /** 用户类型 */
         private Integer userType;
 
-        /**
-         * 角色ID
-         */
+        /** 角色ID */
         private Long roleId;
     }
 
@@ -217,24 +209,16 @@ public class UserRoleController {
      */
     @Data
     public static class AssignRolesRequest {
-        /**
-         * 用户身份ID (yy_user_identity.id)
-         */
+        /** 用户身份ID (yy_user_identity.id) */
         private Long userIdentityId;
 
-        /**
-         * 用户业务ID
-         */
+        /** 用户业务ID */
         private Long userId;
 
-        /**
-         * 用户类型
-         */
+        /** 用户类型 */
         private Integer userType;
 
-        /**
-         * 角色ID列表
-         */
+        /** 角色ID列表 */
         private List<Long> roleIds;
     }
 
@@ -243,14 +227,10 @@ public class UserRoleController {
      */
     @Data
     public static class RevokeRoleRequest {
-        /**
-         * 用户身份ID (yy_user_identity.id)
-         */
+        /** 用户身份ID (yy_user_identity.id) */
         private Long userIdentityId;
 
-        /**
-         * 角色ID
-         */
+        /** 角色ID */
         private Long roleId;
     }
 }

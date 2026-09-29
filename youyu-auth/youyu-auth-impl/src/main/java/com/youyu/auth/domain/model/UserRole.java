@@ -14,14 +14,10 @@ import lombok.experimental.Accessors;
 @Accessors(chain = true)
 public class UserRole extends BaseDO {
 
-    /**
-     * 用户身份ID（引用 yy_user_identity.id）
-     */
+    /** 用户身份ID（引用 yy_user_identity.id） */
     private Long userIdentityId;
 
-    /**
-     * 用户业务ID（冗余字段，便于查询）
-     */
+    /** 用户业务ID（冗余字段，便于查询） */
     private Long userId;
 
     /**
@@ -30,9 +26,7 @@ public class UserRole extends BaseDO {
      */
     private Integer userType;
 
-    /**
-     * 角色ID（引用 yy_sys_role.id）
-     */
+    /** 角色ID（引用 yy_sys_role.id） */
     private Long roleId;
 
     /**

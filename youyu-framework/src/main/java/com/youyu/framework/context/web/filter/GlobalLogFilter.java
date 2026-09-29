@@ -32,27 +32,19 @@ public class GlobalLogFilter implements Filter {
 	@Value("${spring.application.name}-${spring.profiles.active}")
 	protected String appName;
 
-	/**
-	 * 是否启用请求日志
-	 */
+	/** 是否启用请求日志 */
 	@Value("${logging.request.enabled:true}")
 	protected boolean enabled;
 
-	/**
-	 * 采样率（0.0-1.0），1.0 表示记录所有请求
-	 */
+	/** 采样率（0.0-1.0），1.0 表示记录所有请求 */
 	@Value("${logging.request.sample-rate:1.0}")
 	protected double sampleRate;
 
-	/**
-	 * 是否记录请求体
-	 */
+	/** 是否记录请求体 */
 	@Value("${logging.request.body.enabled:false}")
 	protected boolean bodyEnabled;
 
-	/**
-	 * 慢请求阈值（毫秒），超过此值的请求即使未命中采样也会强制记录
-	 */
+	/** 慢请求阈值（毫秒），超过此值的请求即使未命中采样也会强制记录 */
 	@Value("${logging.request.slow-threshold-ms:1000}")
 	protected int slowThresholdMs;
 

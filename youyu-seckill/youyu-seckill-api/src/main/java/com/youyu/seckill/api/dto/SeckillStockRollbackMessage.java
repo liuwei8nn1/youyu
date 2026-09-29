@@ -20,28 +20,18 @@ public class SeckillStockRollbackMessage implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    /**
-     * 订单ID
-     */
+    /** 订单ID */
     private Long orderId;
 
-    /**
-     * 用户ID
-     */
+    /** 用户ID */
     private Long userId;
 
-    /**
-     * 商品ID
-     */
+    /** 商品ID */
     private Long productId;
 
-    /**
-     * 购买数量
-     */
+    /** 购买数量 */
     private Integer quantity;
 
-    /**
-     * 活动ID
-     */
+    /** 活动ID */
     private Long activityId;
 }

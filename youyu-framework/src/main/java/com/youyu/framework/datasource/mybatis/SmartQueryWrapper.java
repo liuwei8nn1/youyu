@@ -71,9 +71,7 @@ public class SmartQueryWrapper<T> extends AbstractWrapper<T, String, SmartQueryW
 		this.sqlFirst = sqlFirst;
 	}
 
-	/**
-	 * 检查 SQL 注入过滤
-	 */
+	/** 检查 SQL 注入过滤 */
 	private boolean checkSqlInjection;
 
 	/**

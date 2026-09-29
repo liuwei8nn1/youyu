@@ -21,9 +21,7 @@ public class ProductDetailDTO implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    /**
-     * 商品ID
-     */
+    /** 商品ID */
     private Long productId;
 
     /**
@@ -34,28 +32,18 @@ public class ProductDetailDTO implements Serializable {
      */
     private Long merchantId;
 
-    /**
-     * 商品名称
-     */
+    /** 商品名称 */
     private String productName;
 
-    /**
-     * 商品价格
-     */
+    /** 商品价格 */
     private BigDecimal price;
 
-    /**
-     * 商品库存
-     */
+    /** 商品库存 */
     private Long stock;
 
-    /**
-     * 商品状态: 0-下架, 1-上架, -1-已删除
-     */
+    /** 商品状态: 0-下架, 1-上架, -1-已删除 */
     private Integer status;
 
-    /**
-     * 是否为秒杀商品
-     */
+    /** 是否为秒杀商品 */
     private Boolean isSeckill;
 }

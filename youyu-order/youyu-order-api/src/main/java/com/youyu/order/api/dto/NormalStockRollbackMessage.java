@@ -20,18 +20,12 @@ public class NormalStockRollbackMessage implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    /**
-     * 订单ID
-     */
+    /** 订单ID */
     private Long orderId;
 
-    /**
-     * 商品ID
-     */
+    /** 商品ID */
     private Long productId;
 
-    /**
-     * 购买数量
-     */
+    /** 购买数量 */
     private Integer quantity;
 }
