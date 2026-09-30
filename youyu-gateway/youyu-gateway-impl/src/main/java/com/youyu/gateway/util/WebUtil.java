@@ -3,7 +3,7 @@ package com.youyu.gateway.util;
 import com.youyu.common.constant.BaseI18nKey;
 import com.youyu.common.model.Result;
 import com.youyu.common.util.JsonUtil;
-import com.youyu.framework.context.I18N;
+import com.youyu.common.i18n.I18N;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;

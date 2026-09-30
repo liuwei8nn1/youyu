@@ -8,7 +8,7 @@ import com.youyu.auth.api.model.Permission;
 import com.youyu.auth.sdk.AuthServiceClient;
 import com.youyu.common.exception.PermissionException;
 import com.youyu.common.model.Result;
-import com.youyu.framework.context.I18N;
+import com.youyu.common.i18n.I18N;
 import com.youyu.framework.context.UserContextUtils;
 import com.youyu.framework.context.UserType;
 import jakarta.servlet.http.HttpServletRequest;

@@ -1,4 +1,4 @@
-package com.youyu.framework.context;
+package com.youyu.common.i18n;
 
 import java.util.Locale;
 import java.util.function.Supplier;
@@ -39,7 +39,7 @@ public class I18N {
      */
     public static String msg(String code, Object... args) {
         if (messageSource == null) {
-            throw new IllegalStateException("MessageSource not initialized. Please ensure I18NConfig is loaded.");
+            throw new IllegalStateException("MessageSource not initialized. Please ensure I18nAutoConfiguration is loaded.");
         }
         
         // 从当前请求上下文获取Locale（基于Accept-Language请求头）

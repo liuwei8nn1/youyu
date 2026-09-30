@@ -2,7 +2,7 @@ package com.youyu.order.application.service;
 
 import com.youyu.common.exception.DomainException;
 import com.youyu.common.util.CheckDigitUtil;
-import com.youyu.framework.context.I18N;
+import com.youyu.common.i18n.I18N;
 import com.youyu.framework.context.UserContextHolder;
 import com.youyu.framework.context.UserInfo;
 import com.youyu.order.api.dto.SeckillOrderTimeoutMessage;

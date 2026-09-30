@@ -2,7 +2,7 @@ package com.youyu.gateway.filter;
 
 import com.youyu.auth.api.GateWayCheckUser;
 import com.youyu.auth.api.JwtTokenProvider;
-import com.youyu.framework.context.I18N;
+import com.youyu.common.i18n.I18N;
 import com.youyu.common.util.StringUtil;
 import com.youyu.common.constant.BaseI18nKey;
 import com.youyu.framework.context.*;

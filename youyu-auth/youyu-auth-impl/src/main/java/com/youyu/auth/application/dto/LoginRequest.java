@@ -1,8 +1,9 @@
 package com.youyu.auth.application.dto;
 
+import com.youyu.auth.constant.AuthI18nKey;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
-import com.youyu.common.validator.ValidateException;
+import com.youyu.common.i18n.I18N;
 import com.youyu.framework.context.UserType;
 import lombok.Data;
 
@@ -45,27 +46,16 @@ public class LoginRequest implements Form {
 
     @Override
     public void validate() {
-        if (deviceUniqueId == null || deviceUniqueId.isBlank()) {
-            throw new ValidateException("设备唯一标识不能为空");
-        }
-        if (loginType == null || loginType.isBlank()) {
-            throw new ValidateException("登录类型不能为空");
-        }
-        if (!"USERNAME".equals(loginType) && !"PHONE".equals(loginType) && !"EMAIL".equals(loginType)) {
-            throw new ValidateException("不支持的登录类型: " + loginType);
-        }
-        if (credential == null || credential.isBlank()) {
-            throw new ValidateException("账号不能为空");
-        }
+        I18N.assertTrue(deviceUniqueId != null && !deviceUniqueId.isBlank(), AuthI18nKey.AUTH_LOGIN_DEVICE_UNIQUE_ID_REQUIRED);
+        I18N.assertTrue(loginType != null && !loginType.isBlank(), AuthI18nKey.AUTH_LOGIN_LOGIN_TYPE_REQUIRED);
+        I18N.assertTrue("USERNAME".equals(loginType) || "PHONE".equals(loginType) || "EMAIL".equals(loginType),
+                AuthI18nKey.AUTH_LOGIN_LOGIN_TYPE_INVALID, loginType);
+        I18N.assertTrue(credential != null && !credential.isBlank(), AuthI18nKey.AUTH_LOGIN_CREDENTIAL_REQUIRED);
 
         if ("USERNAME".equals(loginType)) {
-            if (password == null || password.isBlank()) {
-                throw new ValidateException("密码不能为空");
-            }
+            I18N.assertTrue(password != null && !password.isBlank(), AuthI18nKey.AUTH_LOGIN_PASSWORD_REQUIRED);
         } else {
-            if (verifyCode == null || verifyCode.isBlank()) {
-                throw new ValidateException("验证码不能为空");
-            }
+            I18N.assertTrue(verifyCode != null && !verifyCode.isBlank(), AuthI18nKey.AUTH_LOGIN_VERIFY_CODE_REQUIRED);
         }
     }
 }

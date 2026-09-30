@@ -6,7 +6,7 @@ import com.alibaba.csp.sentinel.SphU;
 import com.alibaba.csp.sentinel.slots.block.BlockException;
 import com.youyu.common.constant.BaseI18nKey;
 import com.youyu.common.util.JsonUtil;
-import com.youyu.framework.context.I18N;
+import com.youyu.common.i18n.I18N;
 import com.youyu.common.model.Result;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

@@ -88,4 +88,4 @@ public class BaseI18nKey {
     /** 您今天的操作次数已超过限制，请明天再来！ */
     public static final String DAILY_REQUEST_TOO_MANY = "request.daily.too.many";
 
-}
+    }

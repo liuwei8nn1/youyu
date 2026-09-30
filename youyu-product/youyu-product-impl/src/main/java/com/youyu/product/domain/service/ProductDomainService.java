@@ -5,7 +5,7 @@ import java.util.List;
 
 import com.youyu.common.constant.BaseI18nKey;
 import com.youyu.framework.cache.redis.RedisUtil;
-import com.youyu.framework.context.I18N;
+import com.youyu.common.i18n.I18N;
 import com.youyu.product.domain.key.ProductRedisKey;
 import com.youyu.product.domain.model.Product;
 import com.youyu.product.domain.repository.ProductRepository;

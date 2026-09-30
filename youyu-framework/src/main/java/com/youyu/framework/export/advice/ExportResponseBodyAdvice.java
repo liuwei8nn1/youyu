@@ -10,7 +10,7 @@ import java.util.stream.Collectors;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.PageDTO;
 import com.youyu.common.model.Result;
-import com.youyu.framework.context.I18N;
+import com.youyu.common.i18n.I18N;
 import com.youyu.framework.context.UserContextUtils;
 import com.youyu.framework.context.web.util.ServletUtil;
 import com.youyu.framework.datasource.mybatis.Page;

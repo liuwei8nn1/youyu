@@ -3,7 +3,7 @@ package com.youyu.gateway.config;
 import com.youyu.common.constant.BaseI18nKey;
 import com.youyu.common.model.Result;
 import com.youyu.common.util.JsonUtil;
-import com.youyu.framework.context.I18N;
+import com.youyu.common.i18n.I18N;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.webflux.error.ErrorWebExceptionHandler;
 import org.springframework.core.annotation.Order;

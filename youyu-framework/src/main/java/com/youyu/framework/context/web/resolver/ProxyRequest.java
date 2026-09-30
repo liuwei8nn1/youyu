@@ -3,7 +3,7 @@ package com.youyu.framework.context.web.resolver;
 import java.util.List;
 import java.util.Locale;
 
-import com.youyu.framework.context.I18N;
+import com.youyu.common.i18n.I18N;
 import com.youyu.framework.context.*;
 import com.youyu.framework.context.web.util.RequestContextUtil;
 import com.youyu.framework.context.web.util.ServletUtil;

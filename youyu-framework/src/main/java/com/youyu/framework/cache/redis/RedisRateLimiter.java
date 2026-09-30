@@ -10,7 +10,7 @@ import com.youyu.common.exception.ErrorMessageException;
 import com.youyu.common.model.Result;
 import com.youyu.common.util.DateUtil;
 import com.youyu.common.util.NumberUtil;
-import com.youyu.framework.context.I18N;
+import com.youyu.common.i18n.I18N;
 import lombok.Getter;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.redis.core.HashOperations;
