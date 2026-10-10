@@ -8,7 +8,7 @@ import com.youyu.basics.api.file.dto.FileUploadDataRequest;
 import com.youyu.basics.api.file.dto.FileUploadRequest;
 import com.youyu.basics.api.file.dto.FileUploadResponse;
 import com.youyu.basics.application.file.converter.FileConverter;
-import com.youyu.basics.domain.file.gateway.FileStorageGateway;
+import com.youyu.basics.domain.file.FileStorageGateway;
 import com.youyu.basics.domain.file.model.File;
 import com.youyu.basics.domain.file.repository.FileRepository;
 import lombok.RequiredArgsConstructor;

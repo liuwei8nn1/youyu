@@ -1,6 +1,6 @@
 package com.youyu.basics.domain.file.model;
 
-import com.youyu.basics.domain.file.gateway.FileStorageGateway;
+import com.youyu.basics.domain.file.FileStorageGateway;
 import lombok.Getter;
 
 /**
