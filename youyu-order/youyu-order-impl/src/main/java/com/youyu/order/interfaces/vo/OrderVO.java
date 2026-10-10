@@ -7,14 +7,14 @@ import java.time.LocalDateTime;
 
 @Data
 public class OrderVO {
-    private Long id;
+    private String id;
     private String orderNo;
-    private Long userId;
-    private Long productId;
+    private String userId;
+    private String productId;
     private Integer quantity;
     private BigDecimal amount;
     private String orderType;
-    private Long activityId;
+    private String activityId;
 
     private String receiverName;
     private String receiverPhone;

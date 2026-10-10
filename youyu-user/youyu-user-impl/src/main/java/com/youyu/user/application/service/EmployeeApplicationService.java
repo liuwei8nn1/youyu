@@ -7,12 +7,13 @@ import com.youyu.auth.api.dto.CreateUserIdentityResponse;
 import com.youyu.common.model.Result;
 import com.youyu.framework.context.UserContextHolder;
 import com.youyu.framework.context.UserType;
+import com.youyu.user.application.dto.CreateEmployeeRequest;
+import com.youyu.user.application.dto.UpdateEmployeeRequest;
 import com.youyu.user.domain.model.Employee;
 import com.youyu.user.domain.repository.EmployeeRepository;
 import com.youyu.user.interfaces.converter.EmployeeConverter;
 import com.youyu.user.interfaces.vo.EmployeeVO;
 import com.youyu.user.infrastructure.persistence.entity.EmployeeDO;
-import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -20,7 +21,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -168,33 +168,5 @@ public class EmployeeApplicationService {
         Employee employee = employeeRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("员工不存在: " + id));
         return EmployeeConverter.INSTANCE.toVO(employee);
-    }
-
-    // ==================== DTO ====================
-
-    @Data
-    public static class CreateEmployeeRequest {
-        private String username;
-        private String password;
-        private String phone;
-        private String email;
-        private Long deptId;
-        private String position;
-        private Integer status;
-        private List<Long> roleIds;
-        /**
-         * 是否商户主账号
-         * <p>仅当创建者是商户员工时可为 true
-         */
-        private Boolean owner;
-    }
-
-    @Data
-    public static class UpdateEmployeeRequest {
-        private Long id;
-        private Long deptId;
-        private String position;
-        private Integer status;
-        private List<Long> roleIds;
     }
 }

@@ -4,12 +4,13 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.youyu.common.exception.PermissionException;
 import com.youyu.framework.context.UserContextHolder;
 import com.youyu.framework.context.UserInfo;
+import com.youyu.user.application.dto.CreateMerchantRequest;
+import com.youyu.user.application.dto.UpdateMerchantRequest;
 import com.youyu.user.domain.model.Merchant;
 import com.youyu.user.domain.repository.MerchantRepository;
 import com.youyu.user.interfaces.converter.MerchantConverter;
 import com.youyu.user.interfaces.vo.MerchantVO;
 import com.youyu.user.interfaces.vo.ShopVO;
-import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -264,35 +265,5 @@ public class MerchantApplicationService {
             throw new PermissionException("请先登录");
         }
         return loadForRead(merchantId);
-    }
-
-    // ==================== 请求对象 ====================
-
-    @Data
-    public static class CreateMerchantRequest {
-        private String merchantName;
-        private String merchantCode;
-        private String logo;
-        private String banner;
-        private String description;
-        private String contactName;
-        private String contactPhone;
-        /** 状态: 0-停业, 1-营业；不传默认营业 */
-        private Integer status;
-    }
-
-    @Data
-    public static class UpdateMerchantRequest {
-        private Long id;
-        private String merchantName;
-        /** 商户编码：仅平台可改 */
-        private String merchantCode;
-        private String logo;
-        private String banner;
-        private String description;
-        private String contactName;
-        private String contactPhone;
-        /** 营业状态：仅平台可改 */
-        private Integer status;
     }
 }

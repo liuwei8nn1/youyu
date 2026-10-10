@@ -1,0 +1,40 @@
+package com.youyu.user.application.dto;
+
+import com.youyu.common.i18n.I18N;
+import com.youyu.common.validator.CheckForm;
+import com.youyu.common.validator.Form;
+import lombok.Data;
+
+/**
+ * 更新部门请求
+ *
+ * @author LiuWei
+ * @since 2026/10/10
+ */
+@Data
+@CheckForm(label = "更新部门")
+public class UpdateDeptRequest implements Form {
+
+    private Long deptId;
+    private String deptName;
+    private String deptCode;
+    private String leader;
+    private String phone;
+    private String email;
+    private Integer sortOrder;
+    private Integer status;
+
+    @Override
+    public void validate() {
+        I18N.assertTrue(deptId != null, "部门ID不能为空");
+        if (deptCode != null && !deptCode.isBlank()) {
+            I18N.assertTrue(deptCode.matches("^[A-Z0-9_]+$"), "部门编码只允许大写字母、数字和下划线");
+        }
+        if (phone != null && !phone.isBlank()) {
+            I18N.assertTrue(phone.matches("^1[3-9]\\d{9}$"), "手机号格式错误");
+        }
+        if (email != null && !email.isBlank()) {
+            I18N.assertTrue(email.matches("^[\\w.-]+@[\\w.-]+\\.[a-zA-Z]{2,}$"), "邮箱格式错误");
+        }
+    }
+}

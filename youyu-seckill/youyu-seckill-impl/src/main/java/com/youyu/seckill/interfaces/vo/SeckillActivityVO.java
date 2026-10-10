@@ -7,8 +7,8 @@ import java.time.LocalDateTime;
 
 @Data
 public class SeckillActivityVO {
-    private Long id;
-    private Long productId;
+    private String id;
+    private String productId;
     private LocalDateTime startTime;
     private LocalDateTime endTime;
     private Integer stock;

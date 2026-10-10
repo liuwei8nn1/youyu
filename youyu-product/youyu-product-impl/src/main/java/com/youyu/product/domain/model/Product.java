@@ -1,6 +1,7 @@
 package com.youyu.product.domain.model;
 
 import lombok.Getter;
+import lombok.Setter;
 
 import java.io.Serial;
 import java.io.Serializable;
@@ -24,6 +25,7 @@ public class Product implements Serializable {
      * 所属商户ID
      * <p>一商品一商户（淘宝式模型），无品牌自营代卖
      */
+    @Setter
     private Long merchantId;
 
     private String productName;
@@ -31,25 +33,21 @@ public class Product implements Serializable {
     private BigDecimal price;
     private Long stock;
     private Integer status;
-    private Boolean isSeckill;
+    private Boolean seckill;
     private LocalDateTime seckillStartTime;
     private LocalDateTime seckillEndTime;
 
     public Product() {
     }
 
-    public void setMerchantId(Long merchantId) {
-        this.merchantId = merchantId;
-    }
-
-    public static Product create(String productName, String description, BigDecimal price, Long stock) {
+	public static Product create(String productName, String description, BigDecimal price, Long stock) {
         Product product = new Product();
         product.productName = productName;
         product.description = description;
         product.price = price;
         product.stock = stock;
         product.status = 1;
-        product.isSeckill = false;
+        product.seckill = false;
         return product;
     }
 
@@ -62,7 +60,7 @@ public class Product implements Serializable {
         product.price = price;
         product.stock = stock;
         product.status = 1;
-        product.isSeckill = true;
+        product.seckill = true;
         product.seckillStartTime = startTime;
         product.seckillEndTime = endTime;
         return product;
@@ -70,7 +68,7 @@ public class Product implements Serializable {
 
     public static Product restore(Long id, Long merchantId, String productName, String description,
                                   BigDecimal price, Long stock, Integer status,
-                                  Boolean isSeckill, LocalDateTime seckillStartTime,
+                                  Boolean seckill, LocalDateTime seckillStartTime,
                                   LocalDateTime seckillEndTime) {
         Product product = new Product();
         product.id = id;
@@ -80,7 +78,7 @@ public class Product implements Serializable {
         product.price = price;
         product.stock = stock;
         product.status = status;
-        product.isSeckill = isSeckill != null ? isSeckill : false;
+        product.seckill = seckill != null ? seckill : false;
         product.seckillStartTime = seckillStartTime;
         product.seckillEndTime = seckillEndTime;
         return product;
@@ -103,7 +101,7 @@ public class Product implements Serializable {
     }
 
     public boolean isInSeckillPeriod() {
-        if (!Boolean.TRUE.equals(isSeckill)) {
+        if (!Boolean.TRUE.equals(seckill)) {
             return false;
         }
         if (seckillStartTime == null || seckillEndTime == null) {

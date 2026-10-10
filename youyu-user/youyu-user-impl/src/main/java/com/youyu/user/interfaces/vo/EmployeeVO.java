@@ -6,14 +6,14 @@ import java.time.LocalDateTime;
 
 @Data
 public class EmployeeVO {
-    private Long id;
-    private Long identityId;
+    private String id;
+    private String identityId;
 
     /**
      * 所属商户ID
      * <p>null 表示平台员工
      */
-    private Long merchantId;
+    private String merchantId;
 
     /** 是否商户主账号（主账号不可删除） */
     private Boolean owner;
@@ -21,7 +21,7 @@ public class EmployeeVO {
     private String username;
     private String phone;
     private String email;
-    private Long deptId;
+    private String deptId;
     private String position;
     private Integer status;
     private LocalDateTime hireDate;

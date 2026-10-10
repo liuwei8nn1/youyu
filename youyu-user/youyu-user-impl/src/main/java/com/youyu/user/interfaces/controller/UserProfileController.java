@@ -3,13 +3,16 @@ package com.youyu.user.interfaces.controller;
 import com.youyu.auth.api.model.Permission;
 import com.youyu.common.model.Result;
 import com.youyu.framework.context.UserContextHolder;
+import com.youyu.user.application.dto.AddAddressRequest;
+import com.youyu.user.application.dto.SaveUserProfileRequest;
+import com.youyu.user.application.dto.UpdateAddressRequest;
 import com.youyu.user.application.service.UserProfileApplicationService;
 import com.youyu.user.interfaces.vo.AddressVO;
 import com.youyu.user.interfaces.vo.UserProfileVO;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -50,17 +53,11 @@ public class UserProfileController {
      * 保存或更新当前登录用户的资料
      */
     @PostMapping
-    public Result<Void> saveOrUpdateUserProfile(
-            @RequestParam(value = "nickname", required = false) String nickname,
-            @RequestParam(value = "avatar", required = false) String avatar,
-            @RequestParam(value = "email", required = false) String email,
-            @RequestParam(value = "phone", required = false) String phone,
-            @RequestParam(value = "gender", required = false) Integer gender,
-            @RequestParam(value = "birthday", required = false) LocalDateTime birthday,
-            @RequestParam(value = "signature", required = false) String signature) {
-
+    public Result<Void> saveOrUpdateUserProfile(@Valid @RequestBody SaveUserProfileRequest request) {
         userProfileApplicationService.saveOrUpdateUserProfile(
-                UserContextHolder.requireSid(), nickname, avatar, email, phone, gender, birthday, signature);
+                UserContextHolder.requireSid(), request.getNickname(), request.getAvatar(),
+                request.getEmail(), request.getPhone(), request.getGender(),
+                null, request.getSignature());
         return Result.success();
     }
 
@@ -77,21 +74,12 @@ public class UserProfileController {
      * 添加当前登录用户的收货地址
      */
     @PostMapping("/address")
-    public Result<Long> addAddress(
-            @RequestParam(value = "receiverName") String receiverName,
-            @RequestParam(value = "receiverPhone") String receiverPhone,
-            @RequestParam(value = "province") String province,
-            @RequestParam(value = "city") String city,
-            @RequestParam(value = "district") String district,
-            @RequestParam(value = "detailAddress") String detailAddress,
-            @RequestParam(value = "zipCode", required = false) String zipCode,
-            @RequestParam(value = "isDefault", required = false, defaultValue = "0") Integer isDefault,
-            @RequestParam(value = "label", required = false) String label) {
-
+    public Result<String> addAddress(@Valid @RequestBody AddAddressRequest request) {
         Long addressId = userProfileApplicationService.addAddress(
-                UserContextHolder.requireUserId(), receiverName, receiverPhone,
-                province, city, district, detailAddress, zipCode, isDefault, label);
-        return Result.success(addressId);
+                UserContextHolder.requireUserId(), request.getReceiverName(), request.getReceiverPhone(),
+                request.getProvince(), request.getCity(), request.getDistrict(),
+                request.getDetailAddress(), request.getZipCode(), request.getIsDefault(), request.getLabel());
+        return Result.success(String.valueOf(addressId));
     }
 
     /**
@@ -100,17 +88,11 @@ public class UserProfileController {
     @PutMapping("/address/{addressId}")
     public Result<Void> updateAddress(
             @PathVariable Long addressId,
-            @RequestParam(value = "receiverName", required = false) String receiverName,
-            @RequestParam(value = "receiverPhone", required = false) String receiverPhone,
-            @RequestParam(value = "province", required = false) String province,
-            @RequestParam(value = "city", required = false) String city,
-            @RequestParam(value = "district", required = false) String district,
-            @RequestParam(value = "detailAddress", required = false) String detailAddress,
-            @RequestParam(value = "label", required = false) String label) {
-
+            @Valid @RequestBody UpdateAddressRequest request) {
         userProfileApplicationService.updateAddress(
-                addressId, UserContextHolder.requireUserId(), receiverName, receiverPhone,
-                province, city, district, detailAddress, label);
+                addressId, UserContextHolder.requireUserId(), request.getReceiverName(),
+                request.getReceiverPhone(), request.getProvince(), request.getCity(),
+                request.getDistrict(), request.getDetailAddress(), request.getLabel());
         return Result.success();
     }
 

@@ -2,9 +2,11 @@ package com.youyu.user.interfaces.controller;
 
 import com.youyu.auth.api.model.Permission;
 import com.youyu.common.model.Result;
+import com.youyu.user.application.dto.CreateDeptRequest;
+import com.youyu.user.application.dto.UpdateDeptRequest;
 import com.youyu.user.application.service.DeptApplicationService;
 import com.youyu.user.interfaces.vo.DeptVO;
-import lombok.Data;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
@@ -27,7 +29,7 @@ public class DeptController {
      * 创建部门
      */
     @PostMapping("/create")
-    public Result<Long> createDept(@RequestBody CreateDeptRequest request) {
+    public Result<Long> createDept(@Valid @RequestBody CreateDeptRequest request) {
         Long deptId = deptApplicationService.createDept(
                 request.getParentId(),
                 request.getDeptName(),
@@ -44,7 +46,7 @@ public class DeptController {
      * 更新部门
      */
     @PostMapping("/update")
-    public Result<Void> updateDept(@RequestBody UpdateDeptRequest request) {
+    public Result<Void> updateDept(@Valid @RequestBody UpdateDeptRequest request) {
         deptApplicationService.updateDept(
                 request.getDeptId(),
                 request.getDeptName(),
@@ -83,30 +85,5 @@ public class DeptController {
     public Result<List<DeptVO>> getAllDepts() {
         List<DeptVO> depts = deptApplicationService.getAllDepts();
         return Result.success(depts);
-    }
-
-    // ==================== DTO类 ====================
-
-    @Data
-    public static class CreateDeptRequest {
-        private Long parentId;
-        private String deptName;
-        private String deptCode;
-        private String leader;
-        private String phone;
-        private String email;
-        private Integer sortOrder;
-    }
-
-    @Data
-    public static class UpdateDeptRequest {
-        private Long deptId;
-        private String deptName;
-        private String deptCode;
-        private String leader;
-        private String phone;
-        private String email;
-        private Integer sortOrder;
-        private Integer status;
     }
 }

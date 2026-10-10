@@ -7,9 +7,13 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 
 /**
- * 下载中心记录 Feign 客户端
+ * 下载中心记录 Feign 客户端（服务间调用）
+ * <p>
+ * 仅暴露异步导出任务所需的 {@code create/mark-success/mark-fail} 三个内部端点。
+ * {@code pageQuery} 是对外分页查询，由 {@code DownloadRecordController} 经网关提供，
+ * 不走 Feign。
  */
-@FeignClient(name = "basics-service", contextId = "downloadRecordFeignClient", path = "/api/v1/download-records", url = "${service.url.basics-service:}")
+@FeignClient(name = "basics-service", contextId = "downloadRecordFeignClient", path = "/internal/download-records", url = "${service.url.basics-service:}")
 public interface DownloadRecordFeignClient extends DownloadRecordServiceApi {
 
     @Override
@@ -23,10 +27,4 @@ public interface DownloadRecordFeignClient extends DownloadRecordServiceApi {
     @Override
     @PostMapping("/mark-fail")
     Result<Boolean> markFail(@RequestBody DownloadRecordMarkFailRequest request);
-
-    /**
-     * 下载中心分页查询。
-     */
-    @PostMapping("/page")
-    Result<DownloadRecordPageVO> pageQuery(@RequestBody DownloadRecordPageQuery query);
 }

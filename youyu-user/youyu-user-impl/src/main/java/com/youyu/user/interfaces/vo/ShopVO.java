@@ -11,7 +11,7 @@ import lombok.Data;
 @Data
 public class ShopVO {
 
-    private Long id;
+    private String id;
 
     private String merchantName;
 

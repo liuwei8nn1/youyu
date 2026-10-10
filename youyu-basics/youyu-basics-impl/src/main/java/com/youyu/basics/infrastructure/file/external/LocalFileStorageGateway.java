@@ -1,4 +1,4 @@
-package com.youyu.basics.infrastructure.file;
+package com.youyu.basics.infrastructure.file.external;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -9,7 +9,7 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 
 import com.youyu.basics.infrastructure.file.FileStorageProperties;
-import com.youyu.basics.domain.file.gateway.FileStorageGateway;
+import com.youyu.basics.domain.file.FileStorageGateway;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;

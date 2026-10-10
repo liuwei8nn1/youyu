@@ -184,7 +184,7 @@ public class ProductApplicationService {
         dto.setPrice(product.getPrice());
         dto.setStock(product.getStock());
         dto.setStatus(product.getStatus());
-        dto.setIsSeckill(product.getIsSeckill());
+        dto.setSeckill(product.getSeckill());
         
         log.info("商品详情查询成功，productId: {}, productName: {}", productId, product.getProductName());
         return dto;

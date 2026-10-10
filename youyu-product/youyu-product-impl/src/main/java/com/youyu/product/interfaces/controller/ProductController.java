@@ -168,16 +168,13 @@ public class ProductController {
     }
 
     /**
-     * 根据商品ID查询商品详情
-     * <p>
-     * <b>不要加 {@code @Permission}</b>：本方法是 {@code ProductFeignClient}
-     * （{@code /product/detail/{productId}}）的 Feign 入口，服务间调用没有登录上下文。
-     * 要收口得迁到 {@code /internal/product/**}。
+     * 根据商品ID查询商品详情（Feign 内部调用已迁到 {@code InternalProductController}）
      *
      * @param productId 商品ID
      * @return 商品详情
      */
     @GetMapping("/detail/{productId}")
+    @Permission(Permission.LOGIN)
     public Result<ProductDetailDTO> getProductDetail(@PathVariable Long productId) {
         try {
             ProductDetailDTO productDetail = productApplicationService.getProductDetail(productId);

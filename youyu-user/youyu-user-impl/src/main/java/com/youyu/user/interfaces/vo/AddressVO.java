@@ -4,8 +4,8 @@ import lombok.Data;
 
 @Data
 public class AddressVO {
-    private Long id;
-    private Long userId;
+    private String id;
+    private String userId;
     private String receiverName;
     private String receiverPhone;
     private String province;

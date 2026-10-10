@@ -1,7 +1,8 @@
 package com.youyu.basics.interfaces.file;
 
-import com.youyu.basics.api.file.DownloadRecordServiceApi;
-import com.youyu.basics.api.file.dto.*;
+import com.youyu.auth.api.model.Permission;
+import com.youyu.basics.api.file.dto.DownloadRecordPageQuery;
+import com.youyu.basics.api.file.dto.DownloadRecordVO;
 import com.youyu.basics.application.file.DownloadRecordApplicationService;
 import com.youyu.common.model.Result;
 import com.youyu.framework.context.web.resolver.ProxyRequest;
@@ -10,41 +11,23 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
 /**
- * 下载中心记录 REST 接口
+ * 下载中心记录 REST 接口（对外）
  * <p>
- * <b>不要加 {@code @Permission}</b>：整类是 {@code DownloadRecordFeignClient} 的 Feign 入口，
- * 由框架异步导出任务在无请求上下文的线程里调用，加了必然 403。
- * 要收口得迁到 {@code /internal/basics/**}。
+ * 仅保留分页查询等对外端点。创建/更新记录等内部接口已迁到
+ * {@code InternalDownloadRecordController}（{@code /internal/download-records}）。
  */
 @RestController
-@RequestMapping("/api/v1/download-records")
+@RequestMapping("/download-records")
 @RequiredArgsConstructor
-public class DownloadRecordController implements DownloadRecordServiceApi {
+public class DownloadRecordController {
 
     private final DownloadRecordApplicationService downloadRecordApplicationService;
-
-    @Override
-    @PostMapping
-    public Result<String> create(@RequestBody DownloadRecordRequest request) {
-        return downloadRecordApplicationService.create(request);
-    }
-
-    @Override
-    @PostMapping("/mark-success")
-    public Result<Boolean> markSuccess(@RequestBody DownloadRecordMarkSuccessRequest request) {
-        return downloadRecordApplicationService.markSuccess(request);
-    }
-
-    @Override
-    @PostMapping("/mark-fail")
-    public Result<Boolean> markFail(@RequestBody DownloadRecordMarkFailRequest request) {
-        return downloadRecordApplicationService.markFail(request);
-    }
 
     /**
      * 下载中心分页查询。
      */
     @PostMapping("/page")
+    @Permission(Permission.LOGIN)
     public Result<Page<DownloadRecordVO>> pageQuery(ProxyRequest q, @RequestBody DownloadRecordPageQuery request) {
         return downloadRecordApplicationService.pageQuery(q.getPage(), request);
     }

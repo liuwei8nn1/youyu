@@ -4,10 +4,11 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.youyu.auth.api.model.Permission;
 import com.youyu.common.model.Result;
 import com.youyu.framework.context.web.resolver.ProxyRequest;
+import com.youyu.user.application.dto.CreateEmployeeRequest;
+import com.youyu.user.application.dto.UpdateEmployeeRequest;
 import com.youyu.user.application.service.EmployeeApplicationService;
-import com.youyu.user.application.service.EmployeeApplicationService.CreateEmployeeRequest;
-import com.youyu.user.application.service.EmployeeApplicationService.UpdateEmployeeRequest;
 import com.youyu.user.interfaces.vo.EmployeeVO;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
@@ -30,7 +31,7 @@ public class EmployeeController {
      * 创建员工
      */
     @PostMapping("/create")
-    public Result<Map<String, Long>> createEmployee(@RequestBody CreateEmployeeRequest request) {
+    public Result<Map<String, Long>> createEmployee(@Valid @RequestBody CreateEmployeeRequest request) {
         Map<String, Long> result = employeeApplicationService.createEmployee(request);
         return Result.success(result);
     }
@@ -39,7 +40,7 @@ public class EmployeeController {
      * 更新员工
      */
     @PostMapping("/update")
-    public Result<Void> updateEmployee(@RequestBody UpdateEmployeeRequest request) {
+    public Result<Void> updateEmployee(@Valid @RequestBody UpdateEmployeeRequest request) {
         employeeApplicationService.updateEmployee(request);
         return Result.success();
     }

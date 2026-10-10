@@ -1,4 +1,4 @@
-package com.youyu.basics.interfaces.file;
+package com.youyu.basics.interfaces.file.internal;
 
 import java.io.IOException;
 
@@ -15,14 +15,14 @@ import org.springframework.web.multipart.MultipartFile;
 /**
  * 文件服务 REST 接口
  * <p>
- * <b>不要加 {@code @Permission}</b>：整类是 {@code FileFeignClient} 的 Feign 入口，
- * {@code /upload-bytes} 还由异步导出线程调用，那条链路没有登录上下文，加了必然 403。
- * 要收口得先拆成 {@code /internal/basics/files/**}。
+ * <b>不要加 {@code @Permission}</b>：本类是 {@code FileFeignClient} 的 Feign 入口，
+ * {@code /upload-bytes} 还由异步导出线程调用，那条链路没有登录上下文。
+ * 隔离靠网关不路由 {@code /internal/**}。
  */
 @RestController
-@RequestMapping("/api/v1/files")
+@RequestMapping("/internal/file")
 @RequiredArgsConstructor
-public class FileController implements FileServiceApi {
+public class InternalFileController implements FileServiceApi {
 
     private final FileApplicationService fileApplicationService;
 
@@ -44,7 +44,7 @@ public class FileController implements FileServiceApi {
     /**
      * 上传文件内容（multipart 流式）。
      * <p>
-     * 供导出等场景上传文件字节：{@code POST /api/v1/files/upload-bytes}，
+     * 供导出等场景上传文件字节：{@code POST /internal/file/upload-bytes}，
      * 以 {@code multipart/form-data} 携带 {@code file} 与元数据字段。
      *
      * @param file         文件内容

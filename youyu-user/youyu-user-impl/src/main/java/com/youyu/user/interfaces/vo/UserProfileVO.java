@@ -6,8 +6,8 @@ import java.time.LocalDateTime;
 
 @Data
 public class UserProfileVO {
-    private Long id;
-    private Long identityId;
+    private String id;
+    private String identityId;
     private String username;
     private String nickname;
     private String avatar;

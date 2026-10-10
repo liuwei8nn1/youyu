@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.RequestBody;
  * @author YouYu Team
  * @since 2026/05/07
  */
-@FeignClient(name = "ai-service", path = "/ai", url = "${service.url.ai-service:}")
+@FeignClient(name = "ai-service", path = "/internal/ai", url = "${service.url.ai-service:}")
 public interface AiFeignClient {
 
     /**

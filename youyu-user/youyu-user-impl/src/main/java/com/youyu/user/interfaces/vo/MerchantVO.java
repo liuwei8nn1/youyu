@@ -13,7 +13,7 @@ import java.time.LocalDateTime;
 @Data
 public class MerchantVO {
 
-    private Long id;
+    private String id;
 
     /** 商户名称（店铺名） */
     private String merchantName;

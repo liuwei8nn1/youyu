@@ -7,15 +7,15 @@ import java.util.List;
 
 @Data
 public class DeptVO {
-    private Long id;
+    private String id;
 
     /**
      * 所属商户ID
      * <p>null 表示平台部门
      */
-    private Long merchantId;
+    private String merchantId;
 
-    private Long parentId;
+    private String parentId;
     private String deptName;
     private String deptCode;
     private String leader;

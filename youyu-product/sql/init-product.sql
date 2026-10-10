@@ -33,7 +33,7 @@ CREATE TABLE IF NOT EXISTS `yy_product` (
     `price` DECIMAL(10,2) NOT NULL COMMENT '商品价格',
     `stock` BIGINT NOT NULL DEFAULT 0 COMMENT '库存数量',
     `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态: 0-下架, 1-上架',
-    `is_seckill` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否参与秒杀',
+    `seckill` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否参与秒杀',
     `seckill_start_time` DATETIME DEFAULT NULL COMMENT '秒杀开始时间',
     `seckill_end_time` DATETIME DEFAULT NULL COMMENT '秒杀结束时间',
     `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',

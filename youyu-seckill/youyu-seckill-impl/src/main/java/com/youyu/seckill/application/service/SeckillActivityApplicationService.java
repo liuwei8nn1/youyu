@@ -5,7 +5,7 @@ import com.youyu.seckill.domain.model.SeckillActivity;
 import com.youyu.seckill.domain.repository.SeckillActivityRepository;
 import com.youyu.seckill.domain.service.SeckillStockDomainService;
 import com.youyu.seckill.interfaces.converter.SeckillActivityConverter;
-import com.youyu.seckill.interfaces.vo.SeckillActivityRequest;
+import com.youyu.seckill.application.dto.SeckillActivityRequest;
 import com.youyu.seckill.interfaces.vo.SeckillActivityVO;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;

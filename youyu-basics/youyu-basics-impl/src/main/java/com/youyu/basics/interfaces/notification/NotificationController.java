@@ -15,7 +15,7 @@ import java.util.List;
  * 用户查自己通知等对外需求请另开 Controller。
  */
 @RestController
-@RequestMapping("/api/v1/notifications")
+@RequestMapping("/internal/notifications")
 @RequiredArgsConstructor
 public class NotificationController implements NotificationServiceApi {
     

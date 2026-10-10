@@ -45,5 +45,5 @@ public class ProductDetailDTO implements Serializable {
     private Integer status;
 
     /** 是否为秒杀商品 */
-    private Boolean isSeckill;
+    private Boolean seckill;
 }

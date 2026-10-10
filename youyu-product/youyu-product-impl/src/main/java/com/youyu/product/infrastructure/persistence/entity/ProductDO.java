@@ -26,7 +26,7 @@ public class ProductDO extends LogicDeleteBaseDO implements MerchantScoped {
     private BigDecimal price;
     private Long stock;
     private Integer status;
-    private Boolean isSeckill;
+    private Boolean seckill;
     private LocalDateTime seckillStartTime;
     private LocalDateTime seckillEndTime;
 
@@ -37,7 +37,7 @@ public class ProductDO extends LogicDeleteBaseDO implements MerchantScoped {
     public static final String PRICE = "price";
     public static final String STOCK = "stock";
     public static final String STATUS = "status";
-    public static final String IS_SECKILL = "is_seckill";
+    public static final String SECKILL = "seckill";
     public static final String SECKILL_START_TIME = "seckill_start_time";
     public static final String SECKILL_END_TIME = "seckill_end_time";
 }

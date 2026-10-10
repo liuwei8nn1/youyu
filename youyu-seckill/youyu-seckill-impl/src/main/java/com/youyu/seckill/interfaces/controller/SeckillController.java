@@ -8,8 +8,9 @@ import com.youyu.common.i18n.I18N;
 import com.youyu.seckill.application.dto.SeckillOrderResponse;
 import com.youyu.seckill.application.service.SeckillActivityApplicationService;
 import com.youyu.seckill.application.service.SeckillOrderApplicationService;
-import com.youyu.seckill.interfaces.vo.SeckillActivityRequest;
+import com.youyu.seckill.application.dto.SeckillActivityRequest;
 import com.youyu.seckill.interfaces.vo.SeckillActivityVO;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
@@ -71,7 +72,7 @@ public class SeckillController {
      */
     @Permission(Permission.STAFF)
     @PostMapping("/save")
-    public Result<Void> save(@RequestBody SeckillActivityRequest request) {
+    public Result<Void> save(@Valid @RequestBody SeckillActivityRequest request) {
         try {
             if (request == null) {
                 return Result.error("活动信息不能为空");
@@ -88,7 +89,7 @@ public class SeckillController {
      */
     @Permission(Permission.STAFF)
     @PutMapping("/update")
-    public Result<Void> update(@RequestBody SeckillActivityRequest request) {
+    public Result<Void> update(@Valid @RequestBody SeckillActivityRequest request) {
         try {
             return activityApplicationService.updateActivity(request);
         } catch (Exception e) {

@@ -3,11 +3,12 @@ package com.youyu.user.interfaces.controller;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.youyu.auth.api.model.Permission;
 import com.youyu.common.model.Result;
+import com.youyu.user.application.dto.CreateMerchantRequest;
+import com.youyu.user.application.dto.UpdateMerchantRequest;
 import com.youyu.user.application.service.MerchantApplicationService;
-import com.youyu.user.application.service.MerchantApplicationService.CreateMerchantRequest;
-import com.youyu.user.application.service.MerchantApplicationService.UpdateMerchantRequest;
 import com.youyu.user.interfaces.vo.MerchantVO;
 import com.youyu.user.interfaces.vo.ShopVO;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
@@ -42,7 +43,7 @@ public class MerchantController {
      */
     @PostMapping("/create")
     @Permission("merchant:create")
-    public Result<Long> createMerchant(@RequestBody CreateMerchantRequest request) {
+    public Result<Long> createMerchant(@Valid @RequestBody CreateMerchantRequest request) {
         return Result.success(merchantApplicationService.createMerchant(request));
     }
 
@@ -51,7 +52,7 @@ public class MerchantController {
      */
     @PostMapping("/update")
     @Permission("merchant:update")
-    public Result<Void> updateMerchant(@RequestBody UpdateMerchantRequest request) {
+    public Result<Void> updateMerchant(@Valid @RequestBody UpdateMerchantRequest request) {
         merchantApplicationService.updateMerchant(request);
         return Result.success();
     }

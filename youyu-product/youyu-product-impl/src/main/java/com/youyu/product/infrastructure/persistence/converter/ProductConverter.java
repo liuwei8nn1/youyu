@@ -25,7 +25,7 @@ public interface ProductConverter {
             productDO.getPrice() != null ? productDO.getPrice() : BigDecimal.ZERO,
             productDO.getStock() != null ? productDO.getStock() : 0L,
             productDO.getStatus() != null ? productDO.getStatus() : 1,
-            productDO.getIsSeckill() != null ? productDO.getIsSeckill() : false,
+            productDO.getSeckill() != null ? productDO.getSeckill() : false,
             productDO.getSeckillStartTime(),
             productDO.getSeckillEndTime()
         );
