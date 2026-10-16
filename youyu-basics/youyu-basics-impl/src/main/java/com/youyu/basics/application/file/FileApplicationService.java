@@ -11,7 +11,7 @@ import com.youyu.basics.application.file.converter.FileConverter;
 import com.youyu.basics.domain.file.FileStorageGateway;
 import com.youyu.basics.domain.file.model.File;
 import com.youyu.basics.domain.file.repository.FileRepository;
-import lombok.RequiredArgsConstructor;
+import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
@@ -19,15 +19,16 @@ import org.springframework.stereotype.Service;
  * 文件应用服务。
  * <p>
  * 只做编排：生成 fileId → {@link FileStorageGateway} 存储内容 → 经 {@link FileRepository} 落 file 表（失败补偿删除文件）。
- * 存储实现细节（本地目录/OSS）隔离在网关实现侧，替换存储介质应用层零改动。
+ * 存储实现细节（本地目录/OSS）隔离在网关实现侧，由配置装配（bean 名与接口一致），替换存储介质应用层零改动。
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class FileApplicationService {
 
-    private final FileRepository fileRepository;
-    private final FileStorageGateway fileStorageGateway;
+    @Resource
+    private FileRepository fileRepository;
+    @Resource
+    private FileStorageGateway fileStorageGateway;
 
     /**
      * 上传文件（JSON 携带 byte[]）。

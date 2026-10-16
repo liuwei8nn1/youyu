@@ -12,17 +12,16 @@ import com.youyu.basics.infrastructure.file.FileStorageProperties;
 import com.youyu.basics.domain.file.FileStorageGateway;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
 /**
  * 本地目录存储实现（非 OSS）。
  * <p>
  * 存储布局：{@code localDir}/{yyyyMM}/{fileId}{ext}；访问地址 = domain + 相对路径。
- * 后续接入 OSS 时新增实现 + 配置切换，应用层零改动。
+ * 不自行注册为 Bean，由 {@link com.youyu.basics.infrastructure.file.FileStorageConfig}
+ * 按配置 {@code youyu.file.storage-type} 装配（默认 local）。
  */
 @Slf4j
-@Component
 @RequiredArgsConstructor
 public class LocalFileStorageGateway implements FileStorageGateway {
 
