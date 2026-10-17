@@ -27,6 +27,8 @@ com.youyu.starter.autoconfigure.cache.CacheSyncAutoConfiguration
 com.youyu.starter.autoconfigure.antishake.AntiShakeAutoConfiguration
 # 缓存自动配置
 com.youyu.starter.autoconfigure.cache.CacheAutoConfiguration
+# 热 key 检测自动配置
+com.youyu.starter.autoconfigure.hotkey.HotKeyAutoConfiguration
 # 分布式锁自动配置
 com.youyu.starter.autoconfigure.lock.LockAutoConfiguration
 # MQ 组件自动配置
