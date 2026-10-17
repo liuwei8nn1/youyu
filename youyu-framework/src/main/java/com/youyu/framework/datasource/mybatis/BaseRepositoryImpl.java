@@ -105,7 +105,7 @@ public abstract class BaseRepositoryImpl<T extends Bean<K>, D extends BaseDao<T>
 		if (ids.isEmpty()) {
 			return new ArrayList<>();
 		}
-		return baseDao.selectBatchIds(ids);
+		return baseDao.selectByIds(ids);
 	}
 
 	protected static <E> SmartQueryWrapper<E> smartWrapEq(String field, @Nullable Object value) {
@@ -209,7 +209,6 @@ public abstract class BaseRepositoryImpl<T extends Bean<K>, D extends BaseDao<T>
 	/**
 	 * 添加指定的对象(到对应的数据库表中)
 	 */
-	@Transactional
 	public void save(T entity) {
 		baseDao.insert(entity);
 	}
@@ -232,7 +231,6 @@ public abstract class BaseRepositoryImpl<T extends Bean<K>, D extends BaseDao<T>
 	 * 更新指定的对象
 	 */
 	@Override
-	@Transactional
 	public int update(T entity) {
 		return baseDao.updateById(entity);
 	}
@@ -388,7 +386,7 @@ public abstract class BaseRepositoryImpl<T extends Bean<K>, D extends BaseDao<T>
 	 */
 	@Transactional
 	public int deleteByIds(Collection<K> ids) {
-		return baseDao.deleteBatchIds(ids);
+		return baseDao.deleteByIds(ids);
 	}
 
 	/**

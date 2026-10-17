@@ -2,7 +2,7 @@ package com.youyu.user.infrastructure.persistence.entity;
 
 import com.baomidou.mybatisplus.annotation.*;
 import com.youyu.framework.datasource.mybatis.*;
-import lombok.Data;
+import lombok.*;
 
 import java.io.Serial;
 import java.io.Serializable;
@@ -12,7 +12,8 @@ import java.time.LocalDateTime;
  * 员工资料数据对象
  * <p>平台员工与商户员工同表，用 merchantId 区分（null = 平台员工）
  */
-@Data
+@Getter
+@Setter
 @TableName("yy_employee")
 public class EmployeeDO extends LogicDeleteBaseDO implements MerchantScoped {
 

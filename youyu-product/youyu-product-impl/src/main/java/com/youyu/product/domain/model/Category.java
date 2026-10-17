@@ -28,7 +28,7 @@ public class Category implements Serializable {
     private Integer level;
     private Integer sortOrder;
     private Integer status;
-    private List<Category> children = new ArrayList<>();
+    private final List<Category> children = new ArrayList<>();
 
     public Category() {
     }
@@ -116,7 +116,7 @@ public class Category implements Serializable {
         if (child == null) {
             throw new IllegalArgumentException("子分类不能为空");
         }
-        if (!Long.valueOf(this.id).equals(child.getParentId())) {
+        if (!this.id.equals(child.getParentId())) {
             throw new IllegalArgumentException("子分类的父ID与当前分类ID不匹配");
         }
         this.children.add(child);

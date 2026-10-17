@@ -2,7 +2,7 @@ package com.youyu.user.infrastructure.persistence.entity;
 
 import com.baomidou.mybatisplus.annotation.*;
 import com.youyu.framework.datasource.mybatis.LogicDeleteBaseDO;
-import lombok.Data;
+import lombok.*;
 
 import java.io.Serial;
 import java.time.LocalDateTime;
@@ -10,7 +10,8 @@ import java.time.LocalDateTime;
 /**
  * 外部顾客数据对象
  */
-@Data
+@Getter
+@Setter
 @TableName("yy_customer")
 public class CustomerDO extends LogicDeleteBaseDO {
 

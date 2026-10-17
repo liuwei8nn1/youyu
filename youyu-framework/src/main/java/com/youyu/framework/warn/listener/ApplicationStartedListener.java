@@ -16,7 +16,7 @@ import org.springframework.context.ApplicationListener;
 @Slf4j
 public class ApplicationStartedListener implements ApplicationListener<ApplicationReadyEvent> {
 
-    MsgWarnChannel msgWarnChannel;
+    final MsgWarnChannel msgWarnChannel;
 
     public ApplicationStartedListener(MsgWarnChannel msgWarnChannel) {
         this.msgWarnChannel = msgWarnChannel;

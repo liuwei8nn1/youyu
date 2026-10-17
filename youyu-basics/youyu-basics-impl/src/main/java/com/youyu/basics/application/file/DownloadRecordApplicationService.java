@@ -15,7 +15,7 @@ import com.youyu.common.model.Result;
 import com.youyu.common.util.CollectionUtil;
 import com.youyu.common.util.StringUtil;
 import com.youyu.framework.datasource.mybatis.Page;
-import lombok.RequiredArgsConstructor;
+import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
@@ -29,17 +29,18 @@ import org.springframework.stereotype.Service;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class DownloadRecordApplicationService implements DownloadRecordServiceApi {
 
-    private final DownloadRecordRepository repository;
-    private final FileRepository fileRepository;
+    @Resource
+    private DownloadRecordRepository downloadRecordRepository;
+    @Resource
+    private FileRepository fileRepository;
 
     @Override
     public Result<String> create(DownloadRecordRequest request) {
         DownloadRecord record = DownloadRecord.create(request.getUserId(), request.getFilename(),
                 request.getType(), request.getSubType(), request.getRemark());
-        repository.save(record);
+        downloadRecordRepository.save(record);
         log.info("[download-record] 创建下载记录: id={}, userId={}, filename={}, type={}, subType={}, remark={}",
                 record.getId(), request.getUserId(), request.getFilename(),
                 request.getType(), request.getSubType(), request.getRemark());
@@ -48,13 +49,13 @@ public class DownloadRecordApplicationService implements DownloadRecordServiceAp
 
     @Override
     public Result<Boolean> markSuccess(DownloadRecordMarkSuccessRequest request) {
-        DownloadRecord record = repository.findById(request.getId());
+        DownloadRecord record = downloadRecordRepository.findById(request.getId());
         if (record == null) {
             log.warn("[download-record] 记录不存在，跳过成功回写: id={}", request.getId());
             return Result.error("记录不存在");
         }
         record.markSuccess(request.getFileId(), request.getSize());
-        repository.updateById(record);
+        downloadRecordRepository.updateById(record);
         log.info("[download-record] 下载成功: id={}, fileId={}, size={}",
                 request.getId(), request.getFileId(), request.getSize());
         return Result.success(true);
@@ -62,13 +63,13 @@ public class DownloadRecordApplicationService implements DownloadRecordServiceAp
 
     @Override
     public Result<Boolean> markFail(DownloadRecordMarkFailRequest request) {
-        DownloadRecord record = repository.findById(request.getId());
+        DownloadRecord record = downloadRecordRepository.findById(request.getId());
         if (record == null) {
             log.warn("[download-record] 记录不存在，跳过失败回写: id={}", request.getId());
             return Result.error("记录不存在");
         }
         record.markFail(request.getReason());
-        repository.updateById(record);
+        downloadRecordRepository.updateById(record);
         log.warn("[download-record] 下载失败: id={}, reason={}", request.getId(), request.getReason());
         return Result.success(true);
     }
@@ -84,7 +85,7 @@ public class DownloadRecordApplicationService implements DownloadRecordServiceAp
         query.setUserId(request.getUserId());
         query.setType(request.getType());
         query.setSubType(request.getSubType());
-        Page<DownloadRecord> listPage = repository.pageQuery(page, query);
+        Page<DownloadRecord> listPage = downloadRecordRepository.pageQuery(page, query);
 
         // 批量查文件表，换取访问地址（fileId -> accessUrl）
         List<String> fileIds = CollectionUtil.filterAndMap(listPage.getRecords(), (t) -> !StringUtil.isBlank(t.getFileId()), DownloadRecord::getFileId);

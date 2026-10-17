@@ -5,6 +5,10 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 
+import org.apache.ibatis.binding.MapperMethod;
+import org.jspecify.annotations.Nullable;
+import org.springframework.transaction.annotation.Transactional;
+
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.baomidou.mybatisplus.core.enums.SqlMethod;
@@ -15,10 +19,6 @@ import com.youyu.common.util.Assert;
 import com.youyu.common.util.ObjUtil;
 import com.youyu.framework.context.MerchantContextHolder;
 import com.youyu.framework.context.UserContextHolder;
-import org.apache.ibatis.binding.MapperMethod;
-import org.apache.ibatis.session.SqlSessionFactory;
-import org.jspecify.annotations.Nullable;
-import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 带商户数据边界的仓储基类
@@ -118,7 +118,6 @@ public abstract class MerchantScopedRepositoryImpl<T extends Bean<K> & MerchantS
      *
      * @throws IllegalStateException 无商户上下文且未声明平台身份，或 wrapper 类型不支持字符串列名
      */
-    @SuppressWarnings("unchecked")
     protected Wrapper<T> scope(@Nullable Wrapper<T> wrapper) {
         if (wrapper == null) {
             return null;
@@ -370,7 +369,7 @@ public abstract class MerchantScopedRepositoryImpl<T extends Bean<K> & MerchantS
             return 0;
         }
         if (currentMerchantId() == null) {
-            return baseDao.deleteBatchIds(ids);
+            return baseDao.deleteByIds(ids);
         }
         return baseDao.delete(scopeWrapper().in(BaseDO.ID, ids));
     }

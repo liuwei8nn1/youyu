@@ -29,22 +29,22 @@ import org.jspecify.annotations.Nullable;
 public class ValidateHelper {
 
 	/** 邮箱正则表达式模式 */
-	public static Pattern EMAIL_PATTERN = Pattern.compile("^\\w+(?:\\.?[\\w-]+)*@[a-zA-Z0-9]+(?:[-.][a-zA-Z0-9]+)*\\.[a-zA-Z]+$");
+	public static final Pattern EMAIL_PATTERN = Pattern.compile("^\\w+(?:\\.?[\\w-]+)*@[a-zA-Z0-9]+(?:[-.][a-zA-Z0-9]+)*\\.[a-zA-Z]+$");
 
 	/** 四舍五入模式 */
-	public static RoundingMode ROUNDING_MODE = RoundingMode.HALF_UP;
+	public static final RoundingMode ROUNDING_MODE = RoundingMode.HALF_UP;
 
 	/** 手机号匹配器：11位数字，以1开头 */
-	public static Predicate<String> PHONE_MATCHER = phone -> NumberUtil.isNumber(phone, 11) && phone.charAt(0) == '1';
+	public static final Predicate<String> PHONE_MATCHER = phone -> NumberUtil.isNumber(phone, 11) && phone.charAt(0) == '1';
 
 	/** 真实姓名匹配器：2-6位中文 */
-	public static Predicate<String> REAL_NAME_MATCHER = ValidateHelper::matchRealName;
+	public static final Predicate<String> REAL_NAME_MATCHER = ValidateHelper::matchRealName;
 
 	/** 日期解析器：自动识别多种日期格式 */
-	public static Function<String, LocalDateTime> DATE_PARSER = str -> convertToDateTime(str, false);
+	public static final Function<String, LocalDateTime> DATE_PARSER = str -> convertToDateTime(str, false);
 
 	/** 邮箱匹配器 */
-	public static Predicate<String> EMAIL_MATCHER = ValidateHelper::matchEmail;
+	public static final Predicate<String> EMAIL_MATCHER = ValidateHelper::matchEmail;
 
 	/**
 	 * 校验用户真实姓名是否合规（必须是 2~6位 中文）

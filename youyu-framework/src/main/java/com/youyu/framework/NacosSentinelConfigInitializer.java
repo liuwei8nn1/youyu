@@ -3,9 +3,9 @@ package com.youyu.framework;
 import com.alibaba.cloud.nacos.NacosConfigManager;
 import com.alibaba.nacos.common.utils.StringUtils;
 import jakarta.annotation.PostConstruct;
+import jakarta.annotation.Resource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Configuration;
@@ -23,7 +23,7 @@ public class NacosSentinelConfigInitializer {
 
     private static final Logger logger = LoggerFactory.getLogger(NacosSentinelConfigInitializer.class);
 
-    @Autowired
+    @Resource
     private NacosConfigManager nacosConfigManager;
 
     @Value("${spring.application.name}")

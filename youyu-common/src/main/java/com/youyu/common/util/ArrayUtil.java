@@ -689,16 +689,6 @@ public abstract class ArrayUtil {
 	}
 
 	/**
-	 * 将单个元素构造成一个仅包含该元素的数组
-	 *
-	 * @return null
-	 * @since 3.5.0
-	 */
-	public static <E> E[] ofNull() {
-		return null;
-	}
-
-	/**
 	 * 指示指定的参数是否至少有一个符合指定的 {@code matcher} 条件
 	 */
 	@SuppressWarnings("unchecked")

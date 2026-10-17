@@ -340,13 +340,13 @@ public interface ValidateContext {
 	class DefaultValidateContext implements ValidateContext {
 
 		/** 根验证项（整个被验证的对象） */
-		protected ValidateItem root;
+		protected final ValidateItem root;
 		
 		/** 所有字段的验证项映射（字段名 -> 验证项） */
-		protected Map<String, ValidateItem> items;
+		protected final Map<String, ValidateItem> items;
 		
 		/** 收集的错误信息列表（使用 LinkedList 便于追加） */
-		protected List<Supplier<String>> errors = new LinkedList<>();
+		protected final List<Supplier<String>> errors = new LinkedList<>();
 		
 		/** 当前正在验证的字段项 */
 		@Setter

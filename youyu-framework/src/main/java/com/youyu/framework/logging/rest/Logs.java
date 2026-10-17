@@ -37,7 +37,7 @@ public class Logs {
 	@Getter
 	static int maxCapacity = 1024;
 
-	public static LogContextHandler HANDLER = new FastContextHandler();
+	public static final LogContextHandler HANDLER = new FastContextHandler();
 
 	public static void setInitCapacity(int initCapacity) {
 		Logs.initCapacity = Math.max(initCapacity, 64);

@@ -1,20 +1,22 @@
 package com.youyu.gateway.config;
 
-import com.alibaba.cloud.nacos.NacosConfigManager;
-import com.alibaba.nacos.common.utils.StringUtils;
-import jakarta.annotation.PostConstruct;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.context.annotation.Configuration;
-import org.springframework.core.io.ClassPathResource;
-
 import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.stream.Collectors;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.core.io.ClassPathResource;
+
+import com.alibaba.cloud.nacos.NacosConfigManager;
+import com.alibaba.nacos.common.utils.StringUtils;
+
+import jakarta.annotation.PostConstruct;
+import jakarta.annotation.Resource;
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * Gateway Sentinel Nacos 配置初始化器
@@ -33,7 +35,7 @@ import java.util.stream.Collectors;
 @ConditionalOnProperty(name = "spring.cloud.nacos.config.enabled", havingValue = "true")
 public class GatewayNacosSentinelConfigInitializer {
 
-    @Autowired
+    @Resource
     private NacosConfigManager nacosConfigManager;
 
     @Value("${spring.application.name}")

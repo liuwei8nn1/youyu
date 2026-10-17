@@ -20,7 +20,7 @@ import org.springframework.beans.BeanUtils;
 @JsonIgnoreProperties({"optimizeJoinOfCountSql","countId"})
 public class Page <T> extends com.baomidou.mybatisplus.extension.plugins.pagination.PageDTO<T> {
 
-	public static Long DEFAULT_MAX_LIMIT = 1000L;
+	public static final Long DEFAULT_MAX_LIMIT = 1000L;
 
 	/** 当属性 <code>size</code> 为此值时，则表示不限制每页显示记录数 */
 	public static final int SIZE_SKIP_LIMIT = -1;

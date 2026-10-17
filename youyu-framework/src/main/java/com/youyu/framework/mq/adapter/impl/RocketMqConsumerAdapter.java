@@ -1,15 +1,11 @@
 package com.youyu.framework.mq.adapter.impl;
 
-import com.youyu.framework.mq.adapter.MqConsumerAdapter;
-import com.youyu.framework.mq.adapter.MqMessageListener;
-import com.youyu.framework.mq.core.MqBackend;
-import com.youyu.framework.mq.core.YouYuMqMessage;
-import com.youyu.framework.mq.core.context.MqMessageContext;
-import com.youyu.framework.mq.core.enums.ConsumeFailStrategy;
-import com.youyu.framework.mq.core.enums.MessageModel;
-import jakarta.annotation.PostConstruct;
-import jakarta.annotation.PreDestroy;
-import lombok.extern.slf4j.Slf4j;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
 import org.apache.rocketmq.client.consumer.DefaultMQPushConsumer;
 import org.apache.rocketmq.client.consumer.listener.ConsumeConcurrentlyStatus;
 import org.apache.rocketmq.client.consumer.listener.MessageListenerConcurrently;
@@ -17,11 +13,16 @@ import org.apache.rocketmq.common.consumer.ConsumeFromWhere;
 import org.apache.rocketmq.common.message.MessageExt;
 import org.springframework.core.env.Environment;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
+import com.youyu.framework.mq.adapter.MqConsumerAdapter;
+import com.youyu.framework.mq.adapter.MqMessageListener;
+import com.youyu.framework.mq.core.MqBackend;
+import com.youyu.framework.mq.core.YouYuMqMessage;
+import com.youyu.framework.mq.core.context.MqMessageContext;
+import com.youyu.framework.mq.core.enums.ConsumeFailStrategy;
+import com.youyu.framework.mq.core.enums.MessageModel;
+
+import jakarta.annotation.PreDestroy;
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * RocketMQ 消费者适配器。
@@ -148,9 +149,7 @@ public class RocketMqConsumerAdapter implements MqConsumerAdapter {
     private YouYuMqMessage buildMessage(MessageExt ext) {
         Map<String, String> headers = new HashMap<>();
         if (ext.getProperties() != null) {
-            for (Map.Entry<String, String> e : ext.getProperties().entrySet()) {
-                headers.put(e.getKey(), e.getValue());
-            }
+	        headers.putAll(ext.getProperties());
         }
         // RocketMQ 原生 tag 也塞进 headers，让消费端可以直接取
         if (ext.getTags() != null && !ext.getTags().isEmpty()) {
@@ -196,11 +195,26 @@ public class RocketMqConsumerAdapter implements MqConsumerAdapter {
     private static class RocketMqContextImpl implements MqMessageContext {
         private final MessageExt ext;
         RocketMqContextImpl(MessageExt ext) { this.ext = ext; }
-        @Override public void ack() { /* RocketMQ 隐式 ACK */ }
-        @Override public void nack() { /* RocketMQ 隐式 NACK */ }
-        @Override public void writeToDlq(Exception ex) { /* 交给 RetryEnhancer + DeadLetterService */ }
-        @Override public ConsumeFailStrategy failStrategy() { return null; }
-        @Override public YouYuMqMessage originalMessage() { return null; }
+        @Override
+        public void ack() {
+            /* RocketMQ 隐式 ACK */
+        }
+        @Override 
+        public void nack() {
+            /* RocketMQ 隐式 NACK */
+        }
+        @Override
+        public void writeToDlq(Exception ex) {
+            /* 交给 RetryEnhancer + DeadLetterService */
+        }
+        @Override
+        public ConsumeFailStrategy failStrategy() {
+            return null;
+        }
+        @Override
+        public YouYuMqMessage originalMessage() {
+            return null;
+        }
     }
 
     /**

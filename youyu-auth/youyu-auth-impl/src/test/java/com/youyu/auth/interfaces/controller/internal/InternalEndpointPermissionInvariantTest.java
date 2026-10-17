@@ -62,7 +62,7 @@ public class InternalEndpointPermissionInvariantTest {
 	public void feignClientHasSingleLookupMethod() {
 		// 这个客户端一旦新增接受任意 userId 的方法，等于开了一条越权枚举权限码的通道
 		Assert.assertEquals("AuthFeignClient 应只保留 getUserPermissions 一个回源方法",
-				Arrays.asList("getUserPermissions"),
+				List.of("getUserPermissions"),
 				Arrays.stream(AuthFeignClient.class.getDeclaredMethods())
 						.map(Method::getName).sorted().toList());
 	}

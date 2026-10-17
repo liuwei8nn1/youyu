@@ -31,9 +31,8 @@ spring:
   # dev 环境完全禁用 Nacos 自动配置（没有 Nacos 服务端时直接跳干净）
   autoconfigure:
     exclude:
-      - com.alibaba.cloud.nacos.NacosDiscoveryAutoConfiguration
+      - com.alibaba.cloud.nacos.discovery.NacosDiscoveryAutoConfiguration
       - com.alibaba.cloud.nacos.NacosConfigAutoConfiguration
-      - com.alibaba.cloud.nacos.NacosConfigBootstrapConfiguration
       - org.apache.rocketmq.spring.autoconfigure.RocketMQAutoConfiguration
   # ========================================
   # 清空 Nacos 配置导入（必须在最前面，避免触发连接）

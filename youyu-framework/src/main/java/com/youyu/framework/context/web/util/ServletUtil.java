@@ -25,9 +25,9 @@ import org.springframework.util.Assert;
  */
 public abstract class ServletUtil {
 
-	public static String USER_AGENT = "User-Agent";
+	public static final String USER_AGENT = "User-Agent";
 
-	public static Function<Object, String> JSON_CONVERTER = com.alibaba.fastjson2.JSON::toJSONString;
+	public static final Function<Object, String> JSON_CONVERTER = com.alibaba.fastjson2.JSON::toJSONString;
 
 	/**
 	 * 获取站点的相对根路径<br>

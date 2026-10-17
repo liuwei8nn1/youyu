@@ -676,7 +676,7 @@ public abstract class RedisUtil {
 		
 		return redisOps.execute((RedisCallback<Boolean>) conn -> {
 			Object result = conn.execute("SET", keyBytes, valueBytes, xxBytes, keepttlBytes);
-			return result != null ? "OK".equals(new String((byte[]) result, StandardCharsets.UTF_8)) : false;
+			return result != null && "OK".equals(new String((byte[]) result, StandardCharsets.UTF_8));
 		});
 	}
 

@@ -156,7 +156,7 @@ public class FormValidator implements ConstraintValidator<CheckForm, Object> {
 		public final ValidateContext.ValidateItemInfo root;
 		public final Map<String, ValidateContext.ValidateItemInfo> items;
 
-		static Map<Class<?>, BeanInfo> cache = new ConcurrentHashMap<>();
+		static final Map<Class<?>, BeanInfo> cache = new ConcurrentHashMap<>();
 
 		public BeanInfo(ValidateContext.ValidateItemInfo root, Map<String, ValidateContext.ValidateItemInfo> items) {
 			this.root = root;

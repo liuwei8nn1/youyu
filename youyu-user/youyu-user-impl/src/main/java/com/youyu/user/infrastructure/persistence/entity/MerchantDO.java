@@ -2,14 +2,15 @@ package com.youyu.user.infrastructure.persistence.entity;
 
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.youyu.framework.datasource.mybatis.LogicDeleteBaseDO;
-import lombok.Data;
+import lombok.*;
 
 import java.io.Serial;
 
 /**
  * 商户数据对象
  */
-@Data
+@Getter
+@Setter
 @TableName("yy_merchant")
 public class MerchantDO extends LogicDeleteBaseDO {
 

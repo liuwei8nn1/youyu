@@ -16,7 +16,7 @@ import org.springframework.context.event.ContextClosedEvent;
 @Slf4j
 public class ApplicationClosedListener implements ApplicationListener<ContextClosedEvent> {
 
-    MsgWarnChannel msgWarnChannel;
+    final MsgWarnChannel msgWarnChannel;
 
     public ApplicationClosedListener(MsgWarnChannel msgWarnChannel) {
         this.msgWarnChannel = msgWarnChannel;

@@ -42,7 +42,7 @@ class UserContextUtilsExtractTest {
         assertNull(userInfo.getDeviceId());
         // 关键断言：这一串 null 之前是 NPE
         assertFalse(userInfo.isMerchantStaff());
-        assertTrue(userInfo.isEmpty() == false, "有 userId 就不算 empty");
+        assertTrue(!userInfo.isEmpty(), "有 userId 就不算 empty");
     }
 
     @Test

@@ -189,7 +189,7 @@ public class RedisStreamConsumerAdapter implements MqConsumerAdapter {
         if (!expectedTopic.equals(actualTopic)) return false;
         if (!expectedTag.isEmpty()) {
             String actualTag = (String) values.get(RedisStreamProducerAdapter.FIELD_TAG);
-            if (!expectedTag.equals(actualTag == null ? "" : actualTag)) return false;
+	        return expectedTag.equals(actualTag == null ? "" : actualTag);
         }
         return true;
     }
@@ -380,20 +380,33 @@ public class RedisStreamConsumerAdapter implements MqConsumerAdapter {
     /** Redis Stream 内部 Context：持有 streamKey + RecordId + Group，ack() 时调 XACK */
     private class MqContextImpl implements MqMessageContext {
         private final String streamKey;
-        private final org.springframework.data.redis.connection.stream.RecordId recordId;
+        private final RecordId recordId;
         private final String group;
-        MqContextImpl(String streamKey, org.springframework.data.redis.connection.stream.RecordId recordId, String group) {
+        MqContextImpl(String streamKey, RecordId recordId, String group) {
             this.streamKey = streamKey;
             this.recordId = recordId;
             this.group = group;
         }
-        @Override public void ack() {
+        @Override 
+        public void ack() {
             stringRedisTemplate.opsForStream().acknowledge(streamKey, group, recordId);
         }
-        @Override public void nack() { /* Redis 不原生支持，消息自然留在 Pending */ }
-        @Override public void writeToDlq(Exception ex) { /* 交给上层 RetryEnhancer + DeadLetterService */ }
-        @Override public ConsumeFailStrategy failStrategy() { return null; }
-        @Override public YouYuMqMessage originalMessage() { return null; }
+        @Override
+        public void nack() {
+            /* Redis 不原生支持，消息自然留在 Pending */
+        }
+        @Override
+        public void writeToDlq(Exception ex) {
+            /* 交给上层 RetryEnhancer + DeadLetterService */
+        }
+        @Override
+        public ConsumeFailStrategy failStrategy() {
+            return null;
+        }
+        @Override
+        public YouYuMqMessage originalMessage() {
+            return null;
+        }
     }
 
     /**

@@ -177,15 +177,15 @@ INSERT INTO `yy_sys_dept` (`id`, `merchant_id`, `parent_id`, `dept_name`, `dept_
 -- ============================================
 
 -- 平台员工 (identity_id=1, user_id=1, merchant_id=NULL)
-INSERT INTO `yy_employee` (`id`, `identity_id`, `merchant_id`, `is_owner`, `username`, `phone`, `email`, `dept_id`, `position`, `status`) VALUES
+INSERT INTO `yy_employee` (`id`, `identity_id`, `merchant_id`, `owner`, `username`, `phone`, `email`, `dept_id`, `position`, `status`) VALUES
 (1, 1, NULL, 0, 'platform_admin', '13800000001', 'admin@platform.com', 1, '平台管理员', 1);
 
--- 商户 1 主账号 (identity_id=2, user_id=2, merchant_id=1, is_owner=1)
-INSERT INTO `yy_employee` (`id`, `identity_id`, `merchant_id`, `is_owner`, `username`, `phone`, `email`, `dept_id`, `position`, `status`) VALUES
+-- 商户 1 主账号 (identity_id=2, user_id=2, merchant_id=1, owner=1)
+INSERT INTO `yy_employee` (`id`, `identity_id`, `merchant_id`, `owner`, `username`, `phone`, `email`, `dept_id`, `position`, `status`) VALUES
 (2, 2, 1, 1, 'merchant_owner', '13800000002', 'owner@xingchen.com', 2, '店长', 1);
 
--- 商户 2 主账号 (identity_id=4, user_id=4, merchant_id=2, is_owner=1)
-INSERT INTO `yy_employee` (`id`, `identity_id`, `merchant_id`, `is_owner`, `username`, `phone`, `email`, `dept_id`, `position`, `status`) VALUES
+-- 商户 2 主账号 (identity_id=4, user_id=4, merchant_id=2, owner=1)
+INSERT INTO `yy_employee` (`id`, `identity_id`, `merchant_id`, `owner`, `username`, `phone`, `email`, `dept_id`, `position`, `status`) VALUES
 (3, 4, 2, 1, 'youpin_owner', '13800000004', 'owner@youpin.com', 4, '店长', 1);
 
 -- 外部顾客扩展信息 (identity_id=3, user_id=3)
