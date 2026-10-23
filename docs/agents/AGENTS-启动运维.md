@@ -27,7 +27,7 @@ mvn spring-boot:run -pl youyu-auth/youyu-auth-bootstrap
 
 ## 数据库管理
 
-每个模块独立管理 SQL 脚本，位于 `模块/sql/init-*.sql`。执行顺序：auth → user → product → order → seckill。
+每个模块独立管理 SQL 脚本，位于 `模块/sql/init-*.sql`。执行顺序：auth → user → product → order → seckill → basics（基础服务表：`init-file.sql`、`init-oper-log.sql`）。
 
 ## 配置与日志
 

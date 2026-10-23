@@ -45,6 +45,20 @@ spring:
     username: root
     password: Xyz123456
 
+  # Redis 配置（MQ 幂等 + Redis Stream 后端依赖）
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      database: 0
+      timeout: 3000ms
+      lettuce:
+        pool:
+          max-active: 8
+          max-idle: 8
+          min-idle: 0
+          max-wait: -1ms
+
 # MyBatis-Plus 配置（开发环境开启 SQL 日志）
 mybatis-plus:
   configuration:
@@ -84,9 +98,29 @@ knife4j:
 #      packages-to-scan: com.youyu.auth
 
 # ========================================
-# 导出能力配置（可选项，走默认值即可）
+# YouYu 组件配置
 # ========================================
 youyu:
+  # MQ 组件（dev 走本地 Redis Stream）
+  # backend=redis_stream：本地 Redis Stream 全链路，零依赖 RocketMQ
+  # backend=rocketmq：真实 RocketMQ Broker
+  # backend=log_only：纯日志模式（无 Redis / 无 RocketMQ，零网络依赖）
+  mq:
+    enabled: true
+    backend: redis_stream
+    delay:
+      enabled: true
+      poll-timeout-ms: 300
+      batch-size: 500
+      ttl-buffer-seconds: 432000    # 5 天（ZSet score + buffer = Hash TTL）
+    retry:
+      enabled: true
+    dlq:
+      enabled: true
+    idempotent:
+      enabled: true
+
+  # 导出能力配置（可选项，走默认值即可）
   export:
     max-rows: 100000        # 导出行数上限，count 超限直接报错
     batch-size: 2000        # 分批导出每批条数

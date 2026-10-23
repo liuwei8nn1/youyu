@@ -29,6 +29,20 @@
 			<groupId>io.github.openfeign</groupId>
 			<artifactId>feign-form-spring</artifactId>
 		</dependency>
+
+		<!-- 单元测试 -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-test</artifactId>
+			<scope>test</scope>
+			<exclusions>
+				<!-- 项目统一用 framework 的 log4j2 实现，避免两个 provider 冲突 -->
+				<exclusion>
+					<groupId>org.apache.logging.log4j</groupId>
+					<artifactId>log4j-to-slf4j</artifactId>
+				</exclusion>
+			</exclusions>
+		</dependency>
 	</dependencies>
 
 </project>

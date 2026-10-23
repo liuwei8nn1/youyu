@@ -3,7 +3,6 @@ package com.youyu.basics.application.file;
 import java.util.HashMap;
 import java.util.List;
 
-import com.youyu.basics.api.file.DownloadRecordServiceApi;
 import com.youyu.basics.api.file.dto.*;
 import com.youyu.basics.application.file.converter.DownloadRecordConverter;
 import com.youyu.basics.domain.file.model.DownloadRecord;
@@ -29,14 +28,13 @@ import org.springframework.stereotype.Service;
  */
 @Slf4j
 @Service
-public class DownloadRecordApplicationService implements DownloadRecordServiceApi {
+public class DownloadRecordApplicationService {
 
     @Resource
     private DownloadRecordRepository downloadRecordRepository;
     @Resource
     private FileRepository fileRepository;
 
-    @Override
     public Result<String> create(DownloadRecordRequest request) {
         DownloadRecord record = DownloadRecord.create(request.getUserId(), request.getFilename(),
                 request.getType(), request.getSubType(), request.getRemark());
@@ -47,7 +45,6 @@ public class DownloadRecordApplicationService implements DownloadRecordServiceAp
         return Result.success(String.valueOf(record.getId()));
     }
 
-    @Override
     public Result<Boolean> markSuccess(DownloadRecordMarkSuccessRequest request) {
         DownloadRecord record = downloadRecordRepository.findById(request.getId());
         if (record == null) {
@@ -61,7 +58,6 @@ public class DownloadRecordApplicationService implements DownloadRecordServiceAp
         return Result.success(true);
     }
 
-    @Override
     public Result<Boolean> markFail(DownloadRecordMarkFailRequest request) {
         DownloadRecord record = downloadRecordRepository.findById(request.getId());
         if (record == null) {

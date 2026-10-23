@@ -1,0 +1,33 @@
+package com.youyu.basics.application.operlog.dto;
+
+import lombok.Data;
+
+import java.time.LocalDateTime;
+
+/**
+ * 操作日志分页查询条件。
+ */
+@Data
+public class OperLogPageQuery {
+
+    /** 业务模块（精确匹配，可空） */
+    private String module;
+
+    /** 操作人身份ID（精确匹配，可空） */
+    private Long operatorId;
+
+    /** 操作人类型 0未知/1顾客/2员工（可空） */
+    private Integer operatorType;
+
+    /** 状态：1成功 0失败（可空） */
+    private Integer status;
+
+    /** 操作 IP（精确匹配，可空） */
+    private String ip;
+
+    /** 起始时间（可空） */
+    private LocalDateTime startTime;
+
+    /** 结束时间（可空） */
+    private LocalDateTime endTime;
+}

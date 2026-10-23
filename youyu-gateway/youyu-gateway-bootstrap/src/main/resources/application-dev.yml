@@ -167,7 +167,8 @@ spring:
                 - StripPrefix=2
 
             # ---- basics-service (9000) ----
-            # 对外路径带版本号 /api/v1/**，与 Controller 路径一致，故不剥离
+            # 对外路径带版本号 /api/v1/**，basics 的 Controller 不带版本号，
+            # 故 StripPrefix=2 剥掉 /api/v1 后再转发
             - id: basics-service
               uri: http://localhost:9000
               predicates:
@@ -177,6 +178,7 @@ spring:
                 - name: PermissionFilter
                   args:
                     requiredUserType: LOGIN
+                - StripPrefix=2
 
             # ---- ai-service (9010) ----
             - id: ai-service

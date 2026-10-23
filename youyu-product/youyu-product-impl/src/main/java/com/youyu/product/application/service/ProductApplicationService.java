@@ -1,8 +1,13 @@
 package com.youyu.product.application.service;
 
 import java.math.BigDecimal;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
+import com.youyu.basics.api.operlog.dto.OperLogMessage;
+import com.youyu.basics.sdk.operlog.OperLogParams;
+import com.youyu.basics.sdk.operlog.OperLogPublisher;
 import com.youyu.framework.context.UserContextHolder;
 import com.youyu.product.api.dto.ProductDetailDTO;
 import com.youyu.product.domain.model.*;
@@ -23,6 +28,7 @@ public class ProductApplicationService {
     private final CategoryRepository categoryRepository;
     private final PriceHistoryRepository priceHistoryRepository;
     private final StockFlowRepository stockFlowRepository;
+    private final OperLogPublisher operLogPublisher;
 
     public Product getProduct(Long productId) {
         return productRepository.findById(productId)
@@ -60,6 +66,18 @@ public class ProductApplicationService {
         productRepository.save(product);
 
         log.info("商品创建成功，productId: {}, merchantId: {}", product.getId(), merchantId);
+
+        Map<String, Object> params = new LinkedHashMap<>();
+        params.put("productId", product.getId());
+        params.put("productName", productName);
+        params.put("price", price);
+        params.put("stock", stock);
+        operLogPublisher.publish(OperLogMessage.builder()
+                .module("product")
+                .operation("创建商品")
+                .params(OperLogParams.of(params))
+                .build());
+
         return product.getId();
     }
 
@@ -83,6 +101,18 @@ public class ProductApplicationService {
         productRepository.update(product);
 
         log.info("商品更新成功，productId: {}", productId);
+
+        Map<String, Object> params = new LinkedHashMap<>();
+        params.put("productId", productId);
+        params.put("productName", productName);
+        params.put("description", description);
+        params.put("price", price);
+        operLogPublisher.publish(OperLogMessage.builder()
+                .module("product")
+                .operation("更新商品")
+                .merchantId(product.getMerchantId())
+                .params(OperLogParams.of(params))
+                .build());
     }
 
     @Transactional
@@ -122,6 +152,13 @@ public class ProductApplicationService {
         productRepository.update(product);
 
         log.info("商品删除成功，productId: {}", productId);
+
+        operLogPublisher.publish(OperLogMessage.builder()
+                .module("product")
+                .operation("删除商品")
+                .merchantId(product.getMerchantId())
+                .params(OperLogParams.of(Map.of("productId", productId)))
+                .build());
     }
 
     @Transactional

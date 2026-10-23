@@ -2,3 +2,5 @@
 com.youyu.basics.sdk.autoconfigure.BasicsDownloadRecordAutoConfiguration
 # 导出文件存储 - basics 实现自动配置
 com.youyu.basics.sdk.autoconfigure.BasicsFileStoreAutoConfiguration
+# 操作日志 - basics 实现自动配置
+com.youyu.basics.sdk.autoconfigure.BasicsOperLogAutoConfiguration

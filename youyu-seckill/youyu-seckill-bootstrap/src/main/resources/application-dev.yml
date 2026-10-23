@@ -98,3 +98,25 @@ logging:
     root: INFO
     com.youyu.seckill: DEBUG
     com.baomidou.mybatisplus: DEBUG
+
+# ========================================
+# YouYu MQ 组件配置（dev 走本地 Redis Stream）
+# backend=redis_stream：本地 Redis Stream 全链路，零依赖 RocketMQ
+# backend=rocketmq：真实 RocketMQ Broker
+# backend=log_only：纯日志模式（无 Redis / 无 RocketMQ，零网络依赖）
+# ========================================
+youyu:
+  mq:
+    enabled: true
+    backend: redis_stream
+    delay:
+      enabled: true
+      poll-timeout-ms: 300
+      batch-size: 500
+      ttl-buffer-seconds: 432000    # 5 天（ZSet score + buffer = Hash TTL）
+    retry:
+      enabled: true
+    dlq:
+      enabled: true
+    idempotent:
+      enabled: true

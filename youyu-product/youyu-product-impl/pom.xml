@@ -53,6 +53,12 @@ xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/x
 		<groupId>com.youyu</groupId>
 		<artifactId>youyu-auth-sdk</artifactId>
 	</dependency>
+
+	<!-- Basics SDK：操作日志（Feign → basics） -->
+	<dependency>
+		<groupId>com.youyu</groupId>
+		<artifactId>youyu-basics-sdk</artifactId>
+	</dependency>
 	
 	<!-- Base Starter (自动配置) -->
 	<dependency>
