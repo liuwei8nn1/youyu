@@ -1,5 +1,7 @@
 package com.youyu.auth.api.model;
 
+import com.youyu.common.enums.ValueEnum;
+import com.youyu.framework.context.UserType;
 import lombok.Getter;
 
 /**
@@ -11,7 +13,7 @@ import lombok.Getter;
  * </ul>
  */
 @Getter
-public enum MenuType {
+public enum MenuType implements ValueEnum<MenuType, Integer> {
     
     /**
      * 目录
@@ -30,12 +32,18 @@ public enum MenuType {
     
     private final Integer value;
     private final String description;
+    public final static MenuType[] CACHE = values();
     
     MenuType(Integer value, String description) {
         this.value = value;
         this.description = description;
     }
-    
+
+    @Override
+    public String getLabel() {
+        return description;
+    }
+
     /**
      * 根据值获取枚举
      * @param value 值
@@ -45,11 +53,10 @@ public enum MenuType {
         if (value == null) {
             return null;
         }
-        for (MenuType type : values()) {
-            if (type.getValue().equals(value)) {
-                return type;
-            }
+        MenuType type = ValueEnum.of(MenuType.class, value);
+        if (type == null) {
+            throw new IllegalArgumentException("无效的菜单类型值: " + value);
         }
-        throw new IllegalArgumentException("无效的菜单类型值: " + value);
+        return type;
     }
 }

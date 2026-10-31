@@ -2,6 +2,7 @@ package com.youyu.auth.api.model;
 
 import java.util.Set;
 
+import com.youyu.common.enums.ValueEnum;
 import com.youyu.framework.context.UserInfo;
 import com.youyu.framework.context.UserType;
 import jakarta.annotation.Nullable;
@@ -20,40 +21,47 @@ import lombok.Getter;
  * @since 2026/9/28
  */
 @Getter
-public enum PermissionLevel {
+public enum PermissionLevel implements ValueEnum<PermissionLevel, Integer> {
 
     /**
      * 无需权限，直接放行
      */
-    NONE(0, Set.of()),
+    NONE(0, "无需权限", Set.of()),
 
     /**
      * 只需登录即可（任意登录用户）
      */
-    LOGIN(1, Set.of(UserType.CUSTOMER, UserType.STAFF)),
+    LOGIN(1, "仅需登录", Set.of(UserType.CUSTOMER, UserType.STAFF)),
 
     /**
      * 顾客专属（仅外部顾客）
      */
-    CUSTOMER(2, Set.of(UserType.CUSTOMER)),
+    CUSTOMER(2, "顾客专属", Set.of(UserType.CUSTOMER)),
 
     /**
      * 员工专属（平台员工 + 商户员工，平台管理入口用这个）
      */
-    STAFF(3, Set.of(UserType.STAFF)),
+    STAFF(3, "员工专属", Set.of(UserType.STAFF)),
 
     /**
      * 商户员工专属（仅 merchantId 非空的员工，商户后台入口用这个）
      * <p>平台员工（merchantId == null）走 STAFF 即可
      */
-    MERCHANT(4, Set.of(UserType.STAFF));
+    MERCHANT(4, "商户员工专属", Set.of(UserType.STAFF));
 
     private final int level;
+    private final String label;
     private final Set<UserType> allowedUserTypes;
 
-    PermissionLevel(int level, Set<UserType> allowedUserTypes) {
+    PermissionLevel(int level, String label, Set<UserType> allowedUserTypes) {
         this.level = level;
+        this.label = label;
         this.allowedUserTypes = allowedUserTypes;
+    }
+
+    @Override
+    public Integer getValue() {
+        return level;
     }
 
     /**

@@ -1,6 +1,7 @@
 package com.youyu.framework.context;
 
 import com.baomidou.mybatisplus.annotation.EnumValue;
+import com.youyu.common.enums.ValueEnum;
 import lombok.Getter;
 
 /**
@@ -21,7 +22,7 @@ import lombok.Getter;
  * </ul>
  */
 @Getter
-public enum UserType {
+public enum UserType implements ValueEnum<UserType, Integer> {
     /**
      * 未知用户类型
      * <p>value: 0
@@ -57,6 +58,11 @@ public enum UserType {
     }
 
     public final static UserType[] CACHE = values();
+
+    @Override
+    public String getLabel() {
+        return description;
+    }
 
     public static UserType fromCode(String code) {
         for (UserType type : CACHE) {
