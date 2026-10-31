@@ -113,3 +113,17 @@ export interface Employee {
   status: number
   createTime?: string
 }
+
+/**
+ * 枚举元数据项
+ */
+export interface EnumOption {
+  name: string
+  value: string | number
+  label: string
+}
+
+/**
+ * 枚举元数据：类型名 -> 选项列表
+ */
+export type EnumOptionMap = Record<string, EnumOption[]>
