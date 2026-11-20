@@ -21,8 +21,11 @@ public class UserLoginInfo implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    /** 用户ID */
-    private Long userId;
+    /**
+     * 用户身份ID（{@code yy_user_identity.id}）
+     * <p>auth 服务据此定位登录凭证；业务用户ID由凭证侧带出
+     */
+    private Long identityId;
 
     /** 用户名 */
     private String username;

@@ -14,7 +14,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
-import java.util.Optional;
 
 /**
  * 用户资料与收货地址（对外）
@@ -44,9 +43,8 @@ public class UserProfileController {
      */
     @GetMapping
     public Result<UserProfileVO> getUserProfile() {
-        Optional<UserProfileVO> profile = userProfileApplicationService.getUserProfile(UserContextHolder.requireSid());
-        return profile.map(Result::success)
-                .orElseGet(() -> Result.error("用户资料不存在"));
+        UserProfileVO profile = userProfileApplicationService.getUserProfile(UserContextHolder.requireSid());
+        return profile != null ? Result.success(profile) : Result.error("用户资料不存在");
     }
 
     /**

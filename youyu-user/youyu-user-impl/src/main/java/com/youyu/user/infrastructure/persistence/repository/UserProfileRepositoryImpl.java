@@ -1,14 +1,12 @@
 package com.youyu.user.infrastructure.persistence.repository;
 
-import java.util.Optional;
-
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.youyu.framework.datasource.mybatis.*;
 import com.youyu.user.domain.query.UserQuery;
 import com.youyu.user.domain.model.UserProfile;
 import com.youyu.user.domain.repository.UserProfileRepository;
 import com.youyu.user.infrastructure.persistence.entity.UserProfileDO;
 import com.youyu.user.infrastructure.persistence.mapper.UserProfileMapper;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -22,35 +20,35 @@ public class UserProfileRepositoryImpl extends BaseRepositoryImpl<UserProfileDO,
     }
 
     @Override
-    public Optional<UserProfile> findByIdentityId(Long identityId) {
-        LambdaQueryWrapper<UserProfileDO> wrapper = new LambdaQueryWrapper<>();
-        wrapper.eq(UserProfileDO::getIdentityId, identityId);
-        UserProfileDO po = baseDao.selectOne(wrapper);
-        return Optional.ofNullable(po).map(this::convertToDomain);
+    @Nullable
+    public UserProfile findByIdentityId(Long identityId) {
+        UserProfileDO po = selectOne(new SmartQueryWrapper<UserProfileDO>()
+                .eq(UserProfileDO.IDENTITY_ID, identityId));
+        return po == null ? null : convertToDomain(po);
     }
 
     @Override
-    public Optional<UserProfile> findByUsername(String username) {
-        LambdaQueryWrapper<UserProfileDO> wrapper = new LambdaQueryWrapper<>();
-        wrapper.eq(UserProfileDO::getUsername, username);
-        UserProfileDO po = baseDao.selectOne(wrapper);
-        return Optional.ofNullable(po).map(this::convertToDomain);
+    @Nullable
+    public UserProfile findByUsername(String username) {
+        UserProfileDO po = selectOne(new SmartQueryWrapper<UserProfileDO>()
+                .eq(UserProfileDO.USERNAME, username));
+        return po == null ? null : convertToDomain(po);
     }
 
     @Override
-    public Optional<UserProfile> findByPhone(String phone) {
-        LambdaQueryWrapper<UserProfileDO> wrapper = new LambdaQueryWrapper<>();
-        wrapper.eq(UserProfileDO::getPhone, phone);
-        UserProfileDO po = baseDao.selectOne(wrapper);
-        return Optional.ofNullable(po).map(this::convertToDomain);
+    @Nullable
+    public UserProfile findByPhone(String phone) {
+        UserProfileDO po = selectOne(new SmartQueryWrapper<UserProfileDO>()
+                .eq(UserProfileDO.PHONE, phone));
+        return po == null ? null : convertToDomain(po);
     }
 
     @Override
-    public Optional<UserProfile> findByEmail(String email) {
-        LambdaQueryWrapper<UserProfileDO> wrapper = new LambdaQueryWrapper<>();
-        wrapper.eq(UserProfileDO::getEmail, email);
-        UserProfileDO po = baseDao.selectOne(wrapper);
-        return Optional.ofNullable(po).map(this::convertToDomain);
+    @Nullable
+    public UserProfile findByEmail(String email) {
+        UserProfileDO po = selectOne(new SmartQueryWrapper<UserProfileDO>()
+                .eq(UserProfileDO.EMAIL, email));
+        return po == null ? null : convertToDomain(po);
     }
 
     @Override

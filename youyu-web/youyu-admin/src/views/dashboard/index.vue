@@ -66,13 +66,13 @@ import { useUserStore } from '@/stores/user'
 
 const userStore = useUserStore()
 
-const getUserTypeText = (type) => {
-  const typeMap = {
-    1: '管理员',
-    2: '普通用户',
-    3: '商户'
+/** 与后端 UserType 枚举一致：1-外部顾客，2-员工 */
+const getUserTypeText = (type?: number) => {
+  const typeMap: Record<number, string> = {
+    1: '外部顾客',
+    2: '员工'
   }
-  return typeMap[type] || '未知'
+  return (type !== undefined && typeMap[type]) || '未知'
 }
 </script>
 

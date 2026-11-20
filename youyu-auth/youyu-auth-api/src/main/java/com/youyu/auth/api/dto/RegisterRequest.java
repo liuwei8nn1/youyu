@@ -1,7 +1,6 @@
 package com.youyu.auth.api.dto;
 
 import com.youyu.common.validator.*;
-import com.youyu.framework.context.UserType;
 import lombok.Data;
 
 /**
@@ -19,11 +18,6 @@ public class RegisterRequest implements Form {
     private String phone;
     @Email
     private String email;
-    /**
-     * 用户类型
-     * @see UserType
-     */
-    private Integer userType;
     @Check
     private String nickname;
 

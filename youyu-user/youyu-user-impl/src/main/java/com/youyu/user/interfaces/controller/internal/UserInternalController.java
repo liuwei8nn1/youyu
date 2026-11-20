@@ -1,5 +1,7 @@
 package com.youyu.user.interfaces.controller.internal;
 
+import com.youyu.common.constant.BaseI18nKey;
+import com.youyu.common.i18n.I18N;
 import com.youyu.common.model.Result;
 import com.youyu.user.api.dto.AddressDTO;
 import com.youyu.user.api.dto.CreateUserRequest;
@@ -64,9 +66,8 @@ public class UserInternalController {
     public Result<UserLoginInfo> getByUsername(@RequestParam(name = "username") String username,
                                                @RequestParam(name = "userType") Integer userType) {
         log.debug("内部查询用户，username: {}, userType: {}", username, userType);
-        return userQueryApplicationService.findByUsername(username, userType)
-                .map(Result::success)
-                .orElseGet(() -> Result.error("用户不存在"));
+        UserLoginInfo loginInfo = userQueryApplicationService.findByUsername(username, userType);
+        return loginInfo != null ? Result.success(loginInfo) : userNotFound();
     }
 
     /**
@@ -76,9 +77,8 @@ public class UserInternalController {
     public Result<UserLoginInfo> getByPhone(@PathVariable String phone,
                                             @RequestParam Integer userType) {
         log.debug("内部查询用户，phone: {}, userType: {}", phone, userType);
-        return userQueryApplicationService.findByPhone(phone, userType)
-                .map(Result::success)
-                .orElseGet(() -> Result.error("用户不存在"));
+        UserLoginInfo loginInfo = userQueryApplicationService.findByPhone(phone, userType);
+        return loginInfo != null ? Result.success(loginInfo) : userNotFound();
     }
 
     /**
@@ -88,9 +88,12 @@ public class UserInternalController {
     public Result<UserLoginInfo> getByEmail(@PathVariable String email,
                                             @RequestParam Integer userType) {
         log.debug("内部查询用户，email: {}, userType: {}", email, userType);
-        return userQueryApplicationService.findByEmail(email, userType)
-                .map(Result::success)
-                .orElseGet(() -> Result.error("用户不存在"));
+        UserLoginInfo loginInfo = userQueryApplicationService.findByEmail(email, userType);
+        return loginInfo != null ? Result.success(loginInfo) : userNotFound();
+    }
+
+    private static Result<UserLoginInfo> userNotFound() {
+        return Result.error(I18N.msg(BaseI18nKey.COMMON_NOT_FOUND));
     }
 
     /**

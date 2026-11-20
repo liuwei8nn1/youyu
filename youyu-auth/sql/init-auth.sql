@@ -12,7 +12,8 @@ DROP TABLE IF EXISTS `yy_user_device`;
 -- 1. 用户身份表(统一认证表,存储所有类型用户的登录凭证)
 CREATE TABLE IF NOT EXISTS `yy_user_identity` (
     `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT 'ID',
-    `user_id` BIGINT NOT NULL COMMENT '用户id',
+    -- 业务用户ID：员工=yy_employee.id（user 服务先落库后传入），顾客=自身身份ID（插入后回填，故允许 NULL）
+    `user_id` BIGINT DEFAULT NULL COMMENT '业务用户ID（员工=employeeId，顾客=身份ID自身）',
     `username` VARCHAR(50) NOT NULL COMMENT '用户名',
     `password` VARCHAR(200) NOT NULL COMMENT '密码',
     `phone` VARCHAR(20) DEFAULT NULL COMMENT '手机号',
@@ -153,23 +154,20 @@ INSERT INTO `yy_sys_role` (`id`, `role_code`, `role_name`, `description`, `user_
 
 -- 初始化菜单（target_user_type: 1-顾客C端, 2-员工B端）
 -- 平台菜单与商户菜单同属 B 端，靠角色关联区分
+-- icon 必须是 Element Plus 的组件名（PascalCase），前端用 <component :is="icon"> 直出
 INSERT INTO `yy_sys_menu` (`id`, `parent_id`, `name`, `path`, `component`, `icon`, `permission_code`, `type`, `target_user_type`, `visible`, `sort_order`) VALUES
 -- ============
 -- 系统管理（B端，平台与商户共用的管理能力）
 -- ============
 (1, 0, '系统管理', '/system', 'Layout', 'Setting', NULL, 1, 2, 1, 1),
-(2, 1, '用户管理', '/system/user', 'system/user/index', 'user', 'system:user', 2, 2, 1, 1),
-(3, 2, '查看用户', '', '', '', 'user:view', 3, 2, 1, 1),
-(4, 2, '创建用户', '', '', '', 'user:create', 3, 2, 1, 2),
-(5, 2, '修改用户', '', '', '', 'user:update', 3, 2, 1, 3),
-(6, 2, '删除用户', '', '', '', 'user:delete', 3, 2, 1, 4),
-(7, 1, '角色管理', '/system/role', 'system/role/index', 'team', 'system:role', 2, 2, 1, 2),
+(2, 1, '用户管理', '/system/user', 'system/user/index', 'User', 'system:user', 2, 2, 1, 1),
+(7, 1, '角色管理', '/system/role', 'system/role/index', 'UserFilled', 'system:role', 2, 2, 1, 2),
 (8, 7, '查看角色', '', '', '', 'role:view', 3, 2, 1, 1),
 (9, 7, '创建角色', '', '', '', 'role:create', 3, 2, 1, 2),
 (10, 7, '修改角色', '', '', '', 'role:update', 3, 2, 1, 3),
 (11, 7, '删除角色', '', '', '', 'role:delete', 3, 2, 1, 4),
 (12, 7, '分配权限', '', '', '', 'role:assign_menu', 3, 2, 1, 5),
-(13, 1, '菜单管理', '/system/menu', 'system/menu/index', 'menu', 'system:menu', 2, 2, 1, 3),
+(13, 1, '菜单管理', '/system/menu', 'system/menu/index', 'Menu', 'system:menu', 2, 2, 1, 3),
 (14, 13, '查看菜单', '', '', '', 'menu:view', 3, 2, 1, 1),
 (15, 13, '创建菜单', '', '', '', 'menu:create', 3, 2, 1, 2),
 (16, 13, '修改菜单', '', '', '', 'menu:update', 3, 2, 1, 3),
@@ -179,7 +177,7 @@ INSERT INTO `yy_sys_menu` (`id`, `parent_id`, `name`, `path`, `component`, `icon
 -- 平台管理（仅平台角色可见，商户后台不出现）
 -- ============
 (20, 0, '平台管理', '/platform', 'Layout', 'Platform', NULL, 1, 2, 1, 2),
-(21, 20, '商户管理', '/platform/merchant', 'platform/merchant/index', 'Shop', 'platform:merchant', 2, 2, 1, 1),
+(21, 20, '商户管理', '/platform/merchant', 'platform/merchant/index', 'Shop', 'platform:merchant', 2, 2, 0, 1),
 (22, 21, '查看商户', '', '', '', 'merchant:view', 3, 2, 1, 1),
 (23, 21, '创建商户', '', '', '', 'merchant:create', 3, 2, 1, 2),
 (24, 21, '修改商户', '', '', '', 'merchant:update', 3, 2, 1, 3),
@@ -189,19 +187,19 @@ INSERT INTO `yy_sys_menu` (`id`, `parent_id`, `name`, `path`, `component`, `icon
 -- 商户后台（仅商户角色可见）
 -- ============
 (40, 0, '商品中心', '/goods', 'Layout', 'Goods', NULL, 1, 2, 1, 3),
-(41, 40, '商品管理', '/goods/product', 'goods/product/index', 'Goods', 'goods:product', 2, 2, 1, 1),
+(41, 40, '商品管理', '/goods/product', 'product/list/index', 'Goods', 'goods:product', 2, 2, 1, 1),
 (42, 41, '查看商品', '', '', '', 'product:view', 3, 2, 1, 1),
 (43, 41, '创建商品', '', '', '', 'product:create', 3, 2, 1, 2),
 (44, 41, '修改商品', '', '', '', 'product:update', 3, 2, 1, 3),
 (45, 41, '删除商品', '', '', '', 'product:delete', 3, 2, 1, 4),
-(46, 40, '分类管理', '/goods/category', 'goods/category/index', 'Category', 'goods:category', 2, 2, 1, 2),
+(46, 40, '分类管理', '/goods/category', 'product/category/index', 'Category', 'goods:category', 2, 2, 1, 2),
 (47, 46, '查看分类', '', '', '', 'category:view', 3, 2, 1, 1),
 (48, 46, '创建分类', '', '', '', 'category:create', 3, 2, 1, 2),
 (49, 46, '修改分类', '', '', '', 'category:update', 3, 2, 1, 3),
-(50, 40, '库存流水', '/goods/stock-flow', 'goods/stockFlow/index', 'Record', 'goods:stockflow', 2, 2, 1, 3),
+(50, 40, '库存流水', '/goods/stock-flow', 'goods/stockFlow/index', 'Record', 'goods:stockflow', 2, 2, 0, 3),
 (51, 50, '查看流水', '', '', '', 'stockflow:view', 3, 2, 1, 1),
 (60, 0, '交易中心', '/trade', 'Layout', 'Trade', NULL, 1, 2, 1, 4),
-(61, 60, '订单管理', '/trade/order', 'trade/order/index', 'List', 'trade:order', 2, 2, 1, 1),
+(61, 60, '订单管理', '/trade/order', 'order/list/index', 'List', 'trade:order', 2, 2, 1, 1),
 (62, 61, '查看订单', '', '', '', 'order:view', 3, 2, 1, 1),
 (63, 61, '发货订单', '', '', '', 'order:ship', 3, 2, 1, 2),
 (64, 61, '取消订单', '', '', '', 'order:cancel', 3, 2, 1, 3),
@@ -210,17 +208,22 @@ INSERT INTO `yy_sys_menu` (`id`, `parent_id`, `name`, `path`, `component`, `icon
 -- 组织架构（商户内部的部门与员工；平台员工同结构，merchant_id=NULL）
 -- ============
 (70, 0, '组织架构', '/org', 'Layout', 'Tree', NULL, 1, 2, 1, 5),
-(71, 70, '部门管理', '/org/dept', 'org/dept/index', 'Tree', 'org:dept', 2, 2, 1, 1),
+(71, 70, '部门管理', '/org/dept', 'enterprise/dept/index', 'Tree', 'org:dept', 2, 2, 1, 1),
 (72, 71, '查看部门', '', '', '', 'dept:view', 3, 2, 1, 1),
 (73, 71, '创建部门', '', '', '', 'dept:create', 3, 2, 1, 2),
 (74, 71, '修改部门', '', '', '', 'dept:update', 3, 2, 1, 3),
 (75, 71, '删除部门', '', '', '', 'dept:delete', 3, 2, 1, 4),
-(76, 70, '员工管理', '/org/employee', 'org/employee/index', 'User', 'org:employee', 2, 2, 1, 2),
+(76, 70, '员工管理', '/org/employee', 'enterprise/employee/index', 'User', 'org:employee', 2, 2, 1, 2),
 (77, 76, '查看员工', '', '', '', 'employee:view', 3, 2, 1, 1),
 (78, 76, '创建员工', '', '', '', 'employee:create', 3, 2, 1, 2),
 (79, 76, '修改员工', '', '', '', 'employee:update', 3, 2, 1, 3),
 (80, 76, '删除员工', '', '', '', 'employee:delete', 3, 2, 1, 4),
 (81, 76, '分配角色', '', '', '', 'employee:assign_role', 3, 2, 1, 5),
+(82, 70, '岗位管理', '/org/post', 'enterprise/post/index', 'Postcard', 'org:post', 2, 2, 1, 3),
+(83, 82, '岗位查询', '', '', '', 'post:view', 3, 2, 1, 1),
+(84, 82, '岗位新增', '', '', '', 'post:create', 3, 2, 1, 2),
+(85, 82, '岗位修改', '', '', '', 'post:update', 3, 2, 1, 3),
+(86, 82, '岗位删除', '', '', '', 'post:delete', 3, 2, 1, 4),
 
 -- ============
 -- C 端商城（target_user_type=1）
@@ -241,17 +244,23 @@ SELECT 2, id FROM `yy_sys_menu` WHERE target_user_type = 2;
 INSERT INTO `yy_sys_role_menu` (`role_id`, `menu_id`)
 SELECT 3, id FROM `yy_sys_menu`
 WHERE target_user_type = 2
-  AND permission_code NOT IN ('user:delete', 'role:delete', 'menu:create', 'menu:update', 'menu:delete', 'merchant:delete');
+  AND (permission_code IS NULL OR permission_code NOT IN (
+      'role:delete', 'menu:create', 'menu:update', 'menu:delete',
+      'merchant:delete', 'employee:delete', 'post:delete'
+  ));
 
 -- 商户主账号 (role_id=4) 与商户管理员 (role_id=5) 拥有商户后台全部菜单
 INSERT INTO `yy_sys_role_menu` (`role_id`, `menu_id`)
-SELECT 4, id FROM `yy_sys_menu` WHERE id BETWEEN 40 AND 81;
+SELECT 4, id FROM `yy_sys_menu` WHERE id BETWEEN 40 AND 86;
 INSERT INTO `yy_sys_role_menu` (`role_id`, `menu_id`)
-SELECT 5, id FROM `yy_sys_menu` WHERE id BETWEEN 40 AND 81;
+SELECT 5, id FROM `yy_sys_menu` WHERE id BETWEEN 40 AND 86;
 
 -- 商户员工 (role_id=6) 只有查看权限
+-- 菜单节点(type 1/2)全给，按钮只给引用查看；否则父菜单缺失，前端菜单树断裂
 INSERT INTO `yy_sys_role_menu` (`role_id`, `menu_id`)
-SELECT 6, id FROM `yy_sys_menu` WHERE id BETWEEN 40 AND 81 AND permission_code LIKE '%:view';
+SELECT 6, id FROM `yy_sys_menu`
+WHERE id BETWEEN 40 AND 86
+  AND (type IN (1, 2) OR permission_code LIKE '%:view');
 
 -- 顾客 (role_id=1) 拥有 C 端全部菜单
 INSERT INTO `yy_sys_role_menu` (`role_id`, `menu_id`)
@@ -271,7 +280,15 @@ INSERT INTO `yy_user_identity` (`id`, `user_id`, `username`, `password`, `phone`
 -- 外部顾客 (user_type=1) - 密码: Admin123
 (3, 3, 'customer01', '$2a$10$hV54g36ey1OnWfgLWXtzz.CwYBIdk.RqHN4FpVmyg.cgKGqEDuPAq', '13800000003', 1, 1),
 -- 商户2主账号 (user_type=2, merchant_id=2) - 密码: Admin123
-(4, 4, 'youpin_owner', '$2a$10$hV54g36ey1OnWfgLWXtzz.CwYBIdk.RqHN4FpVmyg.cgKGqEDuPAq', '13800000004', 2, 1);
+(4, 4, 'youpin_owner', '$2a$10$hV54g36ey1OnWfgLWXtzz.CwYBIdk.RqHN4FpVmyg.cgKGqEDuPAq', '13800000004', 2, 1),
+-- 平台运营 (user_type=2, merchant_id=NULL) - 密码: Admin123
+(5, 5, 'platform_operator', '$2a$10$hV54g36ey1OnWfgLWXtzz.CwYBIdk.RqHN4FpVmyg.cgKGqEDuPAq', '13800000005', 2, 1),
+-- 平台研发 (user_type=2, merchant_id=NULL) - 密码: Admin123
+(6, 6, 'platform_dev', '$2a$10$hV54g36ey1OnWfgLWXtzz.CwYBIdk.RqHN4FpVmyg.cgKGqEDuPAq', '13800000006', 2, 1),
+-- 商户1管理员 (user_type=2, merchant_id=1) - 密码: Admin123
+(7, 7, 'merchant_admin', '$2a$10$hV54g36ey1OnWfgLWXtzz.CwYBIdk.RqHN4FpVmyg.cgKGqEDuPAq', '13800000007', 2, 1),
+-- 商户1客服 (user_type=2, merchant_id=1) - 密码: Admin123
+(8, 8, 'merchant_staff', '$2a$10$hV54g36ey1OnWfgLWXtzz.CwYBIdk.RqHN4FpVmyg.cgKGqEDuPAq', '13800000008', 2, 1);
 
 -- 初始化用户-角色关联关系
 -- 注意: user_identity_id 是 yy_user_identity 表的 id 字段，不是 user_id
@@ -283,4 +300,12 @@ INSERT INTO `yy_user_role` (`user_identity_id`, `user_id`, `user_type`, `role_id
 -- customer01 (user_identity_id=3) -> CUSTOMER_USER (role_id=1)
 (3, 3, 1, 1),
 -- youpin_owner (user_identity_id=4) -> MERCHANT_OWNER (role_id=4)
-(4, 4, 2, 4);
+(4, 4, 2, 4),
+-- platform_operator (user_identity_id=5) -> PLATFORM_OPERATOR (role_id=3)
+(5, 5, 2, 3),
+-- platform_dev (user_identity_id=6) -> PLATFORM_OPERATOR (role_id=3)
+(6, 6, 2, 3),
+-- merchant_admin (user_identity_id=7) -> MERCHANT_ADMIN (role_id=5)
+(7, 7, 2, 5),
+-- merchant_staff (user_identity_id=8) -> MERCHANT_STAFF (role_id=6)
+(8, 8, 2, 6);

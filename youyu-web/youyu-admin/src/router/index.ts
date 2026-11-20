@@ -1,5 +1,6 @@
-import { createRouter, createWebHistory, type RouteLocationNormalized, type NavigationGuardNext } from 'vue-router'
+import { createRouter, createWebHistory, type RouteLocationNormalized } from 'vue-router'
 import { useUserStore } from '@/stores/user'
+import type { MenuItem } from '@/types'
 
 // 静态路由（不需要权限）
 export const constantRoutes = [
@@ -37,11 +38,13 @@ const router = createRouter({
 
 // 是否已经添加过动态路由
 let hasAddedRoutes = false
+// 已添加路由的移除函数，切换账号时清空
+let removeRouteFns: Array<() => void> = []
 
 /**
  * 根据菜单数据生成路由
  */
-function generateRoutes(menus: any[], parentPath = ''): any[] {
+function generateRoutes(menus: MenuItem[]): any[] {
   const routes: any[] = []
 
   // 组件映射表 - 手动导入所有可能的组件
@@ -56,62 +59,53 @@ function generateRoutes(menus: any[], parentPath = ''): any[] {
     'order/list/index': () => import('@/views/order/list/index.vue'),
     'enterprise/dept/index': () => import('@/views/enterprise/dept/index.vue'),
     'enterprise/employee/index': () => import('@/views/enterprise/employee/index.vue'),
+    'enterprise/post/index': () => import('@/views/enterprise/post/index.vue')
   }
 
   menus.forEach(menu => {
-    // 跳过按钮类型（type: 3-BUTTON 或 button=true）
-    if (menu.type === 3 || menu.button === true) {
-      return
-    }
-    
-    // 处理菜单类型和目录类型且可见的 (type: 1-DIRECTORY, 2-MENU)
-    if ((menu.type === 2 || menu.type === 1) && menu.visible === 1 && menu.status === 1) {
-      // 构建完整路径用于调试
-      let fullPath = menu.path
-      if (parentPath && !menu.path.startsWith('/')) {
-        fullPath = parentPath.endsWith('/') ? parentPath + menu.path : parentPath + '/' + menu.path
-      }
-      
-      const route: any = {
-        path: menu.path,
-        name: menu.name.replace(/[\s-]/g, ''), // 移除空格和横线，作为路由名称
-        meta: {
-          title: menu.name,
-          icon: menu.icon,
-          permissionCode: menu.permissionCode
-        }
-      }
+    // 只处理可见且启用的目录(1)与菜单(2)，按钮(3)不进路由
+    if (menu.type !== 1 && menu.type !== 2) return
+    if (menu.visible !== 1 || menu.status !== 1) return
 
-      // 处理组件路径
-      if (menu.component === 'Layout') {
-        route.component = componentMap['Layout']
-        if (menu.redirect) {
-          route.redirect = menu.redirect
-        }
+    const route: any = {
+      path: menu.path ?? '',
+      name: menu.name.replace(/[\s-]/g, ''), // 移除空格和横线，作为路由名称
+      meta: {
+        title: menu.name,
+        icon: menu.icon,
+        permissionCode: menu.permissionCode
+      }
+    }
+
+    // 处理组件路径
+    if (menu.component === 'Layout') {
+      route.component = componentMap['Layout']
+      if (menu.redirect) {
+        route.redirect = menu.redirect
+      }
+    } else {
+      const componentLoader = componentMap[menu.component ?? '']
+      if (componentLoader) {
+        route.component = componentLoader
       } else {
-        // 从映射表中获取组件
-        const componentLoader = componentMap[menu.component]
-        if (componentLoader) {
-          route.component = componentLoader
-        } else {
-          console.warn(`Component not found in map: ${menu.component}`)
-          // 默认组件
-          route.component = () => import('@/views/dashboard/index.vue')
-        }
+        console.warn(`Component not found in map: ${menu.component}`)
+        route.component = () => import('@/views/dashboard/index.vue')
       }
-
-      // 处理子菜单（只添加非按钮类型的子路由）
-      if (menu.children && menu.children.length > 0) {
-        const childRoutes = generateRoutes(menu.children, menu.path)
-        // 只有当有非按钮类型的子路由时才添加
-        if (childRoutes.length > 0) {
-          route.children = childRoutes
-        }
-      }
-
-      console.log(`Route generated: ${menu.name} -> ${fullPath}`)
-      routes.push(route)
     }
+
+    // 处理子菜单（只添加非按钮类型的子路由）
+    if (menu.children && menu.children.length > 0) {
+      const childRoutes = generateRoutes(menu.children)
+      if (childRoutes.length > 0) {
+        route.children = childRoutes
+        // 目录本身没有页面，没配 redirect 就默认进第一个子菜单，避免直接访问 /system 时空白
+        if (menu.component === 'Layout' && !route.redirect) {
+          route.redirect = childRoutes[0].path
+        }
+      }
+    }
+
+    routes.push(route)
   })
 
   return routes
@@ -121,12 +115,13 @@ function generateRoutes(menus: any[], parentPath = ''): any[] {
  * 重置路由
  */
 export function resetRouter() {
+  removeRouteFns.forEach((remove) => remove())
+  removeRouteFns = []
   hasAddedRoutes = false
-  console.log('Router reset, hasAddedRoutes:', hasAddedRoutes)
 }
 
 // 路由守卫
-router.beforeEach(async (to: RouteLocationNormalized, from: RouteLocationNormalized) => {
+router.beforeEach(async (to: RouteLocationNormalized) => {
   const userStore = useUserStore()
   const hasToken = userStore.token
 
@@ -138,22 +133,21 @@ router.beforeEach(async (to: RouteLocationNormalized, from: RouteLocationNormali
       // 检查是否已经添加过动态路由
       if (!hasAddedRoutes) {
         try {
-          // 获取用户菜单
-          const menus = await userStore.fetchMenus()
+          // 菜单与权限码必须都就绪后再 addRoute，否则刷新页面时 v-permission 会按空集合误删按钮
+          const [menus] = await Promise.all([
+            userStore.fetchMenus(),
+            userStore.fetchPermissions()
+          ])
 
           // 生成动态路由（即使菜单为空也继续）
           const dynamicRoutes = menus && menus.length > 0 ? generateRoutes(menus) : []
 
-          console.log('Generated routes:', JSON.stringify(dynamicRoutes, null, 2))
-
-          // 将动态路由添加到 '/' 父路由下
+          // 顶层注册：'/' 已经承载了 Layout，若挂到 '/' 下会嵌套两层 Layout
           dynamicRoutes.forEach(route => {
-            router.addRoute('/', route)
-            console.log(`Added route to /: ${route.path}`)
+            removeRouteFns.push(router.addRoute(route))
           })
 
           hasAddedRoutes = true
-          console.log('Routes added successfully')
 
           // 如果没有菜单，提示用户
           if (!menus || menus.length === 0) {

@@ -34,12 +34,15 @@ export function createDept(data: Partial<Department>) {
 
 /**
  * 更新部门
+ * <p>
+ * 后端入参用 {@code deptId}，前端统一以 {@code id} 标识主键，这里做一次映射。
  */
-export function updateDept(data: Partial<Department>) {
+export function updateDept(data: Partial<Department> & { id: number }) {
+  const { id, ...rest } = data
   return request<void>({
     url: '/user/dept/update',
     method: 'post',
-    data
+    data: { ...rest, deptId: id }
   })
 }
 

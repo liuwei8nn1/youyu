@@ -4,108 +4,151 @@
       <template #header>
         <div class="card-header">
           <span>菜单管理</span>
-          <el-button type="primary" :icon="Plus" @click="handleAdd">新增菜单</el-button>
+          <el-button v-permission="'menu:create'" type="primary" :icon="Plus" @click="handleAdd()">
+            新增菜单
+          </el-button>
         </div>
       </template>
 
       <el-table
+        v-loading="loading"
         :data="menuTree"
         row-key="id"
-        :tree-props="{ children: 'children', hasChildren: 'hasChildren' }"
+        :tree-props="{ children: 'children' }"
         default-expand-all
         border
       >
-        <el-table-column prop="name" label="菜单名称" width="180" />
-        <el-table-column prop="icon" label="图标" width="100">
+        <el-table-column prop="name" label="菜单名称" min-width="200" />
+        <el-table-column prop="icon" label="图标" width="80">
           <template #default="{ row }">
-            <el-icon v-if="row.icon && typeof row.icon === 'string'">
-              <component :is="row.icon" />
-            </el-icon>
+            <el-icon v-if="row.icon"><component :is="row.icon" /></el-icon>
           </template>
         </el-table-column>
-        <el-table-column prop="path" label="路由路径" width="180" />
-        <el-table-column prop="permissionCode" label="权限码" width="150" />
+        <el-table-column label="类型" width="90">
+          <template #default="{ row }">
+            <el-tag :type="typeTagType(row.type)">{{ typeLabel(row.type) }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="path" label="路由路径" min-width="170" show-overflow-tooltip />
+        <el-table-column prop="component" label="组件路径" min-width="180" show-overflow-tooltip />
+        <el-table-column prop="permissionCode" label="权限码" min-width="160" show-overflow-tooltip />
+        <el-table-column label="目标用户" width="100">
+          <template #default="{ row }">{{ userTypeLabel(row.targetUserType) }}</template>
+        </el-table-column>
         <el-table-column prop="sortOrder" label="排序" width="80" />
-        <el-table-column prop="type" label="类型" width="100">
+        <el-table-column label="可见" width="80">
           <template #default="{ row }">
-            <el-tag v-if="row.type === 2" type="success">菜单</el-tag>
-            <el-tag v-else-if="row.type === 1" type="warning">目录</el-tag>
-            <el-tag v-else type="info">按钮</el-tag>
+            <el-tag :type="row.visible === 1 ? 'success' : 'info'">{{ row.visible === 1 ? '显示' : '隐藏' }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="visible" label="状态" width="80">
+        <el-table-column label="状态" width="80">
           <template #default="{ row }">
-            <el-tag :type="row.visible === 1 ? 'success' : 'danger'">
-              {{ row.visible === 1 ? '显示' : '隐藏' }}
-            </el-tag>
+            <el-tag :type="row.status === 1 ? 'success' : 'danger'">{{ row.status === 1 ? '启用' : '禁用' }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="200" fixed="right">
+        <el-table-column label="操作" width="230" fixed="right">
           <template #default="{ row }">
-            <el-button type="primary" link :icon="Plus" @click="handleAdd(row)">新增</el-button>
-            <el-button type="primary" link :icon="Edit" @click="handleEdit(row)">编辑</el-button>
-            <el-button type="danger" link :icon="Delete" @click="handleDelete(row)">删除</el-button>
+            <el-button v-permission="'menu:create'" type="primary" link :icon="Plus" @click="handleAdd(row)">
+              新增
+            </el-button>
+            <el-button v-permission="'menu:update'" type="primary" link :icon="Edit" @click="handleEdit(row)">
+              编辑
+            </el-button>
+            <el-button v-permission="'menu:delete'" type="danger" link :icon="Delete" @click="handleDelete(row)">
+              删除
+            </el-button>
           </template>
         </el-table-column>
       </el-table>
     </el-card>
 
-    <el-dialog
-      v-model="dialogVisible"
-      :title="dialogTitle"
-      width="600px"
-      destroy-on-close
-      @close="handleDialogClose"
-    >
-      <el-form
-        ref="formRef"
-        :model="formData"
-        :rules="formRules"
-        label-width="100px"
-      >
+    <el-dialog v-model="dialogVisible" :title="dialogTitle" width="640px" destroy-on-close>
+      <el-form ref="formRef" :model="form" :rules="formRules" label-width="100px">
         <el-form-item label="上级菜单" prop="parentId">
           <el-tree-select
-            v-model="formData.parentId"
-            :data="menuOptions"
-            :props="{ label: 'name', value: 'id', children: 'children' }"
+            v-model="form.parentId"
+            :data="parentOptions"
+            node-key="id"
+            :props="{ label: 'name', children: 'children' }"
             check-strictly
             placeholder="请选择上级菜单"
-            clearable
             style="width: 100%"
           />
         </el-form-item>
         <el-form-item label="菜单类型" prop="type">
-          <el-radio-group v-model="formData.type">
-            <el-radio :value="1">目录</el-radio>
-            <el-radio :value="2">菜单</el-radio>
+          <el-radio-group v-model="form.type">
+            <el-radio v-for="item in menuTypeOptions" :key="item.value" :value="Number(item.value)">
+              {{ item.label }}
+            </el-radio>
           </el-radio-group>
         </el-form-item>
         <el-form-item label="菜单名称" prop="name">
-          <el-input v-model="formData.name" placeholder="请输入菜单名称" />
+          <el-input v-model="form.name" placeholder="请输入菜单名称" />
         </el-form-item>
-        <el-form-item label="路由路径" prop="path">
-          <el-input v-model="formData.path" placeholder="请输入路由路径" />
-        </el-form-item>
-        <el-form-item label="组件路径" prop="component">
-          <el-input v-model="formData.component" placeholder="请输入组件路径，如：system/user/index" />
-        </el-form-item>
-        <el-form-item label="权限码" prop="permissionCode">
-          <el-input v-model="formData.permissionCode" placeholder="请输入权限码，如：system:user" />
-        </el-form-item>
-        <el-form-item label="图标" prop="icon">
-          <el-input v-model="formData.icon" placeholder="请输入图标名称" />
-        </el-form-item>
-        <el-form-item label="排序" prop="sortOrder">
-          <el-input-number v-model="formData.sortOrder" :min="0" :max="999" />
-        </el-form-item>
-        <el-form-item label="是否显示" prop="visible">
-          <el-radio-group v-model="formData.visible">
-            <el-radio :value="1">是</el-radio>
-            <el-radio :value="0">否</el-radio>
-          </el-radio-group>
-        </el-form-item>
+        <el-row :gutter="16">
+          <el-col :span="12">
+            <el-form-item label="路由路径" prop="path">
+              <el-input v-model="form.path" placeholder="如 system/role/index" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="组件路径" prop="component">
+              <el-input v-model="form.component" placeholder="如 system/role/index" />
+            </el-form-item>
+          </el-col>
+        </el-row>
+        <el-row :gutter="16">
+          <el-col :span="12">
+            <el-form-item label="权限码" prop="permissionCode">
+              <el-input v-model="form.permissionCode" placeholder="如 role:view" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="图标" prop="icon">
+              <el-input v-model="form.icon" placeholder="Element Plus 图标名" />
+            </el-form-item>
+          </el-col>
+        </el-row>
+        <el-row :gutter="16">
+          <el-col :span="12">
+            <el-form-item label="目标用户" prop="targetUserType">
+              <el-select v-model="form.targetUserType" placeholder="请选择" style="width: 100%">
+                <el-option
+                  v-for="item in userTypeOptions"
+                  :key="item.value"
+                  :label="item.label"
+                  :value="Number(item.value)"
+                />
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="排序" prop="sortOrder">
+              <el-input-number v-model="form.sortOrder" :min="0" :max="999" style="width: 100%" />
+            </el-form-item>
+          </el-col>
+        </el-row>
+        <el-row :gutter="16">
+          <el-col :span="12">
+            <el-form-item label="是否显示" prop="visible">
+              <el-radio-group v-model="form.visible">
+                <el-radio :value="1">显示</el-radio>
+                <el-radio :value="0">隐藏</el-radio>
+              </el-radio-group>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="状态" prop="status">
+              <el-radio-group v-model="form.status">
+                <el-radio v-for="item in statusOptions" :key="item.value" :value="Number(item.value)">
+                  {{ item.label }}
+                </el-radio>
+              </el-radio-group>
+            </el-form-item>
+          </el-col>
+        </el-row>
         <el-form-item label="重定向" prop="redirect">
-          <el-input v-model="formData.redirect" placeholder="请输入重定向路径" />
+          <el-input v-model="form.redirect" placeholder="目录型菜单的默认子路由，可留空" />
         </el-form-item>
       </el-form>
       <template #footer>
@@ -118,187 +161,174 @@
 
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import { Plus, Edit, Delete } from '@element-plus/icons-vue'
-import { getMenuTree, getAllMenus, createMenu, updateMenu, deleteMenu } from '@/api/menu'
+import { getAllMenus, createMenu, updateMenu, deleteMenu } from '@/api/menu'
+import { useEnumOptions } from '@/composables/useEnumOptions'
+import { buildTree } from '@/utils/tree'
+import type { MenuItem } from '@/types'
 
-const menuTree = ref([])
-const menuOptions = ref([])
+const { options: menuTypeOptions } = useEnumOptions('menuType')
+const { options: userTypeOptions } = useEnumOptions('userType')
+const { options: statusOptions } = useEnumOptions('enableStatus')
+
+const allMenus = ref<MenuItem[]>([])
+const loading = ref(false)
+
+const menuTree = computed(() => buildTree(allMenus.value))
+
+/** 上级菜单下拉：只允许挂到目录/菜单下 */
+const parentOptions = computed<MenuItem[]>(() => [
+  { id: 0, parentId: 0, name: '顶级菜单', type: 1, targetUserType: 2, visible: 1, status: 1, sortOrder: 0 },
+  ...buildTree(allMenus.value.filter((menu) => menu.type !== 3))
+])
+
+const typeLabel = (type?: number) => menuTypeOptions.value.find((item) => Number(item.value) === type)?.label || '-'
+const userTypeLabel = (userType?: number) =>
+  userTypeOptions.value.find((item) => Number(item.value) === userType)?.label || '-'
+const typeTagType = (type?: number) => (type === 1 ? 'warning' : type === 2 ? 'success' : 'info')
+
+const loadMenus = async () => {
+  loading.value = true
+  try {
+    const res = await getAllMenus()
+    allMenus.value = res.data || []
+  } catch (error) {
+    console.error('加载菜单失败:', error)
+  } finally {
+    loading.value = false
+  }
+}
+
 const dialogVisible = ref(false)
 const dialogTitle = ref('')
 const submitLoading = ref(false)
-const formRef = ref(null)
 const isEdit = ref(false)
-const currentEditId = ref(null)
+const currentEditId = ref<number | null>(null)
+const formRef = ref<FormInstance>()
 
-const formData = reactive({
+const createEmptyForm = () => ({
   parentId: 0,
-  type: 2, // MENU
+  type: 2,
   name: '',
   path: '',
   component: '',
   permissionCode: '',
   icon: '',
-  sortOrder: 0,
+  targetUserType: 2,
   visible: 1,
+  status: 1,
+  sortOrder: 0,
   redirect: ''
 })
 
-const formRules = {
+const form = reactive(createEmptyForm())
+
+const formRules: FormRules = {
   name: [{ required: true, message: '请输入菜单名称', trigger: 'blur' }],
-  type: [{ required: true, message: '请选择菜单类型', trigger: 'change' }],
-  path: [{ required: true, message: '请输入路由路径', trigger: 'blur' }]
+  type: [{ required: true, message: '请选择菜单类型', trigger: 'change' }]
 }
 
-const loadMenus = async () => {
-  try {
-    console.log('=== Loading Menus ===')
-    const res = await getMenuTree()
-    console.log('Menu API Response:', res)
-    // 兼容字符串和数字类型的 code
-    if (res.code == 200) {
-      console.log('Loaded menu tree:', JSON.stringify(res.data, null, 2))
-      menuTree.value = res.data
-      console.log('Menu Tree:', menuTree.value)
-    } else {
-      console.error('Failed to load menus:', res.message)
-    }
-  } catch (error) {
-    console.error('加载菜单失败:', error)
-  }
+const resetForm = () => {
+  Object.assign(form, createEmptyForm())
+  formRef.value?.clearValidate()
 }
 
-const loadAllMenus = async () => {
-  try {
-    const res = await getAllMenus()
-    // 兼容字符串和数字类型的 code
-    if (res.code == 200) {
-      menuOptions.value = [
-        { id: 0, name: '顶级菜单' },
-        ...res.data.filter(m => m.type === 2 || m.type === 1) // MENU or DIRECTORY
-      ]
-    }
-  } catch (error) {
-    console.error('加载菜单选项失败:', error)
-  }
-}
-
-const handleAdd = (parent) => {
+const handleAdd = (parent?: MenuItem) => {
   isEdit.value = false
+  currentEditId.value = null
   dialogTitle.value = '新增菜单'
   resetForm()
   if (parent) {
-    formData.parentId = parent.id
-  } else {
-    formData.parentId = 0
+    form.parentId = parent.id
+    // 父节点下新增时沿用父节点的目标用户，避免菜单树上下不一致
+    form.targetUserType = parent.targetUserType
   }
   dialogVisible.value = true
 }
 
-const handleEdit = (row) => {
+const handleEdit = (row: MenuItem) => {
   isEdit.value = true
-  dialogTitle.value = '编辑菜单'
   currentEditId.value = row.id
-  Object.assign(formData, {
+  dialogTitle.value = '编辑菜单'
+  Object.assign(form, {
     parentId: row.parentId,
     type: row.type,
     name: row.name,
-    path: row.path,
+    path: row.path || '',
     component: row.component || '',
     permissionCode: row.permissionCode || '',
     icon: row.icon || '',
-    sortOrder: row.sortOrder || 0,
+    targetUserType: row.targetUserType,
     visible: row.visible,
+    status: row.status,
+    sortOrder: row.sortOrder ?? 0,
     redirect: row.redirect || ''
   })
   dialogVisible.value = true
 }
 
-const handleDelete = async (row) => {
+const handleSubmit = async () => {
+  const valid = await formRef.value?.validate().catch(() => false)
+  if (!valid) return
+
+  submitLoading.value = true
+  try {
+    if (isEdit.value && currentEditId.value) {
+      await updateMenu(currentEditId.value, {
+        name: form.name,
+        path: form.path,
+        component: form.component,
+        icon: form.icon,
+        permissionCode: form.permissionCode,
+        targetUserType: form.targetUserType,
+        visible: form.visible,
+        status: form.status,
+        sortOrder: form.sortOrder,
+        redirect: form.redirect
+      })
+      ElMessage.success('更新成功')
+    } else {
+      await createMenu({
+        parentId: form.parentId,
+        name: form.name,
+        path: form.path,
+        component: form.component,
+        icon: form.icon,
+        permissionCode: form.permissionCode,
+        type: form.type,
+        targetUserType: form.targetUserType,
+        visible: form.visible,
+        sortOrder: form.sortOrder,
+        redirect: form.redirect
+      })
+      ElMessage.success('创建成功')
+    }
+    dialogVisible.value = false
+    loadMenus()
+  } catch (error) {
+    console.error('保存菜单失败:', error)
+  } finally {
+    submitLoading.value = false
+  }
+}
+
+const handleDelete = async (row: MenuItem) => {
   try {
     await ElMessageBox.confirm(
-      `确定要删除菜单"${row.name}"吗？${row.children?.length ? '注意：该菜单包含子菜单，也会一并删除。' : ''}`,
+      `确定要删除菜单"${row.name}"吗？存在子菜单时不允许删除。`,
       '警告',
-      {
-        confirmButtonText: '确定',
-        cancelButtonText: '取消',
-        type: 'warning'
-      }
+      { confirmButtonText: '确定', cancelButtonText: '取消', type: 'warning' }
     )
-
-    const res = await deleteMenu(row.id)
-    // 兼容字符串和数字类型的 code
-    if (res.code == 200) {
-      ElMessage.success('删除成功')
-      loadMenus()
-    } else {
-      ElMessage.error(res.message || '删除失败')
-    }
+    await deleteMenu(row.id)
+    ElMessage.success('删除成功')
+    loadMenus()
   } catch (error) {
-    if (error !== 'cancel') {
-      console.error('删除失败:', error)
-    }
+    if (error !== 'cancel') console.error('删除菜单失败:', error)
   }
 }
 
-const handleSubmit = async () => {
-  if (!formRef.value) return
-
-  await formRef.value.validate(async (valid) => {
-    if (valid) {
-      submitLoading.value = true
-      try {
-        let res
-        if (isEdit.value) {
-          res = await updateMenu(currentEditId.value, formData)
-        } else {
-          res = await createMenu(formData)
-        }
-
-        // 兼容字符串和数字类型的 code
-        if (res.code == 200) {
-          ElMessage.success(isEdit.value ? '更新成功' : '创建成功')
-          dialogVisible.value = false
-          loadMenus()
-        } else {
-          ElMessage.error(res.message || '操作失败')
-        }
-      } catch (error) {
-        console.error('操作失败:', error)
-        ElMessage.error('操作失败')
-      } finally {
-        submitLoading.value = false
-      }
-    }
-  })
-}
-
-const handleDialogClose = () => {
-  resetForm()
-}
-
-const resetForm = () => {
-  if (formRef.value) {
-    formRef.value.resetFields()
-  }
-  Object.assign(formData, {
-    parentId: 0,
-    type: 2, // MENU
-    name: '',
-    path: '',
-    component: '',
-    permissionCode: '',
-    icon: '',
-    sortOrder: 0,
-    visible: 1,
-    redirect: ''
-  })
-}
-
-onMounted(() => {
-  loadMenus()
-  loadAllMenus()
-})
+onMounted(loadMenus)
 </script>
 
 <style scoped lang="scss">

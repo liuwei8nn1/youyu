@@ -67,11 +67,20 @@ public class CacheSyncAutoConfiguration {
         };
     }
 
-    @Autowired(required = false)
-    public void registerMetrics(MeterRegistry meterRegistry, CacheSyncMetrics metrics, CacheSyncProperties properties) {
-        if (meterRegistry != null && properties.isEnableMetrics()) {
-            metrics.bindTo(meterRegistry);
-        }
+    /**
+     * 指标绑定（独立 @Bean，不能用 @Autowired 方法写在配置类上 —— 那会在配置类
+     * 实例化阶段就强引自己的 @Bean（cacheSyncMetrics），构成配置类自引用循环）
+     */
+    @Bean
+    public org.springframework.beans.factory.InitializingBean cacheSyncMetricsBinder(
+            @Autowired(required = false) MeterRegistry meterRegistry,
+            CacheSyncMetrics metrics,
+            CacheSyncProperties properties) {
+        return () -> {
+            if (meterRegistry != null && properties.isEnableMetrics()) {
+                metrics.bindTo(meterRegistry);
+            }
+        };
     }
 
 }

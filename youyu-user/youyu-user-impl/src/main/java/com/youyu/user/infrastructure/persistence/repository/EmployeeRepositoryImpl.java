@@ -51,7 +51,7 @@ public class EmployeeRepositoryImpl extends MerchantScopedRepositoryImpl<Employe
     }
 
     @Override
-    public Optional<Employee> findByUserId(Long identityId) {
+    public Optional<Employee> findByIdentityId(Long identityId) {
         SmartQueryWrapper<EmployeeDO> wrapper = new SmartQueryWrapper<EmployeeDO>()
                 .eq(EmployeeDO.IDENTITY_ID, identityId);
         return Optional.ofNullable(EmployeeConverter.INSTANCE.toDomain(selectOne(wrapper)));
@@ -94,7 +94,12 @@ public class EmployeeRepositoryImpl extends MerchantScopedRepositoryImpl<Employe
     }
 
     @Override
-    public Page<Employee> listPage(Page<EmployeeDO> page, String keyword, Long deptId, Integer status) {
+    public boolean existsByPostId(Long postId) {
+        return count(new SmartQueryWrapper<EmployeeDO>().eq(EmployeeDO.POST_ID, postId)) > 0;
+    }
+
+    @Override
+    public Page<Employee> listPage(Page<EmployeeDO> page, String keyword, Long deptId, Long postId, Integer status) {
         SmartQueryWrapper<EmployeeDO> wrapper = new SmartQueryWrapper<EmployeeDO>();
 
         if (StringUtils.hasText(keyword)) {
@@ -107,12 +112,15 @@ public class EmployeeRepositoryImpl extends MerchantScopedRepositoryImpl<Employe
         if (deptId != null) {
             wrapper.eq(EmployeeDO.DEPT_ID, deptId);
         }
+        if (postId != null) {
+            wrapper.eq(EmployeeDO.POST_ID, postId);
+        }
         if (status != null) {
             wrapper.eq(EmployeeDO.STATUS, status);
         }
 
-        log.debug("查询员工列表 - page: {}, size: {}, keyword: {}, deptId: {}, status: {}",
-                page.getCurrent(), page.getSize(), keyword, deptId, status);
+        log.debug("查询员工列表 - page: {}, size: {}, keyword: {}, deptId: {}, postId: {}, status: {}",
+                page.getCurrent(), page.getSize(), keyword, deptId, postId, status);
 
         // 复用基类的 scope() 追加商户边界（baseDao 收到的是已加条件的 wrapper）
         Page<EmployeeDO> doPage = baseDao.selectPage(page, scope(wrapper));

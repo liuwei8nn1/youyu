@@ -24,7 +24,7 @@ public class UserIdentity extends BaseDO implements Serializable {
 
 
     @Getter
-    private String userId;
+    private Long userId;
     @Getter
     private String username;
     @Getter
@@ -48,8 +48,16 @@ public class UserIdentity extends BaseDO implements Serializable {
 
     /**
      * 创建新用户身份
+     * <p>
+     * 员工场景下 {@code userId} 由 user 服务先落库后传入（等于 {@code yy_employee.id}）；
+     * 顾客注册场景下业务实体由 auth 自己创建，插入后通过 {@link #bindUserId(Long)} 回填。
+     *
+     * @param userId            业务用户ID（员工场景下等于 {@code yy_employee.id}），可为 null
+     * @param username          用户名
+     * @param encryptedPassword 已加密的密码
+     * @param userType          用户类型
      */
-    public static UserIdentity create(String username, String encryptedPassword, UserType userType) {
+    public static UserIdentity create(Long userId, String username, String encryptedPassword, UserType userType) {
         if (username == null || username.trim().isEmpty()) {
             throw new IllegalArgumentException("用户名不能为空");
         }
@@ -61,6 +69,7 @@ public class UserIdentity extends BaseDO implements Serializable {
         }
 
         UserIdentity identity = new UserIdentity();
+        identity.userId = userId;
         identity.username = username;
         identity.password = encryptedPassword;
         identity.userType = userType.getValue();
@@ -70,13 +79,29 @@ public class UserIdentity extends BaseDO implements Serializable {
     }
 
     /**
+     * 绑定业务用户ID（仅允许绑定一次）
+     *
+     * @param userId 业务用户ID
+     */
+    public void bindUserId(Long userId) {
+        if (userId == null || userId <= 0) {
+            throw new IllegalArgumentException("业务用户ID必须大于0");
+        }
+        if (this.userId != null) {
+            throw new IllegalStateException("业务用户ID已绑定，不允许重复绑定");
+        }
+        this.userId = userId;
+    }
+
+    /**
      * 从数据库恢复聚合根
      */
-    public static UserIdentity restore(Long id, String username, String password, 
+    public static UserIdentity restore(Long id, Long userId, String username, String password,
                                        Integer userType, Boolean enabled,
                                        LocalDateTime createTime, LocalDateTime updateTime) {
         UserIdentity identity = new UserIdentity();
         identity.setId(id);
+        identity.userId = userId;
         identity.username = username;
         identity.password = password;
         identity.userType = userType;

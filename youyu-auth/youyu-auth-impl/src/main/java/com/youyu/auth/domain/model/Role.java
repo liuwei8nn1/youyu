@@ -28,6 +28,12 @@ public class Role extends BaseDO {
      */
     private Integer userType;
 
+    /**
+     * 角色作用域: 1-平台角色, 2-商户角色, 3-通用角色
+     * @see com.youyu.common.enums.RoleScope
+     */
+    private Integer scope;
+
     /** 状态: 0-禁用, 1-启用 */
     private Integer status;
 

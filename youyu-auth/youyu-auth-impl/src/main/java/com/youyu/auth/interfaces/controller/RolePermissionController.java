@@ -12,6 +12,7 @@ import com.youyu.auth.application.service.RoleApplicationService;
 import com.youyu.auth.interfaces.vo.MenuVO;
 import com.youyu.auth.interfaces.vo.RoleVO;
 import com.youyu.common.model.Result;
+import com.youyu.framework.context.UserType;
 import com.youyu.framework.context.web.resolver.ProxyRequest;
 import jakarta.annotation.Resource;
 import jakarta.validation.Valid;
@@ -36,21 +37,22 @@ public class RolePermissionController {
     // ==================== 角色管理 ====================
 
     @PostMapping("createRole")
-    @Permission("role:create")
-    public Result<Long> createRole(ProxyRequest q, @Valid CreateRoleRequest request) {
+    @Permission(value = "role:create", userType = UserType.STAFF)
+    public Result<Long> createRole(@Valid @RequestBody CreateRoleRequest request) {
         Long roleId = roleApplicationService.createRole(
                 request.getRoleCode(),
                 request.getRoleName(),
                 request.getDescription(),
                 request.getUserType(),
+                request.getScope(),
                 request.getSortOrder()
         );
         return Result.success(roleId);
     }
 
     @PostMapping("updateRole")
-    @Permission("role:update")
-    public Result<Void> updateRole(@Valid UpdateRoleRequest request) {
+    @Permission(value = "role:update", userType = UserType.STAFF)
+    public Result<Void> updateRole(@Valid @RequestBody UpdateRoleRequest request) {
         roleApplicationService.updateRole(
                 request.getRoleId(),
                 request.getRoleName(),
@@ -62,28 +64,37 @@ public class RolePermissionController {
     }
 
     @PostMapping("deleteRole")
-    @Permission("role:delete")
+    @Permission(value = "role:delete", userType = UserType.STAFF)
     public Result<Void> deleteRole(@RequestParam(name = "roleId") Long roleId) {
         roleApplicationService.deleteRole(roleId);
         return Result.success();
     }
 
     @GetMapping("roles")
-    @Permission("role:view")
+    @Permission(value = "role:view", userType = UserType.STAFF)
     public Result<List<RoleVO>> getAllRoles() {
         List<RoleVO> roles = roleApplicationService.getAllRoles();
         return Result.success(roles);
     }
 
+    /**
+     * 当前调用者可分配的角色（员工分配角色弹窗使用）
+     */
+    @GetMapping("assignable")
+    @Permission(value = "employee:assign_role", userType = UserType.STAFF)
+    public Result<List<RoleVO>> getAssignableRoles() {
+        return Result.success(roleApplicationService.getAssignableRoles());
+    }
+
     @GetMapping("/roles/byUserType")
-    @Permission("role:view")
+    @Permission(value = "role:view", userType = UserType.STAFF)
     public Result<List<RoleVO>> getRolesByUserType(@RequestParam(name = "userType") Integer userType) {
         List<RoleVO> roles = roleApplicationService.getRolesByUserType(userType);
         return Result.success(roles);
     }
 
     @GetMapping("/roles/page")
-    @Permission("role:view")
+    @Permission(value = "role:view", userType = UserType.STAFF)
     public Result<Page<RoleVO>> getRolesPage(ProxyRequest q, @RequestParam(name = "userType", required = false) Integer userType) {
         Page<RoleVO> pageResult = roleApplicationService.getRolesPage(q.getPage(), userType);
         return Result.success(pageResult);
@@ -92,21 +103,21 @@ public class RolePermissionController {
     // ==================== 角色菜单管理 ====================
 
     @PostMapping("assignMenus")
-    @Permission("role:assign_menu")
+    @Permission(value = "role:assign_menu", userType = UserType.STAFF)
     public Result<Void> assignMenus(@Valid @RequestBody AssignMenusRequest request) {
         roleApplicationService.assignMenusToRole(request.getRoleId(), request.getMenuIds());
         return Result.success();
     }
 
     @GetMapping("getRoleMenus")
-    @Permission("role:view")
+    @Permission(value = "role:view", userType = UserType.STAFF)
     public Result<List<MenuVO>> getRoleMenus(@RequestParam(name = "roleId") Long roleId) {
         List<MenuVO> menus = menuApplicationService.getRoleMenus(roleId);
         return Result.success(menus);
     }
 
     @GetMapping("/menus/all")
-    @Permission("menu:view")
+    @Permission(value = "menu:view", userType = UserType.STAFF)
     public Result<List<MenuVO>> getAllMenusForAssignment() {
         List<MenuVO> menus = menuApplicationService.getAllMenusForAssignment();
         return Result.success(menus);
@@ -121,7 +132,7 @@ public class RolePermissionController {
     // ==================== 菜单管理 ====================
 
     @PostMapping("/menus")
-    @Permission("menu:create")
+    @Permission(value = "menu:create", userType = UserType.STAFF)
     public Result<Long> createMenu(@Valid @RequestBody CreateMenuRequest request) {
         Long menuId = menuApplicationService.createMenu(
                 request.getParentId(),
@@ -140,7 +151,7 @@ public class RolePermissionController {
     }
 
     @PostMapping("updateMenu")
-    @Permission("menu:update")
+    @Permission(value = "menu:update", userType = UserType.STAFF)
     public Result<Void> updateMenu(@RequestParam(name = "menuId") Long menuId, @Valid @RequestBody UpdateMenuRequest request) {
         menuApplicationService.updateMenu(
                 menuId,
@@ -151,6 +162,7 @@ public class RolePermissionController {
                 request.getPermissionCode(),
                 request.getTargetUserType(),
                 request.getVisible(),
+                request.getStatus(),
                 request.getSortOrder(),
                 request.getRedirect()
         );
@@ -158,14 +170,14 @@ public class RolePermissionController {
     }
 
     @PostMapping("deleteMenu")
-    @Permission("menu:delete")
+    @Permission(value = "menu:delete", userType = UserType.STAFF)
     public Result<Void> deleteMenu(@RequestParam(name = "menuId") Long menuId) {
         menuApplicationService.deleteMenu(menuId);
         return Result.success();
     }
 
     @GetMapping("/menus")
-    @Permission("menu:view")
+    @Permission(value = "menu:view", userType = UserType.STAFF)
     public Result<List<MenuVO>> getAllMenus() {
         List<MenuVO> menus = menuApplicationService.getAllMenus();
         return Result.success(menus);

@@ -28,7 +28,8 @@ public class UserIdentityApplicationService {
      */
     @Transactional
     public CreateUserIdentityResponse createUserIdentity(CreateUserIdentityRequest request) {
-        log.info("开始创建用户身份，username: {}, userType: {}", request.getUsername(), request.getUserType());
+        log.info("开始创建用户身份，userId: {}, username: {}, userType: {}",
+                request.getUserId(), request.getUsername(), request.getUserType());
 
         // 1. 检查用户名唯一性
         if (userIdentityRepository.existsByUsername(request.getUsername(), request.getUserType())) {
@@ -40,6 +41,7 @@ public class UserIdentityApplicationService {
 
         // 3. 创建 UserIdentity（领域层）
         UserIdentity userIdentity = UserIdentity.create(
+                request.getUserId(),
                 request.getUsername(),
                 encryptedPassword,
                 UserType.of(request.getUserType())

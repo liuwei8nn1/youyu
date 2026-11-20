@@ -55,27 +55,28 @@
 <script setup lang="ts">
 import { ref, reactive } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
 import { useUserStore } from '@/stores/user'
+import { getDeviceUniqueId } from '@/utils/device'
 
 const router = useRouter()
 const route = useRoute()
 const userStore = useUserStore()
 
-const loginFormRef = ref(null)
+const loginFormRef = ref<FormInstance>()
 const loading = ref(false)
 
 const loginForm = reactive({
   credential: '',
   password: '',
-  loginType :"USERNAME",
-  userType :2
+  loginType: 'USERNAME',
+  // 管理端只服务 B 端员工（userType=2）
+  userType: 2,
+  deviceUniqueId: getDeviceUniqueId()
 })
 
-const loginRules = {
-  credential: [
-    { required: true, message: '请输入用户名', trigger: 'blur' }
-  ],
+const loginRules: FormRules = {
+  credential: [{ required: true, message: '请输入用户名', trigger: 'blur' }],
   password: [
     { required: true, message: '请输入密码', trigger: 'blur' },
     { min: 6, message: '密码长度不能少于6位', trigger: 'blur' }
@@ -83,31 +84,25 @@ const loginRules = {
 }
 
 const handleLogin = async () => {
-  if (!loginFormRef.value) return
+  const valid = await loginFormRef.value?.validate().catch(() => false)
+  if (!valid) return
 
-  await loginFormRef.value.validate(async (valid) => {
-    if (valid) {
-      loading.value = true
-
-      try {
-        const result = await userStore.login(loginForm)
-
-        if (result.success) {
-          ElMessage.success('登录成功')
-          // 跳转到首页或重定向页面
-          const redirect = route.query.redirect || '/'
-          router.push(redirect)
-        } else {
-          ElMessage.error(result.message || '登录失败')
-        }
-      } catch (error) {
-        console.error('Login error:', error)
-        ElMessage.error('登录失败，请稍后重试')
-      } finally {
-        loading.value = false
-      }
+  loading.value = true
+  try {
+    const result = await userStore.login(loginForm)
+    if (result.success) {
+      ElMessage.success('登录成功')
+      const redirect = (route.query.redirect as string) || '/'
+      router.push(redirect)
+    } else {
+      ElMessage.error(result.message || '登录失败')
     }
-  })
+  } catch (error) {
+    console.error('Login error:', error)
+    ElMessage.error('登录失败，请稍后重试')
+  } finally {
+    loading.value = false
+  }
 }
 </script>
 

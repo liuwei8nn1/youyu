@@ -32,11 +32,12 @@ public class RegisterApplicationService {
      */
     @Transactional
     public RegisterResponse register(RegisterRequest request) {
-        log.info("用户注册，username: {}, userType: {}", request.getUsername(), request.getUserType());
+        Integer userType = UserType.CUSTOMER.getValue();
+        log.info("用户注册，username: {}, userType: {}", request.getUsername(), userType);
 
-        // 1. 检查用户名唯一性（在auth服务的UserIdentity中检查）
-        // 参数校验已通过 @CheckForm + validate() 在 RegisterRequest 中完成
-        Integer userType = request.getUserType() != null ? request.getUserType() : UserType.CUSTOMER.getValue();
+        // 1. 自助注册只开放顾客：员工账号必须由管理端创建（要走商户归属校验），
+        // 否则任何外部请求传 userType=2 就能给自己开一个员工账号。
+        // 参数校验由 @CheckForm + RegisterRequest.validate() 完成。
         if (userIdentityRepository.existsByUsername(request.getUsername(), userType)) {
             throw new IllegalArgumentException("用户名已存在: " + request.getUsername());
         }
@@ -46,18 +47,24 @@ public class RegisterApplicationService {
 
         // 4. 创建UserIdentity记录（save方法会回填ID）
         UserIdentity userIdentity = UserIdentity.create(
+                null,
                 request.getUsername(),
                 encryptedPassword,
                 UserType.of(userType)
         );
         userIdentityRepository.save(userIdentity);
 
-        Long userId = userIdentity.getId();
-        log.info("UserIdentity创建成功，userId: {}", userId);
+        // 5. 顾客没有独立的业务主体，业务用户ID即自身身份ID；插入后回填
+        userIdentity.bindUserId(userIdentity.getId());
+        userIdentityRepository.update(userIdentity);
 
-        // 5. 通过Feign调用user-service创建用户资料（根据userType创建customer/employee/platform_user）和分配默认角色（一次性完成）
+        Long identityId = userIdentity.getId();
+        Long userId = userIdentity.getUserId();
+        log.info("UserIdentity创建成功，identityId: {}, userId: {}", identityId, userId);
+
+        // 6. 通过Feign调用user-service创建用户资料（根据userType创建customer/employee/platform_user）
         CreateUserRequest createUserRequest = new CreateUserRequest();
-        createUserRequest.setUserId(userId);
+        createUserRequest.setUserId(identityId);
         createUserRequest.setUsername(request.getUsername());
         createUserRequest.setNickname(request.getNickname() != null ? request.getNickname() : request.getUsername());
         createUserRequest.setPhone(request.getPhone());

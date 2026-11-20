@@ -5,13 +5,12 @@ import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
 import lombok.Data;
 
-import java.util.List;
-
 /**
  * 创建员工请求
- *
- * @author LiuWei
- * @since 2026/10/10
+ * <p>
+ * 不接收 {@code merchantId} / {@code owner}：归属由当前登录者决定
+ * （商户员工建出的员工归属本商户，平台员工建出的是平台员工），
+ * 主账号只由商户注册流程产生。
  */
 @Data
 @CheckForm(label = "创建员工")
@@ -22,15 +21,11 @@ public class CreateEmployeeRequest implements Form {
     private String phone;
     private String email;
     private Long deptId;
-    private String position;
+    private Long postId;
     private Integer status;
-    private List<Long> roleIds;
 
-    /**
-     * 是否商户主账号
-     * <p>仅当创建者是商户员工时可为 true
-     */
-    private Boolean owner;
+    /** 初始角色；创建成功后按差集写入 */
+    private java.util.List<Long> roleIds;
 
     @Override
     public void validate() {

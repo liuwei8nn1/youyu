@@ -13,6 +13,8 @@ public class CreateRoleRequest implements Form {
     private String roleName;
     private String description;
     private Integer userType;
+    /** 作用域: 1-平台, 2-商户, 3-通用（缺省 1） */
+    private Integer scope;
     private Integer sortOrder;
 
     @Override

@@ -51,8 +51,8 @@ public class Employee extends BaseDO implements Serializable {
     /** 部门ID */
     private Long deptId;
 
-    /** 职位 */
-    private String position;
+    /** 岗位ID（引用 yy_sys_post.id） */
+    private Long postId;
 
     /** 状态: 0-禁用, 1-启用 */
     private Integer status;
@@ -62,19 +62,18 @@ public class Employee extends BaseDO implements Serializable {
 
     /**
      * 创建员工资料
+     * <p>
+     * 不接收 {@code identityId}：员工先落库拿到自增主键作为业务用户ID，
+     * 再由 auth 创建登录身份后回填，见 {@code EmployeeApplicationService#createEmployee}。
      *
-     * @param identityId 用户身份ID
-     * @param username  用户名
-     * @param phone     手机号
-     * @param email     邮箱
+     * @param username   用户名
+     * @param phone      手机号
+     * @param email      邮箱
      * @param merchantId 所属商户ID，null 表示平台员工
-     * @param owner     是否商户主账号
+     * @param owner      是否商户主账号
      */
-    public static Employee create(Long identityId, String username, String phone, String email,
+    public static Employee create(String username, String phone, String email,
                                   Long merchantId, Boolean owner) {
-        if (identityId == null || identityId <= 0) {
-            throw new IllegalArgumentException("用户身份ID必须大于0");
-        }
         if (username == null || username.trim().isEmpty()) {
             throw new IllegalArgumentException("用户名不能为空");
         }
@@ -84,7 +83,6 @@ public class Employee extends BaseDO implements Serializable {
         }
 
         Employee employee = new Employee();
-        employee.identityId = identityId;
         employee.username = username;
         employee.phone = phone;
         employee.email = email;
@@ -94,6 +92,16 @@ public class Employee extends BaseDO implements Serializable {
         employee.hireDate = LocalDateTime.now();
         employee.initTime(LocalDateTime.now());
         return employee;
+    }
+
+    /**
+     * 回填登录身份ID
+     */
+    public void bindIdentityId(Long identityId) {
+        if (identityId == null || identityId <= 0) {
+            throw new IllegalArgumentException("用户身份ID必须大于0");
+        }
+        this.identityId = identityId;
     }
 
     /**

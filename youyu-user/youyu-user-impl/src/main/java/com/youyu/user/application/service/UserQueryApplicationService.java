@@ -2,6 +2,7 @@ package com.youyu.user.application.service;
 
 import java.util.Optional;
 
+import com.youyu.framework.context.MerchantContextHolder;
 import com.youyu.framework.context.UserType;
 import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.user.api.dto.AddressDTO;
@@ -16,11 +17,16 @@ import com.youyu.user.domain.repository.EmployeeRepository;
 import com.youyu.user.domain.repository.UserProfileRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
 /**
  * 用户查询应用服务
  * 供 auth-service 调用，用于登录时查询用户信息
+ * <p>
+ * 登录链路是系统级查询：auth 经 Feign 调入时线程没有登录上下文，
+ * 而员工表受商户边界约束，所以三个 findByXxx 统一用
+ * {@link MerchantContextHolder#callAsPlatform} 显式声明平台身份。
  */
 @Slf4j
 @Service
@@ -32,39 +38,48 @@ public class UserQueryApplicationService {
     private final EmployeeRepository employeeRepository;
 
     /**
-     * 根据用户名查询用户登录信息
+     * 根据用户名查询用户登录信息，不存在返回 null
      *
      * @param username 用户名
      * @param userType 用户类型（员工需带出商户归属）
      */
-    public Optional<UserLoginInfo> findByUsername(String username, Integer userType) {
+    @Nullable
+    public UserLoginInfo findByUsername(String username, Integer userType) {
         log.debug("根据用户名查询用户: {}, userType: {}", username, userType);
-        return userProfileRepository.findByUsername(username)
-                .map(profile -> convertToLoginInfo(profile, userType));
+        return MerchantContextHolder.callAsPlatform(() -> {
+            UserProfile profile = userProfileRepository.findByUsername(username);
+            return profile == null ? null : convertToLoginInfo(profile, userType);
+        });
     }
 
     /**
-     * 根据手机号查询用户登录信息
+     * 根据手机号查询用户登录信息，不存在返回 null
      *
      * @param phone    手机号
      * @param userType 用户类型
      */
-    public Optional<UserLoginInfo> findByPhone(String phone, Integer userType) {
+    @Nullable
+    public UserLoginInfo findByPhone(String phone, Integer userType) {
         log.debug("根据手机号查询用户: {}, userType: {}", phone, userType);
-        return userProfileRepository.findByPhone(phone)
-                .map(profile -> convertToLoginInfo(profile, userType));
+        return MerchantContextHolder.callAsPlatform(() -> {
+            UserProfile profile = userProfileRepository.findByPhone(phone);
+            return profile == null ? null : convertToLoginInfo(profile, userType);
+        });
     }
 
     /**
-     * 根据邮箱查询用户登录信息
+     * 根据邮箱查询用户登录信息，不存在返回 null
      *
      * @param email    邮箱
      * @param userType 用户类型
      */
-    public Optional<UserLoginInfo> findByEmail(String email, Integer userType) {
+    @Nullable
+    public UserLoginInfo findByEmail(String email, Integer userType) {
         log.debug("根据邮箱查询用户: {}, userType: {}", email, userType);
-        return userProfileRepository.findByEmail(email)
-                .map(profile -> convertToLoginInfo(profile, userType));
+        return MerchantContextHolder.callAsPlatform(() -> {
+            UserProfile profile = userProfileRepository.findByEmail(email);
+            return profile == null ? null : convertToLoginInfo(profile, userType);
+        });
     }
 
     /**
@@ -87,18 +102,19 @@ public class UserQueryApplicationService {
      */
     private UserLoginInfo convertToLoginInfo(UserProfile profile, Integer userType) {
         UserLoginInfo.UserLoginInfoBuilder builder = UserLoginInfo.builder()
-                .userId(profile.getIdentityId())  // 返回 identityId（yy_user_identity.id）
+                .identityId(profile.getIdentityId())
                 .username(profile.getUsername())
                 .phone(profile.getPhone())
                 .email(profile.getEmail())
                 .status(1); // 默认正常状态，实际应该从 auth-service 获取
 
         if (UserType.STAFF == UserType.of(userType)) {
-            employeeRepository.findByUserId(profile.getIdentityId()).ifPresent(employee -> {
+            Employee employee = employeeRepository.findByIdentityId(profile.getIdentityId()).orElse(null);
+            if (employee != null) {
                 builder.merchantId(employee.getMerchantId())
                         .owner(employee.isOwnerAccount())
                         .deptId(employee.getDeptId());
-            });
+            }
         }
         return builder.build();
     }

@@ -1,8 +1,8 @@
 import request from '@/utils/request'
-import type { Role } from '@/types'
+import type { MenuItem, Role } from '@/types'
 
 /**
- * 获取所有角色
+ * 获取当前调用者可见的角色（平台角色全量、商户角色按 scope 过滤）
  */
 export function getRoleList() {
   return request<Role[]>({
@@ -12,11 +12,14 @@ export function getRoleList() {
 }
 
 /**
- * 获取角色详情
+ * 获取当前调用者可分配给员工的角色
+ * <p>
+ * 与 {@link getRoleList} 分开：这个接口只要求 employee:assign_role，
+ * 商户管理员没有 role:view 也能用。
  */
-export function getRole(id: number) {
-  return request<Role>({
-    url: `/auth/role-permission/roles/${id}`,
+export function getAssignableRoles() {
+  return request<Role[]>({
+    url: '/auth/role-permission/assignable',
     method: 'get'
   })
 }
@@ -25,7 +28,7 @@ export function getRole(id: number) {
  * 创建角色
  */
 export function createRole(data: Partial<Role>) {
-  return request<void>({
+  return request<number>({
     url: '/auth/role-permission/createRole',
     method: 'post',
     data
@@ -37,7 +40,7 @@ export function createRole(data: Partial<Role>) {
  */
 export function updateRole(id: number, data: Partial<Role>) {
   return request<void>({
-    url: `/auth/role-permission/updateRole`,
+    url: '/auth/role-permission/updateRole',
     method: 'post',
     data: { ...data, roleId: id }
   })
@@ -48,18 +51,20 @@ export function updateRole(id: number, data: Partial<Role>) {
  */
 export function deleteRole(id: number) {
   return request<void>({
-    url: `/auth/role-permission/deleteRole?roleId=${id}`,
-    method: 'post'
+    url: '/auth/role-permission/deleteRole',
+    method: 'post',
+    params: { roleId: id }
   })
 }
 
 /**
- * 获取角色的菜单ID列表
+ * 获取角色已分配的菜单ID列表
  */
 export function getRoleMenus(roleId: number) {
-  return request<number[]>({
-    url: `/auth/role-permission/getRoleMenus?roleId=${roleId}`,
-    method: 'get'
+  return request<MenuItem[]>({
+    url: '/auth/role-permission/getRoleMenus',
+    method: 'get',
+    params: { roleId }
   })
 }
 

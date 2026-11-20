@@ -42,8 +42,8 @@ public class EmployeeDO extends LogicDeleteBaseDO implements MerchantScoped {
     /** 部门ID */
     private Long deptId;
 
-    /** 职位 */
-    private String position;
+    /** 岗位ID（引用 yy_sys_post.id） */
+    private Long postId;
 
     /** 状态: 0-禁用, 1-启用 */
     private Integer status;
@@ -57,5 +57,6 @@ public class EmployeeDO extends LogicDeleteBaseDO implements MerchantScoped {
     public static final String PHONE = "phone";
     public static final String EMAIL = "email";
     public static final String DEPT_ID = "dept_id";
+    public static final String POST_ID = "post_id";
     public static final String STATUS = "status";
 }

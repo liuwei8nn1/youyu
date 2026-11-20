@@ -98,7 +98,7 @@ spring:
             - id: auth-staff
               uri: http://localhost:9001
               predicates:
-                - Path=/api/auth/role-permission/**,/api/auth/user-role/**,/api/auth/admin/**
+                - Path=/api/auth/role-permission/**,/api/auth/user-role/**
                 - NotInternal=
               filters:
                 - name: PermissionFilter

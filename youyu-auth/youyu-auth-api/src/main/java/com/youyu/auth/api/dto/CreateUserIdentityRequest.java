@@ -10,6 +10,9 @@ import lombok.Data;
  */
 @Data
 public class CreateUserIdentityRequest implements Form {
+    /** 业务用户ID（员工场景下等于 yy_employee.id） */
+    private Long userId;
+
     /** 用户名 */
     private String username;
 
@@ -19,7 +22,7 @@ public class CreateUserIdentityRequest implements Form {
     /** 手机号 */
     private String phone;
 
-    /** 用户类型: 1-CUSTOMER, 2-ENTERPRISE, 3-PLATFORM */
+    /** 用户类型: 1-顾客, 2-员工（平台员工与商户员工统一） */
     private Integer userType;
 
     /** 是否启用 */
@@ -27,7 +30,7 @@ public class CreateUserIdentityRequest implements Form {
 
     @Override
     public void validate() {
-        // 待调整
+        I18N.assertTrue(userId != null, BaseI18nKey.COMMON_INVALID_PARAM);
         I18N.assertTrue(username != null, BaseI18nKey.COMMON_INVALID_PARAM);
         I18N.assertTrue(userType != null, BaseI18nKey.COMMON_INVALID_PARAM);
     }

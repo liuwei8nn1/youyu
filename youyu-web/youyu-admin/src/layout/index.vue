@@ -67,12 +67,11 @@
 
 <script setup lang="ts">
 import { ref, computed } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import SidebarItem from './components/SidebarItem.vue'
 
 const route = useRoute()
-const router = useRouter()
 const userStore = useUserStore()
 
 const isCollapse = ref(false)
@@ -89,7 +88,7 @@ const toggleCollapse = () => {
 }
 
 // 处理下拉菜单命令
-const handleCommand = async (command) => {
+const handleCommand = async (command: string | number | object) => {
   if (command === 'logout') {
     await userStore.logout()
   }

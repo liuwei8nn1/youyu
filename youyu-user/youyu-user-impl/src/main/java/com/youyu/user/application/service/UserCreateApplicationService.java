@@ -3,10 +3,8 @@ package com.youyu.user.application.service;
 import com.youyu.framework.context.UserType;
 import com.youyu.user.api.dto.CreateUserRequest;
 import com.youyu.user.domain.model.Customer;
-import com.youyu.user.domain.model.Employee;
 import com.youyu.user.domain.model.UserProfile;
 import com.youyu.user.domain.repository.CustomerRepository;
-import com.youyu.user.domain.repository.EmployeeRepository;
 import com.youyu.user.domain.repository.UserProfileRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -16,8 +14,8 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * 用户创建应用服务
  * <p>
- * 平台员工与商户员工统一走 employee 表，靠 {@code merchantId} 区分：
- * null = 平台员工，非 null = 商户员工。
+ * 只服务 C 端顾客注册。员工账号由 {@code EmployeeApplicationService#createEmployee} 负责：
+ * 员工要先落 {@code yy_employee} 拿自增主键，再用它作为 userId 创建身份，时序与顾客相反。
  */
 @Slf4j
 @Service
@@ -25,7 +23,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class UserCreateApplicationService {
 
     private final CustomerRepository customerRepository;
-    private final EmployeeRepository employeeRepository;
     private final UserProfileRepository userProfileRepository;
 
     /**
@@ -40,18 +37,13 @@ public class UserCreateApplicationService {
 
         UserType userType = UserType.of(request.getUserType());
 
-        // 1. 根据用户类型检查唯一性并创建对应的资料记录
-        switch (userType) {
-            case CUSTOMER:
-                createCustomer(request);
-                break;
-            case STAFF:
-                // 平台员工与商户员工共用 employee 表，由 merchantId 区分
-                createEmployee(request);
-                break;
-            default:
-                throw new IllegalArgumentException("不支持的用户类型: " + userType);
+        // 员工不能走这里：外部注册只允许顾客，自注册员工是提权漏洞
+        if (UserType.CUSTOMER != userType) {
+            throw new IllegalArgumentException("不支持的用户类型: " + userType);
         }
+
+        // 1. 检查唯一性并创建顾客资料记录
+        createCustomer(request);
 
         // 2. 创建user_profile记录（通用用户资料）
         UserProfile profile = UserProfile.create(
@@ -103,46 +95,5 @@ public class UserCreateApplicationService {
         );
         customerRepository.save(customer);
         log.info("Customer创建成功，userId: {}", request.getUserId());
-    }
-
-    /**
-     * 创建员工资料（平台员工 merchantId 为 null，商户员工带 merchantId）
-     */
-    private void createEmployee(CreateUserRequest request) {
-        // 孤儿档案吸收：用户名被其他身份占用，为上次注册失败的残留（auth 注册前已校验身份表用户名可用），删除后重建
-        employeeRepository.findByUsername(request.getUsername())
-                .filter(orphan -> !orphan.getIdentityId().equals(request.getUserId()))
-                .ifPresent(orphan -> {
-                    log.warn("清理上次注册失败的孤儿档案，username: {}, 旧identityId: {}", request.getUsername(), orphan.getIdentityId());
-                    employeeRepository.removeByIdentityId(orphan.getIdentityId());
-                    userProfileRepository.removeByIdentityId(orphan.getIdentityId());
-                });
-
-        // 检查唯一性
-        if (employeeRepository.existsByUsername(request.getUsername())) {
-            throw new IllegalArgumentException("用户名已存在: " + request.getUsername());
-        }
-        if (request.getPhone() != null && !request.getPhone().isEmpty()) {
-            if (employeeRepository.existsByPhone(request.getPhone())) {
-                throw new IllegalArgumentException("手机号已被注册: " + request.getPhone());
-            }
-        }
-        if (request.getEmail() != null && !request.getEmail().isEmpty()) {
-            if (employeeRepository.existsByEmail(request.getEmail())) {
-                throw new IllegalArgumentException("邮箱已被注册: " + request.getEmail());
-            }
-        }
-
-        // 创建employee记录
-        Employee employee = Employee.create(
-                request.getUserId(),
-                request.getUsername(),
-                request.getPhone(),
-                request.getEmail(),
-                request.getMerchantId(),
-                Boolean.TRUE.equals(request.getOwner()));
-        employeeRepository.save(employee);
-        log.info("Employee创建成功，userId: {}, merchantId: {}, owner: {}",
-                request.getUserId(), request.getMerchantId(), request.getOwner());
     }
 }

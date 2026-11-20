@@ -53,13 +53,13 @@ spring:
               filters:
                 - StripPrefix=2
 
-            # B 端：角色权限 / 用户角色分配 / 账号启停（仅平台员工 + 商户员工）
+            # B 端：角色权限 / 用户角色分配（仅平台员工 + 商户员工）
             # 商户数据边界由下游 MerchantScopedRepositoryImpl 保证，此处只管身份
             # 必须排在 auth-protected 之前，否则会被 LOGIN 级路由先匹配掉
             - id: auth-staff
               uri: lb://auth-service
               predicates:
-                - Path=/api/auth/role-permission/**,/api/auth/user-role/**,/api/auth/admin/**
+                - Path=/api/auth/role-permission/**,/api/auth/user-role/**
                 - NotInternal=
               filters:
                 - name: PermissionFilter

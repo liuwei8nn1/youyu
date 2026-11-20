@@ -16,6 +16,8 @@ import com.youyu.auth.infrastructure.external.adapter.UserServiceAdapter;
 import com.youyu.auth.infrastructure.persistence.config.LoginModeConfig;
 import com.youyu.auth.infrastructure.persistence.redis.AuthRedisService;
 import com.youyu.auth.api.JwtTokenProvider;
+import com.youyu.common.constant.BaseI18nKey;
+import com.youyu.common.i18n.I18N;
 import com.youyu.common.util.CollectionUtil;
 import com.youyu.common.util.StringUtil;
 import com.youyu.framework.cache.redis.RedisUtil;
@@ -30,6 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -73,18 +76,21 @@ public class LoginApplicationService {
 
         // 根据登录类型查询用户信息（调用 user ）
         UserLoginInfo userInfo = queryUserByLoginType(request);
-        Long userId = userInfo.getUserId();
         String username = userInfo.getUsername();
 
         // 获取用户类型（从请求中获取，如果未提供则默认为普通用户）
         Integer userType = request.getUserType() != null ? request.getUserType() : 1; // 默认 user
 
-        // 查询用户身份（从 youyu-auth 数据库，使用 userId + userType 联合查询）
-        UserIdentity userIdentity = userIdentityRepository.findByUserIdAndType(userId, userType)
-                .orElseThrow(() -> new RuntimeException("用户不存在"));
-        
-        // 获取用户身份ID (sid)
+        // 查询用户身份：user 服务按用户名/手机号/邮箱查到的就是身份ID，直接按主键取
+        UserIdentity userIdentity = I18N.assertNotNull(
+                userIdentityRepository.findById(userInfo.getIdentityId())
+                        .filter(identity -> Objects.equals(identity.getUserType(), userType))
+                        .orElse(null),
+                BaseI18nKey.COMMON_NOT_FOUND);
+
+        // 获取用户身份ID (sid) 与业务用户ID（员工=employeeId，顾客=身份ID自身）
         Long userIdentityId = userIdentity.getId();
+        Long userId = userIdentity.getUserId();
 
         // 验证用户状态
         if (!userIdentity.isActive()) {
@@ -99,9 +105,9 @@ public class LoginApplicationService {
         }
         // TODO: 手机号/邮箱登录需要验证验证码
 
-        // 检查用户是否被禁用（Redis）
-        if (authRedisService.isUserDisabled(userId, userType)) {
-            throw new RuntimeException("账号已被禁用：" + authRedisService.getDisableReason(userId, userType));
+        // 检查用户是否被禁用（Redis），禁用标记按身份维度存
+        if (authRedisService.isUserDisabled(userIdentityId, userType)) {
+            throw new RuntimeException("账号已被禁用：" + authRedisService.getDisableReason(userIdentityId, userType));
         }
 
         // 加载用户角色（写入 Token，前端据此控制菜单显隐）
@@ -139,7 +145,7 @@ public class LoginApplicationService {
         Long deviceId = currDevice.getId();
 
         // 批量执行 Redis 操作（使用管道提升性能）
-        executeLoginRedisOperations(userId, userType, deviceId, devicesToKick);
+        executeLoginRedisOperations(userIdentityId, userType, deviceId, devicesToKick);
         
         if (!devicesToKick.isEmpty()) {
             log.info("踢出设备，userId: {}, devices: {}", userId, devicesToKick);
@@ -201,13 +207,13 @@ public class LoginApplicationService {
         Integer userType = request.getUserType() != null ? request.getUserType() : 1; // 默认 user
 
         return switch (loginType) {
-            case "USERNAME" -> userServiceAdapter.findByUsername(credential, userType)
-                    .orElseThrow(() -> new RuntimeException("用户不存在"));
-            case "PHONE" -> userServiceAdapter.findByPhone(credential, userType)
-                    .orElseThrow(() -> new RuntimeException("用户不存在"));
-            case "EMAIL" -> userServiceAdapter.findByEmail(credential, userType)
-                    .orElseThrow(() -> new RuntimeException("用户不存在"));
-            default -> throw new RuntimeException("不支持的登录类型: " + loginType);
+            case "USERNAME" -> I18N.assertNotNull(userServiceAdapter.findByUsername(credential, userType).orElse(null),
+                    BaseI18nKey.COMMON_NOT_FOUND);
+            case "PHONE" -> I18N.assertNotNull(userServiceAdapter.findByPhone(credential, userType).orElse(null),
+                    BaseI18nKey.COMMON_NOT_FOUND);
+            case "EMAIL" -> I18N.assertNotNull(userServiceAdapter.findByEmail(credential, userType).orElse(null),
+                    BaseI18nKey.COMMON_NOT_FOUND);
+            default -> throw new IllegalArgumentException(I18N.msg(BaseI18nKey.COMMON_INVALID_PARAM));
         };
     }
 
@@ -248,12 +254,12 @@ public class LoginApplicationService {
         log.info("刷新Token，userId: {}, deviceId: {}", userId, deviceId);
 
         // 2. 检查用户是否被禁用
-        if (authRedisService.isUserDisabled(userId, userType)) {
+        if (authRedisService.isUserDisabled(userIdentityId, userType)) {
             throw new RuntimeException("账号已被禁用");
         }
 
         // 3. 检查设备是否在线（使用 deviceId，Long类型）
-        if (!authRedisService.isDeviceOnline(userId, userType, deviceId)) {
+        if (!authRedisService.isDeviceOnline(userIdentityId, userType, deviceId)) {
             throw new RuntimeException("设备未登录或已被踢下线");
         }
 
@@ -278,7 +284,7 @@ public class LoginApplicationService {
         String newRefreshToken = jwtTokenProvider.generateRefreshToken(tokenUserInfo);
 
         // 7. 更新在线状态（利用 Token 刷新机制，每15分钟更新一次）
-        authRedisService.updatePresence(userId, userType, deviceId);
+        authRedisService.updatePresence(userIdentityId, userType, deviceId);
 
         log.info("Token刷新成功，userId: {}, deviceId: {}", userId, deviceId);
 

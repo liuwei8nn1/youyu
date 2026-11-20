@@ -16,6 +16,7 @@ public class UpdateMenuRequest implements Form {
     private String permissionCode;
     private Integer targetUserType;
     private Integer visible;
+    private Integer status;
     private Integer sortOrder;
     private String redirect;
 

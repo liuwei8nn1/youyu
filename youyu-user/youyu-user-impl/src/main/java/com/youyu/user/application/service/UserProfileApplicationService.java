@@ -20,7 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 
 @Service
 @RequiredArgsConstructor
@@ -113,11 +113,12 @@ public class UserProfileApplicationService {
     }
 
     /**
-     * 获取用户资料
+     * 获取用户资料，不存在返回 null
      */
-    public Optional<UserProfileVO> getUserProfile(Long identityId) {
-        return userProfileRepository.findByIdentityId(identityId)
-                .map(UserProfileConverter.INSTANCE::toVO);
+    @Nullable
+    public UserProfileVO getUserProfile(Long identityId) {
+        UserProfile profile = userProfileRepository.findByIdentityId(identityId);
+        return profile == null ? null : UserProfileConverter.INSTANCE.toVO(profile);
     }
 
     /**
@@ -127,12 +128,11 @@ public class UserProfileApplicationService {
     public void saveOrUpdateUserProfile(Long identityId, String nickname, String avatar, 
                                        String email, String phone, Integer gender,
                                        LocalDateTime birthday, String signature) {
-        Optional<UserProfile> existing = userProfileRepository.findByIdentityId(identityId);
-        
-        if (existing.isPresent()) {
-            UserProfile profile = existing.get();
-            profile.updateProfile(nickname, avatar, email, phone, gender, birthday, signature);
-            userProfileRepository.update(profile);
+        UserProfile existing = userProfileRepository.findByIdentityId(identityId);
+
+        if (existing != null) {
+            existing.updateProfile(nickname, avatar, email, phone, gender, birthday, signature);
+            userProfileRepository.update(existing);
         } else {
             // TODO: username 应该从 auth-service 获取，这里暂时使用 identityId
             String username = "user" + identityId;

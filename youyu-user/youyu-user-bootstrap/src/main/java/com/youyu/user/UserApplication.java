@@ -1,6 +1,8 @@
 package com.youyu.user;
 
+import com.youyu.auth.api.client.AuthAccountFeignClient;
 import com.youyu.auth.api.client.AuthFeignClient;
+import com.youyu.auth.api.client.AuthUserRoleFeignClient;
 import com.youyu.auth.api.client.UserIdentityFeignClient;
 import com.youyu.basics.api.file.DownloadRecordFeignClient;
 import com.youyu.basics.api.file.FileFeignClient;
@@ -17,6 +19,7 @@ import org.springframework.cloud.openfeign.EnableFeignClients;
 @EnableDiscoveryClient
 @MapperScan("com.youyu.user.infrastructure.persistence.mapper")
 @EnableFeignClients(clients = { UserIdentityFeignClient.class, AuthFeignClient.class,
+        AuthAccountFeignClient.class, AuthUserRoleFeignClient.class,
         FileFeignClient.class, DownloadRecordFeignClient.class })
 public class UserApplication extends BaseApplication {
 

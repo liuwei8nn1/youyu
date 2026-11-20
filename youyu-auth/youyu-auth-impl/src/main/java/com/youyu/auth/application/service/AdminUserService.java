@@ -1,8 +1,9 @@
 package com.youyu.auth.application.service;
 
 import com.youyu.auth.domain.model.UserDevice;
+import com.youyu.auth.domain.model.UserIdentity;
 import com.youyu.auth.domain.repository.UserDeviceRepository;
-import com.youyu.auth.infrastructure.persistence.config.LoginModeConfig;
+import com.youyu.auth.domain.repository.UserIdentityRepository;
 import com.youyu.auth.infrastructure.persistence.redis.AuthRedisService;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -10,10 +11,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-import java.util.stream.Collectors;
 
 /**
- * 后台管理用户服务
+ * 账号状态管理服务
+ * <p>
+ * 只处理「登录凭证」这一侧的状态（禁用标记 + 在线设备），
+ * 员工档案侧的 {@code status} 由 user 服务自己维护。
+ * 调用方是 user 服务（内部接口），user 服务负责商户归属校验。
  */
 @Slf4j
 @Service
@@ -24,78 +28,110 @@ public class AdminUserService {
     @Resource
     private UserDeviceRepository userDeviceRepository;
     @Resource
-    private LoginModeConfig loginModeConfig;
+    private UserIdentityRepository userIdentityRepository;
 
     /**
-     * 禁用用户
+     * 禁用账号：落库 enabled=false + 打禁用标记 + 踢掉全部在线设备
+     * <p>
+     * {@code yy_user_identity.enabled} 是登录态的唯一权威依据：Redis 禁用标记只是
+     * 网关/登录的快速通道，不落库的话 Redis 数据丢失后被禁用的账号又能登录。
+     * 重复禁用是幂等的（已禁用时不重复落库），内部接口允许调用方重试。
      *
      * @param identityId 用户身份ID
-     * @param reason 禁用原因
+     * @param reason     禁用原因
      */
     @Transactional
-    public void disableUser(Long identityId, Integer userType,  String reason) {
-        log.info("禁用用户，identityId: {}, reason: {}", identityId, reason);
+    public void disableUser(Long identityId, String reason) {
+        UserIdentity identity = getIdentity(identityId);
+        log.info("禁用账号，identityId: {}, reason: {}", identityId, reason);
 
-        // 1. 设置 Redis 禁用标记
-        authRedisService.disableUser(identityId, userType, reason);
+        if (identity.isActive()) {
+            identity.disable();
+            userIdentityRepository.update(identity);
+        }
+        authRedisService.disableUser(identityId, identity.getUserType(), reason);
+        logoutAllDevices(identityId, identity.getUserType());
 
-        // 2. 退出所有设备
-        logoutAllDevices(identityId, userType);
-
-        log.info("用户禁用成功，identityId: {}", identityId);
+        log.info("账号禁用成功，identityId: {}", identityId);
     }
 
     /**
-     * 解除用户禁用
+     * 解除禁用：落库 enabled=true + 清除禁用标记（不清设备，用户需要重新登录）
      *
      * @param identityId 用户身份ID
      */
-    public void enableUser(Long identityId,Integer userType) {
-        log.info("解除用户禁用，identityId: {}", identityId);
+    @Transactional
+    public void enableUser(Long identityId) {
+        UserIdentity identity = getIdentity(identityId);
+        log.info("解除账号禁用，identityId: {}", identityId);
 
-        // 删除 Redis 禁用标记
-        authRedisService.enableUser(identityId, userType);
+        if (!identity.isActive()) {
+            identity.enable();
+            userIdentityRepository.update(identity);
+        }
+        authRedisService.enableUser(identityId, identity.getUserType());
 
-        log.info("用户解除禁用成功，identityId: {}", identityId);
+        log.info("账号解除禁用成功，identityId: {}", identityId);
     }
 
     /**
-     * 修改全局登录模式
+     * 重置密码（管理员操作，不校验原密码），并踢掉全部在线设备
      *
-     * @param mode 登录模式（MULTI / SINGLE / MAX:n）
+     * @param identityId  用户身份ID
+     * @param newPassword 新密码（明文）
      */
-    public void updateGlobalLoginMode(String mode) {
-        log.info("修改全局登录模式，mode: {}", mode);
+    @Transactional
+    public void resetPassword(Long identityId, String newPassword) {
+        if (newPassword == null || newPassword.length() < 6) {
+            throw new IllegalArgumentException("新密码长度不能少于6位");
+        }
+        UserIdentity identity = getIdentity(identityId);
+        identity.changePassword(UserIdentity.encryptPassword(newPassword));
+        userIdentityRepository.update(identity);
+        logoutAllDevices(identityId, identity.getUserType());
 
-        // 验证模式有效性
-        LoginModeConfig.LoginMode.parse(mode);
+        log.info("重置密码成功，identityId: {}", identityId);
+    }
 
-        // 更新配置（实际应更新 Nacos 配置中心）
-        loginModeConfig.setGlobal(mode);
+    /**
+     * 删除身份（创建员工失败时的补偿动作）
+     *
+     * @param identityId 用户身份ID
+     */
+    @Transactional
+    public void deleteIdentity(Long identityId) {
+        UserIdentity identity = userIdentityRepository.findById(identityId).orElse(null);
+        if (identity == null) {
+            log.warn("待删除的身份不存在，忽略，identityId: {}", identityId);
+            return;
+        }
+        logoutAllDevices(identityId, identity.getUserType());
+        authRedisService.enableUser(identityId, identity.getUserType());
+        userIdentityRepository.delete(identityId);
 
-        log.info("全局登录模式修改成功，mode: {}", mode);
+        log.info("删除身份成功，identityId: {}", identityId);
+    }
+
+    private UserIdentity getIdentity(Long identityId) {
+        if (identityId == null) {
+            throw new IllegalArgumentException("用户身份ID不能为空");
+        }
+        return userIdentityRepository.findById(identityId)
+                .orElseThrow(() -> new IllegalArgumentException("用户身份不存在: " + identityId));
     }
 
     /**
      * 退出用户所有设备
-     *
-     * @param identityId 用户身份ID
      */
-    private void logoutAllDevices(Long identityId,Integer userType) {
-        log.info("退出用户所有设备，identityId: {}", identityId);
-
-        // 查询所有在线设备
+    private void logoutAllDevices(Long identityId, Integer userType) {
         List<UserDevice> onlineDevices = userDeviceRepository.findOnlineByIdentityId(identityId);
-
-        // 批量删除 Redis key
-        List<Long> deviceIds = onlineDevices.stream()
-                .map(UserDevice::getId)
-                .collect(Collectors.toList());
-        if (!deviceIds.isEmpty()) {
-            authRedisService.batchMarkDeviceOffline(identityId, userType, deviceIds);
+        if (onlineDevices.isEmpty()) {
+            return;
         }
 
-        // 更新数据库所有设备状态为离线
+        List<Long> deviceIds = onlineDevices.stream().map(UserDevice::getId).toList();
+        authRedisService.batchMarkDeviceOffline(identityId, userType, deviceIds);
+
         for (UserDevice device : onlineDevices) {
             userDeviceRepository.markOffline(identityId, userType, device.getId());
         }

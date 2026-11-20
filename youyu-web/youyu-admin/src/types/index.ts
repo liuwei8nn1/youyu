@@ -1,5 +1,8 @@
 /**
  * 通用 API 响应类型
+ * <p>
+ * `code` 是字符串：请求层已对非 "200" 直接 reject，
+ * 页面里不要再用 `== 200` 比较，会产生 TS2367（string 与 number 无重叠）。
  */
 export interface ApiResponse<T = any> {
   code: string
@@ -11,19 +14,23 @@ export interface ApiResponse<T = any> {
  * 用户信息类型
  */
 export interface UserInfo {
-  userId: number
+  userId: string
   username: string
   userType: number
 }
 
 /**
  * 登录请求参数
+ * <p>
+ * userId 在后端 LoginVO 中是 String（避免 JS 丢 Long 精度）；
+ * deviceUniqueId 必填，用于设备登记。
  */
 export interface LoginRequest {
   credential: string
   password: string
   loginType: string
   userType: number
+  deviceUniqueId: string
 }
 
 /**
@@ -32,47 +39,17 @@ export interface LoginRequest {
 export interface LoginResponse {
   accessToken: string
   refreshToken: string
-  userId: number
+  userId: string
   username: string
   userType: number
   roles?: string[]
 }
 
 /**
- * 菜单项类型
- */
-export interface MenuItem {
-  id: number
-  parentId: number
-  name: string
-  path?: string
-  component?: string
-  icon?: string
-  sort: number
-  type: number // 1:目录 2:菜单 3:按钮
-  permission?: string
-  visible: number // 0:隐藏 1:显示
-  children?: MenuItem[]
-}
-
-/**
- * 角色类型
- */
-export interface Role {
-  roleId: number
-  roleName: string
-  roleCode: string
-  description?: string
-  status: number
-  createTime?: string
-  updateTime?: string
-}
-
-/**
- * 分页请求参数
+ * 分页请求参数（后端 ProxyRequest 读取 page / pageSize）
  */
 export interface PageRequest {
-  pageNum: number
+  page: number
   pageSize: number
 }
 
@@ -88,30 +65,86 @@ export interface PageResponse<T> {
 }
 
 /**
- * 部门类型
+ * 菜单项类型（对齐 MenuVO）
+ */
+export interface MenuItem {
+  id: number
+  parentId: number
+  name: string
+  path?: string
+  component?: string
+  icon?: string
+  permissionCode?: string
+  type: number // 1:目录 2:菜单 3:按钮
+  targetUserType: number
+  visible: number // 0:隐藏 1:显示
+  status: number
+  sortOrder: number
+  redirect?: string
+  children?: MenuItem[]
+}
+
+/**
+ * 角色类型（对齐 RoleVO）
+ */
+export interface Role {
+  id: number
+  roleCode: string
+  roleName: string
+  description?: string
+  userType: number
+  scope: number
+  status: number
+  sortOrder: number
+  createTime?: string
+  updateTime?: string
+}
+
+/**
+ * 部门类型（对齐 DeptVO，主键为 number）
  */
 export interface Department {
-  deptId: number
+  id: number
+  merchantId?: number | null
   parentId: number
   deptName: string
-  sort: number
+  deptCode?: string
+  leader?: string
+  phone?: string
+  email?: string
+  sortOrder: number
   status: number
-  createTime?: string
   children?: Department[]
 }
 
 /**
- * 员工类型
+ * 员工类型（对齐 EmployeeVO，主键为 number）
  */
 export interface Employee {
-  employeeId: number
+  id: number
+  identityId?: number | null
+  merchantId?: number | null
+  owner: boolean
   username: string
-  realName: string
   phone?: string
   email?: string
-  deptId: number
+  deptId?: number | null
+  postId?: number | null
   status: number
-  createTime?: string
+  hireDate?: string
+}
+
+/**
+ * 岗位类型（对齐 PostVO）
+ */
+export interface Post {
+  id: number
+  merchantId?: number | null
+  postCode: string
+  postName: string
+  sortOrder: number
+  status: number
+  remark?: string
 }
 
 /**

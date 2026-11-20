@@ -24,6 +24,7 @@ public class UserIdentityConverter {
         
         return UserIdentity.restore(
                 userIdentityDO.getId(),
+                userIdentityDO.getUserId(),
                 userIdentityDO.getUsername(),
                 userIdentityDO.getPassword(),
                 userIdentityDO.getUserType(),
@@ -43,6 +44,7 @@ public class UserIdentityConverter {
         
         UserIdentityDO userIdentityDO = new UserIdentityDO();
         userIdentityDO.setId(userIdentity.getId());
+        userIdentityDO.setUserId(userIdentity.getUserId());
         userIdentityDO.setUsername(userIdentity.getUsername());
         userIdentityDO.setPassword(userIdentity.getPassword());
         userIdentityDO.setUserType(userIdentity.getUserType());

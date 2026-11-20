@@ -68,13 +68,16 @@ public class AuthController {
     @GetMapping("/sessions")
     @Permission(Permission.LOGIN)
     public Result<List<DeviceInfoVO>> getSessions(ProxyRequest q) {
-        List<DeviceInfoVO> devices = deviceManagementService.getOnlineDevices(q.getUserId(), q.getUserType());
+        UserInfo userInfo = q.getUserInfo();
+        List<DeviceInfoVO> devices = deviceManagementService.getOnlineDevices(userInfo.getSid(), userInfo.getUserType());
         return Result.success(devices);
     }
 
     @PostMapping("kickSession")
+    @Permission(Permission.LOGIN)
     public Result<Void> kickSession(ProxyRequest q, @RequestParam Long targetDeviceId) {
-        deviceManagementService.kickDevice(q.getUserId(), q.getUserType(), targetDeviceId);
+        UserInfo userInfo = q.getUserInfo();
+        deviceManagementService.kickDevice(userInfo.getSid(), userInfo.getUserType(), targetDeviceId);
         return Result.success();
     }
 

@@ -27,9 +27,9 @@ public interface EmployeeRepository {
     Optional<Employee> findById(Long id);
 
     /**
-     * 根据用户ID查询
+     * 根据身份ID查询（{@code yy_user_identity.id}）
      */
-    Optional<Employee> findByUserId(Long userId);
+    Optional<Employee> findByIdentityId(Long identityId);
 
     /**
      * 根据用户名查询
@@ -62,9 +62,14 @@ public interface EmployeeRepository {
     boolean existsByEmail(String email);
 
     /**
+     * 检查岗位是否被引用（删除岗位前的守卫）
+     */
+    boolean existsByPostId(Long postId);
+
+    /**
      * 分页查询员工列表
      */
-    Page<Employee> listPage(Page<EmployeeDO> page, String keyword, Long deptId, Integer status);
+    Page<Employee> listPage(Page<EmployeeDO> page, String keyword, Long deptId, Long postId, Integer status);
 
     /**
      * 根据ID删除（逻辑删除）

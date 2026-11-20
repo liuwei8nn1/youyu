@@ -2,17 +2,9 @@ import request from '@/utils/request'
 import type { MenuItem } from '@/types'
 
 /**
- * 获取所有菜单（树形结构）
- */
-export function getMenuTree() {
-  return request<MenuItem[]>({
-    url: '/auth/role-permission/menus',
-    method: 'get'
-  })
-}
-
-/**
- * 获取所有菜单（平铺结构，用于分配）
+ * 获取全部菜单（平铺，不做 targetUserType 过滤）
+ * <p>
+ * 管理端需要同时看到 STAFF 与 CUSTOMER 的菜单，前端用 buildTree 自行组装树。
  */
 export function getAllMenus() {
   return request<MenuItem[]>({
@@ -22,20 +14,10 @@ export function getAllMenus() {
 }
 
 /**
- * 获取菜单详情
- */
-export function getMenu(id: number) {
-  return request<MenuItem>({
-    url: `/auth/role-permission/menus/${id}`,
-    method: 'get'
-  })
-}
-
-/**
  * 创建菜单
  */
 export function createMenu(data: Partial<MenuItem>) {
-  return request<void>({
+  return request<number>({
     url: '/auth/role-permission/menus',
     method: 'post',
     data
@@ -47,8 +29,9 @@ export function createMenu(data: Partial<MenuItem>) {
  */
 export function updateMenu(id: number, data: Partial<MenuItem>) {
   return request<void>({
-    url: `/auth/role-permission/updateMenu?menuId=${id}`,
+    url: '/auth/role-permission/updateMenu',
     method: 'post',
+    params: { menuId: id },
     data
   })
 }
@@ -58,7 +41,8 @@ export function updateMenu(id: number, data: Partial<MenuItem>) {
  */
 export function deleteMenu(id: number) {
   return request<void>({
-    url: `/auth/role-permission/deleteMenu?menuId=${id}`,
-    method: 'post'
+    url: '/auth/role-permission/deleteMenu',
+    method: 'post',
+    params: { menuId: id }
   })
 }

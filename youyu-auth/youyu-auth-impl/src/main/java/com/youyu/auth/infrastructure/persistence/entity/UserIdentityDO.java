@@ -17,6 +17,8 @@ public class UserIdentityDO extends BaseDO implements Serializable {
 
     @Serial
     private static final long serialVersionUID = 1L;
+    /** 业务用户ID（员工场景下等于 yy_employee.id） */
+    private Long userId;
     /** 用户名 */
     private String username;
     /** 密码 */
@@ -26,6 +28,8 @@ public class UserIdentityDO extends BaseDO implements Serializable {
     /** 是否启用 */
     private Boolean enabled;
     
+    /** @see #userId */
+    public static final String USER_ID = "user_id";
     /** @see #username */
     public static final String USERNAME = "username";
     /** @see #password */

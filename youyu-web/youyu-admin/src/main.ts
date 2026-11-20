@@ -5,7 +5,7 @@ import * as ElementPlusIconsVue from '@element-plus/icons-vue'
 import { createPinia } from 'pinia'
 import router from './router'
 import App from './App.vue'
-import './mock' // 引入 mock 拦截器
+import { permission } from './directives/permission'
 
 const app = createApp(App)
 
@@ -13,6 +13,9 @@ const app = createApp(App)
 for (const [key, component] of Object.entries(ElementPlusIconsVue)) {
   app.component(key, component)
 }
+
+// 按钮级权限指令 v-permission
+app.directive('permission', permission)
 
 app.use(createPinia())
 app.use(router)

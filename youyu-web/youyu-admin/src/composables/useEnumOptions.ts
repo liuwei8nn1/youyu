@@ -1,5 +1,5 @@
 import { ref } from 'vue'
-import { getEnums } from '@/api/enums'
+import { getAuthEnums, getUserEnums } from '@/api/enums'
 import type { EnumOption } from '@/types'
 
 const cache = new Map<string, EnumOption[]>()
@@ -7,24 +7,26 @@ const cache = new Map<string, EnumOption[]>()
 /**
  * 枚举选项缓存
  * <p>
- * 同一枚举在页面间共享一次请求结果；需要刷新时调用 load(true)。
+ * 枚举由服务端按服务划分白名单：auth 侧是 menuType / userType / enableStatus / roleScope，
+ * user 侧只有 enableStatus。同一个 key 在页面间共享一次请求结果。
  */
-export function useEnumOptions(type: string) {
-  const options = ref<EnumOption[]>(cache.get(type) ?? [])
+export function useEnumOptions(type: string, source: 'auth' | 'user' = 'auth') {
+  const cacheKey = `${source}:${type}`
+  const options = ref<EnumOption[]>(cache.get(cacheKey) ?? [])
   const loading = ref(false)
 
   async function load(force = false) {
     if (!type) return
-    if (!force && cache.has(type)) {
-      options.value = cache.get(type)!
+    if (!force && cache.has(cacheKey)) {
+      options.value = cache.get(cacheKey)!
       return
     }
 
     loading.value = true
     try {
-      const res = await getEnums(type)
+      const res = source === 'user' ? await getUserEnums(type) : await getAuthEnums(type)
       const list = res.data?.[type] ?? []
-      cache.set(type, list)
+      cache.set(cacheKey, list)
       options.value = list
     } finally {
       loading.value = false

@@ -15,6 +15,7 @@ import com.youyu.framework.cache.sync.core.CacheSyncPublisher;
 import com.youyu.framework.context.UserType;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
@@ -42,7 +43,11 @@ public class MenuApplicationService {
     private RoleMenuRepository roleMenuRepository;
     @Resource
     private UserRoleRepository userRoleRepository;
+    // @Lazy 断环：本服务被 AuthPermissionInternalController（进程内 AuthFeignClient）反向依赖，
+    // 而切面初始化链 PermissionCheckAspect → AuthServiceClient → 该 Controller 会回指本服务；
+    // 若此处即时注入 CacheSyncPublisher，创建链会经 AOP 初始化回到本服务，构成循环依赖
     @Resource
+    @Lazy
     private CacheSyncPublisher cacheSyncPublisher;
 
     private final Cache<Integer, List<Menu>> menuTreeCache = Caffeine.newBuilder()
@@ -71,13 +76,18 @@ public class MenuApplicationService {
         menu.setRedirect(redirect);
         menu.setCreateTime(LocalDateTime.now());
         menu.setUpdateTime(LocalDateTime.now());
-        return menuRepository.save(menu);
+        Long menuId = menuRepository.save(menu);
+
+        // 菜单树是本地缓存，新增后必须失效，否则最长 10 分钟看不到新菜单
+        menuTreeCache.invalidateAll();
+        publishPermissionCacheCleanAll();
+        return menuId;
     }
 
     @Transactional
     public void updateMenu(Long menuId, String name, String path, String component,
                           String icon, String permissionCode, Integer targetUserType,
-                          Integer visible, Integer sortOrder, String redirect) {
+                          Integer visible, Integer status, Integer sortOrder, String redirect) {
         Menu menu = menuRepository.findById(menuId)
                 .orElseThrow(() -> new IllegalArgumentException("菜单不存在: " + menuId));
 
@@ -89,12 +99,21 @@ public class MenuApplicationService {
         if (targetUserType != null) {
             menu.setTargetUserType(targetUserType);
         }
-        menu.setVisible(visible);
-        menu.setSortOrder(sortOrder);
+        if (visible != null) {
+            menu.setVisible(visible);
+        }
+        if (status != null) {
+            menu.setStatus(status);
+        }
+        if (sortOrder != null) {
+            menu.setSortOrder(sortOrder);
+        }
         menu.setRedirect(redirect);
 
         menuRepository.update(menu);
 
+        // 菜单树是本地缓存，改完不失效会拿旧的 path/status 继续服务
+        menuTreeCache.invalidateAll();
         // 菜单变更影响所有用户，全量清理各业务服务权限缓存
         publishPermissionCacheCleanAll();
     }
@@ -110,6 +129,7 @@ public class MenuApplicationService {
 
         menuRepository.removeById(menuId);
 
+        menuTreeCache.invalidateAll();
         publishPermissionCacheCleanAll();
     }
 
@@ -121,6 +141,12 @@ public class MenuApplicationService {
 
     // ==================== 角色菜单查询 ====================
 
+    /**
+     * 查询角色已关联的菜单（平铺，不建树）
+     * <p>
+     * 调用方只需要勾选态的 id 集合。返回树的话，父节点未勾选的子节点会在建树时被丢掉，
+     * 下次保存又会把这些权限覆盖没。
+     */
     public List<MenuVO> getRoleMenus(Long roleId) {
         List<Long> menuIds = roleMenuRepository.findMenuIdsByRoleId(roleId);
 
@@ -128,12 +154,10 @@ public class MenuApplicationService {
             return Collections.emptyList();
         }
 
-        List<Menu> allMenus = menuRepository.findAllAndOrder();
-        List<Menu> roleMenus = allMenus.stream()
+        return menuRepository.findAllAndOrder().stream()
                 .filter(menu -> menuIds.contains(menu.getId()))
+                .map(MenuConverter.INSTANCE::toVOFlat)
                 .collect(Collectors.toList());
-
-        return buildMenuVOTree(roleMenus, 0L);
     }
 
     public List<MenuVO> getAllMenusForAssignment() {
@@ -176,14 +200,27 @@ public class MenuApplicationService {
             return Collections.emptyList();
         }
 
-        List<String> permissions = userMenus.stream()
-                .filter(menu -> menu.getPermissionCode() != null && !menu.getPermissionCode().isEmpty())
-                .map(MenuVO::getPermissionCode)
-                .distinct()
-                .collect(Collectors.toList());
+        // 菜单树顶层是目录/Layout（permissionCode 为 null），权限码都挂在子节点上，必须递归收集
+        Set<String> permissions = new LinkedHashSet<>();
+        collectPermissionCodes(userMenus, permissions);
 
         log.debug("用户 {} 的权限码数量: {}", userId, permissions.size());
-        return permissions;
+        return new ArrayList<>(permissions);
+    }
+
+    /**
+     * 递归收集菜单树上的权限码
+     */
+    private void collectPermissionCodes(List<MenuVO> menus, Set<String> permissions) {
+        if (CollectionUtils.isEmpty(menus)) {
+            return;
+        }
+        for (MenuVO menu : menus) {
+            if (menu.getPermissionCode() != null && !menu.getPermissionCode().isEmpty()) {
+                permissions.add(menu.getPermissionCode());
+            }
+            collectPermissionCodes(menu.getChildren(), permissions);
+        }
     }
 
     // ==================== 内部方法 ====================
@@ -216,7 +253,9 @@ public class MenuApplicationService {
         for (Menu menu : menuTree) {
             List<Menu> filteredChildren = filterMenuTree(menu.getChildren(), menuIdSet);
 
-            if (menuIdSet.contains(menu.getId()) || !filteredChildren.isEmpty()) {
+            // 查询层已过滤停用菜单，这里再兜一次，避免后续改查询时把停用菜单带进用户权限码
+            boolean enabled = menu.getStatus() == null || menu.getStatus() == 1;
+            if (enabled && (menuIdSet.contains(menu.getId()) || !filteredChildren.isEmpty())) {
                 Menu newMenu = menu.shallowCopy();
                 newMenu.setChildren(filteredChildren);
                 result.add(newMenu);
@@ -236,21 +275,6 @@ public class MenuApplicationService {
                 List<Menu> children = buildMenuTree(allMenus, menu.getId());
                 menu.setChildren(children);
                 result.add(menu);
-            }
-        }
-        return result;
-    }
-
-    private List<MenuVO> buildMenuVOTree(List<Menu> allMenus, Long parentId) {
-        if (CollectionUtils.isEmpty(allMenus)) {
-            return Collections.emptyList();
-        }
-        List<MenuVO> result = new ArrayList<>();
-        for (Menu menu : allMenus) {
-            if (menu.getParentId().equals(parentId)) {
-                MenuVO vo = MenuConverter.INSTANCE.toVO(menu);
-                vo.setChildren(buildMenuVOTree(allMenus, menu.getId()));
-                result.add(vo);
             }
         }
         return result;

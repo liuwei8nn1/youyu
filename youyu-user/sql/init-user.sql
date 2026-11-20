@@ -6,6 +6,7 @@ DROP TABLE IF EXISTS `yy_user_profile`;
 DROP TABLE IF EXISTS `yy_address`;
 DROP TABLE IF EXISTS `yy_customer`;
 DROP TABLE IF EXISTS `yy_employee`;
+DROP TABLE IF EXISTS `yy_sys_post`;
 DROP TABLE IF EXISTS `yy_sys_dept`;
 DROP TABLE IF EXISTS `yy_merchant`;
 
@@ -103,14 +104,14 @@ CREATE TABLE IF NOT EXISTS `yy_customer` (
 -- ============================================
 CREATE TABLE IF NOT EXISTS `yy_employee` (
     `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
-    `identity_id` BIGINT NOT NULL COMMENT '关联user_identity.id（Auth领域主键）',
+    `identity_id` BIGINT DEFAULT NULL COMMENT '关联yy_user_identity.id（Auth领域主键），创建后回填',
     `merchant_id` BIGINT DEFAULT NULL COMMENT '所属商户ID(NULL-平台员工)',
     `owner` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否商户主账号(拥有全部权限且不可删除)',
     `username` VARCHAR(50) NOT NULL COMMENT '用户名',
     `phone` VARCHAR(20) DEFAULT NULL COMMENT '手机号',
     `email` VARCHAR(100) DEFAULT NULL COMMENT '邮箱',
     `dept_id` BIGINT DEFAULT NULL COMMENT '部门ID',
-    `position` VARCHAR(100) DEFAULT NULL COMMENT '职位',
+    `post_id` BIGINT DEFAULT NULL COMMENT '岗位ID',
     `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态: 0-禁用, 1-启用',
     `hire_date` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '入职时间',
     `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -124,7 +125,8 @@ CREATE TABLE IF NOT EXISTS `yy_employee` (
     KEY `idx_merchant_id` (`merchant_id`),
     KEY `idx_phone` (`phone`),
     KEY `idx_email` (`email`),
-    KEY `idx_dept_id` (`dept_id`)
+    KEY `idx_dept_id` (`dept_id`),
+    KEY `idx_post_id` (`post_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='员工表';
 
 
@@ -152,9 +154,36 @@ CREATE TABLE IF NOT EXISTS `yy_sys_dept` (
     KEY `idx_dept_code` (`dept_code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='部门表';
 
+-- ============================================
+-- 岗位表（平台岗位与商户岗位同表，用 merchant_id 区分）
+-- ============================================
+CREATE TABLE IF NOT EXISTS `yy_sys_post` (
+    `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '岗位ID',
+    `merchant_id` BIGINT DEFAULT NULL COMMENT '所属商户ID(NULL=平台岗位)',
+    `post_code` VARCHAR(50) NOT NULL COMMENT '岗位编码',
+    `post_name` VARCHAR(100) NOT NULL COMMENT '岗位名称',
+    `sort_order` INT NOT NULL DEFAULT 0 COMMENT '排序号',
+    `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态: 0-禁用, 1-启用',
+    `remark` VARCHAR(500) DEFAULT NULL COMMENT '备注',
+    `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    `create_by` BIGINT DEFAULT NULL COMMENT '创建人',
+    `update_by` BIGINT DEFAULT NULL COMMENT '更新人',
+    `delete_time` BIGINT NULL DEFAULT NULL COMMENT '逻辑删除时间戳',
+    PRIMARY KEY (`id`),
+    KEY `idx_merchant_post` (`merchant_id`, `post_code`),
+    KEY `idx_post_code` (`post_code`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='岗位表';
+
 -- 初始化平台根部门（merchant_id=NULL 表示平台部门）
 INSERT INTO `yy_sys_dept` (`id`, `merchant_id`, `parent_id`, `dept_name`, `dept_code`, `sort_order`, `status`)
 VALUES (1, NULL, 0, '平台运营中心', 'PLATFORM_ROOT', 1, 1);
+
+-- 平台子部门
+INSERT INTO `yy_sys_dept` (`id`, `merchant_id`, `parent_id`, `dept_name`, `dept_code`, `sort_order`, `status`)
+VALUES
+(5, NULL, 1, '平台研发中心', 'PLATFORM_RD', 1, 1),
+(6, NULL, 1, '平台运营部', 'PLATFORM_OPS', 2, 1);
 
 -- ============================================
 -- 初始化商户（平台上的入驻商家）
@@ -162,6 +191,16 @@ VALUES (1, NULL, 0, '平台运营中心', 'PLATFORM_ROOT', 1, 1);
 INSERT INTO `yy_merchant` (`id`, `merchant_name`, `merchant_code`, `description`, `contact_name`, `contact_phone`, `status`) VALUES
 (1, '星辰数码旗舰店', 'XINGCHEN', '主营数码电子产品', '张三', '13800000010', 1),
 (2, '优品生活馆', 'YOUTPIN', '主营家居生活好物', '李四', '13800000020', 1);
+
+-- 初始化岗位（merchant_id=NULL 为平台岗位，非 NULL 为商户岗位）
+INSERT INTO `yy_sys_post` (`id`, `merchant_id`, `post_code`, `post_name`, `sort_order`, `status`, `remark`) VALUES
+(1, NULL, 'PLATFORM_ADMIN', '平台管理员', 1, 1, '平台最高权限岗位'),
+(2, NULL, 'PLATFORM_OPS', '平台运营', 2, 1, NULL),
+(3, NULL, 'PLATFORM_DEV', '研发工程师', 3, 1, NULL),
+(4, 1, 'STORE_MANAGER', '店长', 1, 1, NULL),
+(5, 1, 'CUSTOMER_SERVICE', '客服专员', 2, 1, NULL),
+(6, 2, 'STORE_MANAGER', '店长', 1, 1, NULL),
+(7, 1, 'MERCHANT_ADMIN', '商户管理员', 3, 1, NULL);
 
 -- 商户 1 的部门
 INSERT INTO `yy_sys_dept` (`id`, `merchant_id`, `parent_id`, `dept_name`, `dept_code`, `sort_order`, `status`) VALUES
@@ -174,19 +213,38 @@ INSERT INTO `yy_sys_dept` (`id`, `merchant_id`, `parent_id`, `dept_name`, `dept_
 
 -- ============================================
 -- 初始化测试数据（与 init-auth.sql 中的 yy_user_identity 对应）
+-- 约束：yy_employee.id = yy_user_identity.user_id（员工业务主键即员工身份的 userId）
+-- 新增员工时后端先落员工拿自增主键，再用它创建身份；种子数据必须遵守同样的对应关系，
+-- 否则 userId 与前人重叠，查角色时会串到别人的数据。
 -- ============================================
 
--- 平台员工 (identity_id=1, user_id=1, merchant_id=NULL)
-INSERT INTO `yy_employee` (`id`, `identity_id`, `merchant_id`, `owner`, `username`, `phone`, `email`, `dept_id`, `position`, `status`) VALUES
-(1, 1, NULL, 0, 'platform_admin', '13800000001', 'admin@platform.com', 1, '平台管理员', 1);
+-- 平台员工 (identity_id=1, user_id=1, merchant_id=NULL, post_id=1 平台管理员)
+INSERT INTO `yy_employee` (`id`, `identity_id`, `merchant_id`, `owner`, `username`, `phone`, `email`, `dept_id`, `post_id`, `status`) VALUES
+(1, 1, NULL, 0, 'platform_admin', '13800000001', 'admin@platform.com', 1, 1, 1);
 
--- 商户 1 主账号 (identity_id=2, user_id=2, merchant_id=1, owner=1)
-INSERT INTO `yy_employee` (`id`, `identity_id`, `merchant_id`, `owner`, `username`, `phone`, `email`, `dept_id`, `position`, `status`) VALUES
-(2, 2, 1, 1, 'merchant_owner', '13800000002', 'owner@xingchen.com', 2, '店长', 1);
+-- 商户 1 主账号 (identity_id=2, user_id=2, merchant_id=1, owner=1, post_id=4 店长)
+INSERT INTO `yy_employee` (`id`, `identity_id`, `merchant_id`, `owner`, `username`, `phone`, `email`, `dept_id`, `post_id`, `status`) VALUES
+(2, 2, 1, 1, 'merchant_owner', '13800000002', 'owner@xingchen.com', 2, 4, 1);
 
--- 商户 2 主账号 (identity_id=4, user_id=4, merchant_id=2, owner=1)
-INSERT INTO `yy_employee` (`id`, `identity_id`, `merchant_id`, `owner`, `username`, `phone`, `email`, `dept_id`, `position`, `status`) VALUES
-(3, 4, 2, 1, 'youpin_owner', '13800000004', 'owner@youpin.com', 4, '店长', 1);
+-- 商户 2 主账号 (identity_id=4, user_id=4, merchant_id=2, owner=1, post_id=6 店长)
+INSERT INTO `yy_employee` (`id`, `identity_id`, `merchant_id`, `owner`, `username`, `phone`, `email`, `dept_id`, `post_id`, `status`) VALUES
+(4, 4, 2, 1, 'youpin_owner', '13800000004', 'owner@youpin.com', 4, 6, 1);
+
+-- 平台运营 (identity_id=5, user_id=5, merchant_id=NULL, post_id=2 平台运营)
+INSERT INTO `yy_employee` (`id`, `identity_id`, `merchant_id`, `owner`, `username`, `phone`, `email`, `dept_id`, `post_id`, `status`) VALUES
+(5, 5, NULL, 0, 'platform_operator', '13800000005', 'operator@platform.com', 6, 2, 1);
+
+-- 平台研发 (identity_id=6, user_id=6, merchant_id=NULL, post_id=3 研发工程师)
+INSERT INTO `yy_employee` (`id`, `identity_id`, `merchant_id`, `owner`, `username`, `phone`, `email`, `dept_id`, `post_id`, `status`) VALUES
+(6, 6, NULL, 0, 'platform_dev', '13800000006', 'dev@platform.com', 5, 3, 1);
+
+-- 商户1管理员 (identity_id=7, user_id=7, merchant_id=1, post_id=7 商户管理员)
+INSERT INTO `yy_employee` (`id`, `identity_id`, `merchant_id`, `owner`, `username`, `phone`, `email`, `dept_id`, `post_id`, `status`) VALUES
+(7, 7, 1, 0, 'merchant_admin', '13800000007', 'admin@xingchen.com', 2, 7, 1);
+
+-- 商户1客服 (identity_id=8, user_id=8, merchant_id=1, post_id=5 客服专员)
+INSERT INTO `yy_employee` (`id`, `identity_id`, `merchant_id`, `owner`, `username`, `phone`, `email`, `dept_id`, `post_id`, `status`) VALUES
+(8, 8, 1, 0, 'merchant_staff', '13800000008', 'staff@xingchen.com', 3, 5, 1);
 
 -- 外部顾客扩展信息 (identity_id=3, user_id=3)
 INSERT INTO `yy_customer` (`id`, `identity_id`, `username`, `phone`, `email`, `status`) VALUES
@@ -197,4 +255,8 @@ INSERT INTO `yy_user_profile` (`id`, `identity_id`, `username`, `nickname`, `ava
 (1, 1, 'platform_admin', '平台管理员', NULL, 'admin@platform.com', '13800000001', 0),
 (2, 2, 'merchant_owner', '星辰数码店长', NULL, 'owner@xingchen.com', '13800000002', 0),
 (3, 3, 'customer01', '顾客01', NULL, 'customer01@example.com', '13800000003', 0),
-(4, 4, 'youpin_owner', '优品店长', NULL, 'owner@youpin.com', '13800000004', 0);
+(4, 4, 'youpin_owner', '优品店长', NULL, 'owner@youpin.com', '13800000004', 0),
+(5, 5, 'platform_operator', '平台运营', NULL, 'operator@platform.com', '13800000005', 0),
+(6, 6, 'platform_dev', '平台研发', NULL, 'dev@platform.com', '13800000006', 0),
+(7, 7, 'merchant_admin', '星辰数码管理员', NULL, 'admin@xingchen.com', '13800000007', 0),
+(8, 8, 'merchant_staff', '星辰数码客服', NULL, 'staff@xingchen.com', '13800000008', 0);

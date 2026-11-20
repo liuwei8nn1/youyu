@@ -22,6 +22,11 @@ public class RoleDO extends LogicDeleteBaseDO {
      * @see UserType
      */
     private Integer userType;
+    /**
+     * 角色作用域
+     * @see com.youyu.common.enums.RoleScope
+     */
+    private Integer scope;
     private Integer status;
     private Integer sortOrder;
 
@@ -30,6 +35,7 @@ public class RoleDO extends LogicDeleteBaseDO {
     public static final String ROLE_NAME = "role_name";
     public static final String DESCRIPTION = "description";
     public static final String USER_TYPE = "user_type";
+    public static final String SCOPE = "scope";
     public static final String STATUS = "status";
     public static final String SORT_ORDER = "sort_order";
 }

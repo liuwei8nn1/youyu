@@ -9,16 +9,20 @@ import com.youyu.auth.domain.repository.UserRoleRepository;
 import com.youyu.auth.infrastructure.persistence.entity.RoleDO;
 import com.youyu.auth.interfaces.converter.RoleConverter;
 import com.youyu.auth.interfaces.vo.RoleVO;
+import com.youyu.common.enums.RoleScope;
 import com.youyu.framework.cache.sync.core.CacheSyncPublisher;
+import com.youyu.framework.context.UserContextHolder;
 import com.youyu.framework.context.UserType;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 /**
@@ -39,15 +43,27 @@ public class RoleApplicationService {
     private RoleMenuRepository roleMenuRepository;
     @Resource
     private UserRoleRepository userRoleRepository;
+    // @Lazy 断环：与 MenuApplicationService 同理，避免经 AOP 初始化链构成循环依赖
     @Resource
+    @Lazy
     private CacheSyncPublisher cacheSyncPublisher;
 
     // ==================== 角色 CRUD ====================
 
     @Transactional
-    public Long createRole(String roleCode, String roleName, String description, Integer userType, Integer sortOrder) {
+    public Long createRole(String roleCode, String roleName, String description,
+                           Integer userType, Integer scope, Integer sortOrder) {
         if (roleRepository.existsByRoleCode(roleCode)) {
             throw new IllegalArgumentException("角色编码已存在: " + roleCode);
+        }
+
+        // 先解析默认作用域，再做越权校验：商户不传 scope 时按商户角色处理，
+        // 若默认成 PLATFORM 再校验会把正常请求误杀（也堵住了传 null 绕过校验建平台角色的口子）
+        Long merchantId = UserContextHolder.getMerchantId();
+        Integer resolvedScope = scope != null ? scope
+                : (merchantId != null ? RoleScope.MERCHANT.getValue() : RoleScope.PLATFORM.getValue());
+        if (merchantId != null && RoleScope.PLATFORM.getValue().equals(resolvedScope)) {
+            throw new IllegalArgumentException("商户不能创建平台角色");
         }
 
         Role role = new Role();
@@ -55,6 +71,7 @@ public class RoleApplicationService {
         role.setRoleName(roleName);
         role.setDescription(description);
         role.setUserType(userType != null ? userType : UserType.STAFF.getValue());
+        role.setScope(resolvedScope);
         role.setStatus(1);
         role.setSortOrder(sortOrder != null ? sortOrder : 0);
         role.setCreateTime(LocalDateTime.now());
@@ -84,8 +101,53 @@ public class RoleApplicationService {
 
     public List<RoleVO> getAllRoles() {
         return roleRepository.listAll().stream()
+                .filter(role -> isVisibleToCurrentUser(role.getScope()))
                 .map(RoleConverter.INSTANCE::toVO)
                 .collect(Collectors.toList());
+    }
+
+    /**
+     * 查询当前调用者可分配的角色
+     * <p>
+     * 平台员工可分配全部角色；商户员工只能分配「商户角色 / 通用角色」，
+     * 且只能是员工类型的角色。
+     */
+    public List<RoleVO> getAssignableRoles() {
+        Long merchantId = UserContextHolder.getMerchantId();
+        return roleRepository.listAll().stream()
+                .filter(role -> Integer.valueOf(1).equals(role.getStatus()))
+                .filter(role -> Objects.equals(UserType.STAFF.getValue(), role.getUserType()))
+                .filter(role -> merchantId == null
+                        ? true
+                        : RoleScope.merchantAssignable().contains(role.getScope()))
+                .map(RoleConverter.INSTANCE::toVO)
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * 校验角色是否可分配给目标用户（防越权）
+     *
+     * @param role 目标角色
+     */
+    public void assertAssignable(Role role) {
+        role.validateActive();
+        if (!Objects.equals(UserType.STAFF.getValue(), role.getUserType())) {
+            throw new IllegalArgumentException("不能给员工分配非员工角色: " + role.getRoleCode());
+        }
+        if (UserContextHolder.getMerchantId() != null
+                && !RoleScope.merchantAssignable().contains(role.getScope())) {
+            throw new IllegalArgumentException("商户不能分配平台角色: " + role.getRoleCode());
+        }
+    }
+
+    /**
+     * 当前调用者可见的角色范围
+     */
+    private boolean isVisibleToCurrentUser(Integer scope) {
+        if (UserContextHolder.getMerchantId() == null) {
+            return true;
+        }
+        return RoleScope.merchantAssignable().contains(scope);
     }
 
     public List<RoleVO> getRolesByUserType(Integer userType) {

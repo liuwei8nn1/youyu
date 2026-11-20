@@ -27,7 +27,38 @@ mvn spring-boot:run -pl youyu-auth/youyu-auth-bootstrap
 
 ## 数据库管理
 
-每个模块独立管理 SQL 脚本，位于 `模块/sql/init-*.sql`。执行顺序：auth → user → product → order → seckill → basics（基础服务表：`init-file.sql`、`init-oper-log.sql`）。
+每个模块独立管理 SQL 脚本，位于 `模块/sql/init-*.sql`。完整顺序、种子账号与清库步骤见 [部署与初始化](../部署文档/部署与初始化.md)。
+
+执行顺序：auth → user → product → order → seckill → basics（`init-file.sql` → `init-oper-log.sql`）；`youyu-ai/sql/init-ai.sql` 可选。
+
+**账号与组织**：8 个种子账号密码均为 `Admin123`（`platform_admin` / `platform_operator` / `platform_dev` / `merchant_owner` / `merchant_admin` / `merchant_staff` / `youpin_owner` / `customer01`）。员工、岗位、部门都在 `youyu-user/sql/init-user.sql`。
+
+> 种子数据必须满足 `yy_employee.id = yy_user_identity.user_id`。新增员工时后端先落员工拿自增主键，再用它建身份；种子若错位，新员工 `userId` 会与既有身份重叠。
+
+## 登录后自检
+
+```http
+# 当前登录者的菜单树与权限码（前端路由、菜单、按钮都靠它俩）
+# 服务端从 JWT 取 userId/userType，不接受前端传别人的 id
+GET /api/auth/role-permission/getUserMenus
+GET /api/auth/role-permission/getMyPermissions
+
+# 枚举元数据：key 小驼峰且大小写敏感，写成 MenuType 会静默返回空
+GET /api/auth/common/enums?types=menuType,userType,enableStatus,roleScope
+GET /api/user/common/enums?types=enableStatus
+
+# 员工 / 岗位 / 部门（分页参数 page / pageSize）
+GET /api/user/employee/list?page=1&pageSize=10
+GET /api/user/post/list?page=1&pageSize=10
+GET /api/user/dept/tree
+
+# 角色与菜单维护（STAFF 身份才可达）
+GET /api/auth/role-permission/roles/page?page=1&pageSize=10
+GET /api/auth/role-permission/assignable
+GET /api/auth/role-permission/menus/all
+```
+
+网关分级：`/api/auth/role-permission/**`、`/api/auth/user-role/**` 要求 STAFF 身份；其余 `/api/auth/**` 与 `/api/user/**` 只需登录，写权限由方法级 `@Permission` 校验。
 
 ## 配置与日志
 
@@ -41,3 +72,8 @@ mvn spring-boot:run -pl youyu-auth/youyu-auth-bootstrap
 - bootstrap 模块打包为可执行 JAR，其他模块为普通 JAR
 - 服务间调用通过 Feign + SDK，禁止直接依赖其他服务的 impl 模块
 - `@Value` 必须设置默认值，否则启动可能失败
+- 枚举接口的 `types` 必须用小驼峰 key（`menuType` / `userType` / `enableStatus` / `roleScope`），`EnumRegistry` 精确匹配，大小写错了不报错但返回空
+- `MerchantScopedRepositoryImpl` 的 `scope()` 已内建在查询方法里，业务侧再手动 `eq(merchant_id)` 属重复过滤
+- 类上写了 `@Permission` 不代表方法生效：只要类里有任一个方法级注解，类级就不再生效，必须逐方法显式标注
+- 角色变更后需清权限缓存，靠 `CacheSyncPublisher.publishCacheClean("auth","permission", userId+":"+userType)`，且必须在事务提交后发
+- 网关路由有两份：`application-dev.yml`（本地）与 `nacos-config/youyu-gateway.yml`（Nacos），改一处必须同步另一处
