@@ -102,7 +102,7 @@ java -Dserver.port=8080 -jar sentinel-dashboard-1.8.6.jar
   "intervalSec": 1,
   "paramItem": {
     "parseStrategy": 2,
-    "fieldName": "X-User-Id"
+    "fieldName": "YY-User-Id"
   }
 }
 ```
@@ -148,7 +148,7 @@ java -Dserver.port=8080 -jar sentinel-dashboard-1.8.6.jar
 
 **选择建议**:
 - 🎯 **IP限流**: 使用 Gateway Flow Rules + `parseStrategy=0`
-- 🎯 **用户ID限流**: 使用 Gateway Flow Rules + `parseStrategy=2` + `fieldName=X-User-Id`
+- 🎯 **用户ID限流**: 使用 Gateway Flow Rules + `parseStrategy=2` + `fieldName=YY-User-Id`
 - 🎯 **系统保护**: 使用 System Rules 设置全局QPS、CPU等阈值
 
 **参数说明**:
@@ -320,7 +320,7 @@ rules.add(new GatewayFlowRule("order-service")
     .setIntervalSec(1)
     .setParamItem(new GatewayParamFlowItem()
         .setParseStrategy(SentinelGatewayConstants.PARAM_PARSE_STRATEGY_HEADER)
-        .setFieldName("X-User-Id")
+        .setFieldName("YY-User-Id")
     ));
 ```
 
@@ -411,17 +411,17 @@ spring:
 1. GatewayLogFilter (生成 TraceId)
 2. JwtFilter (解析 JWT,设置 UserInfo 到 attributes 和 Header)
    ├─ exchange.attributes[JWT_USERINFO] = UserInfo
-   └─ Request Header: X-User-Id = userId
+   └─ Request Header: YY-User-Id = userId
 3. SentinelGatewayFilter (限流检查)
-   └─ 从 Header "X-User-Id" 获取用户ID
+   └─ 从 Header "YY-User-Id" 获取用户ID
 4. PermissionFilter (权限检查)
 5. 路由转发
 ```
 
 **重要说明**:
 - ✅ `fieldName` 必须与 JwtFilter 设置的 Header 名称一致
-- ✅ 当前使用的是 `UserContextUtils.USER_ID_HEADER` (值为 "X-User-Id")
-- ❌ **未登录用户没有 X-User-Id**,不会触发用户ID限流规则
+- ✅ 当前使用的是 `UserContextUtils.USER_ID_HEADER` (值为 "YY-User-Id")
+- ❌ **未登录用户没有 YY-User-Id**,不会触发用户ID限流规则
 - ✅ 未登录用户可以改用 IP 限流或 SmartKeyResolver
 
 **SmartKeyResolver (智能降级)**:
@@ -527,6 +527,6 @@ ab -n 1000 -c 50 http://localhost:9006/api/user/user/list
 **方法3: 简单循环请求**
 ```bash
 for i in {1..100}; do
-  curl -H "X-User-Id: 123" http://localhost:9006/api/user/user/list
+  curl -H "YY-User-Id: 123" http://localhost:9006/api/user/user/list
 done
 ```

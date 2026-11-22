@@ -24,7 +24,7 @@ import org.springframework.web.bind.annotation.RestController;
  * 已迁至 {@code interfaces/controller/internal/UserInternalController}，
  * 路径改为 {@code /internal/user/**}。
  * <p>
- * 为什么内部接口不放这里：Feign 调用不带 {@code X-User-Id}，
+ * 为什么内部接口不放这里：Feign 调用不带 {@code YY-User-Id}，
  * 框架层解析出的 {@code UserInfo} 为 {@code EMPTY}，任何 {@code @Permission}
  * 都会因 fail closed 而 403。隔离靠「网关不路由 {@code /internal/**}」，
  * 不靠权限注解。

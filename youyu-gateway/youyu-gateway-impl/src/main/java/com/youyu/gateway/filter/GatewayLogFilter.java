@@ -117,7 +117,7 @@ public class GatewayLogFilter implements GlobalFilter, Ordered {
 		ServerHttpResponseDecorator decoratedResponse = new ServerHttpResponseDecorator(originalResponse) {
 			@Override
 			public Mono<Void> writeWith(Publisher<? extends DataBuffer> body) {
-				// 在写 body 之前（headers 尚未 commit）设置 Yy-RootTrace-Id 响应头
+				// 在写 body 之前（headers 尚未 commit）设置 YY-RootTrace-Id 响应头
 				// 放在 writeWith 而非 filter 开头的原因：
 				//   NettyRoutingFilter 会把下游响应的 headers 复制到 Gateway response，
 				//   如果我们在 filter 开头 set，可能被 NettyRoutingFilter 的 putAll 覆盖。

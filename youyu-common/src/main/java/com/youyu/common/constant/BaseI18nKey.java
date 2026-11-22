@@ -88,4 +88,13 @@ public class BaseI18nKey {
     /** 您今天的操作次数已超过限制，请明天再来！ */
     public static final String DAILY_REQUEST_TOO_MANY = "request.daily.too.many";
 
+    /** 请求摘要校验失败 */
+    public static final String DIGEST_MISMATCH = "digest.mismatch";
+
+    /** 缺少请求摘要头 */
+    public static final String DIGEST_REQUIRED = "digest.required";
+
+    /** 请求体过大，无法完成摘要校验 */
+    public static final String DIGEST_BODY_TOO_LARGE = "digest.body.too.large";
+
     }

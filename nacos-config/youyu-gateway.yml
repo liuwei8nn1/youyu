@@ -160,3 +160,7 @@ api-sign:
     web-app: ${WEB_APP_SECRET:web-secret-key}
     ios-app: ${IOS_APP_SECRET:ios-secret-key}
   time-window: 60
+  require-request-digest: true    # 带 body 的请求是否必须携带 YY-Digest；GET / 空 body 不受影响（网关不读 body，只验签名）
+  nonce-enabled: true             # nonce 一次性消费（依赖 Redis，防 60s 内原样重放）
+  nonce-type: state-changing      # 消费范围：state-changing（默认，仅 POST/PUT/PATCH/DELETE）/ all（全部）
+  nonce-ttl-seconds: 120          # 建议 >= 2 * time-window

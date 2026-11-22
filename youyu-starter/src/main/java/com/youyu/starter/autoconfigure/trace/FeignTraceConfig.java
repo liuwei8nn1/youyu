@@ -20,7 +20,7 @@ import org.springframework.context.annotation.Configuration;
  * 工作原理：
  * - 当微服务A通过 Feign 调用微服务B时，此拦截器会自动执行
  * - 从 MDC 获取当前完整 TraceId，解析出根 TraceId
- * - 将根 TraceId 添加到 Yy-RootTrace-Id 请求头中
+ * - 将根 TraceId 添加到 YY-RootTrace-Id 请求头中
  * - 下游服务的 GlobalLogFilter 会提取根 TraceId 并生成自己的 SpanId
  */
 @Slf4j

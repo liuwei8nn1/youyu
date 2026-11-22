@@ -19,7 +19,7 @@ import static com.youyu.framework.context.UserInfo.JWT_USERINFO;
  * <p>
  * 使用场景:
  * - 配合 RequestRateLimiter 实现按用户/IP 限流
- * - 解决未登录用户没有 X-User-Id 的问题
+ * - 解决未登录用户没有 YY-User-Id 的问题
  * <p>
  * 配置示例:
  * <pre>

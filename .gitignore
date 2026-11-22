@@ -28,3 +28,5 @@ youyu-gateway/youyu-gateway-bootstrap/logs/webapp.log
 /.m2repo/*
 /youyu-order/youyu-order-bootstrap/logs/*
 /.trae/documents/*
+/.workbuddy/*
+*/logs/*.log

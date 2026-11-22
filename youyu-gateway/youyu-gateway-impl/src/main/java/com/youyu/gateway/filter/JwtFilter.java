@@ -132,8 +132,8 @@ public class JwtFilter implements GlobalFilter, Ordered {
 	 * 构造转发给下游服务的请求
 	 * <p>
 	 * <b>安全要点</b>：必须先无条件移除 {@link UserContextUtils#TRUSTED_HEADERS}
-	 * 中的所有身份 header。客户端可以随意伪造 {@code X-User-Id} /
-	 * {@code X-Merchant-Id} 等 header，若不剥离，下游 {@code UserContextUtils.extract}
+	 * 中的所有身份 header。客户端可以随意伪造 {@code YY-User-Id} /
+	 * {@code YY-Merchant-Id} 等 header，若不剥离，下游 {@code UserContextUtils.extract}
 	 * 会直接信任，等同于任意越权。剥离后再按 Token 内容重新注入，保证可信。
 	 *
 	 * @param request   原始请求

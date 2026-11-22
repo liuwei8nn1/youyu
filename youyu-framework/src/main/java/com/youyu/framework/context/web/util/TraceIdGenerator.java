@@ -9,7 +9,7 @@ import org.jspecify.annotations.*;
  * <p>
  * TraceId 采用 rootTraceId-spanId 格式，与开源链路追踪工具（Zipkin/SkyWalking）一致：
  * <ul>
- *   <li>rootTraceId：全链路唯一标识，由网关首先生成，通过 Yy-RootTrace-Id 请求头传递</li>
+ *   <li>rootTraceId：全链路唯一标识，由网关首先生成，通过 YY-RootTrace-Id 请求头传递</li>
  *   <li>spanId：服务内唯一标识，由每个服务自行生成，拼接到 root 后面</li>
  * </ul>
  * <p>
@@ -19,7 +19,7 @@ import org.jspecify.annotations.*;
  *   <li>完整 rootTraceId-spanId → 精确定位到某个服务的某次请求</li>
  * </ul>
  * <p>
- * Yy-RootTrace-Id 请求头只传递 rootTraceId（不含 spanId），
+ * YY-RootTrace-Id 请求头只传递 rootTraceId（不含 spanId），
  * 每个服务自行生成 spanId 并拼接到 MDC 中用于日志输出。
  */
 public class TraceIdGenerator {
@@ -28,7 +28,7 @@ public class TraceIdGenerator {
     public static final String TRACE_ID = "TraceId";
 
     /** 跨服务传递根 TraceId 的请求头 */
-    public static final String ROOT_TRACE_ID_HEADER = "Yy-RootTrace-Id";
+    public static final String ROOT_TRACE_ID_HEADER = "YY-RootTrace-Id";
 
     /** 根 TraceId 在上下文属性中的 key */
     public static final String ROOT_TRACE_ID = "RootTraceId";
@@ -108,7 +108,7 @@ public class TraceIdGenerator {
     /**
      * 从请求头生成完整 TraceId（rootTraceId-spanId）
      * <p>
-     * 优先从 Yy-RootTrace-Id 请求头获取根 TraceId；如果没有则新生成一个。
+     * 优先从 YY-RootTrace-Id 请求头获取根 TraceId；如果没有则新生成一个。
      * 然后拼接本服务的 spanId。
      *
      * @param request HTTP 请求

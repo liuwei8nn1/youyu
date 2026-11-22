@@ -152,7 +152,7 @@ public class LoginApplicationService {
         }
 
         // 生成 Access Token + Refresh Token
-        // Token 中携带 merchantId / isOwner，网关据此注入 X-Merchant-Id，
+        // Token 中携带 merchantId / isOwner，网关据此注入 YY-Merchant-Id，
         // 下游服务据此强制商户数据边界（平台员工 merchantId 为 null，不受约束）
         UserInfo tokenUserInfo = UserInfo.builder()
                 .sid(userIdentityId)

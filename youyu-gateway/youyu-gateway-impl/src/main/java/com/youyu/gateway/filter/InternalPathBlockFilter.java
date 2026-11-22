@@ -58,7 +58,7 @@ import java.net.URI;
  * 防线看似存在实则完全无效。判断逻辑与执行时机必须同时正确，缺一不可。
  * <p>
  * <b>为什么本层不能省</b>：内部接口按约定不加 {@code @Permission}（Feign 调用不带
- * {@code X-User-Id}，{@code UserInfo} 为 {@code EMPTY}，任何权限校验都会 fail closed 拒绝），
+ * {@code YY-User-Id}，{@code UserInfo} 为 {@code EMPTY}，任何权限校验都会 fail closed 拒绝），
  * 也就是<b>下游服务自身没有任何防线</b>。一旦路由配置漂移，网关这层是最后一道闸。
  * <p>
  * <b>仍不在本类保护范围内</b>：服务端口若直接对外暴露、绕过网关，则完全不受保护 ——

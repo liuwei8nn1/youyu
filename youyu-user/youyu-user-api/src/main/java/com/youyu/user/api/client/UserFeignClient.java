@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.*;
  * 对应 user-service 的内部接口 {@code /internal/user/**}（见
  * {@code com.youyu.user.interfaces.controller.internal.UserInternalController}）。
  * <p>
- * <b>为什么不加 {@code @Permission}</b>：Feign 调用不带 {@code X-User-Id}，下游
+ * <b>为什么不加 {@code @Permission}</b>：Feign 调用不带 {@code YY-User-Id}，下游
  * {@code GlobalLogFilter} 解析出的 {@code UserInfo} 为 {@code EMPTY}，
  * {@code PermissionLevel#isAllowed} 对未登录上下文 fail closed，加了必然 403。
  * 隔离靠「网关不路由 {@code /internal/**}」——配置层默认拒绝，不依赖运行时代码。

@@ -246,7 +246,7 @@ public class ExportResponseBodyAdvice implements ResponseBodyAdvice<Object> {
         // 未登记 provider 时兜底：导出请求下业务走 pageSize=-1 全量查询，
         // controller 返回值即为全量数据快照，包装成静态数据源供后台线程复用写入流程
 
-        // 在请求线程内解析用户身份（网关 X-User-Id 请求头）；
+        // 在请求线程内解析用户身份（网关 YY-User-Id 请求头）；
         // 异步线程中请求对象已被容器回收，不能再读取
         Long userId = UserContextUtils.extractUserId(context.getRequest());
 

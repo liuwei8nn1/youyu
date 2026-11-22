@@ -148,4 +148,38 @@ public interface RedisKeys {
 				+ SEPARATOR + messageId;
 	}
 
+	// ==================== API 签名相关 Key ====================
+
+	String SIGN_PREFIX = "yy:sign";
+
+	/**
+	 * nonce 一次性消费 Key
+	 * yy:sign:nonce:{appId}:{nonce}
+	 * <p>
+	 * 必须带 appId 作用域，否则不同应用的 nonce 会互相顶掉。
+	 */
+	static String calcSignNonceKey(String appId, String nonce) {
+		return SIGN_PREFIX + SEPARATOR + "nonce" + SEPARATOR + appId + SEPARATOR + nonce;
+	}
+
+	// ==================== 防抖相关 Key ====================
+
+	String ANTI_SHAKE_PREFIX = "yy:antishake";
+
+	/**
+	 * 防抖 Key
+	 * yy:antishake:{app}:{prefix}:{identity}:{suffix}
+	 * <p>
+	 * 带应用名作用域，避免多个服务共用 Redis 时同前缀互相干扰。
+	 *
+	 * @param app      应用名（spring.application.name）
+	 * @param prefix   业务前缀，如 order:create
+	 * @param identity 身份片段，如 u123456 / anon
+	 * @param suffix   参数片段（SpEL 结果或自动生成的 hash）
+	 */
+	static String calcAntiShakeKey(String app, String prefix, String identity, String suffix) {
+		return ANTI_SHAKE_PREFIX + SEPARATOR + app + SEPARATOR + prefix
+				+ SEPARATOR + identity + SEPARATOR + suffix;
+	}
+
 }

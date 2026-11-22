@@ -210,12 +210,19 @@ spring:
 jwt:
   secret: ${JWT_SECRET:this-is-a-secure-jwt-secret-key-for-testing-purpose}
 
-# API 签名验证配置（开发环境默认关闭）
+# API 签名验证配置（本地开启，方便端到端验证；上线前按环境通过 Nacos 覆盖）
 api-sign:
-  enabled: false
+  enabled: true
   secrets:
-    web-app: dev-secret-key
+    web-app: web-secret-key
   time-window: 60
+  # 请求体完整性：带 body 的请求是否必须携带 YY-Digest（GET / 空 body 不受影响；复核由下游 RequestDigestFilter 执行）
+  require-request-digest: true
+  # nonce 一次性消费（Redis SETNX），TTL 需 ≥ 2 × time-window
+  nonce-enabled: true
+  # nonce 消费范围：state-changing（默认，仅 POST/PUT/PATCH/DELETE）/ all（全部方法）
+  nonce-type: state-changing
+  nonce-ttl-seconds: 120
 
 # 日志配置（开发环境详细日志）
 logging:

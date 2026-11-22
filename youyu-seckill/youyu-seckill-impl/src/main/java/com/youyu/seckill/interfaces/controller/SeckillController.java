@@ -5,6 +5,7 @@ import com.alibaba.csp.sentinel.slots.block.BlockException;
 import com.youyu.auth.api.model.Permission;
 import com.youyu.common.model.Result;
 import com.youyu.common.i18n.I18N;
+import com.youyu.framework.context.UserContextUtils;
 import com.youyu.seckill.application.dto.SeckillOrderResponse;
 import com.youyu.seckill.application.service.SeckillActivityApplicationService;
 import com.youyu.seckill.application.service.SeckillOrderApplicationService;
@@ -128,7 +129,7 @@ public class SeckillController {
     @PostMapping("/{productId}")
     @SentinelResource(value = "seckill", blockHandler = "seckillBlockHandler")
     public Result<SeckillOrderResponse> seckill(@PathVariable Long productId,
-                                                @RequestHeader("X-User-Id") String userId,
+                                                @RequestHeader(UserContextUtils.USER_ID_HEADER) String userId,
                                                 @RequestParam(value = "quantity", defaultValue = "1") Integer quantity) {
         try {
             // todo 报错国际化

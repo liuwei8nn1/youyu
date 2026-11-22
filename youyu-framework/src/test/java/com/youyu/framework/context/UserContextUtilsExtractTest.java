@@ -18,18 +18,18 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <p>
  * 网关 {@code JwtFilter} 只在值非 null 时才写 header，而 {@code extract()} 解析可选头时
  * 用的 {@code NumberUtil.getLong(Object)} 内部是 {@code value.toString()}，传 null 直接 NPE。
- * 于是<b>顾客</b>和<b>平台员工</b>（都没有 {@code X-Merchant-Id}）必 NPE，
+ * 于是<b>顾客</b>和<b>平台员工</b>（都没有 {@code YY-Merchant-Id}）必 NPE，
  * {@code GlobalLogFilter} 在请求最前面调它，直接变 500。
  * <p>
- * 只有商户员工能过，是因为 Feign 内部调用不带 {@code X-User-Id} 会在缺 userId 那步
+ * 只有商户员工能过，是因为 Feign 内部调用不带 {@code YY-User-Id} 会在缺 userId 那步
  * early return，走不到出问题的几行 —— 用商户账号开发时测不出来。
  */
 class UserContextUtilsExtractTest {
 
     @Test
-    @DisplayName("只有 X-User-Id 时其余字段为 null，不能抛 NPE（顾客 / 平台员工的真实形态）")
+    @DisplayName("只有 YY-User-Id 时其余字段为 null，不能抛 NPE（顾客 / 平台员工的真实形态）")
     void missingOptionalHeadersShouldYieldNullNotThrow() {
-        // 顾客登录后经网关转发：只有 userId 一定在，X-Merchant-Id 一定不在
+        // 顾客登录后经网关转发：只有 userId 一定在，YY-Merchant-Id 一定不在
         final HttpServletRequest request = request(Map.of(
                 UserContextUtils.USER_ID_HEADER, "1001"));
 
@@ -102,7 +102,7 @@ class UserContextUtilsExtractTest {
     }
 
     @Test
-    @DisplayName("缺 X-User-Id 直接返回 EMPTY，不去解析其它 header")
+    @DisplayName("缺 YY-User-Id 直接返回 EMPTY，不去解析其它 header")
     void missingUserIdReturnsEmptyWithoutParsing() {
         // Feign 内部调用就是这个形态：什么都不带
         final UserInfo userInfo = UserContextUtils.extract(request(Map.of()));

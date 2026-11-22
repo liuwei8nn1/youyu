@@ -13,6 +13,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.EnableAspectJAutoProxy;
+import org.springframework.core.env.Environment;
 import org.springframework.data.redis.core.StringRedisTemplate;
 
 /**
@@ -22,12 +23,14 @@ import org.springframework.data.redis.core.StringRedisTemplate;
  * <pre>{@code
  * app:
  *   anti-shake:
- *     cache-type: LOCAL  # DEFAULT | LOCAL | REDIS
+ *     cache-type: REDIS       # DEFAULT | LOCAL | REDIS
+ *     local-max-size: 100000  # LOCAL 模式的内存保护上限
  * }</pre>
+ * 集群部署必须使用 REDIS；LOCAL 只在单实例或按用户粘性路由时可用。
  */
 @Data
 @Configuration
-@EnableAspectJAutoProxy
+@EnableAspectJAutoProxy(proxyTargetClass = true)
 @ConfigurationProperties(prefix = "app.anti-shake")
 public class AntiShakeAutoConfiguration {
     
@@ -38,6 +41,11 @@ public class AntiShakeAutoConfiguration {
      * - REDIS：使用 Redis 分布式缓存
      */
     private CacheType cacheType = CacheType.LOCAL;
+
+    /**
+     * LOCAL 模式的内存保护上限，正常流量下不会触发淘汰
+     */
+    private long localMaxSize = CaffeineAntiShakeCache.DEFAULT_MAX_SIZE;
     
     /**
      * 创建 Caffeine 防抖缓存 Bean
@@ -45,7 +53,7 @@ public class AntiShakeAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean(CaffeineAntiShakeCache.class)
     public CaffeineAntiShakeCache caffeineAntiShakeCache() {
-        return new CaffeineAntiShakeCache();
+        return new CaffeineAntiShakeCache(localMaxSize);
     }
     
     /**
@@ -87,7 +95,9 @@ public class AntiShakeAutoConfiguration {
     public AntiShakeAspect antiShakeAspect(
             @Qualifier("caffeineAntiShakeCache") CaffeineAntiShakeCache caffeineAntiShakeCache,
             @Qualifier("redisAntiShakeCache") RedisAntiShakeCache redisAntiShakeCache,
-            @Qualifier("defaultAntiShakeCache") AntiShakeCache defaultAntiShakeCache) {
-        return new AntiShakeAspect(caffeineAntiShakeCache, redisAntiShakeCache, defaultAntiShakeCache);
+            @Qualifier("defaultAntiShakeCache") AntiShakeCache defaultAntiShakeCache,
+            Environment environment) {
+        String appName = environment.getProperty("spring.application.name", "app");
+        return new AntiShakeAspect(caffeineAntiShakeCache, redisAntiShakeCache, defaultAntiShakeCache, appName);
     }
 }

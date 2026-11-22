@@ -34,7 +34,7 @@ import org.springframework.web.bind.annotation.RestController;
  * {@code Path=/api/user/**} + {@code StripPrefix=2} 会把 {@code /api/user/internal/xxx}
  * 还原成 {@code /internal/xxx}，所以谓词必须显式声明，守卫才会校验。
  * <p>
- * <b>为什么不能加 {@code @Permission}</b>：Feign 调用不带 {@code X-User-Id}，
+ * <b>为什么不能加 {@code @Permission}</b>：Feign 调用不带 {@code YY-User-Id}，
  * 下游 {@code GlobalLogFilter} 解析出的 {@code UserInfo} 是 {@code EMPTY}，
  * {@code PermissionLevel#isAllowed} 对未登录上下文 fail closed，加了必然 403。
  * <p>

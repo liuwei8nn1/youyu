@@ -4,6 +4,8 @@ com.youyu.starter.autoconfigure.base.BaseAutoConfiguration
 com.youyu.starter.autoconfigure.web.WebAutoConfiguration
 # IP 限流自动配置 (默认关闭,需手动启用)
 com.youyu.starter.autoconfigure.security.IpRateLimitAutoConfiguration
+# 请求体内容摘要校验自动配置 (默认开启)
+com.youyu.starter.autoconfigure.security.RequestDigestAutoConfiguration
 # 数据层自动配置
 com.youyu.starter.autoconfigure.data.DataAutoConfiguration
 # ID 生成器自动配置

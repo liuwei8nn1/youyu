@@ -135,7 +135,7 @@ public class GatewaySentinelConfig {
      * 限流维度说明:
      * 1. 路由级别限流: resource=路由ID, 不设置 paramItem
      * 2. IP 级别限流: resource=路由ID, paramItem.parseStrategy=0 (CLIENT_IP)
-     * 3. 用户ID 限流: resource=路由ID, paramItem.parseStrategy=2 (HEADER), fieldName=X-User-Id
+     * 3. 用户ID 限流: resource=路由ID, paramItem.parseStrategy=2 (HEADER), fieldName=YY-User-Id
      * <p>
      * 完整的默认规则请参考: sentinel-default-rules/gateway-flow-rules.json
      */
@@ -181,7 +181,7 @@ public class GatewaySentinelConfig {
         // ========================================
         // parseStrategy=2 表示从 Header 获取参数
         // fieldName 指定 Header 名称 (由 JwtFilter 设置)
-        // 注意: 未登录用户没有 X-User-Id,不会触发此限流规则
+        // 注意: 未登录用户没有 YY-User-Id,不会触发此限流规则
             
         // 订单服务: 单用户每秒最多 5 次
         rules.add(new GatewayFlowRule("order-service")
