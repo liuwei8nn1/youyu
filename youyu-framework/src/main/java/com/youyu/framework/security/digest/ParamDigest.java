@@ -61,7 +61,7 @@ public final class ParamDigest {
         StringBuilder canonical = new StringBuilder();
         for (String key : keys) {
             String[] values = params.get(key);
-            List<String> sortedValues = new ArrayList<>();
+            List<String> sortedValues = new ArrayList<>(values == null ? 1 : values.length);
             if (values != null) {
                 for (String value : values) {
                     sortedValues.add(value == null ? "" : value);

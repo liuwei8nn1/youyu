@@ -11,6 +11,7 @@ import java.util.Map;
 import com.youyu.common.constant.BaseI18nKey;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.model.Result;
+import com.youyu.common.util.CollectionUtil;
 import com.youyu.common.util.JsonUtil;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -46,8 +47,15 @@ public class RequestDigestFilter extends OncePerRequestFilter {
 
     private final RequestDigestProperties properties;
 
+    /** 预转小写、过滤空白的跳过 Content-Type 前缀，避免每个请求重复 toLowerCase */
+    private final List<String> skipContentTypesLower;
+
     public RequestDigestFilter(RequestDigestProperties properties) {
         this.properties = properties;
+        this.skipContentTypesLower = CollectionUtil.filterAndMap(
+                properties.getSkipContentTypes(),
+                p -> p != null && !p.isBlank(),
+                p -> p.toLowerCase(Locale.ROOT));
     }
 
     @Override
@@ -200,11 +208,10 @@ public class RequestDigestFilter extends OncePerRequestFilter {
                 }
             }
         }
-        List<String> skipContentTypes = properties.getSkipContentTypes();
-        if (contentType != null && skipContentTypes != null) {
-            for (String prefix : skipContentTypes) {
-                if (prefix != null && !prefix.isBlank()
-                        && contentType.toLowerCase(Locale.ROOT).startsWith(prefix.toLowerCase(Locale.ROOT))) {
+        if (contentType != null && !skipContentTypesLower.isEmpty()) {
+            String contentTypeLower = contentType.toLowerCase(Locale.ROOT);
+            for (String prefix : skipContentTypesLower) {
+                if (contentTypeLower.startsWith(prefix)) {
                     return true;
                 }
             }

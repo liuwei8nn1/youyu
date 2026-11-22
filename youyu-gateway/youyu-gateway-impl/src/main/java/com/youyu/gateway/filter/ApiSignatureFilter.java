@@ -84,8 +84,12 @@ public class ApiSignatureFilter implements GlobalFilter, Ordered {
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
         // 如果未开启验签，直接放行；是否校验完全由 api-sign.enabled 配置控制
-        if (!apiSignProperties.isEnabled()
-                || apiSignProperties.getSecrets().isEmpty()) {
+        if (!apiSignProperties.isEnabled()) {
+            return chain.filter(exchange);
+        }
+        // 已开启验签但未配置任何密钥时实际不会校验，给出显式告警，避免「开了验签却静默失效」
+        if (apiSignProperties.getSecrets().isEmpty()) {
+            log.warn("api-sign.enabled=true 但未配置 secrets，验签实际未生效，所有请求直接放行");
             return chain.filter(exchange);
         }
 
@@ -116,6 +120,11 @@ public class ApiSignatureFilter implements GlobalFilter, Ordered {
             return writeErrorResponse(exchange, HttpStatus.BAD_REQUEST, "Missing signature headers");
         }
 
+        // nonce 只允许安全字符，避免拼进 Redis Key 时被注入；先于时间戳校验，非法 nonce 不必再解析时间戳
+        if (!NONCE_PATTERN.matcher(nonce).matches()) {
+            return writeErrorResponse(exchange, HttpStatus.BAD_REQUEST, "Invalid nonce format");
+        }
+
         // 时间戳校验（防重放）
         try {
             long requestTime = Long.parseLong(timestamp);
@@ -131,11 +140,6 @@ public class ApiSignatureFilter implements GlobalFilter, Ordered {
         if (apiSignProperties.isRequireRequestDigest() && hasRequestBody(request)
                 && !StringUtils.hasText(digest)) {
             return writeErrorResponse(exchange, HttpStatus.UNAUTHORIZED, "Missing body digest");
-        }
-
-        // nonce 只允许安全字符，避免拼进 Redis Key 时被注入
-        if (!NONCE_PATTERN.matcher(nonce).matches()) {
-            return writeErrorResponse(exchange, HttpStatus.BAD_REQUEST, "Invalid nonce format");
         }
 
         // 签名校验：请求行 + 查询串 + 摘要头全部纳入，网关不读取请求体
