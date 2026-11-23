@@ -10,10 +10,28 @@ import com.alibaba.fastjson2.filter.Filter;
  * 基于 FastJSON2 的 JSON 工具类
  * 
  * 集中管理 JSON 处理逻辑，便于未来如果 FastJSON2 出现严重 bug 时快速替换
- * 
+ *
+ * <p><b>安全约定（反序列化漏洞封堵）</b>：fastjson2 的 {@code autoType}（即 JSON 里的
+ * {@code @type} 字段指定任意类并实例化）是 Java 里危害最大的反序列化攻击面。
+ * 本工具类在静态初始化块中把 autoType 白名单收窄到 {@code com.youyu.**}，
+ * 业务一律通过 {@link #fromJson(String, Class)} / {@link #fromJson(String, TypeReference)}
+ * 等<b>显式类型</b>方法反序列化；严禁使用裸 {@code JSON.parseObject(json, Object.class)}
+ * 或手动开启 {@code SupportAutoType} 去反序列化不可信输入。
+ *
  * @author demo
  */
 public abstract class JsonUtil {
+
+    /** autoType 白名单前缀：仅允许反序列化本项目自己的类 */
+    private static final String AUTO_TYPE_ACCEPT_PREFIX = "com.youyu.";
+
+    static {
+        // 收窄 autoType 白名单：默认拒绝一切 @type 指定的类，仅放行 com.youyu 包下的类，
+        // 从根上封死 fastjson2 利用 @type 实例化恶意类（如 JdbcRowSetImpl、TemplatesImpl 等）的 RCE 链。
+        // 正常业务走显式类型反序列化，不依赖 autoType；此白名单只是"万一误开 autoType"时的兜底。
+        // fastjson2 的 addAutoTypeAccept 支持包名前缀（以 . 结尾匹配子包）。
+        JSONFactory.getDefaultObjectReaderProvider().addAutoTypeAccept(AUTO_TYPE_ACCEPT_PREFIX);
+    }
 
     /**
      * 将对象序列化为 JSON 字符串

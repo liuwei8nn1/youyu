@@ -10,7 +10,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.*;
 
 import com.alibaba.fastjson2.JSON;
-import com.alibaba.fastjson2.JSONReader;
 import com.youyu.common.util.CollectionUtil;
 import com.youyu.common.model.Result;
 import com.github.benmanes.caffeine.cache.Cache;
@@ -492,10 +491,14 @@ public abstract class RedisUtil {
 
 	/**
 	 * 当使用 StringRedisTemplate 读取使用 RedisTemplate 保存的字符串时，需要再次反序列化，才能拿到最终的字符串
+	 * <p>
+	 * 这里只是把一个 JSON 字符串字面量（形如 {@code "xxx"}）还原成原始字符串，目标是 String 类型，
+	 * 因此用 {@code JSON.parseObject(str, String.class)} 即可，<b>绝不能开启 autoType</b>。
+	 * 否则等于为 fastjson2 反序列化漏洞（@type 任意类实例化）打开入口。
 	 */
 	public static String deserializeCompat(String str) {
 		if (str != null && str.startsWith("\"")) {
-			return (String) JSON.parse(str, JSONReader.Feature.SupportAutoType);
+			return JSON.parseObject(str, String.class);
 		}
 		return str;
 	}

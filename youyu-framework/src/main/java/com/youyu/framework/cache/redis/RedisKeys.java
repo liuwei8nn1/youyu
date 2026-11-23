@@ -182,4 +182,25 @@ public interface RedisKeys {
 				+ SEPARATOR + identity + SEPARATOR + suffix;
 	}
 
+	// ==================== 幂等相关 Key ====================
+
+	String IDEMPOTENT_PREFIX = "yy:idempotent";
+
+	/**
+	 * 幂等 token Key
+	 * yy:idempotent:token:{app}:{scene}:{userId}:{token}
+	 * <p>
+	 * 带 app + scene + userId 三重作用域：不同服务、不同场景、不同用户的 token 相互隔离，
+	 * 防止 A 用户的 token 被 B 用户用、下单的 token 被拿去支付、多服务共用 Redis 时 scene 撞名。
+	 *
+	 * @param app    服务名（spring.application.name，如 youyu-order）
+	 * @param scene  幂等场景标识（如 order:create）
+	 * @param userId 登录用户 ID
+	 * @param token  一次性 token 值
+	 */
+	static String calcIdempotentTokenKey(String app, String scene, long userId, String token) {
+		return IDEMPOTENT_PREFIX + SEPARATOR + "token" + SEPARATOR + app
+				+ SEPARATOR + scene + SEPARATOR + userId + SEPARATOR + token;
+	}
+
 }

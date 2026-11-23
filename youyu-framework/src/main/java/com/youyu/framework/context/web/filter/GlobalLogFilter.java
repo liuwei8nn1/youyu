@@ -5,6 +5,7 @@ import java.util.*;
 import java.util.concurrent.ThreadLocalRandom;
 
 import com.alibaba.fastjson2.JSONObject;
+import com.youyu.common.util.SensitiveDataUtil;
 import com.youyu.framework.context.*;
 import com.youyu.framework.context.web.util.*;
 import com.youyu.framework.logging.rest.Logs;
@@ -43,6 +44,10 @@ public class GlobalLogFilter implements Filter {
 	/** 是否记录请求体 */
 	@Value("${logging.request.body.enabled:false}")
 	protected boolean bodyEnabled;
+
+	/** 是否对请求体/请求头做敏感字段脱敏（脱敏是纯 CPU 开销，测试环境可关） */
+	@Value("${logging.request.mask-enabled:true}")
+	protected boolean maskEnabled;
 
 	/** 慢请求阈值（毫秒），超过此值的请求即使未命中采样也会强制记录 */
 	@Value("${logging.request.slow-threshold-ms:1000}")
@@ -115,6 +120,50 @@ public class GlobalLogFilter implements Filter {
 	}
 
 	/**
+	 * 对请求体字符串做敏感字段脱敏（JSON 形如 {@code "password":"xxx"}）。
+	 * <p>
+	 * 按字段名匹配常见敏感字段，值统一替换为 ******。仅在 {@code maskEnabled} 开启时生效。
+	 */
+	private String maskBody(String body) {
+		if (!maskEnabled || body == null || body.isEmpty()) {
+			return body;
+		}
+		// 匹配 JSON 中敏感字段的 "key":"value"（兼容有无空格、value 为字符串）
+		String masked = body;
+		for (String field : SENSITIVE_FIELDS) {
+			masked = masked.replaceAll(
+					"(?i)(\"" + field + "\"\\s*:\\s*)\"[^\"]*\"",
+					"$1\"******\"");
+		}
+		return masked;
+	}
+
+	/**
+	 * 对 query string 做敏感字段脱敏（形如 {@code token=xxx&a=1}）。
+	 * <p>
+	 * query 参数也常携带 token/secret 等敏感值，与 body 一样不能明文进日志。
+	 */
+	private String maskQuery(String query) {
+		if (!maskEnabled || query == null || query.isEmpty()) {
+			return query;
+		}
+		String masked = query;
+		for (String field : SENSITIVE_FIELDS) {
+			masked = masked.replaceAll(
+					"(?i)(^|[?&])(" + field + ")=([^&]*)",
+					"$1$2=******");
+		}
+		return masked;
+	}
+
+	/** 常见的敏感字段名（大小写不敏感匹配） */
+	private static final String[] SENSITIVE_FIELDS = {
+			"password", "pwd", "passwd", "oldPassword", "newPassword",
+			"token", "accessToken", "refreshToken", "secret", "appSecret",
+			"idCard", "idCardNo", "bankCard", "cardNo", "cvv", "cvc"
+	};
+
+	/**
 	 * 记录请求日志
 	 */
 	private void logRequest(UserInfo userInfo, HttpServletRequest request, HttpServletResponse response, String uri, long startTime, long useTimeMs, Logs.LogContext context, String fullTraceId) {
@@ -158,9 +207,9 @@ public class GlobalLogFilter implements Filter {
 		if (requestBody != null) {
 			String queryString = request.getQueryString();
 			if (!StringUtils.isEmpty(queryString)) {
-				return "[Query]\n" + queryString + "\n\n[Body]\n" + requestBody;
+				return "[Query]\n" + maskQuery(queryString) + "\n\n[Body]\n" + maskBody(requestBody);
 			}
-			return requestBody;
+			return maskBody(requestBody);
 		}
 
 		Map<String, String[]> paramMap = request.getParameterMap();
@@ -204,10 +253,34 @@ public class GlobalLogFilter implements Filter {
 				continue;
 			}
 
-			headersJson.put(name, request.getHeader(name));
+			String value = request.getHeader(name);
+			// 敏感头脱敏：Authorization/Cookie 及 token/secret 等敏感头绝不进日志
+			if (isSensitiveHeader(name)) {
+				value = SensitiveDataUtil.secret(value);
+			}
+			headersJson.put(name, value);
 		}
 
 		return headersJson;
+	}
+
+	/**
+	 * 判断请求头是否承载敏感信息，需要脱敏。
+	 * <p>
+	 * Authorization/Cookie 固定脱敏；其余头按敏感字段名（token、secret、password 等）模糊匹配，
+	 * 覆盖 X-Access-Token、X-App-Secret 这类自定义敏感头。
+	 */
+	private boolean isSensitiveHeader(String name) {
+		if ("authorization".equalsIgnoreCase(name) || "cookie".equalsIgnoreCase(name)) {
+			return true;
+		}
+		String lower = name.toLowerCase(Locale.ROOT);
+		for (String field : SENSITIVE_FIELDS) {
+			if (lower.contains(field.toLowerCase(Locale.ROOT))) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

@@ -17,6 +17,11 @@
 const APP_ID = (import.meta.env.VITE_APP_SIGN_APP_ID as string | undefined) || 'web-app'
 const APP_SECRET = (import.meta.env.VITE_APP_SIGN_SECRET as string | undefined) || 'web-secret-key'
 
+/** 获取签名/加密共用的 appSecret（供响应解密使用） */
+export function getAppSecret(): string {
+  return APP_SECRET
+}
+
 const textEncoder = new TextEncoder()
 
 /**

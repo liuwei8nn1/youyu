@@ -61,6 +61,27 @@ public class LoginApplicationService {
 
     private final LoginPolicyDomainService loginPolicyDomainService = new LoginPolicyDomainService();
 
+    /** 登录失败次数阈值，达到后临时锁定账号 */
+    @org.springframework.beans.factory.annotation.Value("${auth.login-fail.max-attempts:5}")
+    private int maxLoginFailAttempts;
+
+    /** 登录失败计数窗口（秒），窗口内连续失败才累加 */
+    @org.springframework.beans.factory.annotation.Value("${auth.login-fail.window-seconds:300}")
+    private long loginFailWindowSeconds;
+
+    /** 账号临时锁定时长（秒） */
+    @org.springframework.beans.factory.annotation.Value("${auth.login-fail.lock-seconds:900}")
+    private long loginFailLockSeconds;
+
+    /**
+     * IP 维度失败阈值放大倍数。
+     * <p>
+     * IP 维度只统计「用户不存在」这类拿不到账号标识的失败，同一出口 IP（公司/NAT）下
+     * 多用户共享，故阈值比账号维度更宽松以降低误伤；任何一次成功登录都会清零，误伤概率已很低。
+     */
+    @org.springframework.beans.factory.annotation.Value("${auth.login-fail.ip-attempts-multiplier:2}")
+    private int ipAttemptsMultiplier;
+
     /**
      * 用户登录
      *
@@ -75,7 +96,7 @@ public class LoginApplicationService {
                 request.getLoginType(), maskCredential(request.getCredential()), request.getDeviceUniqueId());
 
         // 根据登录类型查询用户信息（调用 user ）
-        UserLoginInfo userInfo = queryUserByLoginType(request);
+        UserLoginInfo userInfo = queryUserByLoginType(request, ip);
         String username = userInfo.getUsername();
 
         // 获取用户类型（从请求中获取，如果未提供则默认为普通用户）
@@ -97,9 +118,16 @@ public class LoginApplicationService {
             throw new RuntimeException("用户已被禁用");
         }
 
+        // 防暴力破解：密码校验前先检查账号是否临时锁定
+        if (authRedisService.isAccountLocked(userIdentityId, userType)) {
+            throw new RuntimeException("登录失败次数过多，账号已临时锁定，请稍后再试");
+        }
+
         // 验证密码（仅用户名登录需要）
         if ("USERNAME".equals(request.getLoginType())) {
             if (!userIdentity.verifyPassword(request.getPassword(), userIdentity.getPassword())) {
+                // 密码错误：失败计数 +1，达到阈值锁定账号
+                recordLoginFailure(userIdentityId, userType);
                 throw new RuntimeException("用户名或密码错误");
             }
         }
@@ -167,6 +195,10 @@ public class LoginApplicationService {
         String accessToken = jwtTokenProvider.generateAccessToken(tokenUserInfo);
         String refreshToken = jwtTokenProvider.generateRefreshToken(tokenUserInfo);
 
+        // 登录成功：清空失败计数（账号维度 + IP 维度）
+        authRedisService.resetLoginFail(userIdentityId, userType);
+        authRedisService.resetLoginFailByIp(ip);
+
         log.info("用户登录成功，userId: {}, userType: {}, merchantId: {}, isOwner: {}, deviceUniqueId: {}, deviceId: {}",
                 userId, userType, userInfo.getMerchantId(), userInfo.getOwner(),
                 request.getDeviceUniqueId(), deviceId);
@@ -200,21 +232,32 @@ public class LoginApplicationService {
 
     /**
      * 根据登录类型查询用户信息
+     * <p>
+     * 用户不存在时按 IP 记录失败计数（此时拿不到账号标识，只能依赖 IP 防高频探测）。
+     * 响应文案与"密码错误"完全一致，杜绝通过提示判断账号是否存在。
      */
-    private UserLoginInfo queryUserByLoginType(LoginRequest request) {
+    private UserLoginInfo queryUserByLoginType(LoginRequest request, String ip) {
         String loginType = request.getLoginType();
         String credential = request.getCredential();
         Integer userType = request.getUserType() != null ? request.getUserType() : 1; // 默认 user
 
-        return switch (loginType) {
-            case "USERNAME" -> I18N.assertNotNull(userServiceAdapter.findByUsername(credential, userType).orElse(null),
-                    BaseI18nKey.COMMON_NOT_FOUND);
-            case "PHONE" -> I18N.assertNotNull(userServiceAdapter.findByPhone(credential, userType).orElse(null),
-                    BaseI18nKey.COMMON_NOT_FOUND);
-            case "EMAIL" -> I18N.assertNotNull(userServiceAdapter.findByEmail(credential, userType).orElse(null),
-                    BaseI18nKey.COMMON_NOT_FOUND);
+        UserLoginInfo userInfo = switch (loginType) {
+            case "USERNAME" -> userServiceAdapter.findByUsername(credential, userType).orElse(null);
+            case "PHONE" -> userServiceAdapter.findByPhone(credential, userType).orElse(null);
+            case "EMAIL" -> userServiceAdapter.findByEmail(credential, userType).orElse(null);
             default -> throw new IllegalArgumentException(I18N.msg(BaseI18nKey.COMMON_INVALID_PARAM));
         };
+
+        if (userInfo == null) {
+            // 用户不存在：与"密码错误"返回完全一致的文案，消除用户名枚举信号。
+            // IP 维度只做冷却计数（达到阈值后暂停累加），不在入口硬拦截，
+            // 避免误伤同一出口 IP（NAT/公司）下的合法账号登录。
+            if (!authRedisService.isIpLocked(ip)) {
+                recordLoginFailureByIp(ip);
+            }
+            throw new RuntimeException("用户名或密码错误");
+        }
+        return userInfo;
     }
 
     /**
@@ -225,6 +268,37 @@ public class LoginApplicationService {
             return "***";
         }
         return credential.charAt(0) + "***" + credential.charAt(credential.length() - 1);
+    }
+
+    /**
+     * 记录一次登录失败：计数 +1，达到阈值则临时锁定账号
+     */
+    private void recordLoginFailure(Long identityId, Integer userType) {
+        long attempts = authRedisService.incrLoginFail(identityId, userType, loginFailWindowSeconds);
+        if (attempts >= maxLoginFailAttempts) {
+            authRedisService.lockAccount(identityId, userType, loginFailLockSeconds);
+            log.warn("账号登录失败次数过多，已临时锁定: identityId={}, userType={}, attempts={}",
+                    identityId, userType, attempts);
+        }
+    }
+
+    /**
+     * 记录一次「用户不存在」失败（按 IP 维度）：计数 +1，达到阈值则进入 IP 冷却。
+     * <p>
+     * 阈值使用账号阈值的 {@code ipAttemptsMultiplier} 倍（默认 2），
+     * 因为同一出口 IP 下可能有多用户共享，放大以降低误伤；密码错误不计入 IP 维度（只计账号）。
+     * <p>
+     * 达到阈值后的 IP 锁仅作为冷却计数开关（{@link #queryUserByLoginType} 中未锁才继续累加），
+     * 不做登录入口硬拦截，以免误伤共享出口下的合法账号登录。
+     */
+    private void recordLoginFailureByIp(String ip) {
+        long ipThreshold = (long) maxLoginFailAttempts * ipAttemptsMultiplier;
+        long attempts = authRedisService.incrLoginFailByIp(ip, loginFailWindowSeconds);
+        if (attempts >= ipThreshold) {
+            authRedisService.lockIp(ip, loginFailLockSeconds);
+            log.warn("IP 登录失败（用户不存在）次数过多，已临时锁定: ip={}, attempts={}, threshold={}",
+                    ip, attempts, ipThreshold);
+        }
     }
 
     /**

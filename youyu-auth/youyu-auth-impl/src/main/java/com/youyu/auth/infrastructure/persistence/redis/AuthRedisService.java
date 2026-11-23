@@ -1,5 +1,6 @@
 package com.youyu.auth.infrastructure.persistence.redis;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
@@ -9,6 +10,7 @@ import com.youyu.framework.cache.redis.RedisUtil;
 import jakarta.annotation.Resource;
 import lombok.*;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Component;
 
 /**
@@ -259,6 +261,104 @@ public class AuthRedisService {
     public String getLastActiveDeviceId(Long identityId, Integer userType) {
         PresenceInfo info = getLastActiveInfo(identityId, userType);
         return info != null ? info.getDeviceId() : null;
+    }
+
+    // ==================== 登录防暴力破解 ====================
+
+    /**
+     * Lua 脚本：INCR + 首次 EXPIRE 原子执行。
+     * <p>
+     * 单独"先 INCR 再 EXPIRE"存在竞态：INCR 成功但 EXPIRE 前进程崩溃/网络抖动，key 会永不过期。
+     * 用脚本保证"首次计数时写入 TTL"与"累加"在一个原子步骤内完成。
+     */
+    private static final DefaultRedisScript<Long> INCR_WITH_TTL_SCRIPT = new DefaultRedisScript<>(
+            "local c = redis.call('INCR', KEYS[1]) " +
+            "if c == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end " +
+            "return c",
+            Long.class);
+
+    /**
+     * 登录失败计数 +1，返回累加后的失败次数。
+     * <p>
+     * 首次失败时设置 TTL（锁定窗口），窗口内连续失败累加；窗口过期自动清零。
+     *
+     * @param identityId 用户身份ID
+     * @param userType   用户类型
+     * @param windowSeconds 计数窗口（秒），首次失败时写入
+     * @return 累加后的失败次数
+     */
+    public long incrLoginFail(Long identityId, Integer userType, long windowSeconds) {
+        String key = AuthRedisKey.calcLoginFailKey(identityId, userType);
+        Long count = RedisUtil.template().execute(INCR_WITH_TTL_SCRIPT, List.of(key),
+                String.valueOf(windowSeconds));
+        return count == null ? 0L : count;
+    }
+
+    /**
+     * 清空登录失败计数（登录成功后调用）
+     */
+    public void resetLoginFail(Long identityId, Integer userType) {
+        String key = AuthRedisKey.calcLoginFailKey(identityId, userType);
+        RedisUtil.template().delete(key);
+    }
+
+    /**
+     * 锁定账号（登录失败达到阈值）
+     *
+     * @param identityId 用户身份ID
+     * @param userType   用户类型
+     * @param lockSeconds 锁定时长（秒）
+     */
+    public void lockAccount(Long identityId, Integer userType, long lockSeconds) {
+        String key = AuthRedisKey.calcLoginLockKey(identityId, userType);
+        RedisUtil.template().opsForValue().set(key, "locked", Duration.ofSeconds(lockSeconds));
+    }
+
+    /**
+     * 账号是否处于临时锁定状态
+     */
+    public boolean isAccountLocked(Long identityId, Integer userType) {
+        String key = AuthRedisKey.calcLoginLockKey(identityId, userType);
+        return Boolean.TRUE.equals(RedisUtil.template().hasKey(key));
+    }
+
+    /**
+     * 登录失败计数 +1（按 IP 维度，用于「用户不存在」这类拿不到账号标识的失败）。
+     * 与账号维度复用同一套阈值/窗口配置。
+     *
+     * @param ip 客户端 IP
+     * @param windowSeconds 计数窗口（秒），首次失败时写入
+     * @return 累加后的失败次数
+     */
+    public long incrLoginFailByIp(String ip, long windowSeconds) {
+        String key = AuthRedisKey.calcLoginFailIpKey(ip);
+        Long count = RedisUtil.template().execute(INCR_WITH_TTL_SCRIPT, List.of(key),
+                String.valueOf(windowSeconds));
+        return count == null ? 0L : count;
+    }
+
+    /**
+     * 清空 IP 维度登录失败计数（登录成功后调用）
+     */
+    public void resetLoginFailByIp(String ip) {
+        String key = AuthRedisKey.calcLoginFailIpKey(ip);
+        RedisUtil.template().delete(key);
+    }
+
+    /**
+     * 锁定 IP（「用户不存在」失败达到阈值后按 IP 锁定，防止枚举用户名）
+     */
+    public void lockIp(String ip, long lockSeconds) {
+        String key = AuthRedisKey.calcLoginLockIpKey(ip);
+        RedisUtil.template().opsForValue().set(key, "locked", Duration.ofSeconds(lockSeconds));
+    }
+
+    /**
+     * IP 是否处于临时锁定状态
+     */
+    public boolean isIpLocked(String ip) {
+        String key = AuthRedisKey.calcLoginLockIpKey(ip);
+        return Boolean.TRUE.equals(RedisUtil.template().hasKey(key));
     }
 
     /**

@@ -52,6 +52,12 @@
 			<artifactId>commons-io</artifactId>
 		</dependency>
 		
+		<!-- jsoup：富文本 XSS 白名单清洗 -->
+		<dependency>
+			<groupId>org.jsoup</groupId>
+			<artifactId>jsoup</artifactId>
+		</dependency>
+		
 		<!-- JSpecify for nullability annotations -->
 		<dependency>
 			<groupId>org.jspecify</groupId>

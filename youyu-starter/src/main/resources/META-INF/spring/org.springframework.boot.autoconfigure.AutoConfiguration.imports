@@ -6,6 +6,10 @@ com.youyu.starter.autoconfigure.web.WebAutoConfiguration
 com.youyu.starter.autoconfigure.security.IpRateLimitAutoConfiguration
 # 请求体内容摘要校验自动配置 (默认开启)
 com.youyu.starter.autoconfigure.security.RequestDigestAutoConfiguration
+# 配置中心敏感配置解密自动配置 (yy-encr: 前缀)
+com.youyu.starter.autoconfigure.security.ConfigDecryptAutoConfiguration
+# 响应数据加密自动配置 (@EncryptResponse 注解，加密 Result.data)
+com.youyu.starter.autoconfigure.security.EncryptResponseAutoConfiguration
 # 数据层自动配置
 com.youyu.starter.autoconfigure.data.DataAutoConfiguration
 # ID 生成器自动配置
@@ -27,6 +31,8 @@ com.youyu.starter.autoconfigure.trace.JdkHttpClientTraceConfig
 com.youyu.starter.autoconfigure.cache.CacheSyncAutoConfiguration
 # 防抖自动配置
 com.youyu.starter.autoconfigure.antishake.AntiShakeAutoConfiguration
+# 幂等组件自动配置（@Idempotent 注解 + token 发放接口）
+com.youyu.starter.autoconfigure.idempotent.IdempotentAutoConfiguration
 # 缓存自动配置
 com.youyu.starter.autoconfigure.cache.CacheAutoConfiguration
 # 热 key 检测自动配置

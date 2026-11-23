@@ -46,6 +46,8 @@ public class ValidateError implements Supplier<String> {
 	email_invalid = format_invalid,
 	/** 真实姓名格式无效 */
 	real_name_invalid = "@validate.real_name.invalid",
+	/** XSS 内容无效（含危险标签/属性/协议） */
+	xss_invalid = "@validate.xss.invalid",
 	/** 范围验证：小于等于最大值失败 */
 	range_le_max_invalid = "@validate.range.le.invalid",
 	/** 范围验证：小于最大值失败 */

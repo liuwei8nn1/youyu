@@ -7,8 +7,10 @@ import {
   contentDigest,
   paramDigest,
   serializeRequestBody,
-  stringifyParams
+  stringifyParams,
+  getAppSecret
 } from './sign'
+import { decryptData } from './decrypt'
 
 const BASE_URL = '/api'
 
@@ -150,7 +152,7 @@ const refreshTokenFn = async (): Promise<string> => {
 }
 
 service.interceptors.response.use(
-  (response: AxiosResponse): any => {
+  async (response: AxiosResponse): Promise<any> => {
     const res = response.data as ApiResponse
     // 业务码非 "200" 一律 reject，页面内不需要再判断 code
     if (res.code !== '200') {
@@ -160,6 +162,16 @@ service.interceptors.response.use(
         router.push('/login')
       }
       return Promise.reject(new Error(res.message || 'Error'))
+    }
+    // 加密响应：后端设置 YY-Encrypted: 1 头，data 为密文，解密后还原为对象
+    if (response.headers['yy-encrypted'] === '1' && typeof res.data === 'string') {
+      try {
+        const plainJson = await decryptData(res.data, getAppSecret())
+        res.data = JSON.parse(plainJson)
+      } catch (e) {
+        ElMessage.error('响应数据解密失败')
+        return Promise.reject(new Error('响应数据解密失败'))
+      }
     }
     return res
   },

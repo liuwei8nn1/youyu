@@ -76,6 +76,7 @@
 		<ai-sdk.version>0.0.1-SNAPSHOT</ai-sdk.version>
 		<fesod-sheet.version>2.0.2-incubating</fesod-sheet.version>
 		<feign-form.version>13.6</feign-form.version>
+		<jsoup.version>1.17.2</jsoup.version>
 	</properties>
 	<dependencyManagement>
 		<dependencies>
@@ -94,6 +95,12 @@
 				<groupId>io.github.openfeign</groupId>
 				<artifactId>feign-form-spring</artifactId>
 				<version>${feign-form.version}</version>
+			</dependency>
+			<!-- jsoup：富文本 XSS 白名单清洗 -->
+			<dependency>
+				<groupId>org.jsoup</groupId>
+				<artifactId>jsoup</artifactId>
+				<version>${jsoup.version}</version>
 			</dependency>
 			<dependency>
 				<groupId>com.youyu</groupId>
@@ -350,6 +357,8 @@
 				<configuration>
 					<source>${java.version}</source>
 					<target>${java.version}</target>
+					<!-- 保留方法参数名，供 AOP SpEL（@Idempotent 的 #request.xxx）等运行时反射解析 -->
+					<parameters>true</parameters>
 					<annotationProcessorPaths>
 						<path>
 							<groupId>org.projectlombok</groupId>

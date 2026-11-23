@@ -14,6 +14,7 @@ import com.youyu.auth.application.dto.RefreshTokenResponse;
 import com.youyu.common.model.Result;
 import com.youyu.framework.context.UserInfo;
 import com.youyu.framework.context.web.resolver.ProxyRequest;
+import com.youyu.framework.security.encrypt.EncryptResponse;
 import jakarta.annotation.Resource;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
@@ -34,6 +35,7 @@ public class AuthController {
     private AuthRedisService authRedisService;
 
     @PostMapping("/login")
+    @EncryptResponse
     @Permission(Permission.NONE)
     public Result<LoginVO> login(ProxyRequest q, @Valid @RequestBody LoginRequest request) {
         LoginResponse response = loginApplicationService.login(request, q.getClientIp(), q.getUserAgent());

@@ -1,0 +1,6 @@
+# 配置解密：EnvironmentPostProcessor（本地配置文件解密）
+org.springframework.boot.EnvironmentPostProcessor=\
+com.youyu.framework.security.config.ConfigDecryptEnvironmentPostProcessor
+# 配置解密：ApplicationContextInitializer（Nacos 远程配置解密）
+org.springframework.context.ApplicationContextInitializer=\
+com.youyu.framework.security.config.ConfigDecryptApplicationContextInitializer
