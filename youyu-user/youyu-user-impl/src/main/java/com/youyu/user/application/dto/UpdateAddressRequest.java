@@ -15,7 +15,8 @@ import lombok.Data;
 @CheckForm(label = "更新收货地址")
 public class UpdateAddressRequest implements Form {
 
-    private String addressId;
+    /** 地址ID（接口路径扁平化后由请求体携带，不再走路径变量） */
+    private Long addressId;
     private String receiverName;
     private String receiverPhone;
     private String province;
@@ -26,8 +27,7 @@ public class UpdateAddressRequest implements Form {
 
     @Override
     public void validate() {
-        I18N.assertTrue(addressId != null && !addressId.isBlank(), "地址ID不能为空");
-        I18N.assertTrue(addressId != null && addressId.matches("\\d+"), "地址ID格式错误");
+        I18N.assertTrue(addressId != null, "地址ID不能为空");
         if (receiverPhone != null && !receiverPhone.isBlank()) {
             I18N.assertTrue(receiverPhone.matches("^1[3-9]\\d{9}$"), "收货人电话格式错误");
         }

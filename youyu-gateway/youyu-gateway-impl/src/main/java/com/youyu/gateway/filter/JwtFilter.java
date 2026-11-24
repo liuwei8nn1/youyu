@@ -8,8 +8,9 @@ import com.youyu.common.constant.BaseI18nKey;
 import com.youyu.framework.context.*;
 import com.youyu.framework.context.web.util.TraceIdGenerator;
 import com.youyu.common.model.Result;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import com.youyu.common.util.JacksonJsonUtil;
+import tools.jackson.databind.json.JsonMapper;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
 import lombok.extern.slf4j.Slf4j;
@@ -55,7 +56,7 @@ public class JwtFilter implements GlobalFilter, Ordered {
 
 	private final JwtTokenProvider jwtTokenProvider;
 	private final ReactiveStringRedisTemplate redisTemplate;
-	private final ObjectMapper objectMapper = new ObjectMapper();
+	private final JsonMapper objectMapper = JacksonJsonUtil.applyDefaults(JsonMapper.builder()).build();
 
 	public JwtFilter(JwtTokenProvider jwtTokenProvider, 
 	                 ReactiveStringRedisTemplate redisTemplate) {
@@ -217,7 +218,7 @@ public class JwtFilter implements GlobalFilter, Ordered {
 			byte[] bytes = objectMapper.writeValueAsBytes(result);
 			DataBuffer buffer = response.bufferFactory().wrap(bytes);
 			return response.writeWith(Mono.just(buffer));
-		} catch (JsonProcessingException e) {
+		} catch (JacksonException e) {
 			log.error("序列化错误响应失败", e);
 			return response.setComplete();
 		}

@@ -69,14 +69,14 @@ public class InternalFileController implements FileServiceApi {
     }
 
     @Override
-    @DeleteMapping("/{fileId}")
-    public void deleteFile(@PathVariable String fileId) {
+    @DeleteMapping("/delete")
+    public void deleteFile(@RequestParam("fileId") String fileId) {
         fileApplicationService.deleteFile(fileId);
     }
 
     @Override
-    @GetMapping("/{fileId}")
-    public FileUploadResponse getFile(@PathVariable String fileId) {
+    @GetMapping("/detail")
+    public FileUploadResponse getFile(@RequestParam("fileId") String fileId) {
         return fileApplicationService.getFile(fileId);
     }
 }

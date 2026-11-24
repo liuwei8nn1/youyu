@@ -70,6 +70,15 @@ class PermissionCheckAspectTest {
         @Permission(Permission.NONE)
         public void openedExplicitly() {
         }
+
+        /**
+         * 退化写法：裸 {@code @Permission}（value 为空）
+         * <p>
+         * 方法级覆盖类级，所以它不但没保护，还把类级的 {@code role:view} 一起吞掉了。
+         */
+        @Permission
+        public void degradedByEmptyValue() {
+        }
     }
 
     /** 没有类级注解，只有方法级 —— 不应被类级逻辑误伤 */
@@ -192,6 +201,18 @@ class PermissionCheckAspectTest {
         loginAsAnonymous();
 
         assertDoesNotThrow(() -> check(ClassLevelController.class, "openedExplicitly"));
+    }
+
+    @Test
+    @DisplayName("@Permission 留空 value 退化为「无门槛」：匿名也放行，且会吞掉类级保护")
+    void emptyValueOpensEndpointEvenWhenAnonymous() {
+        // 类级要 role:view，但方法上写了裸 @Permission —— 方法级完全覆盖类级，
+        // 而 value 空时切面在「登录校验」之前就 return，所以匿名调用同样放行。
+        // 这是刻意保留的行为（只记 ERROR、不拦截），用测试把语义钉住：
+        // 哪天有人把它改成 fail-closed，这里会红，那属于权限语义变更，应当显式讨论。
+        loginAsAnonymous();
+
+        assertDoesNotThrow(() -> check(ClassLevelController.class, "degradedByEmptyValue"));
     }
 
     @Test

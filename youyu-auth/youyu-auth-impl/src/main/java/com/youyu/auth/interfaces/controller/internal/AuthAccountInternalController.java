@@ -7,9 +7,9 @@ import com.youyu.auth.application.service.AdminUserService;
 import com.youyu.common.model.Result;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -48,7 +48,7 @@ public class AuthAccountInternalController implements AuthAccountFeignClient {
     }
 
     @Override
-    public Result<Void> deleteIdentity(@PathVariable("identityId") Long identityId) {
+    public Result<Void> deleteIdentity(@RequestParam("identityId") Long identityId) {
         log.info("内部调用删除身份，identityId: {}", identityId);
         adminUserService.deleteIdentity(identityId);
         return Result.success();

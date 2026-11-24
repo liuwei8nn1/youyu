@@ -14,7 +14,6 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -42,9 +41,11 @@ public class PostController {
     @Permission(value = "post:view", userType = UserType.STAFF)
     public Result<Page<PostVO>> listPosts(ProxyRequest q,
                                           @RequestParam(value = "keyword", required = false) String keyword,
-                                          @RequestParam(value = "status", required = false) Integer status) {
+                                          @RequestParam(value = "status", required = false) Integer status,
+                                          @RequestParam(value = "merchantId", required = false) Long merchantId,
+                                          @RequestParam(value = "platformOnly", required = false) Boolean platformOnly) {
         Page<PostDO> page = q.getPage();
-        return Result.success(postApplicationService.listPosts(page, keyword, status));
+        return Result.success(postApplicationService.listPosts(page, keyword, status, merchantId, platformOnly));
     }
 
     @GetMapping("/all")
@@ -53,9 +54,9 @@ public class PostController {
         return Result.success(postApplicationService.listAllPosts());
     }
 
-    @GetMapping("/{id}")
+    @GetMapping("detail")
     @Permission(value = "post:view", userType = UserType.STAFF)
-    public Result<PostVO> getPost(@PathVariable("id") Long id) {
+    public Result<PostVO> getPost(@RequestParam("id") Long id) {
         return Result.success(postApplicationService.getPost(id));
     }
 

@@ -12,12 +12,18 @@ import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+/**
+ * 注册接口
+ * <p>
+ * <b>没有类级 {@code @RequestMapping}</b>：网关路由 {@code Path=/api/auth/register} +
+ * {@code StripPrefix=2} 会剥掉 {@code /api/auth}，下游收到的路径就是 {@code /register}。
+ * 若类级再写一层 {@code /auth}，下游端点会变成 {@code /auth/register}，与网关不匹配（404）。
+ * 服务标识层由网关负责，Controller 只声明业务层。
+ */
 @Slf4j
 @RestController
-@RequestMapping("/auth")
 public class RegisterController {
 
     @Resource

@@ -1,5 +1,6 @@
 package com.youyu.common.util;
 
+import java.time.DateTimeException;
 import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -642,6 +643,98 @@ public abstract class DateUtil {
     public static long millisUntilEndOfDay(@NonNull LocalDateTime dateTime) {
         LocalDateTime nextDay = dateTime.toLocalDate().plusDays(1).atStartOfDay();
         return ChronoUnit.MILLIS.between(dateTime, nextDay);
+    }
+
+    // ==================== 跨时区「按天」区间 ====================
+
+    /**
+     * 指定时区下，某一天的开始时刻
+     * <p>
+     * 返回 {@link Instant} 而非 {@link LocalDateTime}，因为调用方通常要拿它去查库
+     * （库里存的是 UTC），少一次隐式换算就少一次错时区的机会。
+     * <p>
+     * <b>为什么用 {@code atStartOfDay(zone)} 而不是 {@code atTime(0, 0)}</b>：
+     * 某些时区在夏令时切换当天<b>不存在 00:00</b>（例如巴西 2018-11-04 零点直接跳到 01:00），
+     * {@code atStartOfDay} 会返回该天的第一个合法瞬间，而硬编码 00:00 会得到一个偏移过的时刻。
+     *
+     * @param date 目标日期（该时区下的日历日）
+     * @param zone 目标时区
+     * @return 该天第一个瞬间
+     */
+    public static Instant instantStartOfDay(@NonNull LocalDate date, @NonNull ZoneId zone) {
+        return date.atStartOfDay(zone).toInstant();
+    }
+
+    /**
+     * 指定时区下，某一天的结束时刻（次日 00:00，<b>不含</b>）
+     * <p>
+     * 刻意返回"次日开始"而不是"当天 23:59:59.999"：
+     * <ul>
+     *     <li>配合 {@code >= start AND < end} 才是真正无缝隙的区间，
+     *         用 {@code <= 23:59:59} 会漏掉 23:59:59.5 这类数据</li>
+     *     <li>不同时区、不同精度下"最后一毫秒"都不一样，而"下一天的开始"永远明确</li>
+     * </ul>
+     *
+     * @param date 目标日期（该时区下的日历日）
+     * @param zone 目标时区
+     * @return 次日第一个瞬间（作为开区间终点）
+     */
+    public static Instant instantEndOfDayExclusive(@NonNull LocalDate date, @NonNull ZoneId zone) {
+        return date.plusDays(1).atStartOfDay(zone).toInstant();
+    }
+
+    /**
+     * 指定时区下，「昨天」的开始时刻
+     * <p>
+     * 注意是<b>先落到该时区的日历日</b>再减一天，不是「24 小时前」：
+     * <pre>{@code
+     * // UTC+8 的 11-23 10:00，商户在 UTC-3（此刻他那边还是 11-22 23:00）
+     * Instant start = DateUtil.instantStartOfYesterday(now, ZoneId.of("America/Sao_Paulo"));
+     * // -> 2026-11-21T03:00:00Z，换算到 UTC+8 是 11-21 11:00
+     * }</pre>
+     *
+     * @param now  当前时刻（任意时区的 Instant 均可）
+     * @param zone 用于判定"昨天是哪一天"的时区
+     * @return 该时区昨天的第一个瞬间
+     */
+    public static Instant instantStartOfYesterday(@NonNull Instant now, @NonNull ZoneId zone) {
+        return instantStartOfDay(now.atZone(zone).toLocalDate().minusDays(1), zone);
+    }
+
+    /**
+     * 指定时区下，「昨天」的结束时刻（即今天的开始，<b>不含</b>）
+     *
+     * @param now  当前时刻
+     * @param zone 用于判定"昨天是哪一天"的时区
+     * @return 该时区今天的第一个瞬间（作为昨天区间的开区间终点）
+     */
+    public static Instant instantEndOfYesterdayExclusive(@NonNull Instant now, @NonNull ZoneId zone) {
+        return instantStartOfDay(now.atZone(zone).toLocalDate(), zone);
+    }
+
+    /**
+     * 校验时区 ID 是否合法（可被 {@link ZoneId#of(String)} 解析）
+     * <p>
+     * 典型用途：从库里读出商户配置的时区字符串、或接收客户端传入时先校验，
+     * 避免脏数据在业务计算时才抛异常。
+     * <p>
+     * <b>注意</b>：{@code "-03:00"} 这类固定偏移也能通过校验（它是合法的 {@link java.time.ZoneOffset}），
+     * 但固定偏移不携带夏令时规则。若语义上要求 IANA 时区，还需额外排除
+     * {@code ZoneId.of(id) instanceof ZoneOffset} 的情况。
+     *
+     * @param zoneId 时区 ID，如 {@code Asia/Shanghai}、{@code America/Sao_Paulo}
+     * @return 可解析返回 {@code true}；null、空白或非法返回 {@code false}
+     */
+    public static boolean isValidZone(@Nullable String zoneId) {
+        if (StringUtil.isBlank(zoneId)) {
+            return false;
+        }
+        try {
+            ZoneId.of(zoneId);
+            return true;
+        } catch (DateTimeException e) {
+            return false;
+        }
     }
 
     // ==================== 日期判断与间隔 ====================

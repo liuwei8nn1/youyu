@@ -3,6 +3,8 @@ package com.youyu.auth.sdk.aspect;
 import java.lang.reflect.Method;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 import com.youyu.auth.api.model.*;
 import com.youyu.auth.sdk.AuthServiceClient;
@@ -40,8 +42,10 @@ import org.springframework.util.ClassUtils;
  * <b>覆盖规则</b>：方法上有 {@code @Permission} 就用方法上的，完全忽略类级；
  * 方法上没有才回落到类级。这是「就近生效」，也是最符合直觉的语义。
  * <p>
- * <b>空值 / {@link Permission#NONE} 一律跳过检查</b>（等价于「无需权限」）。
- * 写成 {@code @Permission}（value 为空）属于退化用法，会被跳过并打 WARN，
+ * <b>空值 / {@link Permission#NONE} 一律跳过检查</b>（等价于「无需权限」，
+ * <b>并且不校验登录</b> —— 即匿名可访问）。写成 {@code @Permission}（value 为空）
+ * 属于退化用法：仍然放行，但按 <b>ERROR</b> 记账，同一方法只报一次
+ * （该分支每次请求都会命中，逐次打日志会把日志刷爆、把告警打成噪音）。
  * 想表达「必须登录」请显式写 {@code @Permission(Permission.LOGIN)}。
  * <p>
  * 切面用 {@code proxyTargetClass=true}（CGLIB）代理，
@@ -53,6 +57,16 @@ import org.springframework.util.ClassUtils;
 public class PermissionCheckAspect {
 
     private final AuthServiceClient authServiceClient;
+
+    /**
+     * 已报过 ERROR 的退化声明（{@code 类名#方法名}）
+     * <p>
+     * 「value 留空」是每个请求都会命中的分支，逐次打日志会把日志刷爆，
+     * 所以按声明去重：同一个违规方法在进程生命周期内只提醒一次。
+     * 用 {@link ConcurrentHashMap#newKeySet()} 而非 synchronized 包装，
+     * 是为了让正常请求路径上没有锁竞争。
+     */
+    private final Set<String> degradedDeclarations = ConcurrentHashMap.newKeySet();
 
     public PermissionCheckAspect(AuthServiceClient authServiceClient) {
         this.authServiceClient = authServiceClient;
@@ -80,8 +94,14 @@ public class PermissionCheckAspect {
         }
         String declaredCode = permission.value();
         if (StringUtil.isEmpty(declaredCode)) {
-            log.warn("@Permission 缺少 value，等同于无需权限，请显式声明（如 @Permission(Permission.LOGIN)）: {}.{}",
-                    method.getDeclaringClass().getSimpleName(), method.getName());
+            // 留空 = 无门槛：连下面的登录校验都不会走到，接口等于公开。
+            // 属于退化写法，行为保持不变（放行），但用 ERROR 记账，同一方法只报一次。
+            String declaration = method.getDeclaringClass().getSimpleName() + "#" + method.getName();
+            if (degradedDeclarations.add(declaration)) {
+                log.error("@Permission 缺少 value：{}.{} 已退化为「无任何校验」——匿名即可访问，连登录都不校验。"
+                                + "请显式声明权限码（想表达「必须登录」就写 @Permission(Permission.LOGIN)）。",
+                        method.getDeclaringClass().getSimpleName(), method.getName());
+            }
             return;
         }
         if (Objects.equals(declaredCode, Permission.NONE)) {

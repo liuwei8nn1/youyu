@@ -72,6 +72,11 @@ public interface EmployeeRepository {
     Page<Employee> listPage(Page<EmployeeDO> page, String keyword, Long deptId, Long postId, Integer status);
 
     /**
+     * 按查询条件统计员工总数（导出的上限判断用，不取数据）
+     */
+    long count(String keyword, Long deptId, Long postId, Integer status);
+
+    /**
      * 根据ID删除（逻辑删除）
      */
     void removeById(Long id);

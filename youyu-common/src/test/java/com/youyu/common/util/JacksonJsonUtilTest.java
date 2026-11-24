@@ -13,9 +13,9 @@ import java.util.Map;
 
 import org.junit.Test;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 
 public class JacksonJsonUtilTest {
 
@@ -49,11 +49,15 @@ public class JacksonJsonUtilTest {
 	}
 
 	@Test
-	public void toJson_matchesFastjson2() {
+	public void toJson_allFieldsMatchFastjson2() {
 		User user = buildUser();
 		ObjectNode jackson = JacksonJsonUtil.parseObjectNode(JacksonJsonUtil.toJson(user));
 		ObjectNode fastjson = JacksonJsonUtil.parseObjectNode(JsonUtil.toJson(user));
+
+		// 时间格式已对齐（JsonUtil.registerIsoTimeWriters），两个工具类的输出应逐字段一致
 		assertEquals(fastjson, jackson);
+		assertEquals("2026-07-28T10:30:00", jackson.get("createTime").asString());
+		assertEquals("2026-07-28T10:30:00", fastjson.get("createTime").asString());
 	}
 
 	@Test
@@ -67,19 +71,19 @@ public class JacksonJsonUtilTest {
 	}
 
 	@Test
-	public void localDateTime_formatMatchesFastjson2() {
+	public void localDateTime_outputsIso8601() {
 		LocalDateTime time = LocalDateTime.of(2026, 7, 28, 10, 30, 0);
-		assertEquals(JsonUtil.toJson(time), JacksonJsonUtil.toJson(time));
+		// Jackson 3 内置 java.time 支持，默认即 ISO-8601，无需注册 JavaTimeModule 或自定义 formatter
+		assertEquals("\"2026-07-28T10:30:00\"", JacksonJsonUtil.toJson(time));
 	}
 
 	@Test
-	public void fromJson_matchesFastjson2() {
-		String json = "{\"id\":1,\"name\":\"zhangsan\",\"createTime\":\"2026-07-28 10:30:00\"}";
-		User jackson = JacksonJsonUtil.fromJson(json, User.class);
-		User fastjson = JsonUtil.fromJson(json, User.class);
-		assertEquals(fastjson.getId(), jackson.getId());
-		assertEquals(fastjson.getName(), jackson.getName());
-		assertEquals(fastjson.getCreateTime(), jackson.getCreateTime());
+	public void fromJson_parsesIso8601() {
+		String json = "{\"id\":1,\"name\":\"zhangsan\",\"createTime\":\"2026-07-28T10:30:00\"}";
+		User user = JacksonJsonUtil.fromJson(json, User.class);
+		assertEquals(Long.valueOf(1L), user.getId());
+		assertEquals("zhangsan", user.getName());
+		assertEquals(LocalDateTime.of(2026, 7, 28, 10, 30, 0), user.getCreateTime());
 	}
 
 	@Test

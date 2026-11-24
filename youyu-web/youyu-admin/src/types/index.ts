@@ -140,6 +140,8 @@ export interface Employee {
 export interface Post {
   id: number
   merchantId?: number | null
+  /** 所属商户名称（平台岗位为空） */
+  merchantName?: string
   postCode: string
   postName: string
   sortOrder: number

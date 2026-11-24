@@ -1,5 +1,5 @@
 <template>
-  <EmployeeManagement title="员工管理" />
+  <EmployeeManagement title="员工管理" scope="org" />
 </template>
 
 <script setup lang="ts">

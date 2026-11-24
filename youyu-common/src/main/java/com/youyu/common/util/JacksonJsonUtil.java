@@ -1,65 +1,64 @@
 package com.youyu.common.util;
 
-import java.io.IOException;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Map;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.DeserializationContext;
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.JsonDeserializer;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.fasterxml.jackson.databind.ser.FilterProvider;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
-import com.fasterxml.jackson.datatype.jsr310.ser.LocalDateTimeSerializer;
+
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.SerializationFeature;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.ser.FilterProvider;
 
 /**
- * 基于 Jackson 的 JSON 工具类
+ * 基于 Jackson 3 的 JSON 工具类
  * <p>
- * 与 {@link JsonUtil}(基于 FastJSON2) 的方法对齐，用于在安全敏感场景下替代 FastJSON2。
- * 默认行为对齐 FastJSON2：不输出 null 字段、忽略未知属性、LocalDateTime 使用 yyyy-MM-dd HH:mm:ss 格式。
- * ObjectMapper 为静态单例，线程安全。
+ * <b>为什么是 Jackson 3</b>：Spring Boot 4 的 Web 层（{@code spring-boot-jackson}）已经全面切到
+ * {@code tools.jackson} 3.x，容器里暴露的 Bean 类型是 {@link JsonMapper}。如果工具类仍停留在
+ * Jackson 2，同一个进程里就会存在两套 {@code ObjectMapper}、两套配置、两套输出格式 ——
+ * 同一个字段在 HTTP 响应和 MQ 消息里长得不一样，且没有任何报错。
  * <p>
- * 注意：{@link com.fasterxml.jackson.core.type.TypeReference} 与 FastJSON2 的 TypeReference 包名不同，
- * 迁移调用方时需调整 import。
+ * <b>时间类型格式</b>：不做任何自定义 format，全部使用 Jackson 3 内置的 java.time 支持，
+ * 即 ISO-8601（{@code Instant → "2026-07-28T02:00:00Z"}、{@code LocalDateTime → "2026-07-28T10:00:00"}）。
+ * Web 层用的是同一套默认值，因此 MQ 与 HTTP 的输出天然一致。
+ * <p>
+ * <b>与 Web 层配置同源</b>：{@link #applyDefaults(JsonMapper.Builder)} 是唯一的配置出口，
+ * starter 中的 {@code JsonMapperBuilderCustomizer} 调用同一个方法，保证容器内的 {@link JsonMapper}
+ * 与本类的静态实例行为一致。
+ * <p>
+ * ObjectMapper 为静态单例，构建后不可变，线程安全。
  *
  * @author demo
  */
 public abstract class JacksonJsonUtil {
 
-	private static final DateTimeFormatter LOCAL_DATE_TIME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+	/**
+	 * 静态单例。Jackson 3 的 Mapper 构建后完全不可变，可安全共享。
+	 */
+	private static final JsonMapper MAPPER = applyDefaults(JsonMapper.builder()).build();
 
-	private static final ObjectMapper MAPPER = new ObjectMapper();
+	private JacksonJsonUtil() {
+	}
 
-	static {
-		JavaTimeModule javaTimeModule = new JavaTimeModule();
-		javaTimeModule.addSerializer(LocalDateTime.class, new LocalDateTimeSerializer(LOCAL_DATE_TIME_FORMAT));
-		javaTimeModule.addDeserializer(LocalDateTime.class, new JsonDeserializer<>() {
-			@Override
-			public LocalDateTime deserialize(JsonParser p, DeserializationContext ctxt) throws IOException {
-				String text = p.getText();
-				try {
-					return LocalDateTime.parse(text, LOCAL_DATE_TIME_FORMAT);
-				} catch (DateTimeParseException e) {
-					return LocalDateTime.parse(text);
-				}
-			}
-		});
-		MAPPER.registerModule(javaTimeModule);
-		MAPPER.disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
-		MAPPER.disable(SerializationFeature.FAIL_ON_EMPTY_BEANS);
-		MAPPER.disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
-		MAPPER.setDefaultPropertyInclusion(JsonInclude.Include.NON_NULL);
+	/**
+	 * 统一的 Jackson 配置入口
+	 * <p>
+	 * 本类静态实例与 Spring 容器内的 {@link JsonMapper} 都经由这里配置，避免出现
+	 * 「HTTP 一套、MQ 另一套」的双栈问题。
+	 *
+	 * @param builder 待配置的 Builder
+	 * @return 同一个 Builder，便于链式调用
+	 */
+	public static JsonMapper.Builder applyDefaults(JsonMapper.Builder builder) {
+		return builder
+				.disable(SerializationFeature.FAIL_ON_EMPTY_BEANS)
+				.disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+				.changeDefaultPropertyInclusion(inclusion -> inclusion.withValueInclusion(JsonInclude.Include.NON_NULL));
 	}
 
 	/**
@@ -74,7 +73,8 @@ public abstract class JacksonJsonUtil {
 		}
 		try {
 			return MAPPER.writeValueAsString(object);
-		} catch (JsonProcessingException e) {
+		}
+		catch (JacksonException e) {
 			throw new RuntimeException("对象序列化为 JSON 失败: " + object.getClass().getName(), e);
 		}
 	}
@@ -91,7 +91,8 @@ public abstract class JacksonJsonUtil {
 		}
 		try {
 			return MAPPER.writerWithDefaultPrettyPrinter().writeValueAsString(object);
-		} catch (JsonProcessingException e) {
+		}
+		catch (JacksonException e) {
 			throw new RuntimeException("对象序列化为 JSON 失败: " + object.getClass().getName(), e);
 		}
 	}
@@ -122,7 +123,8 @@ public abstract class JacksonJsonUtil {
 		}
 		try {
 			return MAPPER.writeValueAsString(node);
-		} catch (JsonProcessingException e) {
+		}
+		catch (JacksonException e) {
 			throw new RuntimeException("对象序列化为 JSON 失败: " + object.getClass().getName(), e);
 		}
 	}
@@ -141,7 +143,8 @@ public abstract class JacksonJsonUtil {
 		}
 		try {
 			return MAPPER.writer(filterProvider).writeValueAsString(object);
-		} catch (JsonProcessingException e) {
+		}
+		catch (JacksonException e) {
 			throw new RuntimeException("对象序列化为 JSON 失败: " + object.getClass().getName(), e);
 		}
 	}
@@ -160,7 +163,8 @@ public abstract class JacksonJsonUtil {
 		}
 		try {
 			return MAPPER.readValue(json, clazz);
-		} catch (IOException e) {
+		}
+		catch (JacksonException e) {
 			throw new RuntimeException("JSON 反序列化失败, 目标类型: " + clazz.getName(), e);
 		}
 	}
@@ -170,7 +174,7 @@ public abstract class JacksonJsonUtil {
 	 * 用于处理复杂的泛型类型，如 List<User>、Map<String, Object> 等
 	 *
 	 * @param json JSON 字符串
-	 * @param typeReference 包含泛型信息的类型引用（com.fasterxml.jackson.core.type.TypeReference）
+	 * @param typeReference 包含泛型信息的类型引用（tools.jackson.core.type.TypeReference）
 	 * @param <T> 泛型类型
 	 * @return 反序列化后的对象
 	 * <p>
@@ -185,7 +189,8 @@ public abstract class JacksonJsonUtil {
 		}
 		try {
 			return MAPPER.readValue(json, typeReference);
-		} catch (IOException e) {
+		}
+		catch (JacksonException e) {
 			throw new RuntimeException("JSON 反序列化失败, 目标类型: " + typeReference.getType(), e);
 		}
 	}
@@ -204,7 +209,8 @@ public abstract class JacksonJsonUtil {
 		}
 		try {
 			return MAPPER.readValue(json, MAPPER.getTypeFactory().constructCollectionType(List.class, clazz));
-		} catch (IOException e) {
+		}
+		catch (JacksonException e) {
 			throw new RuntimeException("JSON 反序列化失败, 目标类型: List<" + clazz.getName() + ">", e);
 		}
 	}
@@ -222,7 +228,8 @@ public abstract class JacksonJsonUtil {
 		try {
 			return MAPPER.readValue(json, new TypeReference<>() {
 			});
-		} catch (IOException e) {
+		}
+		catch (JacksonException e) {
 			throw new RuntimeException("JSON 反序列化为 Map 失败", e);
 		}
 	}
@@ -243,7 +250,8 @@ public abstract class JacksonJsonUtil {
 				return objectNode;
 			}
 			return null;
-		} catch (IOException e) {
+		}
+		catch (JacksonException e) {
 			throw new RuntimeException("JSON 解析失败", e);
 		}
 	}
@@ -264,7 +272,8 @@ public abstract class JacksonJsonUtil {
 				return arrayNode;
 			}
 			return null;
-		} catch (IOException e) {
+		}
+		catch (JacksonException e) {
 			throw new RuntimeException("JSON 解析失败", e);
 		}
 	}
@@ -282,7 +291,8 @@ public abstract class JacksonJsonUtil {
 		try {
 			MAPPER.readTree(json);
 			return true;
-		} catch (IOException e) {
+		}
+		catch (JacksonException e) {
 			return false;
 		}
 	}
@@ -335,7 +345,8 @@ public abstract class JacksonJsonUtil {
 		}
 		try {
 			return MAPPER.writeValueAsBytes(object);
-		} catch (JsonProcessingException e) {
+		}
+		catch (JacksonException e) {
 			throw new RuntimeException("对象序列化为 JSON 失败: " + object.getClass().getName(), e);
 		}
 	}
@@ -354,7 +365,8 @@ public abstract class JacksonJsonUtil {
 		}
 		try {
 			return MAPPER.readValue(bytes, clazz);
-		} catch (IOException e) {
+		}
+		catch (JacksonException e) {
 			throw new RuntimeException("JSON 反序列化失败, 目标类型: " + clazz.getName(), e);
 		}
 	}

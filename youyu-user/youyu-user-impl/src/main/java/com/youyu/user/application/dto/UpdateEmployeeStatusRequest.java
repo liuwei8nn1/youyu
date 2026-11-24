@@ -12,6 +12,9 @@ import lombok.Data;
 @CheckForm(label = "员工启停")
 public class UpdateEmployeeStatusRequest implements Form {
 
+    /** 员工ID（接口路径扁平化后由请求体携带，不再走路径变量） */
+    private Long id;
+
     /** 状态: 0-禁用, 1-启用 */
     private Integer status;
 
@@ -20,6 +23,7 @@ public class UpdateEmployeeStatusRequest implements Form {
 
     @Override
     public void validate() {
+        I18N.assertTrue(id != null, "员工ID不能为空");
         I18N.assertTrue(status != null && (status == 0 || status == 1), "状态只能为 0 或 1");
     }
 }

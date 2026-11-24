@@ -55,7 +55,7 @@ public class UserProfileController {
         userProfileApplicationService.saveOrUpdateUserProfile(
                 UserContextHolder.requireSid(), request.getNickname(), request.getAvatar(),
                 request.getEmail(), request.getPhone(), request.getGender(),
-                null, request.getSignature());
+                request.getBirthday(), request.getSignature());
         return Result.success();
     }
 
@@ -83,12 +83,10 @@ public class UserProfileController {
     /**
      * 更新当前登录用户的收货地址
      */
-    @PutMapping("/address/{addressId}")
-    public Result<Void> updateAddress(
-            @PathVariable Long addressId,
-            @Valid @RequestBody UpdateAddressRequest request) {
+    @PutMapping("updateAddress")
+    public Result<Void> updateAddress(@Valid @RequestBody UpdateAddressRequest request) {
         userProfileApplicationService.updateAddress(
-                addressId, UserContextHolder.requireUserId(), request.getReceiverName(),
+                request.getAddressId(), UserContextHolder.requireUserId(), request.getReceiverName(),
                 request.getReceiverPhone(), request.getProvince(), request.getCity(),
                 request.getDistrict(), request.getDetailAddress(), request.getLabel());
         return Result.success();
@@ -97,8 +95,8 @@ public class UserProfileController {
     /**
      * 删除当前登录用户的收货地址
      */
-    @DeleteMapping("/address/{addressId}")
-    public Result<Void> deleteAddress(@PathVariable Long addressId) {
+    @DeleteMapping("deleteAddress")
+    public Result<Void> deleteAddress(@RequestParam("addressId") Long addressId) {
         userProfileApplicationService.deleteAddress(addressId, UserContextHolder.requireUserId());
         return Result.success();
     }
@@ -106,8 +104,8 @@ public class UserProfileController {
     /**
      * 设置当前登录用户的默认地址
      */
-    @PutMapping("/address/{addressId}/default")
-    public Result<Void> setDefaultAddress(@PathVariable Long addressId) {
+    @PutMapping("setDefaultAddress")
+    public Result<Void> setDefaultAddress(@RequestParam("addressId") Long addressId) {
         userProfileApplicationService.setDefaultAddress(addressId, UserContextHolder.requireUserId());
         return Result.success();
     }

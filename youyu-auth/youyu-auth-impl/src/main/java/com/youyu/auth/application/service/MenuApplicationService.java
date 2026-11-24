@@ -192,35 +192,53 @@ public class MenuApplicationService {
         return filtered.stream().map(MenuConverter.INSTANCE::toVO).collect(Collectors.toList());
     }
 
+    /**
+     * 查询用户的权限码集合
+     * <p>
+     * 直接按「角色关联的菜单」收集，<b>不看 {@code visible}</b>：
+     * {@code visible} 只决定入口是否出现在侧边栏，不决定能力是否可用。
+     * 之前基于 {@link #getUserMenus} 的可见菜单树递归收集，会让
+     * {@code visible=0} 的页面菜单（如「商户管理」「库存流水」）连同其下的按钮权限
+     * （{@code merchant:view}、{@code stockflow:view}）一起消失，形成
+     * 「菜单被隐藏 = 权限被收回」的隐式副作用。
+     * <p>
+     * {@code status=0} 仍然生效：停用菜单上的权限码不予下发。
+     */
     public List<String> getUserPermissions(Long userId, Integer userType) {
-        List<MenuVO> userMenus = getUserMenus(userId, userType);
+        List<UserRole> userRoles = userRoleRepository.findByUserIdAndType(userId, userType);
 
-        if (CollectionUtils.isEmpty(userMenus)) {
-            log.debug("用户 {} 没有菜单权限，返回空权限列表", userId);
+        if (userRoles.isEmpty()) {
+            log.warn("用户 {} 没有分配角色，返回空权限列表", userId);
             return Collections.emptyList();
         }
 
-        // 菜单树顶层是目录/Layout（permissionCode 为 null），权限码都挂在子节点上，必须递归收集
-        Set<String> permissions = new LinkedHashSet<>();
-        collectPermissionCodes(userMenus, permissions);
+        List<Long> roleIds = CollectionUtil.toList(userRoles, UserRole::getRoleId);
+        List<Long> menuIds = roleMenuRepository.findMenuIdsByRoleIds(roleIds);
 
-        log.debug("用户 {} 的权限码数量: {}", userId, permissions.size());
-        return new ArrayList<>(permissions);
-    }
-
-    /**
-     * 递归收集菜单树上的权限码
-     */
-    private void collectPermissionCodes(List<MenuVO> menus, Set<String> permissions) {
-        if (CollectionUtils.isEmpty(menus)) {
-            return;
+        if (CollectionUtils.isEmpty(menuIds)) {
+            log.warn("用户 {} 的角色没有关联任何菜单，返回空权限列表", userId);
+            return Collections.emptyList();
         }
-        for (MenuVO menu : menus) {
+
+        Set<Long> grantedMenuIds = new HashSet<>(menuIds);
+        Set<String> permissions = new LinkedHashSet<>();
+        for (Menu menu : menuRepository.listAll()) {
+            if (!grantedMenuIds.contains(menu.getId())) {
+                continue;
+            }
+            if (menu.getStatus() != null && menu.getStatus() != 1) {
+                continue;
+            }
+            if (menu.getTargetUserType() != null && !menu.getTargetUserType().equals(userType)) {
+                continue;
+            }
             if (menu.getPermissionCode() != null && !menu.getPermissionCode().isEmpty()) {
                 permissions.add(menu.getPermissionCode());
             }
-            collectPermissionCodes(menu.getChildren(), permissions);
         }
+
+        log.debug("用户 {} 的权限码数量: {}", userId, permissions.size());
+        return new ArrayList<>(permissions);
     }
 
     // ==================== 内部方法 ====================

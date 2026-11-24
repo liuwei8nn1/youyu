@@ -37,11 +37,6 @@ spring:
         server-addr: ""
         namespace: ""
         register-enabled: false
-  messages:
-    basename: base,messages
-    encoding: UTF-8
-    fallback-to-system-locale: false
-    use-code-as-default-message: true
   # 数据源配置
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver

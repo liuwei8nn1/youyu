@@ -232,7 +232,25 @@ INSERT INTO `yy_sys_menu` (`id`, `parent_id`, `name`, `path`, `component`, `icon
 (91, 90, '首页', '/mall/home', 'mall/home/index', 'HomeFilled', 'mall:home', 2, 1, 1, 1),
 (92, 90, '店铺主页', '/mall/shop', 'mall/shop/index', 'Shop', 'mall:shop', 2, 1, 1, 2),
 (93, 90, '我的订单', '/mall/order', 'mall/order/index', 'List', 'mall:order', 2, 1, 1, 3),
-(94, 90, '个人中心', '/mall/user', 'mall/user/index', 'User', 'mall:user', 2, 1, 1, 4);
+(94, 90, '个人中心', '/mall/user', 'mall/user/index', 'User', 'mall:user', 2, 1, 1, 4),
+
+-- ============
+-- 用户管理 / 员工管理的按钮权限
+-- 两个入口共用同一套前端组件、同一批接口，权限码**完全不复用**：
+--   用户管理（菜单 2）  → system:user:*   （仅平台角色，能进该菜单的本来就是平台账号）
+--   员工管理（菜单 76） → employee:*       （平台 + 商户）
+-- 列表/导出是两个 URL，各方法独立声明；写接口共用一个 URL，
+-- 靠 query 的 scene=system|org 分流（见 EmployeeController）。
+-- 导出码由 @Permission(export = true) 在查询码后追加 :export 得到。
+-- ============
+(100, 2,  '导出用户', '', '', '', 'system:user:export',         3, 2, 1, 6),
+(101, 76, '导出员工', '', '', '', 'employee:view:export',       3, 2, 1, 6),
+(102, 2,  '新增用户', '', '', '', 'system:user:create',         3, 2, 1, 1),
+(103, 2,  '编辑用户', '', '', '', 'system:user:update',         3, 2, 1, 2),
+(104, 2,  '删除用户', '', '', '', 'system:user:delete',         3, 2, 1, 3),
+(105, 2,  '重置密码', '', '', '', 'system:user:reset_password', 3, 2, 1, 4),
+(106, 2,  '分配角色', '', '', '', 'system:user:assign_role',    3, 2, 1, 5),
+(107, 76, '重置密码', '', '', '', 'employee:reset_password',    3, 2, 1, 7);
 
 -- 初始化角色-菜单关联关系
 
@@ -246,7 +264,7 @@ SELECT 3, id FROM `yy_sys_menu`
 WHERE target_user_type = 2
   AND (permission_code IS NULL OR permission_code NOT IN (
       'role:delete', 'menu:create', 'menu:update', 'menu:delete',
-      'merchant:delete', 'employee:delete', 'post:delete'
+      'merchant:delete', 'employee:delete', 'post:delete', 'system:user:delete'
   ));
 
 -- 商户主账号 (role_id=4) 与商户管理员 (role_id=5) 拥有商户后台全部菜单
@@ -261,6 +279,14 @@ INSERT INTO `yy_sys_role_menu` (`role_id`, `menu_id`)
 SELECT 6, id FROM `yy_sys_menu`
 WHERE id BETWEEN 40 AND 86
   AND (type IN (1, 2) OR permission_code LIKE '%:view');
+
+-- 商户主账号 / 商户管理员 额外拥有员工管理的导出（101）与重置密码（107）
+-- 不授予 100/102-106：那些按钮属于平台的「用户管理」入口，商户角色看不到该页面
+INSERT INTO `yy_sys_role_menu` (`role_id`, `menu_id`) VALUES
+(4, 101),
+(5, 101),
+(4, 107),
+(5, 107);
 
 -- 顾客 (role_id=1) 拥有 C 端全部菜单
 INSERT INTO `yy_sys_role_menu` (`role_id`, `menu_id`)

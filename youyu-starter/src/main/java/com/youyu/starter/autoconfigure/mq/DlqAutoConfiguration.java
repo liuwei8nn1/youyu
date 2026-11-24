@@ -1,6 +1,7 @@
 package com.youyu.starter.autoconfigure.mq;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.youyu.common.util.JacksonJsonUtil;
+import tools.jackson.databind.json.JsonMapper;
 import com.youyu.framework.mq.config.YouYuMqProperties;
 import com.youyu.framework.mq.core.YouYuMqTemplate;
 import com.youyu.framework.mq.enhancer.DeadLetterService;
@@ -48,7 +49,7 @@ public class DlqAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean(DeadLetterRepository.class)
     public JdbcDeadLetterRepository deadLetterRepository(JdbcTemplate jdbcTemplate,
-                                                          ObjectProvider<ObjectMapper> objectMapperProvider,
+                                                          ObjectProvider<JsonMapper> objectMapperProvider,
                                                           YouYuMqProperties properties) {
         return new JdbcDeadLetterRepository(jdbcTemplate, resolveObjectMapper(objectMapperProvider),
                 properties.getDlq().getTableName());
@@ -58,7 +59,7 @@ public class DlqAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean(DeadLetterService.class)
     public DeadLetterService deadLetterService(DeadLetterRepository repository,
-                                               ObjectProvider<ObjectMapper> objectMapperProvider,
+                                               ObjectProvider<JsonMapper> objectMapperProvider,
                                                YouYuMqProperties properties) {
         return new DeadLetterServiceImpl(repository, resolveObjectMapper(objectMapperProvider), properties);
     }
@@ -80,11 +81,10 @@ public class DlqAutoConfiguration {
         return new DeadLetterReplayService(repository, mqTemplateProvider);
     }
 
-    private ObjectMapper resolveObjectMapper(ObjectProvider<ObjectMapper> provider) {
-        ObjectMapper mapper = provider.getIfAvailable();
+    private JsonMapper resolveObjectMapper(ObjectProvider<JsonMapper> provider) {
+        JsonMapper mapper = provider.getIfAvailable();
         if (mapper == null) {
-            mapper = new ObjectMapper();
-            mapper.findAndRegisterModules();
+            mapper = JacksonJsonUtil.applyDefaults(JsonMapper.builder()).build();
         }
         return mapper;
     }

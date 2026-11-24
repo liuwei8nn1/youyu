@@ -98,9 +98,9 @@ public class MerchantController {
     /**
      * 商户详情
      */
-    @GetMapping("/{merchantId}")
+    @GetMapping("detail")
     @Permission("merchant:view")
-    public Result<MerchantVO> getMerchant(@PathVariable Long merchantId) {
+    public Result<MerchantVO> getMerchant(@RequestParam("merchantId") Long merchantId) {
         return Result.success(merchantApplicationService.getMerchant(merchantId));
     }
 
@@ -126,9 +126,9 @@ public class MerchantController {
      * 当前网关 {@code user-service} 路由要求登录态，所以这里是「已登录顾客可访问」；
      * 若后续要做到完全免登录，需要在网关上单独为店铺页开一条放行路由。
      */
-    @GetMapping("/shop/{merchantId}")
+    @GetMapping("shop")
     @Permission(Permission.LOGIN)
-    public Result<ShopVO> getShop(@PathVariable Long merchantId) {
+    public Result<ShopVO> getShop(@RequestParam("merchantId") Long merchantId) {
         return Result.success(merchantApplicationService.getPublicShop(merchantId));
     }
 }

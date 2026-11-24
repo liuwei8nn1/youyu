@@ -1,10 +1,16 @@
 package com.youyu.common.util;
 
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.Date;
 import java.util.List;
 import java.util.Map;
 
 import com.alibaba.fastjson2.*;
 import com.alibaba.fastjson2.filter.Filter;
+import com.alibaba.fastjson2.writer.ObjectWriterProvider;
 
 /**
  * 基于 FastJSON2 的 JSON 工具类
@@ -18,6 +24,19 @@ import com.alibaba.fastjson2.filter.Filter;
  * 等<b>显式类型</b>方法反序列化；严禁使用裸 {@code JSON.parseObject(json, Object.class)}
  * 或手动开启 {@code SupportAutoType} 去反序列化不可信输入。
  *
+ * <p><b>格式约定（与 Jackson 3 逐字节对齐）</b>：项目里 HTTP 响应、MQ 消息都走 Jackson 3，
+ * 本类作为协议层/安全层的序列化实现，输出格式必须与之完全一致，否则同一条数据经不同通道
+ * 流转会出现格式漂移（签名、摘要、加密场景尤其致命，且不会报错）。因此静态块注册了三个
+ * 时间类型的 {@code ObjectWriter}，把 FastJSON2 的默认写法改造成 Jackson 的 ISO-8601 写法：
+ * <table border="1">
+ * <caption>对齐前后对比</caption>
+ * <tr><th>类型</th><th>FastJSON2 默认</th><th>对齐后（= Jackson 3）</th></tr>
+ * <tr><td>{@code LocalDateTime}</td><td>2026-07-28 10:30:00</td><td>2026-07-28T10:30:00</td></tr>
+ * <tr><td>{@code Date}</td><td>2026-07-28 10:00:00（JVM 时区墙钟）</td><td>2026-07-28T02:00:00.000Z（UTC）</td></tr>
+ * <tr><td>{@code ZonedDateTime}</td><td>2026-07-28T10:00:00[Asia/Shanghai]</td><td>2026-07-28T10:00:00+08:00</td></tr>
+ * </table>
+ * {@code Instant}、{@code LocalDate}、{@code LocalTime}、{@code OffsetDateTime} 两边默认已一致，无需干预。
+ *
  * @author demo
  */
 public abstract class JsonUtil {
@@ -25,12 +44,44 @@ public abstract class JsonUtil {
     /** autoType 白名单前缀：仅允许反序列化本项目自己的类 */
     private static final String AUTO_TYPE_ACCEPT_PREFIX = "com.youyu.";
 
+    /**
+     * {@code java.util.Date} 的输出格式：UTC + 固定 3 位毫秒 + {@code Z}，
+     * 与 Jackson 3 对 {@code Date} 的默认输出（{@code 2026-07-28T02:00:00.000Z}）逐字节一致。
+     */
+    private static final DateTimeFormatter DATE_ISO_UTC =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSSXXX").withZone(ZoneOffset.UTC);
+
     static {
         // 收窄 autoType 白名单：默认拒绝一切 @type 指定的类，仅放行 com.youyu 包下的类，
         // 从根上封死 fastjson2 利用 @type 实例化恶意类（如 JdbcRowSetImpl、TemplatesImpl 等）的 RCE 链。
         // 正常业务走显式类型反序列化，不依赖 autoType；此白名单只是"万一误开 autoType"时的兜底。
         // fastjson2 的 addAutoTypeAccept 支持包名前缀（以 . 结尾匹配子包）。
         JSONFactory.getDefaultObjectReaderProvider().addAutoTypeAccept(AUTO_TYPE_ACCEPT_PREFIX);
+        registerIsoTimeWriters();
+    }
+
+    /**
+     * 注册时间类型的 ISO-8601 写法，使本类的输出与 Jackson 3 完全一致。
+     * <p>
+     * 直接使用 {@code com.alibaba.fastjson2.JSON} 的代码不会触发本类加载，
+     * 应显式调用一次本方法，避免同一进程内出现两种时间格式。
+     */
+    public static void registerIsoTimeWriters() {
+        ObjectWriterProvider provider = JSONFactory.getDefaultObjectWriterProvider();
+
+        // LocalDateTime：Jackson 固定输出秒位（10:30:00），而 LocalDateTime.toString() 在秒为 0 时
+        // 会省略成 10:30，故必须走 Formatter，不能直接 toString()。
+        provider.register(LocalDateTime.class, (out, object, fieldName, fieldType, features) ->
+                out.writeString(DateTimeFormatter.ISO_LOCAL_DATE_TIME.format((LocalDateTime) object)));
+
+        // Date：FastJSON2 默认按 JVM 时区输出无时区的墙钟串，与 Jackson 的 UTC 瞬时值相差一个时区，
+        // 这是最容易静默出错的一种，必须显式转 UTC。
+        provider.register(Date.class, (out, object, fieldName, fieldType, features) ->
+                out.writeString(DATE_ISO_UTC.format(((Date) object).toInstant())));
+
+        // ZonedDateTime：FastJSON2 默认带时区名 [Asia/Shanghai]，Jackson 输出偏移量 +08:00。
+        provider.register(ZonedDateTime.class, (out, object, fieldName, fieldType, features) ->
+                out.writeString(DateTimeFormatter.ISO_OFFSET_DATE_TIME.format((ZonedDateTime) object)));
     }
 
     /**

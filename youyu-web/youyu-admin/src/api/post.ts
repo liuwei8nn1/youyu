@@ -4,6 +4,10 @@ import type { PageRequest, PageResponse, Post } from '@/types'
 export interface PostQuery extends PageRequest {
   keyword?: string
   status?: number | null
+  /** 按商户筛选（平台管理员可用） */
+  merchantId?: number
+  /** 只看平台岗位（平台管理员可用） */
+  platformOnly?: boolean
 }
 
 export interface PostPayload {
@@ -41,8 +45,9 @@ export function getAllPosts() {
  */
 export function getPost(id: number) {
   return request<Post>({
-    url: `/user/post/${id}`,
-    method: 'get'
+    url: '/user/post/detail',
+    method: 'get',
+    params: { id }
   })
 }
 

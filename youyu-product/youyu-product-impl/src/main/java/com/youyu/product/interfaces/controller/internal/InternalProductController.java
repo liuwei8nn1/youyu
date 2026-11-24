@@ -7,8 +7,8 @@ import com.youyu.product.application.service.ProductApplicationService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -25,8 +25,8 @@ public class InternalProductController implements ProductFeignClient {
 
     private final ProductApplicationService productApplicationService;
 
-    @GetMapping("/detail/{productId}")
-    public Result<ProductDetailDTO> getProductDetail(@PathVariable Long productId) {
+    @GetMapping("/detail")
+    public Result<ProductDetailDTO> getProductDetail(@RequestParam("productId") Long productId) {
         ProductDetailDTO productDetail = productApplicationService.getProductDetail(productId);
         return Result.success(productDetail);
     }

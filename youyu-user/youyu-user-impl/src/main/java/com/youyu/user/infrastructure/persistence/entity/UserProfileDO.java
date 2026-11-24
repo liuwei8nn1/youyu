@@ -6,7 +6,7 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 import java.io.Serial;
-import java.time.LocalDateTime;
+import java.time.LocalDate;
 
 /**
  * 用户资料持久化对象
@@ -26,7 +26,7 @@ public class UserProfileDO extends BaseDO {
     private String email; // 邮箱（可用于登录）
     private String phone; // 手机号（可用于登录）
     private Integer gender;
-    private LocalDateTime birthday;
+    private LocalDate birthday; // DATE 列，无时刻
     private String signature;
 
     public static final String IDENTITY_ID = "identity_id";

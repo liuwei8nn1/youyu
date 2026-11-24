@@ -42,8 +42,12 @@ public @interface Permission {
 	/**
 	 * 具体权限码
 	 * <p>
-	 * <b>不要留空</b>。留空（或写 {@link #NONE}）等同「无需权限」，切面会跳过检查并打 WARN。
+	 * <b>不要留空</b>。留空（或写 {@link #NONE}）等同「无需权限」，切面会跳过检查
+	 * （<b>连登录都不校验，即匿名可访问</b>），并按 ERROR 记账（同一方法只报一次）。
 	 * 想表达「必须登录」请显式写 {@link #LOGIN}。
+	 * <p>
+	 * 用 {@link #menus()} 做多权限分流时，<b>本属性仍必须写一段兜底码</b>：
+	 * 它是「所有 Menu 都不匹配」时的返回值，留空就会让漏带参数直接变成公开接口。
 	 */
 	String value() default "";
 
@@ -58,7 +62,29 @@ public @interface Permission {
 	 */
 	Menu[] menus() default {};
 
-	/** 是否为导出单独拆分权限 */
+	/**
+	 * 是否为导出单独拆分权限。
+	 * <p>
+	 * 仅在请求携带 {@code export=1}（或 {@code export=true}）时生效，
+	 * 此时权限码由 {@link #value()} 追加 {@code :export} 得到：
+	 * <pre>{@code
+	 * // 方式1：导出复用查询权限
+	 * @Permission("employee:view")                          // 导出仍校验 employee:view
+	 *
+	 * // 方式2：导出单独授权（自动追加）
+	 * @Permission(value = "employee:view", export = true)   // 导出校验 employee:view:export
+	 *
+	 * // 方式3：导出单独授权（显式声明，优先级最高）
+	 * @Permission(value = "employee:view", menus = {
+	 *         @Menu(name = "导出", args = {"export", "1"}, value = "employee:export")
+	 * })
+	 * }</pre>
+	 * <b>纯追加，不解析段数</b>：value 写什么就在其后接 {@code :export}，所以 value 必须写全。
+	 * 同一资源若混用 {@code employee} 与 {@code employee:view} 两种写法，会得到
+	 * {@code employee:export} 和 {@code employee:view:export} 两个不同的码。
+	 * <p>
+	 * 配置了 {@link #menus()} 且匹配成功时，本属性<b>不参与</b>推导——显式声明永远压过约定。
+	 */
 	boolean export() default false;
 
 }

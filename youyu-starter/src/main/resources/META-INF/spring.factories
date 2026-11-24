@@ -1,0 +1,3 @@
+# 国际化默认配置：spring.messages.*（basename 默认 base + messages）
+org.springframework.boot.EnvironmentPostProcessor=\
+com.youyu.starter.autoconfigure.i18n.I18nEnvironmentPostProcessor

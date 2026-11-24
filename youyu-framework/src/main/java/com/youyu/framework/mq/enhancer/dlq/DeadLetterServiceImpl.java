@@ -1,7 +1,7 @@
 package com.youyu.framework.mq.enhancer.dlq;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 import com.youyu.framework.mq.config.YouYuMqProperties;
 import com.youyu.framework.mq.core.MqBackend;
 import com.youyu.framework.mq.core.YouYuMqMessage;
@@ -21,14 +21,14 @@ import java.util.Map;
 public class DeadLetterServiceImpl implements DeadLetterService {
 
     private final DeadLetterRepository deadLetterRepository;
-    private final ObjectMapper objectMapper;
+    private final JsonMapper objectMapper;
     private final YouYuMqProperties properties;
 
     /** headers 中保存 consumerGroup 的 key */
     public static final String HEADER_CONSUMER_GROUP = "__consumer_group";
 
     public DeadLetterServiceImpl(DeadLetterRepository deadLetterRepository,
-                                 ObjectMapper objectMapper,
+                                 JsonMapper objectMapper,
                                  YouYuMqProperties properties) {
         this.deadLetterRepository = deadLetterRepository;
         this.objectMapper = objectMapper;
@@ -88,7 +88,7 @@ public class DeadLetterServiceImpl implements DeadLetterService {
         }
         try {
             return objectMapper.writeValueAsString(headers);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             log.warn("[DLQ] headers 序列化失败: {}", e.getMessage());
             return null;
         }

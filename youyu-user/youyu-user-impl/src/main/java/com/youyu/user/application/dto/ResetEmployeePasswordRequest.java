@@ -14,10 +14,14 @@ import lombok.Data;
 @CheckForm(label = "重置密码")
 public class ResetEmployeePasswordRequest implements Form {
 
+    /** 员工ID（接口路径扁平化后由请求体携带，不再走路径变量） */
+    private Long id;
+
     private String newPassword;
 
     @Override
     public void validate() {
+        I18N.assertTrue(id != null, "员工ID不能为空");
         I18N.assertTrue(newPassword != null && newPassword.length() >= 6, "密码长度不能少于6位");
     }
 }

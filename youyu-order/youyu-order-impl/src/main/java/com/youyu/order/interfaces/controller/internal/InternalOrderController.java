@@ -29,7 +29,7 @@ public class InternalOrderController implements OrderFeignClient {
 
     private final OrderApplicationService orderApplicationService;
 
-    @PostMapping("/seckill/create")
+    @PostMapping("/createSeckill")
     public Result<Long> createSeckillOrder(@RequestBody SeckillOrderCreateRequest request) {
         log.info("收到秒杀订单创建请求，userId: {}, productId: {}", request.getUserId(), request.getProductId());
         Order order = orderApplicationService.createSeckillOrder(

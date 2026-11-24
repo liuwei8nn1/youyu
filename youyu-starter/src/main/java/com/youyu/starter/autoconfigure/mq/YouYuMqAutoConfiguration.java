@@ -8,7 +8,8 @@ import com.youyu.framework.mq.config.YouYuMqProperties;
 import com.youyu.framework.mq.consumer.MqConsumerScanner;
 import com.youyu.framework.mq.core.MqBackend;
 import com.youyu.framework.mq.enhancer.*;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.youyu.common.util.JacksonJsonUtil;
+import tools.jackson.databind.json.JsonMapper;
 import org.apache.rocketmq.spring.core.RocketMQTemplate;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfigureAfter;
@@ -107,12 +108,11 @@ public class YouYuMqAutoConfiguration {
     }
 
     @Bean
-    public MessageConverter messageConverter(ObjectProvider<ObjectMapper> objectMapperProvider) {
-        // 服务没引 spring-boot-starter-web 时 Spring Boot 不会自动配 ObjectMapper Bean，兜底 new 一个
-        ObjectMapper mapper = objectMapperProvider.getIfAvailable();
+    public MessageConverter messageConverter(ObjectProvider<JsonMapper> objectMapperProvider) {
+        // 服务没引 spring-boot-starter-web 时容器里不会有 JsonMapper Bean，用统一配置兜底
+        JsonMapper mapper = objectMapperProvider.getIfAvailable();
         if (mapper == null) {
-            mapper = new ObjectMapper();
-            mapper.findAndRegisterModules();
+            mapper = JacksonJsonUtil.applyDefaults(JsonMapper.builder()).build();
         }
         return new MessageConverter(mapper);
     }

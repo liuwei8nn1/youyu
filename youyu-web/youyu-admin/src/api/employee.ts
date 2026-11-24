@@ -1,4 +1,4 @@
-import request from '@/utils/request'
+import request, { downloadFile } from '@/utils/request'
 import type { Employee, PageRequest, PageResponse } from '@/types'
 
 export interface EmployeeQuery extends PageRequest {
@@ -29,7 +29,17 @@ export interface UpdateEmployeePayload {
 }
 
 /**
- * 分页查询员工列表
+ * 请求来源入口，决定后端校验哪套权限码：
+ * - `system`：「用户管理」`/system/user`（平台专属），`system:user:*`
+ * - `org`   ：「员工管理」`/org/employee`，`employee:*`
+ *
+ * 后端 `PermissionCodeResolver` 从 query 的 `scene` 取值，
+ * 所以 scene 走 `params` 而非 body，且参与网关签名。
+ */
+export type EmployeeScene = 'org' | 'system'
+
+/**
+ * 分页查询 ——「员工管理」入口（/org/employee）
  */
 export function getEmployeeList(params: EmployeeQuery) {
   return request<PageResponse<Employee>>({
@@ -40,33 +50,76 @@ export function getEmployeeList(params: EmployeeQuery) {
 }
 
 /**
+ * 分页查询 ——「用户管理」入口（/system/user，平台专属）
+ */
+export function getSystemUserList(params: EmployeeQuery) {
+  return request<PageResponse<Employee>>({
+    url: '/user/employee/systemList',
+    method: 'get',
+    params
+  })
+}
+
+const toExportParams = (params: Omit<EmployeeQuery, 'page' | 'pageSize'>) => ({
+  keyword: params.keyword,
+  deptId: params.deptId,
+  postId: params.postId,
+  status: params.status,
+  export: 1,
+  exportFormat: 'csv'
+})
+
+/**
+ * 导出 CSV ——「员工管理」入口，权限 `employee:view:export`
+ */
+export function exportEmployees(params: Omit<EmployeeQuery, 'page' | 'pageSize'>) {
+  return downloadFile(
+    { url: '/user/employee/list', method: 'get', params: toExportParams(params) },
+    '员工列表.csv'
+  )
+}
+
+/**
+ * 导出 CSV ——「用户管理」入口，权限 `system:user:export`
+ */
+export function exportSystemUsers(params: Omit<EmployeeQuery, 'page' | 'pageSize'>) {
+  return downloadFile(
+    { url: '/user/employee/systemList', method: 'get', params: toExportParams(params) },
+    '用户列表.csv'
+  )
+}
+
+/**
  * 获取员工详情
  */
-export function getEmployee(id: number) {
+export function getEmployee(id: number, scene: EmployeeScene) {
   return request<Employee>({
-    url: `/user/employee/${id}`,
-    method: 'get'
+    url: '/user/employee/detail',
+    method: 'get',
+    params: { id, scene }
   })
 }
 
 /**
  * 创建员工（同时创建登录账号）
  */
-export function createEmployee(data: CreateEmployeePayload) {
+export function createEmployee(data: CreateEmployeePayload, scene: EmployeeScene) {
   return request<{ employeeId: number; identityId: number }>({
     url: '/user/employee/create',
     method: 'post',
+    params: { scene },
     data
   })
 }
 
 /**
- * 更新员工
+ * 更新员工（编辑；状态变更走 updateEmployeeStatus，权限同「修改」）
  */
-export function updateEmployee(data: UpdateEmployeePayload) {
+export function updateEmployee(data: UpdateEmployeePayload, scene: EmployeeScene) {
   return request<void>({
     url: '/user/employee/update',
     method: 'post',
+    params: { scene },
     data
   })
 }
@@ -74,53 +127,62 @@ export function updateEmployee(data: UpdateEmployeePayload) {
 /**
  * 删除员工
  */
-export function deleteEmployee(id: number) {
+export function deleteEmployee(id: number, scene: EmployeeScene) {
   return request<void>({
     url: '/user/employee/delete',
     method: 'post',
-    params: { id }
+    params: { id, scene }
   })
 }
 
 /**
- * 查询员工已分配的角色ID
+ * 查询员工已分配的角色ID（编辑弹窗回显）
  */
-export function getEmployeeRoles(id: number) {
+export function getEmployeeRoles(id: number, scene: EmployeeScene) {
   return request<number[]>({
-    url: `/user/employee/${id}/roles`,
-    method: 'get'
+    url: '/user/employee/roles',
+    method: 'get',
+    params: { id, scene }
   })
 }
 
 /**
  * 幂等替换员工角色（传全量目标角色，空数组表示清空）
  */
-export function replaceEmployeeRoles(id: number, roleIds: number[]) {
+export function replaceEmployeeRoles(id: number, roleIds: number[], scene: EmployeeScene) {
   return request<void>({
-    url: `/user/employee/${id}/roles`,
+    url: '/user/employee/replaceRoles',
     method: 'put',
-    data: { roleIds }
+    params: { scene },
+    data: { id, roleIds }
   })
 }
 
 /**
  * 启用 / 禁用员工
  */
-export function updateEmployeeStatus(id: number, status: number, reason?: string) {
+export function updateEmployeeStatus(
+  id: number,
+  status: number,
+  scene: EmployeeScene,
+  reason?: string
+) {
   return request<void>({
-    url: `/user/employee/${id}/status`,
+    url: '/user/employee/updateStatus',
     method: 'post',
-    data: { status, reason }
+    params: { scene },
+    data: { id, status, reason }
   })
 }
 
 /**
  * 重置员工密码（管理员操作，不要求原密码）
  */
-export function resetEmployeePassword(id: number, newPassword: string) {
+export function resetEmployeePassword(id: number, newPassword: string, scene: EmployeeScene) {
   return request<void>({
-    url: `/user/employee/${id}/reset-password`,
+    url: '/user/employee/resetPassword',
     method: 'post',
-    data: { newPassword }
+    params: { scene },
+    data: { id, newPassword }
   })
 }

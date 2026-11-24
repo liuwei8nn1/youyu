@@ -53,9 +53,9 @@ GET /api/user/post/list?page=1&pageSize=10
 GET /api/user/dept/tree
 
 # 角色与菜单维护（STAFF 身份才可达）
-GET /api/auth/role-permission/roles/page?page=1&pageSize=10
+GET /api/auth/role-permission/rolesPage?page=1&pageSize=10
 GET /api/auth/role-permission/assignable
-GET /api/auth/role-permission/menus/all
+GET /api/auth/role-permission/menusAll
 ```
 
 网关分级：`/api/auth/role-permission/**`、`/api/auth/user-role/**` 要求 STAFF 身份；其余 `/api/auth/**` 与 `/api/user/**` 只需登录，写权限由方法级 `@Permission` 校验。

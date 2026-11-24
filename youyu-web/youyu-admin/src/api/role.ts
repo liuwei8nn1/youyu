@@ -14,13 +14,17 @@ export function getRoleList() {
 /**
  * 获取当前调用者可分配给员工的角色
  * <p>
- * 与 {@link getRoleList} 分开：这个接口只要求 employee:assign_role，
+ * 与 {@link getRoleList} 分开：这个接口只要求分配角色权限，
  * 商户管理员没有 role:view 也能用。
+ *
+ * @param scene 入口标识：`system`=用户管理（校验 system:user:assign_role），
+ *              `org`=员工管理（校验 employee:assign_role）
  */
-export function getAssignableRoles() {
+export function getAssignableRoles(scene: 'org' | 'system') {
   return request<Role[]>({
     url: '/auth/role-permission/assignable',
-    method: 'get'
+    method: 'get',
+    params: { scene }
   })
 }
 

@@ -19,10 +19,13 @@ import java.util.Set;
  * <p>
  * 验证链路：发送立即消息 → Consumer 消费；发送延时消息 → ZSet 到期 → 重投 → Consumer 消费
  * 生产环境绝对不会加载（@Profile("dev")）。
+ * <p>
+ * 类级路径保持单段（原 {@code /test/mq} 两段，与
+ * {@code docs/规范/开发规范.md}「接口路径规范」不符）。
  */
 @Slf4j
 @RestController
-@RequestMapping("/test/mq")
+@RequestMapping("/mq-test")
 @Profile("dev")
 @Permission(Permission.STAFF)
 public class MqTestController {

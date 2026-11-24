@@ -4,7 +4,7 @@ import com.youyu.common.model.Result;
 import com.youyu.product.api.dto.ProductDetailDTO;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestParam;
 
 /**
  * 商品服务 Feign 客户端（服务间调用）
@@ -30,6 +30,6 @@ public interface ProductFeignClient {
      * @param productId 商品ID
      * @return 商品详情
      */
-    @GetMapping("/detail/{productId}")
-    Result<ProductDetailDTO> getProductDetail(@PathVariable("productId") Long productId);
+    @GetMapping("/detail")
+    Result<ProductDetailDTO> getProductDetail(@RequestParam("productId") Long productId);
 }

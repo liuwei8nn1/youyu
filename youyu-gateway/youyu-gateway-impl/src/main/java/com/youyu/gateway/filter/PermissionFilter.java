@@ -6,8 +6,9 @@ import com.youyu.common.constant.BaseI18nKey;
 import com.youyu.common.i18n.I18N;
 import com.youyu.framework.context.UserInfo;
 import com.youyu.common.model.Result;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import com.youyu.common.util.JacksonJsonUtil;
+import tools.jackson.databind.json.JsonMapper;
 import lombok.Data;
 import org.springframework.cloud.gateway.filter.GatewayFilter;
 import org.springframework.cloud.gateway.filter.factory.AbstractGatewayFilterFactory;
@@ -68,7 +69,7 @@ import static com.youyu.framework.context.UserInfo.JWT_USERINFO;
 @Component
 public class PermissionFilter extends AbstractGatewayFilterFactory<PermissionFilter.Config> {
 
-	private final ObjectMapper objectMapper = new ObjectMapper();
+	private final JsonMapper objectMapper = JacksonJsonUtil.applyDefaults(JsonMapper.builder()).build();
 
 	public PermissionFilter() {
 		super(Config.class);
@@ -139,7 +140,7 @@ public class PermissionFilter extends AbstractGatewayFilterFactory<PermissionFil
 			byte[] bytes = objectMapper.writeValueAsBytes(result);
 			DataBuffer buffer = response.bufferFactory().wrap(bytes);
 			return response.writeWith(Mono.just(buffer));
-		} catch (JsonProcessingException e) {
+		} catch (JacksonException e) {
 			return response.setComplete();
 		}
 	}

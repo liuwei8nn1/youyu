@@ -37,8 +37,12 @@ public interface PostRepository {
 
     /**
      * 分页查询
+     *
+     * @param merchantId   按商户筛选；null 表示不限制（仅平台员工有效）
+     * @param platformOnly 只看平台岗位（merchant_id IS NULL，仅平台员工有效）
      */
-    Page<Post> listPage(Page<PostDO> page, String keyword, Integer status);
+    Page<Post> listPage(Page<PostDO> page, String keyword, Integer status,
+                        Long merchantId, Boolean platformOnly);
 
     /**
      * 检查岗位编码是否已存在（同一商户内唯一）

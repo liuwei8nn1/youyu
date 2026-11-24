@@ -14,8 +14,13 @@ import org.springframework.context.support.ResourceBundleMessageSource;
  * 国际化自动配置
  * <p>
  * 职责：
- * 1. 提供默认 MessageSource（basename: base + messages），未被覆盖时生效
- * 2. 初始化 I18N 消息源
+ * 1. 初始化 I18N 消息源
+ * 2. 提供兜底 MessageSource（basename: base + messages），仅在容器中没有 MessageSource 时生效
+ * <p>
+ * 默认的 basename 由 {@link I18nEnvironmentPostProcessor} 以最低优先级写入 environment，
+ * 因此正常情况下实际生效的是 Spring Boot {@code MessageSourceAutoConfiguration} 创建的 bean
+ * （它带 {@code @AutoConfigureOrder(HIGHEST_PRECEDENCE)}，一定先于本类执行）。
+ * 本类的 messageSource 只作为 Boot 未创建时的兜底。
  * <p>
  * 注意：不能在本配置类里字段注入自己提供的 messageSource（自引用），
  * Spring 严格模式下会报 BeanCurrentlyInCreationException；
@@ -25,8 +30,9 @@ import org.springframework.context.support.ResourceBundleMessageSource;
 public class I18nAutoConfiguration {
 
     /**
-     * 默认国际化 MessageSource，加载 base（通用） + messages（业务领域）两个 basename。
-     * 业务需要更多 basename 时，自定义 {@link MessageSource} Bean 覆盖即可。
+     * 兜底 MessageSource，加载 base（通用） + messages（业务领域）两个 basename。
+     * 正常情况下 Spring Boot 会先创建 MessageSource，本 bean 不生效；
+     * 业务需要调整 basename 时，直接配置 {@code spring.messages.basename} 即可。
      */
     @Bean
     @ConditionalOnMissingBean(MessageSource.class)

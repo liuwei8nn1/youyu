@@ -1,6 +1,7 @@
 package com.youyu.user.infrastructure.persistence.repository;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.youyu.framework.datasource.mybatis.MerchantScoped;
 import com.youyu.framework.datasource.mybatis.MerchantScopedRepositoryImpl;
 import com.youyu.framework.datasource.mybatis.SmartQueryWrapper;
 import com.youyu.framework.web.util.PageUtil;
@@ -58,8 +59,14 @@ public class PostRepositoryImpl extends MerchantScopedRepositoryImpl<PostDO, Pos
     }
 
     @Override
-    public Page<Post> listPage(Page<PostDO> page, String keyword, Integer status) {
+    public Page<Post> listPage(Page<PostDO> page, String keyword, Integer status,
+                               Long merchantId, Boolean platformOnly) {
         SmartQueryWrapper<PostDO> wrapper = new SmartQueryWrapper<PostDO>();
+        if (Boolean.TRUE.equals(platformOnly)) {
+            wrapper.isNull(MerchantScoped.MERCHANT_ID);
+        } else if (merchantId != null) {
+            wrapper.eq(MerchantScoped.MERCHANT_ID, merchantId);
+        }
         if (StringUtils.hasText(keyword)) {
             wrapper.and(w -> w
                     .like(PostDO.POST_CODE, keyword)

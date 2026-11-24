@@ -14,9 +14,20 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
 
+/**
+ * 商品接口（对外）
+ * <p>
+ * 对外入口 {@code /api/product/**}（网关 {@code product-service} 路由
+ * {@code Path=/api/product/**} + {@code StripPrefix=2} 剥掉 {@code /api/product}）。
+ * <p>
+ * <b>不写类级 {@code @RequestMapping}</b>：网关已用 {@code /api/product} 占掉「服务」层，
+ * 再写一遍 {@code /product} 会让实际路径变成 {@code /api/product/product/xxx}（5 层），
+ * 与 user/auth 服务的 4 层模型不一致。类级留空后，方法级映射即下游实际路径。
+ * <p>
+ * 路径约定见 {@code docs/规范/开发规范.md}「接口路径规范」：方法级单段、标识符走参数。
+ */
 @Slf4j
 @RestController
-@RequestMapping("/product")
 @RequiredArgsConstructor
 public class ProductController {
 
@@ -34,9 +45,9 @@ public class ProductController {
         }
     }
 
-    @GetMapping("/stock/{productId}")
+    @GetMapping("/stock")
     @Permission(Permission.NONE)
-    public Result<Long> getProductStock(ProxyRequest q, @PathVariable(name = "productId") Long productId) {
+    public Result<Long> getProductStock(ProxyRequest q, @RequestParam(name = "productId") Long productId) {
         try {
             UserInfo userInfo = q.getUserInfo();
             Locale locale = q.getLocale();
@@ -64,8 +75,8 @@ public class ProductController {
     }
 
     @Permission(Permission.STAFF)
-    @PutMapping("/update/{productId}")
-    public Result<Void> updateProduct(@PathVariable Long productId,
+    @PutMapping("/update")
+    public Result<Void> updateProduct(@RequestParam Long productId,
                                       @RequestParam(value = "productName", required = false) String productName,
                                       @RequestParam(value = "description", required = false) String description,
                                       @RequestParam(value = "price", required = false) BigDecimal price) {
@@ -79,8 +90,8 @@ public class ProductController {
     }
 
     @Permission(Permission.STAFF)
-    @PostMapping("/putOnShelf/{productId}")
-    public Result<Void> putOnShelf(@PathVariable Long productId) {
+    @PostMapping("/putOnShelf")
+    public Result<Void> putOnShelf(@RequestParam Long productId) {
         try {
             productApplicationService.putOnShelf(productId);
             return Result.success();
@@ -91,8 +102,8 @@ public class ProductController {
     }
 
     @Permission(Permission.STAFF)
-    @PostMapping("/takeOffShelf/{productId}")
-    public Result<Void> takeOffShelf(@PathVariable Long productId) {
+    @PostMapping("/takeOffShelf")
+    public Result<Void> takeOffShelf(@RequestParam Long productId) {
         try {
             productApplicationService.takeOffShelf(productId);
             return Result.success();
@@ -103,8 +114,8 @@ public class ProductController {
     }
 
     @Permission(Permission.STAFF)
-    @DeleteMapping("/delete/{productId}")
-    public Result<Void> deleteProduct(@PathVariable Long productId) {
+    @DeleteMapping("/delete")
+    public Result<Void> deleteProduct(@RequestParam Long productId) {
         try {
             productApplicationService.deleteProduct(productId);
             return Result.success();
@@ -115,7 +126,7 @@ public class ProductController {
     }
 
     @Permission(Permission.STAFF)
-    @PostMapping("/category/create")
+    @PostMapping("/categoryCreate")
     public Result<Long> createCategory(@RequestParam(value = "categoryName") String categoryName,
                                        @RequestParam(value = "parentId", defaultValue = "0") Long parentId,
                                        @RequestParam(value = "level", required = false) Integer level,
@@ -130,7 +141,7 @@ public class ProductController {
     }
 
     @Permission(Permission.LOGIN)
-    @GetMapping("/category/tree")
+    @GetMapping("/categoryTree")
     public Result<?> getCategoryTree() {
         try {
             var tree = productApplicationService.getCategoryTree();
@@ -142,8 +153,8 @@ public class ProductController {
     }
 
     @Permission(Permission.LOGIN)
-    @GetMapping("/priceHistory/{productId}")
-    public Result<?> getPriceHistory(@PathVariable Long productId,
+    @GetMapping("/priceHistory")
+    public Result<?> getPriceHistory(@RequestParam Long productId,
                                      @RequestParam(value = "limit", defaultValue = "10") Integer limit) {
         try {
             var history = productApplicationService.getPriceHistory(productId, limit);
@@ -155,8 +166,8 @@ public class ProductController {
     }
 
     @Permission(Permission.LOGIN)
-    @GetMapping("/stockFlow/{productId}")
-    public Result<?> getStockFlow(@PathVariable Long productId,
+    @GetMapping("/stockFlow")
+    public Result<?> getStockFlow(@RequestParam Long productId,
                                   @RequestParam(value = "limit", defaultValue = "10") Integer limit) {
         try {
             var flows = productApplicationService.getStockFlow(productId, limit);
@@ -173,9 +184,9 @@ public class ProductController {
      * @param productId 商品ID
      * @return 商品详情
      */
-    @GetMapping("/detail/{productId}")
+    @GetMapping("/detail")
     @Permission(Permission.LOGIN)
-    public Result<ProductDetailDTO> getProductDetail(@PathVariable Long productId) {
+    public Result<ProductDetailDTO> getProductDetail(@RequestParam Long productId) {
         try {
             ProductDetailDTO productDetail = productApplicationService.getProductDetail(productId);
             return Result.success(productDetail);

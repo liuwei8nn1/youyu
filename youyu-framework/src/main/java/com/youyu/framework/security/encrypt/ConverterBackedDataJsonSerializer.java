@@ -7,7 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.concurrent.locks.ReentrantLock;
 
-import com.youyu.common.util.JsonUtil;
+import com.youyu.common.util.JacksonJsonUtil;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpOutputMessage;
@@ -62,7 +62,7 @@ public class ConverterBackedDataJsonSerializer implements DataJsonSerializer {
 
 	/**
 	 * 取响应转换器列表（首次调用时 MVC 已就绪）；拿不到 adapter 时返回 null，
-	 * 序列化时兜底项目 {@link JsonUtil}。
+	 * 序列化时兜底 {@link JacksonJsonUtil}（与 MVC 主路径同为 Jackson 3，输出格式一致）。
 	 */
 	private List<HttpMessageConverter<?>> resolveConverters() {
 		RequestMappingHandlerAdapter adapter = adapterProvider.getIfAvailable();
@@ -74,7 +74,7 @@ public class ConverterBackedDataJsonSerializer implements DataJsonSerializer {
 	 */
 	private String serializeWith(Object data, List<HttpMessageConverter<?>> list) {
 		if (list == null) {
-			return JsonUtil.toJson(data);
+			return JacksonJsonUtil.toJson(data);
 		}
 		for (HttpMessageConverter<?> converter : list) {
 			if (!converter.canWrite(data.getClass(), MediaType.APPLICATION_JSON)) {
@@ -101,7 +101,7 @@ public class ConverterBackedDataJsonSerializer implements DataJsonSerializer {
 			}
 			return out.toString(StandardCharsets.UTF_8);
 		}
-		// 没有任何转换器能处理（理论上不会发生）：兜底项目 JsonUtil
-		return JsonUtil.toJson(data);
+		// 没有任何转换器能处理（理论上不会发生）：兜底 JacksonJsonUtil，与主路径同源
+		return JacksonJsonUtil.toJson(data);
 	}
 }

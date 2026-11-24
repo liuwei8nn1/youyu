@@ -1,8 +1,8 @@
 package com.youyu.framework.mq.enhancer;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 import com.youyu.framework.mq.core.YouYuMqMessage;
 import com.youyu.framework.mq.core.exception.MqSendException;
 
@@ -18,9 +18,9 @@ import java.util.Map;
  */
 public class MessageConverter {
 
-    private final ObjectMapper objectMapper;
+    private final JsonMapper objectMapper;
 
-    public MessageConverter(ObjectMapper objectMapper) {
+    public MessageConverter(JsonMapper objectMapper) {
         this.objectMapper = objectMapper;
     }
 
@@ -30,7 +30,7 @@ public class MessageConverter {
         if (obj instanceof String s) return s;
         try {
             return objectMapper.writeValueAsString(obj);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new MqSendException("消息序列化失败：" + e.getMessage(), e);
         }
     }
@@ -40,7 +40,7 @@ public class MessageConverter {
         if (json == null || json.isBlank()) return null;
         try {
             return objectMapper.readValue(json, type);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new RuntimeException("消息反序列化失败：" + e.getMessage(), e);
         }
     }
@@ -51,7 +51,7 @@ public class MessageConverter {
         try {
             return objectMapper.readValue(json,
                     objectMapper.getTypeFactory().constructCollectionType(List.class, elementType));
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new RuntimeException("批量消息反序列化失败：" + e.getMessage(), e);
         }
     }

@@ -14,6 +14,9 @@ public class PostVO {
     /** 所属商户ID（null = 平台岗位） */
     private Long merchantId;
 
+    /** 所属商户名称（平台岗位为 null） */
+    private String merchantName;
+
     private String postCode;
     private String postName;
     private Integer sortOrder;

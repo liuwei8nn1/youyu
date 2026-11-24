@@ -13,7 +13,6 @@ import com.youyu.user.application.service.UserQueryApplicationService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -73,8 +72,8 @@ public class UserInternalController {
     /**
      * 根据手机号查询用户登录信息（供 auth-service 登录时调用）
      */
-    @GetMapping("/by-phone/{phone}")
-    public Result<UserLoginInfo> getByPhone(@PathVariable String phone,
+    @GetMapping("byPhone")
+    public Result<UserLoginInfo> getByPhone(@RequestParam("phone") String phone,
                                             @RequestParam Integer userType) {
         log.debug("内部查询用户，phone: {}, userType: {}", phone, userType);
         UserLoginInfo loginInfo = userQueryApplicationService.findByPhone(phone, userType);
@@ -84,8 +83,8 @@ public class UserInternalController {
     /**
      * 根据邮箱查询用户登录信息（供 auth-service 登录时调用）
      */
-    @GetMapping("/by-email/{email}")
-    public Result<UserLoginInfo> getByEmail(@PathVariable String email,
+    @GetMapping("byEmail")
+    public Result<UserLoginInfo> getByEmail(@RequestParam("email") String email,
                                             @RequestParam Integer userType) {
         log.debug("内部查询用户，email: {}, userType: {}", email, userType);
         UserLoginInfo loginInfo = userQueryApplicationService.findByEmail(email, userType);
@@ -99,8 +98,8 @@ public class UserInternalController {
     /**
      * 查询用户的默认收货地址（供 order-service 创建订单时调用）
      */
-    @GetMapping("/default-address/{userId}")
-    public Result<AddressDTO> getDefaultAddress(@PathVariable Long userId) {
+    @GetMapping("defaultAddress")
+    public Result<AddressDTO> getDefaultAddress(@RequestParam("userId") Long userId) {
         return userQueryApplicationService.findDefaultAddress(userId)
                 .map(Result::success)
                 .orElseGet(() -> Result.error("未找到默认收货地址"));

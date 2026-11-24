@@ -18,7 +18,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDateTime;
+import java.time.LocalDate;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
@@ -127,7 +127,7 @@ public class UserProfileApplicationService {
     @Transactional
     public void saveOrUpdateUserProfile(Long identityId, String nickname, String avatar, 
                                        String email, String phone, Integer gender,
-                                       LocalDateTime birthday, String signature) {
+                                       LocalDate birthday, String signature) {
         UserProfile existing = userProfileRepository.findByIdentityId(identityId);
 
         if (existing != null) {

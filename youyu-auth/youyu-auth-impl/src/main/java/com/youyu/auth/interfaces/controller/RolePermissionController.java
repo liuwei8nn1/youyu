@@ -1,6 +1,7 @@
 package com.youyu.auth.interfaces.controller;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.youyu.auth.api.model.Menu;
 import com.youyu.auth.api.model.Permission;
 import com.youyu.auth.application.dto.AssignMenusRequest;
 import com.youyu.auth.application.dto.CreateMenuRequest;
@@ -79,21 +80,28 @@ public class RolePermissionController {
 
     /**
      * 当前调用者可分配的角色（员工分配角色弹窗使用）
+     * <p>
+     * 「用户管理」与「员工管理」共用本接口，权限按 query 的 {@code scene} 分流：
+     * {@code scene=system} 校验 {@code system:user:assign_role}，
+     * 其余（含未带）校验 {@code employee:assign_role}。
+     * 不分流的话，只授予用户管理权限的账号打开编辑弹窗会拉不到角色列表。
      */
     @GetMapping("assignable")
-    @Permission(value = "employee:assign_role", userType = UserType.STAFF)
+    @Permission(value = "employee:assign_role", userType = UserType.STAFF,
+            menus = @Menu(name = "用户管理-分配角色", args = {"scene", "system"},
+                    value = "system:user:assign_role"))
     public Result<List<RoleVO>> getAssignableRoles() {
         return Result.success(roleApplicationService.getAssignableRoles());
     }
 
-    @GetMapping("/roles/byUserType")
+    @GetMapping("rolesByUserType")
     @Permission(value = "role:view", userType = UserType.STAFF)
     public Result<List<RoleVO>> getRolesByUserType(@RequestParam(name = "userType") Integer userType) {
         List<RoleVO> roles = roleApplicationService.getRolesByUserType(userType);
         return Result.success(roles);
     }
 
-    @GetMapping("/roles/page")
+    @GetMapping("rolesPage")
     @Permission(value = "role:view", userType = UserType.STAFF)
     public Result<Page<RoleVO>> getRolesPage(ProxyRequest q, @RequestParam(name = "userType", required = false) Integer userType) {
         Page<RoleVO> pageResult = roleApplicationService.getRolesPage(q.getPage(), userType);
@@ -116,7 +124,7 @@ public class RolePermissionController {
         return Result.success(menus);
     }
 
-    @GetMapping("/menus/all")
+    @GetMapping("menusAll")
     @Permission(value = "menu:view", userType = UserType.STAFF)
     public Result<List<MenuVO>> getAllMenusForAssignment() {
         List<MenuVO> menus = menuApplicationService.getAllMenusForAssignment();
@@ -131,7 +139,7 @@ public class RolePermissionController {
 
     // ==================== 菜单管理 ====================
 
-    @PostMapping("/menus")
+    @PostMapping("createMenu")
     @Permission(value = "menu:create", userType = UserType.STAFF)
     public Result<Long> createMenu(@Valid @RequestBody CreateMenuRequest request) {
         Long menuId = menuApplicationService.createMenu(

@@ -44,10 +44,10 @@ public interface FileFeignClient extends FileServiceApi {
                                    @RequestParam(value = "contentType", required = false) String contentType);
 
     @Override
-    @DeleteMapping("/{fileId}")
-    void deleteFile(@PathVariable("fileId") String fileId);
+    @DeleteMapping("/delete")
+    void deleteFile(@RequestParam("fileId") String fileId);
 
     @Override
-    @GetMapping("/{fileId}")
-    FileUploadResponse getFile(@PathVariable("fileId") String fileId);
+    @GetMapping("/detail")
+    FileUploadResponse getFile(@RequestParam("fileId") String fileId);
 }

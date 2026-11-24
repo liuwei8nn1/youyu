@@ -8,7 +8,7 @@ import type { MenuItem } from '@/types'
  */
 export function getAllMenus() {
   return request<MenuItem[]>({
-    url: '/auth/role-permission/menus/all',
+    url: '/auth/role-permission/menusAll',
     method: 'get'
   })
 }
@@ -18,7 +18,7 @@ export function getAllMenus() {
  */
 export function createMenu(data: Partial<MenuItem>) {
   return request<number>({
-    url: '/auth/role-permission/menus',
+    url: '/auth/role-permission/createMenu',
     method: 'post',
     data
   })

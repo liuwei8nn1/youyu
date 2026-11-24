@@ -5,6 +5,8 @@ import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
 import lombok.Data;
 
+import java.time.LocalDate;
+
 /**
  * 保存/更新用户资料请求
  *
@@ -20,7 +22,7 @@ public class SaveUserProfileRequest implements Form {
     private String email;
     private String phone;
     private Integer gender;
-    private String birthday;
+    private LocalDate birthday; // 入参格式 yyyy-MM-dd
     private String signature;
 
     @Override
@@ -30,6 +32,9 @@ public class SaveUserProfileRequest implements Form {
         }
         if (email != null && !email.isBlank()) {
             I18N.assertTrue(email.matches("^[\\w.-]+@[\\w.-]+\\.[a-zA-Z]{2,}$"), "邮箱格式错误");
+        }
+        if (birthday != null) {
+            I18N.assertTrue(!birthday.isAfter(LocalDate.now()), "生日不能晚于今天");
         }
     }
 

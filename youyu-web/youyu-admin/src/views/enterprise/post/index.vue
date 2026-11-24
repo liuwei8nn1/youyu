@@ -30,6 +30,17 @@
             />
           </el-select>
         </el-form-item>
+        <el-form-item v-if="canViewMerchants" label="所属商户">
+          <el-select v-model="query.merchantScope" placeholder="全部" clearable style="width: 180px">
+            <el-option label="平台岗位" value="platform" />
+            <el-option
+              v-for="merchant in merchantOptions"
+              :key="merchant.id"
+              :label="merchant.merchantName"
+              :value="merchant.id"
+            />
+          </el-select>
+        </el-form-item>
         <el-form-item>
           <el-button type="primary" @click="handleQuery">查询</el-button>
           <el-button @click="handleResetQuery">重置</el-button>
@@ -39,6 +50,12 @@
       <el-table v-loading="loading" :data="posts" border stripe>
         <el-table-column prop="postCode" label="岗位编码" width="160" />
         <el-table-column prop="postName" label="岗位名称" min-width="160" />
+        <el-table-column v-if="canViewMerchants" label="所属商户" min-width="160">
+          <template #default="{ row }">
+            <el-tag v-if="!row.merchantId" type="info" size="small">平台</el-tag>
+            <span v-else>{{ row.merchantName || `商户#${row.merchantId}` }}</span>
+          </template>
+        </el-table-column>
         <el-table-column prop="remark" label="备注" min-width="200" show-overflow-tooltip />
         <el-table-column prop="sortOrder" label="排序" width="90" />
         <el-table-column label="状态" width="90">
@@ -72,6 +89,9 @@
 
     <el-dialog v-model="dialogVisible" :title="dialogTitle" width="560px" destroy-on-close>
       <el-form ref="formRef" :model="form" :rules="formRules" label-width="90px">
+        <el-form-item v-if="canViewMerchants" label="所属商户">
+          <span>平台岗位</span>
+        </el-form-item>
         <el-form-item label="岗位编码" prop="postCode">
           <el-input v-model="form.postCode" placeholder="字母、数字、下划线，创建后不可修改" :disabled="isEdit" />
         </el-form-item>
@@ -101,14 +121,21 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import { Plus, Edit, Delete } from '@element-plus/icons-vue'
 import { getPostList, createPost, updatePost, deletePost } from '@/api/post'
+import { getMerchantOptions, type MerchantOption } from '@/api/merchant'
 import { useEnumOptions } from '@/composables/useEnumOptions'
+import { useUserStore } from '@/stores/user'
 import type { Post } from '@/types'
 
 const { options: statusOptions } = useEnumOptions('enableStatus', 'user')
+
+const userStore = useUserStore()
+/** 商户管理是平台专属能力，用它区分平台视角与商户视角 */
+const canViewMerchants = computed(() => userStore.hasPermission('merchant:view'))
+const merchantOptions = ref<MerchantOption[]>([])
 
 const posts = ref<Post[]>([])
 const total = ref(0)
@@ -118,17 +145,22 @@ const query = reactive({
   page: 1,
   pageSize: 10,
   keyword: '',
-  status: null as number | null
+  status: null as number | null,
+  /** '' 全部 | 'platform' 平台岗位 | 具体商户ID */
+  merchantScope: '' as '' | 'platform' | string
 })
 
 const loadPosts = async () => {
   loading.value = true
   try {
+    const merchantScope = query.merchantScope
     const res = await getPostList({
       page: query.page,
       pageSize: query.pageSize,
       keyword: query.keyword || undefined,
-      status: query.status
+      status: query.status,
+      platformOnly: merchantScope === 'platform' ? true : undefined,
+      merchantId: merchantScope && merchantScope !== 'platform' ? Number(merchantScope) : undefined
     })
     posts.value = res.data.records
     total.value = res.data.total
@@ -147,6 +179,7 @@ const handleQuery = () => {
 const handleResetQuery = () => {
   query.keyword = ''
   query.status = null
+  query.merchantScope = ''
   handleQuery()
 }
 
@@ -250,7 +283,20 @@ const handleDelete = async (row: Post) => {
   }
 }
 
-onMounted(loadPosts)
+const loadMerchantOptions = async () => {
+  if (!canViewMerchants.value) return
+  try {
+    const res = await getMerchantOptions()
+    merchantOptions.value = res.data.records || []
+  } catch (error) {
+    console.error('加载商户下拉失败:', error)
+  }
+}
+
+onMounted(() => {
+  loadMerchantOptions()
+  loadPosts()
+})
 </script>
 
 <style scoped lang="scss">

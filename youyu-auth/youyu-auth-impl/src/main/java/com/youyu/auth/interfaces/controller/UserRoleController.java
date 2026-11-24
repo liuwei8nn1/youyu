@@ -30,19 +30,19 @@ public class UserRoleController {
     @Resource
     private UserRoleApplicationService userRoleApplicationService;
 
-    @GetMapping("/roles/byIdentity")
+    @GetMapping("rolesByIdentity")
     @Permission(value = "employee:view", userType = UserType.STAFF)
     public Result<List<Long>> getUserRolesByIdentity(@RequestParam(name = "userIdentityId") Long userIdentityId) {
         return Result.success(userRoleApplicationService.getUserRoleIds(userIdentityId));
     }
 
-    @GetMapping("/users/byRole")
+    @GetMapping("usersByRole")
     @Permission(value = "role:view", userType = UserType.STAFF)
     public Result<List<Long>> getUsersByRole(@RequestParam(name = "roleId") Long roleId) {
         return Result.success(userRoleApplicationService.getUsersByRoleId(roleId));
     }
 
-    @GetMapping("/count/byRole")
+    @GetMapping("countByRole")
     @Permission(value = "role:view", userType = UserType.STAFF)
     public Result<Integer> countUsersByRole(@RequestParam(name = "roleId") Long roleId) {
         return Result.success(userRoleApplicationService.countUsersByRoleId(roleId));

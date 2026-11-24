@@ -99,6 +99,9 @@ public class PermissionCodeResolverTest {
 
     /**
      * 测试: 无匹配时返回基础权限码
+     * <p>
+     * 两个 Menu 都要求 id 非空，而请求里没有 id，所以谁都不匹配。
+     * 注意 {@code {"id", ""}} 的语义是「id 为空时匹配」，用它构造不出「无匹配」场景。
      */
     @Test
     public void testNoMatch() {
@@ -111,7 +114,7 @@ public class PermissionCodeResolverTest {
                 "config:manage",
                 new Menu[]{
                     createMenu(null, new String[]{"id", "*"}, "config:edit", null),
-                    createMenu(null, new String[]{"id", ""}, "config:add", null)
+                    createMenu(null, new String[]{"id", "fixed"}, "config:add", null)
                 }
             );
 
@@ -122,8 +125,70 @@ public class PermissionCodeResolverTest {
         }
     }
 
+    /**
+     * 测试: 同一接口按 scene 分流到不同权限码（EmployeeController 写接口的做法）
+     */
+    @Test
+    public void testSceneSplit() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+
+        try {
+            Permission permission = createPermission(
+                "employee:update",
+                new Menu[]{
+                    createMenu("用户管理-编辑", new String[]{"scene", "system"}, "system:user:update", null),
+                    createMenu("员工管理-编辑", new String[]{"scene", "org"}, "employee:update", null)
+                }
+            );
+
+            request.setParameter("scene", "system");
+            assertEquals("system:user:update", PermissionCodeResolver.resolve(permission));
+
+            request.setParameter("scene", "org");
+            assertEquals("employee:update", PermissionCodeResolver.resolve(permission));
+
+            // 漏带 scene：落 @Permission.value，向后兼容老前端
+            request.removeParameter("scene");
+            assertEquals("employee:update", PermissionCodeResolver.resolve(permission));
+        } finally {
+            RequestContextHolder.resetRequestAttributes();
+        }
+    }
+
+    /**
+     * 测试: 导出请求在 value 后纯追加 :export
+     */
+    @Test
+    public void testExportSuffix() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+
+        try {
+            Permission permission = createPermission("employee:view", new Menu[0], true);
+
+            // 非导出请求：基础权限码
+            assertEquals("employee:view", PermissionCodeResolver.resolve(permission));
+
+            request.setParameter("export", "1");
+            assertEquals("employee:view:export", PermissionCodeResolver.resolve(permission));
+
+            request.setParameter("export", "true");
+            assertEquals("employee:view:export", PermissionCodeResolver.resolve(permission));
+
+            request.setParameter("export", "0");
+            assertEquals("employee:view", PermissionCodeResolver.resolve(permission));
+        } finally {
+            RequestContextHolder.resetRequestAttributes();
+        }
+    }
+
     // 辅助方法
     private Permission createPermission(String value, Menu[] menus) {
+        return createPermission(value, menus, false);
+    }
+
+    private Permission createPermission(String value, Menu[] menus, boolean export) {
         return new Permission() {
             @Override
             public String value() { return value; }
@@ -134,7 +199,7 @@ public class PermissionCodeResolverTest {
             @Override
             public Menu[] menus() { return menus; }
             @Override
-            public boolean export() { return false; }
+            public boolean export() { return export; }
             @Override
             public Class<? extends Annotation> annotationType() {
                 return Permission.class; 

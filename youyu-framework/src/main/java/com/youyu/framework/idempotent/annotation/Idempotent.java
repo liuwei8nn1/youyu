@@ -18,7 +18,7 @@ import java.lang.annotation.Target;
  * 使用示例：
  * <pre>{@code
  * @Idempotent(scene = "order:create", minInterval = 2)
- * @PostMapping("/order/create")
+ * @PostMapping("/create")            // 方法级映射只允许单段，见 docs/规范/开发规范.md
  * public Result<Long> createOrder(@RequestBody CreateOrderRequest request) {
  *     // request.idempotentToken 为前端先通过 GET /idempotent/token?scene=order:create 获取的 token
  * }

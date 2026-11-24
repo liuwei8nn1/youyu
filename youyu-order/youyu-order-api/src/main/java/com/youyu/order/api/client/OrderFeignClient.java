@@ -31,6 +31,6 @@ public interface OrderFeignClient {
      * @param request 订单创建请求
      * @return 订单ID
      */
-    @PostMapping("/seckill/create")
+    @PostMapping("/createSeckill")
     Result<Long> createSeckillOrder(@RequestBody SeckillOrderCreateRequest request);
 }

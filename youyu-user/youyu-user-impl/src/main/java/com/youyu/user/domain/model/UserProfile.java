@@ -4,6 +4,7 @@ import lombok.Getter;
 
 import java.io.Serial;
 import java.io.Serializable;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /**
@@ -30,7 +31,7 @@ public class UserProfile implements Serializable {
     private String email; // 邮箱（可用于登录）
     private String phone; // 手机号（可用于登录）
     private Integer gender; // 0-未知, 1-男, 2-女
-    private LocalDateTime birthday;
+    private LocalDate birthday; // 生日只有日期语义，不含时刻
     private String signature; // 个性签名
     private LocalDateTime createTime;
     private LocalDateTime updateTime;
@@ -65,7 +66,7 @@ public class UserProfile implements Serializable {
      */
     public static UserProfile restore(Long id, Long identityId, String username, String nickname, String avatar,
                                      String email, String phone, Integer gender,
-                                     LocalDateTime birthday, String signature,
+                                     LocalDate birthday, String signature,
                                      LocalDateTime createTime, LocalDateTime updateTime) {
         UserProfile profile = new UserProfile();
         profile.id = id;
@@ -87,7 +88,7 @@ public class UserProfile implements Serializable {
      * 更新用户资料
      */
     public void updateProfile(String nickname, String avatar, String email, 
-                             String phone, Integer gender, LocalDateTime birthday, String signature) {
+                             String phone, Integer gender, LocalDate birthday, String signature) {
         if (nickname != null && !nickname.trim().isEmpty()) {
             this.nickname = nickname;
         }

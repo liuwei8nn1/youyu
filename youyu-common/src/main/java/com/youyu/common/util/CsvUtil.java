@@ -68,6 +68,12 @@ import com.alibaba.fastjson2.JSONObject;
  */
 public abstract class CsvUtil {
 
+    static {
+        // 本类直接调用 FastJSON2 的 JSON，不会触发 JsonUtil 类加载；
+        // 显式注册一次时间格式，保证导出内容的时间写法与 Jackson 3（HTTP/MQ）一致。
+        JsonUtil.registerIsoTimeWriters();
+    }
+
     /**
      * 默认 CSV 分隔符
      */

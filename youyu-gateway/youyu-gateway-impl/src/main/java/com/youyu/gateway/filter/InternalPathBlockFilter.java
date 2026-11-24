@@ -1,7 +1,8 @@
 package com.youyu.gateway.filter;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import com.youyu.common.util.JacksonJsonUtil;
+import tools.jackson.databind.json.JsonMapper;
 import com.youyu.common.constant.BaseI18nKey;
 import com.youyu.common.model.Result;
 import com.youyu.gateway.predicate.NotInternalRoutePredicateFactory;
@@ -71,7 +72,7 @@ import java.net.URI;
 @Component
 public class InternalPathBlockFilter implements GlobalFilter, Ordered {
 
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final JsonMapper objectMapper = JacksonJsonUtil.applyDefaults(JsonMapper.builder()).build();
 
     @Override
     public Mono<Void> filter(final ServerWebExchange exchange, final GatewayFilterChain chain) {
@@ -123,7 +124,7 @@ public class InternalPathBlockFilter implements GlobalFilter, Ordered {
             final byte[] bytes = objectMapper.writeValueAsBytes(result);
             final DataBuffer buffer = response.bufferFactory().wrap(bytes);
             return response.writeWith(Mono.just(buffer));
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             log.error("序列化内部接口拒绝响应失败", e);
             return response.setComplete();
         }

@@ -49,8 +49,8 @@ public interface UserFeignClient {
      * @param userType 用户类型：1-user, 2-merchant
      * @return 用户登录信息
      */
-    @GetMapping("/by-phone/{phone}")
-    Result<UserLoginInfo> getByPhone(@PathVariable("phone") String phone,
+    @GetMapping("/byPhone")
+    Result<UserLoginInfo> getByPhone(@RequestParam("phone") String phone,
                                      @RequestParam("userType") Integer userType);
 
     /**
@@ -59,8 +59,8 @@ public interface UserFeignClient {
      * @param userType 用户类型：1-user, 2-merchant
      * @return 用户登录信息
      */
-    @GetMapping("/by-email/{email}")
-    Result<UserLoginInfo> getByEmail(@PathVariable("email") String email,
+    @GetMapping("/byEmail")
+    Result<UserLoginInfo> getByEmail(@RequestParam("email") String email,
                                      @RequestParam("userType") Integer userType);
 
     /**
@@ -69,8 +69,8 @@ public interface UserFeignClient {
      * @param userId 用户ID
      * @return 默认收货地址
      */
-    @GetMapping("/default-address/{userId}")
-    Result<AddressDTO> getDefaultAddress(@PathVariable("userId") Long userId);
+    @GetMapping("/defaultAddress")
+    Result<AddressDTO> getDefaultAddress(@RequestParam("userId") Long userId);
 
     /**
      * 检查用户名是否存在

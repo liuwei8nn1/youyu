@@ -12,12 +12,16 @@ import com.youyu.auth.api.dto.UpdateIdentityStatusRequest;
 import com.youyu.common.model.Result;
 import com.youyu.framework.context.UserContextHolder;
 import com.youyu.framework.context.UserType;
+import com.youyu.framework.export.provider.ExportDataProvider;
 import com.youyu.user.application.dto.CreateEmployeeRequest;
 import com.youyu.user.application.dto.ResetEmployeePasswordRequest;
 import com.youyu.user.application.dto.UpdateEmployeeRequest;
 import com.youyu.user.application.dto.UpdateEmployeeStatusRequest;
+import com.youyu.user.application.export.EmployeeExportProvider;
+import com.youyu.user.application.export.EmployeeExportRow;
 import com.youyu.user.domain.model.Employee;
 import com.youyu.user.domain.model.UserProfile;
+import com.youyu.user.domain.repository.DeptRepository;
 import com.youyu.user.domain.repository.EmployeeRepository;
 import com.youyu.user.domain.repository.PostRepository;
 import com.youyu.user.domain.repository.UserProfileRepository;
@@ -49,6 +53,7 @@ import java.util.stream.Collectors;
 public class EmployeeApplicationService {
 
     private final EmployeeRepository employeeRepository;
+    private final DeptRepository deptRepository;
     private final PostRepository postRepository;
     private final UserProfileRepository userProfileRepository;
     private final UserIdentityFeignClient userIdentityFeignClient;
@@ -233,6 +238,18 @@ public class EmployeeApplicationService {
                 .map(EmployeeConverter.INSTANCE::toVO)
                 .collect(Collectors.toList()));
         return result;
+    }
+
+    /**
+     * 构建员工导出数据源
+     * <p>
+     * 与列表共用同一套查询条件与商户边界，导出结果与页面所见一致。
+     * 部门/岗位名称在此一次性加载，供导出行翻译 ID 用。
+     */
+    public ExportDataProvider<EmployeeExportRow> newExportProvider(String keyword, Long deptId,
+                                                                   Long postId, Integer status) {
+        return new EmployeeExportProvider(keyword, deptId, postId, status, employeeRepository,
+                deptRepository.listAll(), postRepository.listAll());
     }
 
     /**

@@ -100,6 +100,28 @@ public class EmployeeRepositoryImpl extends MerchantScopedRepositoryImpl<Employe
 
     @Override
     public Page<Employee> listPage(Page<EmployeeDO> page, String keyword, Long deptId, Long postId, Integer status) {
+        log.debug("查询员工列表 - page: {}, size: {}, keyword: {}, deptId: {}, postId: {}, status: {}",
+                page.getCurrent(), page.getSize(), keyword, deptId, postId, status);
+
+        // 复用基类的 scope() 追加商户边界（baseDao 收到的是已加条件的 wrapper）
+        Page<EmployeeDO> doPage = baseDao.selectPage(page, scope(buildListWrapper(keyword, deptId, postId, status)));
+
+        log.debug("查询结果 - total: {}, records count: {}", doPage.getTotal(),
+                doPage.getRecords() != null ? doPage.getRecords().size() : 0);
+
+        // 使用 PageUtil 转换，不创建新对象
+        return PageUtil.convert(doPage, EmployeeConverter.INSTANCE::toDomain);
+    }
+
+    @Override
+    public long count(String keyword, Long deptId, Long postId, Integer status) {
+        return super.count(buildListWrapper(keyword, deptId, postId, status));
+    }
+
+    /**
+     * 列表与计数共用的查询条件，保证「导出行数上限」判定与实际导出范围一致
+     */
+    private SmartQueryWrapper<EmployeeDO> buildListWrapper(String keyword, Long deptId, Long postId, Integer status) {
         SmartQueryWrapper<EmployeeDO> wrapper = new SmartQueryWrapper<EmployeeDO>();
 
         if (StringUtils.hasText(keyword)) {
@@ -118,18 +140,7 @@ public class EmployeeRepositoryImpl extends MerchantScopedRepositoryImpl<Employe
         if (status != null) {
             wrapper.eq(EmployeeDO.STATUS, status);
         }
-
-        log.debug("查询员工列表 - page: {}, size: {}, keyword: {}, deptId: {}, postId: {}, status: {}",
-                page.getCurrent(), page.getSize(), keyword, deptId, postId, status);
-
-        // 复用基类的 scope() 追加商户边界（baseDao 收到的是已加条件的 wrapper）
-        Page<EmployeeDO> doPage = baseDao.selectPage(page, scope(wrapper));
-
-        log.debug("查询结果 - total: {}, records count: {}", doPage.getTotal(),
-                doPage.getRecords() != null ? doPage.getRecords().size() : 0);
-
-        // 使用 PageUtil 转换，不创建新对象
-        return PageUtil.convert(doPage, EmployeeConverter.INSTANCE::toDomain);
+        return wrapper;
     }
 
     @Override

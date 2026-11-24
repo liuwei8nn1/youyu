@@ -11,17 +11,35 @@ import java.util.*;
  * <p>
  * 根据 @Permission 和 @Menu 注解动态构建最终权限码
  * <p>
- * 匹配规则:
- * 1. Menu 有 value: 直接使用该 value 作为权限码
- * 2. Menu 没有 value: 使用 @Permission 的 value + suffix 拼接
- * 3. args 匹配(从 HttpServletRequest 获取参数):
- *    - { "id", "*" } - request.getParameter("id") 有任意非空值
- *    - { "id", "" } - request.getParameter("id") 为空或 null
- *    - { "type", "1" } - request.getParameter("type") 等于 "1"
+ * 匹配规则(按优先级):
+ * <ol>
+ *   <li><b>显式 {@code @Menu} 优先</b>: 匹配上直接用它的 value，无视 {@link Permission#export()}</li>
+ *   <li><b>导出请求</b>: 当 {@code export()=true} 且请求带 {@code export=1}，
+ *       返回 {@code value + ":export"}</li>
+ *   <li><b>默认</b>: 基础权限码 {@code value}</li>
+ * </ol>
+ * Menu 内部规则:
+ * <ul>
+ *   <li>Menu 有 value: 直接使用该 value 作为权限码</li>
+ *   <li>Menu 没有 value: 使用 @Permission 的 value + suffix 拼接</li>
+ *   <li>args 匹配(从 HttpServletRequest 获取参数):</li>
+ *   <li>- { "id", "*" } - request.getParameter("id") 有任意非空值</li>
+ *   <li>- { "id", "" } - request.getParameter("id") 为空或 null</li>
+ *   <li>- { "type", "1" } - request.getParameter("type") 等于 "1"</li>
+ * </ul>
  * <p>
  * 注意: 权限相关参数应放在 URL query string 或 form data 中,不要放在 @RequestBody 的 JSON 里
  */
 public class PermissionCodeResolver {
+
+    /** 导出权限码后缀，纯追加，不解析原有段数 */
+    public static final String EXPORT_SUFFIX = ":export";
+
+    /**
+     * 请求参数名：是否导出。与 {@code ExportInterceptor.PARAM_EXPORT} 保持一致，
+     * 此处独立定义是为了让 auth-api 不依赖 framework 的导出包。
+     */
+    private static final String PARAM_EXPORT = "export";
 
     /**
      * 解析方法上的权限码
@@ -33,29 +51,39 @@ public class PermissionCodeResolver {
         // 1. 获取基础权限码
         String baseCode = permission.value();
 
-        // 2. 如果没有配置 menus，直接返回基础权限码
-        Menu[] menus = permission.menus();
-        if (menus == null || menus.length == 0) {
-            return baseCode;
-        }
-
-        // 3. 获取 HttpServletRequest
         HttpServletRequest request = getCurrentRequest();
-        if (request == null) {
-            // 无法获取 request，返回基础权限码
-            return baseCode;
-        }
 
-        // 4. 遍历所有 Menu，找到匹配的权限码
-        for (Menu menu : menus) {
-            String permissionCode = matchAndResolve(menu, baseCode, request);
-            if (permissionCode != null && !permissionCode.isEmpty()) {
-                return permissionCode;
+        // 2. 显式 @Menu 优先：声明了什么就用什么，不做任何推导
+        Menu[] menus = permission.menus();
+        if (request != null && menus != null && menus.length > 0) {
+            for (Menu menu : menus) {
+                String permissionCode = matchAndResolve(menu, baseCode, request);
+                if (permissionCode != null && !permissionCode.isEmpty()) {
+                    return permissionCode;
+                }
             }
         }
 
-        // 5. 如果没有匹配的 Menu，返回基础权限码
+        // 3. 导出请求：按声明追加后缀（纯拼接，不关心 value 是几段）
+        if (permission.export() && isExportRequest(request)) {
+            return baseCode + EXPORT_SUFFIX;
+        }
+
+        // 4. 默认返回基础权限码
         return baseCode;
+    }
+
+    /**
+     * 判断当前请求是否为导出请求（{@code export=1} 或 {@code export=true}）。
+     * <p>
+     * 口径与 {@code ExportInterceptor} 一致；request 为空时视为非导出。
+     */
+    private static boolean isExportRequest(HttpServletRequest request) {
+        if (request == null) {
+            return false;
+        }
+        String value = request.getParameter(PARAM_EXPORT);
+        return "1".equals(value) || "true".equalsIgnoreCase(value);
     }
 
     /**
@@ -79,8 +107,8 @@ public class PermissionCodeResolver {
 
         // 3. 如果 Menu 没有 value，使用 baseCode + suffix
         String suffix = menu.suffix();
-        if (suffix == null || Menu.DEFAULT_SUFFIX.equals(suffix)) {
-            // 没有配置 suffix，直接使用 baseCode
+        if (suffix == null || suffix.isBlank() || Menu.DEFAULT_SUFFIX.equals(suffix)) {
+            // 没有配置 suffix（含显式写空串），直接使用 baseCode
             return baseCode;
         }
 

@@ -1,8 +1,8 @@
 package com.youyu.framework.mq.enhancer.dlq;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 
@@ -26,7 +26,7 @@ import java.util.regex.Pattern;
 public class JdbcDeadLetterRepository implements DeadLetterRepository {
 
     private final JdbcTemplate jdbcTemplate;
-    private final ObjectMapper objectMapper;
+    private final JsonMapper objectMapper;
     private final String tableName;
 
     /** 表名会直接拼接进 SQL，只允许合法标识符字符 */
@@ -34,7 +34,7 @@ public class JdbcDeadLetterRepository implements DeadLetterRepository {
 
     private static final RowMapper<DeadLetterRecord> ROW_MAPPER = new DeadLetterRowMapper();
 
-    public JdbcDeadLetterRepository(JdbcTemplate jdbcTemplate, ObjectMapper objectMapper, String tableName) {
+    public JdbcDeadLetterRepository(JdbcTemplate jdbcTemplate, JsonMapper objectMapper, String tableName) {
         if (tableName == null || !TABLE_NAME_PATTERN.matcher(tableName).matches()) {
             throw new IllegalArgumentException(
                     "非法的死信队列表名：" + tableName + "，只允许字母、数字与下划线（它会直接拼接进 SQL）");
@@ -200,7 +200,7 @@ public class JdbcDeadLetterRepository implements DeadLetterRepository {
         }
         try {
             return objectMapper.readValue(headersJson, new TypeReference<Map<String, String>>() {});
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             return new HashMap<>();
         }
     }
@@ -214,7 +214,7 @@ public class JdbcDeadLetterRepository implements DeadLetterRepository {
         }
         try {
             return objectMapper.writeValueAsString(headers);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             return null;
         }
     }

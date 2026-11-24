@@ -12,15 +12,20 @@ import org.springframework.web.bind.annotation.*;
 /**
  * 订单接口（对外）
  * <p>
- * 短路径 {@code /orders}，对外入口 {@code /api/orders/**}
- * （网关 {@code order-service} 路由 {@code Path=/api/orders/**} + {@code StripPrefix=2}）。
+ * 对外入口 {@code /api/orders/**}（网关 {@code order-service} 路由
+ * {@code Path=/api/orders/**} + {@code StripPrefix=2} 剥掉 {@code /api/orders}）。
+ * <p>
+ * <b>不写类级 {@code @RequestMapping}</b>：网关已用 {@code /api/orders} 占掉「服务」层，
+ * 再写一遍 {@code /orders} 会让实际路径变成 {@code /api/orders/orders/xxx}（5 层），
+ * 与 user/auth 服务的 4 层模型不一致。类级留空后，方法级映射即下游实际路径。
+ * <p>
+ * 路径约定见 {@code docs/规范/开发规范.md}「接口路径规范」：方法级单段、标识符走参数。
  * <p>
  * 下单人不接受 userId 入参，取自登录上下文；查单可见范围由
  * {@code OrderApplicationService} 判定。
  */
 @Slf4j
 @RestController
-@RequestMapping("/orders")
 @Permission(Permission.LOGIN)
 @RequiredArgsConstructor
 public class OrderController {
@@ -57,8 +62,8 @@ public class OrderController {
      * @param orderId 订单ID
      * @return 订单信息
      */
-    @GetMapping("/{orderId}")
-    public Result<OrderVO> getOrderById(@PathVariable Long orderId) {
+    @GetMapping("/detail")
+    public Result<OrderVO> getOrderById(@RequestParam Long orderId) {
         log.debug("查询订单，orderId: {}", orderId);
 
         try {
@@ -76,10 +81,10 @@ public class OrderController {
      * @param orderNo 订单号
      * @return 订单信息
      */
-    @GetMapping("/no/{orderNo}")
-    public Result<OrderVO> getOrderByOrderNo(@PathVariable String orderNo) {
+    @GetMapping("/detailByNo")
+    public Result<OrderVO> getOrderByOrderNo(@RequestParam String orderNo) {
         log.debug("查询订单，orderNo: {}", orderNo);
-        
+
         try {
             OrderVO order = orderApplicationService.getOrderByOrderNo(orderNo);
             return Result.success(order);

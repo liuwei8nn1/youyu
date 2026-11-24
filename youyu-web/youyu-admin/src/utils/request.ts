@@ -153,6 +153,10 @@ const refreshTokenFn = async (): Promise<string> => {
 
 service.interceptors.response.use(
   async (response: AxiosResponse): Promise<any> => {
+    // 二进制下载（导出/附件）：文件流没有统一 Result 包装，跳过 JSON 解析与业务码判断
+    if (response.config.responseType === 'blob') {
+      return response
+    }
     const res = response.data as ApiResponse
     // 业务码非 "200" 一律 reject，页面内不需要再判断 code
     if (res.code !== '200') {
@@ -222,6 +226,54 @@ service.interceptors.response.use(
 // 包装 request 函数，提供类型支持
 function request<T = any>(config: AxiosRequestConfig): Promise<ApiResponse<T>> {
   return service(config) as Promise<ApiResponse<T>>
+}
+
+/**
+ * 从 Content-Disposition 解析文件名，优先 RFC 5987 的 {@code filename*=UTF-8''}
+ */
+function parseDownloadFilename(disposition?: string): string | null {
+  if (!disposition) return null
+  const utf8Match = /filename\*=UTF-8''([^;]+)/i.exec(disposition)
+  if (utf8Match) return decodeURIComponent(utf8Match[1].trim())
+  const plainMatch = /filename="?([^";]+)"?/i.exec(disposition)
+  return plainMatch ? decodeURIComponent(plainMatch[1].trim()) : null
+}
+
+/**
+ * 下载二进制文件（导出、附件）
+ * <p>
+ * 复用同一个签名客户端，登录态、网关验签、401 刷新与普通请求一致；
+ * 响应不经 JSON 解析直接取 Blob。
+ * <p>
+ * 后端在写流之前失败时（如导出超上限、无权限）仍返回 JSON 错误体，
+ * 这里按 Content-Type 识别后抛业务错误，避免把错误响应当文件存下来。
+ */
+export async function downloadFile(config: AxiosRequestConfig, fallbackName: string): Promise<void> {
+  const response = await service({ ...config, responseType: 'blob' })
+  const blob = response.data as Blob
+
+  const contentType = String(response.headers['content-type'] ?? '')
+  if (contentType.includes('application/json')) {
+    let message = '下载失败'
+    try {
+      const res = JSON.parse(await blob.text()) as ApiResponse
+      message = res.message || message
+    } catch {
+      // 解析失败时保留默认提示
+    }
+    ElMessage.error(message)
+    throw new Error(message)
+  }
+
+  const filename = parseDownloadFilename(response.headers['content-disposition']) || fallbackName
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  document.body.removeChild(link)
+  URL.revokeObjectURL(url)
 }
 
 export default request

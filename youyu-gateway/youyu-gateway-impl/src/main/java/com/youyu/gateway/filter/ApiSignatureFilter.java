@@ -3,8 +3,9 @@ package com.youyu.gateway.filter;
 import com.youyu.common.model.Result;
 import com.youyu.framework.cache.redis.RedisKeys;
 import com.youyu.gateway.config.ApiSignProperties;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import com.youyu.common.util.JacksonJsonUtil;
+import tools.jackson.databind.json.JsonMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
@@ -73,7 +74,7 @@ public class ApiSignatureFilter implements GlobalFilter, Ordered {
 
     private final ApiSignProperties apiSignProperties;
     private final ObjectProvider<ReactiveStringRedisTemplate> redisTemplateProvider;
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final JsonMapper objectMapper = JacksonJsonUtil.applyDefaults(JsonMapper.builder()).build();
 
     public ApiSignatureFilter(ApiSignProperties apiSignProperties,
                               ObjectProvider<ReactiveStringRedisTemplate> redisTemplateProvider) {
@@ -311,7 +312,7 @@ public class ApiSignatureFilter implements GlobalFilter, Ordered {
             byte[] bytes = objectMapper.writeValueAsBytes(result);
             DataBuffer buffer = response.bufferFactory().wrap(bytes);
             return response.writeWith(Mono.just(buffer));
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             log.error("Serialize error response failed", e);
             return response.setComplete();
         }

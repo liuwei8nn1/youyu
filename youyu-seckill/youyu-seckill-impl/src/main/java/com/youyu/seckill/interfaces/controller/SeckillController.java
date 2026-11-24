@@ -21,12 +21,17 @@ import java.util.List;
 /**
  * 秒杀接口（对外）
  * <p>
- * 短路径 {@code /seckill}，对外入口 {@code /api/seckill/**}
- * （网关 {@code seckill-service} 路由 {@code Path=/api/seckill/**} + {@code StripPrefix=2}）。
+ * 对外入口 {@code /api/seckill/**}（网关 {@code seckill-service} 路由
+ * {@code Path=/api/seckill/**} + {@code StripPrefix=2} 剥掉 {@code /api/seckill}）。
+ * <p>
+ * <b>不写类级 {@code @RequestMapping}</b>：网关已用 {@code /api/seckill} 占掉「服务」层，
+ * 再写一遍 {@code /seckill} 会让实际路径变成 {@code /api/seckill/seckill/xxx}（5 层），
+ * 与 user/auth 服务的 4 层模型不一致。类级留空后，方法级映射即下游实际路径。
+ * <p>
+ * 路径约定见 {@code docs/规范/开发规范.md}「接口路径规范」：方法级单段、标识符走参数。
  */
 @Slf4j
 @RestController
-@RequestMapping("/seckill")
 @Permission(Permission.LOGIN)
 @RequiredArgsConstructor
 public class SeckillController {
@@ -51,8 +56,8 @@ public class SeckillController {
     /**
      * 查询秒杀活动详情
      */
-    @GetMapping("/detail/{id}")
-    public Result<SeckillActivityVO> getById(@PathVariable Long id) {
+    @GetMapping("/detail")
+    public Result<SeckillActivityVO> getById(@RequestParam Long id) {
         try {
             if (id == null || id <= 0) {
                 return Result.error("活动ID无效");
@@ -103,14 +108,14 @@ public class SeckillController {
      * 删除秒杀活动
      */
     @Permission(Permission.STAFF)
-    @DeleteMapping("/delete/{id}")
-    public Result<Void> delete(@PathVariable Long id) {
+    @DeleteMapping("/delete")
+    public Result<Void> delete(@RequestParam Long id) {
         try {
             // 参数校验
             if (id == null || id <= 0) {
                 return Result.error("活动ID无效");
             }
-            
+
             // 调用应用服务（包含缓存删除和数据库删除）
             return activityApplicationService.deleteActivity(id);
         } catch (Exception e) {
@@ -126,9 +131,9 @@ public class SeckillController {
      * @param userId    用户ID（从请求头获取）
      * @return 秒杀结果
      */
-    @PostMapping("/{productId}")
+    @PostMapping("/seckill")
     @SentinelResource(value = "seckill", blockHandler = "seckillBlockHandler")
-    public Result<SeckillOrderResponse> seckill(@PathVariable Long productId,
+    public Result<SeckillOrderResponse> seckill(@RequestParam Long productId,
                                                 @RequestHeader(UserContextUtils.USER_ID_HEADER) String userId,
                                                 @RequestParam(value = "quantity", defaultValue = "1") Integer quantity) {
         try {
@@ -151,7 +156,7 @@ public class SeckillController {
     /**
      * 秒杀接口限流处理
      */
-    public Result<SeckillOrderResponse> seckillBlockHandler(Long productId, String userId, 
+    public Result<SeckillOrderResponse> seckillBlockHandler(Long productId, String userId,
                                                              Integer quantity, BlockException ex) {
         log.warn("秒杀接口被限流，productId: {}, userId: {}", productId, userId);
         return Result.error("系统繁忙，请稍后重试");

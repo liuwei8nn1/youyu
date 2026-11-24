@@ -4,9 +4,19 @@
       <template #header>
         <div class="card-header">
           <span>{{ title }}</span>
-          <el-button v-permission="'employee:create'" type="primary" :icon="Plus" @click="handleAdd">
-            新增
-          </el-button>
+          <div class="header-actions">
+            <el-button
+              v-permission="perms.export"
+              :icon="Download"
+              :loading="exporting"
+              @click="handleExport"
+            >
+              导出
+            </el-button>
+            <el-button v-permission="perms.create" type="primary" :icon="Plus" @click="handleAdd">
+              新增
+            </el-button>
+          </div>
         </div>
       </template>
 
@@ -35,7 +45,7 @@
         </el-form-item>
         <el-form-item label="岗位">
           <el-select v-model="query.postId" placeholder="请选择岗位" clearable style="width: 160px">
-            <el-option v-for="post in posts" :key="post.id" :label="post.postName" :value="post.id" />
+            <el-option v-for="post in posts" :key="post.id" :label="postLabel(post)" :value="post.id" />
           </el-select>
         </el-form-item>
         <el-form-item label="状态">
@@ -80,14 +90,14 @@
         </el-table-column>
         <el-table-column label="操作" width="300" fixed="right">
           <template #default="{ row }">
-            <el-button v-permission="'employee:update'" type="primary" link :icon="Edit" @click="handleEdit(row)">
+            <el-button v-permission="perms.update" type="primary" link :icon="Edit" @click="handleEdit(row)">
               编辑
             </el-button>
-            <el-button v-permission="'employee:update'" type="primary" link :icon="Key" @click="handleResetPassword(row)">
+            <el-button v-permission="perms.resetPassword" type="primary" link :icon="Key" @click="handleResetPassword(row)">
               重置密码
             </el-button>
             <el-button
-              v-permission="'employee:update'"
+              v-permission="perms.update"
               :type="row.status === 1 ? 'warning' : 'success'"
               link
               @click="handleToggleStatus(row)"
@@ -95,7 +105,7 @@
               {{ row.status === 1 ? '禁用' : '启用' }}
             </el-button>
             <el-button
-              v-permission="'employee:delete'"
+              v-permission="perms.delete"
               type="danger"
               link
               :icon="Delete"
@@ -167,7 +177,7 @@
           <el-col :span="12">
             <el-form-item label="岗位" prop="postId">
               <el-select v-model="form.postId" placeholder="请选择岗位" clearable style="width: 100%">
-                <el-option v-for="post in posts" :key="post.id" :label="post.postName" :value="post.id" />
+                <el-option v-for="post in posts" :key="post.id" :label="postLabel(post)" :value="post.id" />
               </el-select>
             </el-form-item>
           </el-col>
@@ -218,16 +228,20 @@
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
-import { Plus, Edit, Delete, Key } from '@element-plus/icons-vue'
+import { Plus, Edit, Delete, Key, Download } from '@element-plus/icons-vue'
 import {
   getEmployeeList,
+  getSystemUserList,
   getEmployeeRoles,
   createEmployee,
   updateEmployee,
   updateEmployeeStatus,
   resetEmployeePassword,
   deleteEmployee,
-  replaceEmployeeRoles
+  replaceEmployeeRoles,
+  exportEmployees,
+  exportSystemUsers,
+  type EmployeeScene
 } from '@/api/employee'
 import { getDeptTree } from '@/api/dept'
 import { getAllPosts } from '@/api/post'
@@ -236,10 +250,51 @@ import { useEnumOptions } from '@/composables/useEnumOptions'
 import { useUserStore } from '@/stores/user'
 import type { Department, Employee, Post, Role } from '@/types'
 
-const props = defineProps<{ title: string }>()
+/**
+ * 「用户管理」与「员工管理」是两个独立菜单、同一套页面，
+ * 但走两个接口、两套权限码：用户管理用 system:user，员工管理用 employee:view。
+ * 父页面通过 scope 指定自己是哪个入口，组件据此选择接口和导出权限。
+ */
+const props = defineProps<{
+  title: string
+  /** 入口：system=用户管理（/system/user），org=员工管理（/org/employee），默认 org */
+  scope?: 'org' | 'system'
+}>()
+
+const isSystemScope = computed(() => props.scope === 'system')
+
+/** 请求来源入口，随每个写请求带给后端（query 的 scene），决定校验哪套权限码 */
+const scene = computed<EmployeeScene>(() => (isSystemScope.value ? 'system' : 'org'))
+
+/**
+ * 各操作在本入口下的权限码。
+ * 用户管理用 system:user:* 系列，员工管理用 employee:* 系列，互不复用——
+ * 这样可以只给某人其中一个入口的操作权。
+ */
+const perms = computed(() =>
+  isSystemScope.value
+    ? {
+        create: 'system:user:create',
+        update: 'system:user:update',
+        delete: 'system:user:delete',
+        resetPassword: 'system:user:reset_password',
+        assignRole: 'system:user:assign_role',
+        export: 'system:user:export'
+      }
+    : {
+        create: 'employee:create',
+        update: 'employee:update',
+        delete: 'employee:delete',
+        resetPassword: 'employee:reset_password',
+        assignRole: 'employee:assign_role',
+        export: 'employee:view:export'
+      }
+)
 
 const userStore = useUserStore()
-const canAssignRole = computed(() => userStore.hasPermission('employee:assign_role'))
+const canAssignRole = computed(() => userStore.hasPermission(perms.value.assignRole))
+/** 商户管理是平台专属能力，用它区分平台视角与商户视角 */
+const canViewMerchants = computed(() => userStore.hasPermission('merchant:view'))
 
 const { options: statusOptions } = useEnumOptions('enableStatus', 'user')
 
@@ -249,6 +304,7 @@ const posts = ref<Post[]>([])
 const roles = ref<Role[]>([])
 const total = ref(0)
 const loading = ref(false)
+const exporting = ref(false)
 
 const query = reactive({
   page: 1,
@@ -273,12 +329,22 @@ const deptNameMap = computed(() => {
 
 const postNameMap = computed(() => new Map(posts.value.map((post) => [post.id, post.postName])))
 
+/**
+ * 岗位下拉文案
+ * <p>只有平台视角才需要带商户名——商户员工看到的岗位全部属于本商户，加店名是噪音。</p>
+ */
+const postLabel = (post: Post) => {
+  if (!canViewMerchants.value || !post.merchantId) return post.postName
+  return post.merchantName ? `${post.postName}（${post.merchantName}）` : `${post.postName}（商户#${post.merchantId}）`
+}
+
 const formatDateTime = (value?: string) => (value ? value.replace('T', ' ').slice(0, 19) : '-')
 
 const loadEmployees = async () => {
   loading.value = true
   try {
-    const res = await getEmployeeList({
+    const fetchList = isSystemScope.value ? getSystemUserList : getEmployeeList
+    const res = await fetchList({
       page: query.page,
       pageSize: query.pageSize,
       keyword: query.keyword || undefined,
@@ -300,7 +366,7 @@ const loadOptions = async () => {
   deptTree.value = deptRes.data
   posts.value = postRes.data
   if (canAssignRole.value) {
-    roles.value = (await getAssignableRoles()).data
+    roles.value = (await getAssignableRoles(scene.value)).data
   }
 }
 
@@ -315,6 +381,28 @@ const handleResetQuery = () => {
   query.postId = null
   query.status = null
   handleQuery()
+}
+
+/**
+ * 导出当前查询条件下的员工列表（CSV）
+ * <p>用页面上的筛选条件而非仅当前页，符合「导出我筛出来的这些人」的直觉。</p>
+ */
+const handleExport = async () => {
+  exporting.value = true
+  try {
+    const doExport = isSystemScope.value ? exportSystemUsers : exportEmployees
+    await doExport({
+      keyword: query.keyword || undefined,
+      deptId: query.deptId,
+      postId: query.postId,
+      status: query.status
+    })
+  } catch (error) {
+    // downloadFile 内已提示具体错误，这里只留日志便于排查
+    console.error('导出员工失败:', error)
+  } finally {
+    exporting.value = false
+  }
 }
 
 // ==================== 新增 / 编辑 ====================
@@ -380,7 +468,7 @@ const handleEdit = async (row: Employee) => {
 
   if (canAssignRole.value) {
     try {
-      const res = await getEmployeeRoles(row.id)
+      const res = await getEmployeeRoles(row.id, scene.value)
       form.roleIds = res.data || []
     } catch (error) {
       console.error('加载员工角色失败:', error)
@@ -402,9 +490,9 @@ const handleSubmit = async () => {
         deptId: form.deptId,
         postId: form.postId,
         status: form.status
-      })
+      }, scene.value)
       if (canAssignRole.value && canEditRoles.value) {
-        await replaceEmployeeRoles(currentRow.value.id, form.roleIds)
+        await replaceEmployeeRoles(currentRow.value.id, form.roleIds, scene.value)
       }
       ElMessage.success('更新成功')
     } else {
@@ -417,7 +505,7 @@ const handleSubmit = async () => {
         postId: form.postId,
         status: form.status,
         roleIds: canAssignRole.value ? form.roleIds : undefined
-      })
+      }, scene.value)
       ElMessage.success('创建成功')
     }
     dialogVisible.value = false
@@ -440,7 +528,7 @@ const handleToggleStatus = async (row: Employee) => {
       cancelButtonText: '取消',
       type: 'warning'
     })
-    await updateEmployeeStatus(row.id, nextStatus)
+    await updateEmployeeStatus(row.id, nextStatus, scene.value)
     ElMessage.success(`${action}成功`)
     loadEmployees()
   } catch (error) {
@@ -472,7 +560,7 @@ const handleSubmitPassword = async () => {
 
   passwordLoading.value = true
   try {
-    await resetEmployeePassword(passwordForm.employeeId, passwordForm.newPassword)
+    await resetEmployeePassword(passwordForm.employeeId, passwordForm.newPassword, scene.value)
     ElMessage.success('密码已重置，旧登录状态已失效')
     passwordVisible.value = false
   } catch (error) {
@@ -489,9 +577,9 @@ const handleDelete = async (row: Employee) => {
       '警告',
       { confirmButtonText: '确定', cancelButtonText: '取消', type: 'warning' }
     )
-    // 先禁用再删除：中间任何一步失败都中断，避免留下可登录的孤儿账号
-    await updateEmployeeStatus(row.id, 0)
-    await deleteEmployee(row.id)
+    // 后端 deleteEmployee 内部先清角色、删账号再删员工，这里不必预禁用；
+    // 也避免「删除」连带依赖「修改」权限
+    await deleteEmployee(row.id, scene.value)
     ElMessage.success('删除成功')
     loadEmployees()
   } catch (error) {
@@ -511,6 +599,16 @@ onMounted(() => {
     display: flex;
     justify-content: space-between;
     align-items: center;
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+
+      .el-button + .el-button {
+        margin-left: 0;
+      }
+    }
   }
 
   .search-form {

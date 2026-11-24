@@ -1,15 +1,17 @@
 package com.youyu.order.infrastructure.external.acl;
 
 import com.alibaba.fastjson2.JSON;
+import com.youyu.user.api.dto.AddressDTO;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestTemplate;
 
 /**
- * 外部用户服务客户端(防腐层 - ACL)
+ * 用户服务 HTTP 客户端（防腐层 - ACL）
  * <p>
  * 职责:
  * 1. 封装对外部微服务的 HTTP 调用
@@ -26,6 +28,14 @@ import org.springframework.web.client.RestTemplate;
  * - 这是 Anti-Corruption Layer (ACL,防腐层)
  * - 防止外部系统的"腐败"影响到领域层
  * - 将外部 API 转换为内部熟悉的接口
+ * <p>
+ * <b>与 {@code UserRepositoryImpl} 的关系</b>：后者走 {@code UserFeignClient}
+ * （服务发现 / 直连 + 熔断降级），是当前生产路径；本类是「不用 Feign、
+ * 纯 HTTP 直连」的示范实现，用于说明 ACL 该怎么写。
+ * <p>
+ * <b>路径约定</b>：目标端点为 user 服务的内部接口
+ * {@code GET /internal/user/defaultAddress?userId=}，
+ * 标识符走 query 参数而非路径变量，见 {@code docs/规范/开发规范.md}「接口路径规范」。
  */
 @Slf4j
 @Component
@@ -33,15 +43,19 @@ import org.springframework.web.client.RestTemplate;
 public class UserServiceClient {
 
     private final RestTemplate restTemplate;
-    
-    /**
-     * 外部用户服务的基础 URL
-     * 实际项目中应该从配置文件读取
-     */
-    private static final String BASE_URL = "http://go-user-service:8080";
 
     /**
-     * 外部服务返回的地址响应结构
+     * 用户服务的基础 URL。
+     * <p>
+     * 优先读 {@code service.url.user-service}（与 Feign 客户端同一份配置，
+     * 本地直连时为 {@code http://localhost:9005}）；
+     * 未配置时回落到 K8s 内的服务名 {@code user-service}。
+     */
+    @Value("${service.url.user-service:http://user-service:8080}")
+    private String baseUrl;
+
+    /**
+     * 外部服务返回的地址响应结构。
      * <p>
      * 注意:
      * - 这个类只用于接收外部服务的响应
@@ -62,9 +76,19 @@ public class UserServiceClient {
     }
 
     /**
+     * user 服务的统一响应包装（{@code Result}），此处只取关心的字段。
+     */
+    @Data
+    public static class AddressResult {
+        private String code;
+        private String message;
+        private AddressDTO data;
+    }
+
+    /**
      * 查询用户默认地址
      * <p>
-     * 调用外部服务的 API: GET /api/users/{userId}/default-address
+     * 调用外部服务的 API: {@code GET /internal/user/defaultAddress?userId=}
      * <p>
      * 示例说明:
      * - 当对方服务提供 HTTP REST API 但没有 Java SDK 时使用
@@ -76,158 +100,56 @@ public class UserServiceClient {
      * @return 地址响应,如果失败返回 null
      */
     public AddressResponse getDefaultAddress(Long userId) {
-        String url = BASE_URL + "/api/users/" + userId + "/default-address";
-        
+        String url = baseUrl + "/internal/user/defaultAddress?userId=" + userId;
+
         log.info("调用用户服务查询默认地址，userId: {}, url: {}", userId, url);
-        
+
         try {
             // 1. 发起 HTTP GET 请求
             ResponseEntity<String> response = restTemplate.getForEntity(url, String.class);
-            
+
             // 2. 检查 HTTP 响应状态码
             if (!response.getStatusCode().is2xxSuccessful()) {
-                log.warn("调用用户服务失败，status: {}, userId: {}", 
+                log.warn("调用用户服务失败，status: {}, userId: {}",
                     response.getStatusCode(), userId);
                 return null;
             }
-            
+
             // 3. 获取响应体
             String body = response.getBody();
             if (body == null || body.isEmpty()) {
                 log.warn("用户服务返回空响应，userId: {}", userId);
                 return null;
             }
-            
-            // 4. 解析 JSON 响应为 Java 对象
-            AddressResponse addressResponse = JSON.parseObject(body, AddressResponse.class);
-            
-            log.info("调用用户服务成功，userId: {}, receiverName: {}", 
-                userId, addressResponse != null ? addressResponse.getReceiverName() : "null");
-            
+
+            // 4. 解析 JSON 响应为 Java 对象（外层是 Result 包装，data 才是地址）
+            AddressResult result = JSON.parseObject(body, AddressResult.class);
+            if (result == null || result.getData() == null) {
+                log.warn("用户服务未返回默认地址，userId: {}, code: {}, message: {}",
+                    userId, result == null ? null : result.getCode(),
+                    result == null ? null : result.getMessage());
+                return null;
+            }
+
+            AddressDTO dto = result.getData();
+            AddressResponse addressResponse = new AddressResponse();
+            addressResponse.setAddressId(dto.getAddressId());
+            addressResponse.setReceiverName(dto.getReceiverName());
+            addressResponse.setReceiverPhone(dto.getReceiverPhone());
+            addressResponse.setProvince(dto.getProvince());
+            addressResponse.setCity(dto.getCity());
+            addressResponse.setDistrict(dto.getDistrict());
+            addressResponse.setDetailAddress(dto.getDetailAddress());
+            addressResponse.setZipCode(dto.getZipCode());
+            addressResponse.setIsDefault(dto.getIsDefault());
+
+            log.info("调用用户服务成功，userId: {}, receiverName: {}",
+                userId, addressResponse.getReceiverName());
+
             return addressResponse;
-            
+
         } catch (Exception e) {
             log.error("调用用户服务异常，userId: {}", userId, e);
-            return null;
-        }
-    }
-
-    /**
-     * 根据地址ID查询地址详情
-     * <p>
-     * 调用外部服务的 API: GET /api/addresses/{addressId}
-     *
-     * @param addressId 地址ID
-     * @return 地址响应,如果失败返回 null
-     */
-    public AddressResponse getAddressById(Long addressId) {
-        String url = BASE_URL + "/api/addresses/" + addressId;
-        
-        log.info("调用用户服务查询地址详情，addressId: {}, url: {}", addressId, url);
-        
-        try {
-            // 1. 发起 HTTP GET 请求
-            ResponseEntity<String> response = restTemplate.getForEntity(url, String.class);
-            
-            // 2. 检查 HTTP 响应状态码
-            if (!response.getStatusCode().is2xxSuccessful()) {
-                log.warn("调用用户服务失败，status: {}, addressId: {}", 
-                    response.getStatusCode(), addressId);
-                return null;
-            }
-            
-            // 3. 获取响应体
-            String body = response.getBody();
-            if (body == null || body.isEmpty()) {
-                log.warn("用户服务返回空响应，addressId: {}", addressId);
-                return null;
-            }
-            
-            // 4. 解析 JSON 响应为 Java 对象
-            AddressResponse addressResponse = JSON.parseObject(body, AddressResponse.class);
-            
-            log.info("调用用户服务成功，addressId: {}, receiverName: {}", 
-                addressId, addressResponse != null ? addressResponse.getReceiverName() : "null");
-            
-            return addressResponse;
-            
-        } catch (Exception e) {
-            log.error("调用用户服务异常，addressId: {}", addressId, e);
-            return null;
-        }
-    }
-
-    /**
-     * 查询用户的所有收货地址列表
-     * <p>
-     * 调用外部服务的 API: GET /api/users/{userId}/addresses
-     *
-     * @param userId 用户ID
-     * @return 地址响应列表,如果失败返回 null
-     */
-    public java.util.List<AddressResponse> getUserAddresses(Long userId) {
-        String url = BASE_URL + "/api/users/" + userId + "/addresses";
-        
-        log.info("调用用户服务查询用户地址列表，userId: {}, url: {}", userId, url);
-        
-        try {
-            // 1. 发起 HTTP GET 请求
-            ResponseEntity<String> response = restTemplate.getForEntity(url, String.class);
-            
-            // 2. 检查 HTTP 响应状态码
-            if (!response.getStatusCode().is2xxSuccessful()) {
-                log.warn("调用用户服务失败，status: {}, userId: {}", 
-                    response.getStatusCode(), userId);
-                return null;
-            }
-            
-            // 3. 获取响应体
-            String body = response.getBody();
-            if (body == null || body.isEmpty()) {
-                log.warn("用户服务返回空响应，userId: {}", userId);
-                return null;
-            }
-            
-            // 4. 解析 JSON 数组响应为 Java 对象列表
-            java.util.List<AddressResponse> addressList = 
-                JSON.parseArray(body, AddressResponse.class);
-            
-            log.info("调用用户服务成功，userId: {}, 地址数量: {}", 
-                userId, addressList != null ? addressList.size() : 0);
-            
-            return addressList;
-            
-        } catch (Exception e) {
-            log.error("调用用户服务异常，userId: {}", userId, e);
-            return null;
-        }
-    }
-
-    /**
-     * 查询用户信息
-     * <p>
-     * 调用外部服务的 API: GET /api/users/{userId}
-     *
-     * @param userId 用户ID
-     * @return 用户信息 JSON 字符串
-     */
-    public String getUserInfo(Long userId) {
-        String url = BASE_URL + "/api/users/" + userId;
-        
-        log.info("调用外部用户服务查询用户信息，userId: {}", userId);
-        
-        try {
-            ResponseEntity<String> response = restTemplate.getForEntity(url, String.class);
-            
-            if (response.getStatusCode().is2xxSuccessful()) {
-                return response.getBody();
-            }
-            
-            log.warn("调用外部用户服务失败，status: {}", response.getStatusCode());
-            return null;
-            
-        } catch (Exception e) {
-            log.error("调用外部用户服务异常，userId: {}", userId, e);
             return null;
         }
     }
