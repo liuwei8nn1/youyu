@@ -61,6 +61,8 @@
 	</dependencies>
 
 	<build>
+		<!-- 固定产物名（不含版本号）：容器镜像的 COPY 路径与版本号解耦，改版本不必动 Dockerfile -->
+		<finalName>youyu-user-bootstrap</finalName>
 		<plugins>
 			<plugin>
 				<groupId>org.springframework.boot</groupId>

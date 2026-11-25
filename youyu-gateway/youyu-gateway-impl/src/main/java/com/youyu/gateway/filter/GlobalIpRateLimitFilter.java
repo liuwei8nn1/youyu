@@ -63,9 +63,8 @@ public class GlobalIpRateLimitFilter implements GlobalFilter, Ordered {
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
-        // 1. 获取客户端 IP
-        String clientIp = exchange.getRequest().getRemoteAddress()
-            .getAddress().getHostAddress();
+        // 1. 获取客户端 IP（X-Real-IP → XFF 第一个 → TCP 对端，见 WebUtil.resolveClientIp）
+        String clientIp = WebUtil.resolveClientIp(exchange.getRequest());
 
         Entry entry = null;
         try {

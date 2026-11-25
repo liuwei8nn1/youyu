@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Enumeration;
 import java.util.function.Function;
 
+import com.youyu.common.util.ClientIpResolver;
 import com.youyu.framework.context.Env;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -14,7 +15,6 @@ import org.apache.catalina.util.StringUtil;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
-import org.springframework.util.Assert;
 
 /**
  * Servlet 相关处理工具类
@@ -103,77 +103,18 @@ public abstract class ServletUtil {
 		return uri;
 	}
 
-	/** 是否需要通过请求头来获取远程IP：> 0 表示需要；< -20 表示不需要；= [-20, 0]（默认为 0） 表示根据实际情况自动判断 */
-	public static int getRemoteIpByHeader = 0;
-	/** 当 IP获取策略尚未确定时，要连续多少次没有请求头才能确认最终策略 */
-	private static final int NO_IP_HEADER_THRESHOLD = -20;
-	/** 用于获取客户端真实IP的请求头候选数组 */
-	private static String[] clientIpHeaderCandidates = { "x-real-ip", "x-forwarded-for" };
-
 	/**
-	 * 设置获取客户端真实IP的请求头数组，默认为：["x-real-ip", "x-forwarded-for"]
+	 * 获取当前请求的客户端真实 IP。
 	 * <p>
-	 * 【注意】如果设置了 IP header 数组，则无需动态判断，内部直接从指定的请求头中获取真实IP
-	 */
-	public static void setClientIpHeaderCandidates(String... headers) {
-		Assert.isTrue(headers != null && headers.length > 0, "headers");
-		getRemoteIpByHeader = 1;
-		clientIpHeaderCandidates = headers;
-	}
-
-	/**
-	 * 获取当前请求的用户客户端的真实IP地址（智能防止IP伪造）
-	 * <p>
-	 * 获取客户端真实IP，一般有3种情况：
-	 * <ol>
-	 * <li><b>客户端->反向代理（HTTP协议）</b>->应用：需要通过 <b>请求头</b> 进行获取</li>
-	 * <li><b>客户端->反向代理（AJP协议）->应用</b> 或 <b>客户端 -> 应用</b>：直接通过 <code>request.getRemoteAddr()</code> 即可获取</li>
-	 * <li><b>内网监测程序探针</b> 请求：此时不存在外网IP，只有内网IP </li>
-	 * </ol>
-	 * <p>
-	 * 此外，内网探针请求可能会和前面两种情况混合存在
+	 * 解析顺序：x-real-ip → x-forwarded-for 第一个 → TCP 对端（127.0.0.1 直连调试场景
+	 * 翻译为本机网卡 IP）。头写入的正确性由链路上第一个可信写头代理保证，
+	 * 具体逻辑见 {@link ClientIpResolver#resolve}。
 	 */
 	public static String getClientIP(final HttpServletRequest request) {
-		String headerIP = null;
-		if (getRemoteIpByHeader >= NO_IP_HEADER_THRESHOLD) {
-			final String[] headerNames = clientIpHeaderCandidates;
-			for (int i = 0; i < headerNames.length; i++) {
-				String name = headerNames[i];
-				String value = request.getHeader(name);
-				if (value != null && !"unknown".equalsIgnoreCase(value)) {
-					headerIP = value;
-					if (i > 0 && !value.isEmpty()) { // 如果当前匹配的第一个请求头，则与第一次请求头进行交换，以减少下次匹配的消耗，及避免恶意注入
-						final String first = headerNames[0];
-						headerNames[0] = name;
-						headerNames[i] = first;
-						// todo
-						// Context.LOGGER.warn("IP headers trigger position change: {}[{}] -> {}[0]", name, i, first);
-					}
-					break;
-				}
-			}
-			if (headerIP != null && headerIP.length() > 15) { // 如果ip地址长度大于15，即"1.1.1.1,1.1.1.1"的长度，则可能存在多个ip地址
-				int pos = headerIP.indexOf(',', 7 /* "1.1.1.1".length() */);
-				if (pos > 0) {
-					headerIP = headerIP.substring(0, pos);
-				}
-			}
-			if (headerIP != null && getRemoteIpByHeader > 0) {
-				return headerIP;
-			}
-		}
-		String remoteIP = request.getRemoteAddr();
-		String ip = tryTranslateLocalIP(remoteIP);
-		// 进行最终的IP获取策略判断。这里之所以要用多次偏移才能确定，是担心启动后的首次请求可能来自于内网（例如：健康检查程序），才导致检测不到IP请求头
-		if (getRemoteIpByHeader >= NO_IP_HEADER_THRESHOLD && getRemoteIpByHeader <= 0) {
-			if (headerIP == null) {
-				getRemoteIpByHeader--;
-			} else if ("127.0.0.1".equals(remoteIP) || inLAN(ip)) {
-				getRemoteIpByHeader = 1000; // > 0 即可，但不宜太小，避免并发请求导致前一个分支的自减也被触发
-				return headerIP;
-			}
-		}
-		return ip;
+		return ClientIpResolver.resolve(
+				request.getHeader("x-real-ip"),
+				request.getHeader("x-forwarded-for"),
+				tryTranslateLocalIP(request.getRemoteAddr()));
 	}
 
 	static String tryTranslateLocalIP(String ip) {

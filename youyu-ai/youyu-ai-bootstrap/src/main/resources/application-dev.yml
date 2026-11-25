@@ -33,6 +33,12 @@ service:
   url:
     auth-service: http://localhost:9001
 
+# Knife4j 配置（仅 dev；prod 已在 application-prod.yml 关闭）
+knife4j:
+  enable: true
+  setting:
+    language: zh_cn
+
 # 日志配置（开发环境详细日志）
 logging:
   level:

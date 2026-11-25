@@ -1,6 +1,7 @@
 package com.youyu.gateway.filter;
 
 import com.youyu.framework.context.UserInfo;
+import com.youyu.gateway.util.WebUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cloud.gateway.filter.ratelimit.KeyResolver;
 import org.springframework.stereotype.Component;
@@ -55,8 +56,7 @@ public class SmartKeyResolver implements KeyResolver {
         }
         
         // 2. 降级: 使用客户端 IP 作为限流维度
-        String clientIp = exchange.getRequest().getRemoteAddress()
-            .getAddress().getHostAddress();
+        String clientIp = WebUtil.resolveClientIp(exchange.getRequest());
         return Mono.just("ip:" + clientIp);
     }
 }

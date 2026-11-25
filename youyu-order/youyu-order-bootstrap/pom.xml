@@ -60,8 +60,10 @@ xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/x
 	</dependency>
 </dependencies>
 
-<build>
-	<plugins>
+	<build>
+		<!-- 固定产物名（不含版本号）：容器镜像的 COPY 路径与版本号解耦，改版本不必动 Dockerfile -->
+		<finalName>youyu-order-bootstrap</finalName>
+		<plugins>
 		<plugin>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-maven-plugin</artifactId>

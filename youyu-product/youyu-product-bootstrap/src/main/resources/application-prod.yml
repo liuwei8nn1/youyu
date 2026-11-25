@@ -12,3 +12,14 @@
 #
 # 配置优先级：Nacos 配置 > application-prod.yml > application.yml
 # ========================================
+
+# ========================================
+# API 文档（生产环境关闭）
+# ========================================
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+knife4j:
+  production: true

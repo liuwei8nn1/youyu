@@ -9,6 +9,9 @@ import com.youyu.auth.api.dto.CreateUserIdentityResponse;
 import com.youyu.auth.api.dto.ReplaceUserRolesRequest;
 import com.youyu.auth.api.dto.ResetIdentityPasswordRequest;
 import com.youyu.auth.api.dto.UpdateIdentityStatusRequest;
+import com.youyu.basics.api.operlog.dto.OperLogMessage;
+import com.youyu.basics.sdk.operlog.OperLogParams;
+import com.youyu.basics.sdk.operlog.OperLogPublisher;
 import com.youyu.common.model.Result;
 import com.youyu.framework.context.UserContextHolder;
 import com.youyu.framework.context.UserType;
@@ -59,6 +62,7 @@ public class EmployeeApplicationService {
     private final UserIdentityFeignClient userIdentityFeignClient;
     private final AuthAccountFeignClient authAccountFeignClient;
     private final AuthUserRoleFeignClient authUserRoleFeignClient;
+    private final OperLogPublisher operLogPublisher;
 
     /**
      * 创建员工（先落员工拿自增主键，再用它作为业务用户ID创建登录身份）
@@ -115,6 +119,9 @@ public class EmployeeApplicationService {
         Map<String, Long> result = new LinkedHashMap<>();
         result.put("employeeId", employeeId);
         result.put("identityId", identityId);
+
+        publishAudit("创建员工", Map.of("employeeId", employeeId,
+                "identityId", identityId, "username", request.getUsername()));
         return result;
     }
 
@@ -151,6 +158,19 @@ public class EmployeeApplicationService {
 
         employeeRepository.update(employee);
         syncProfile(employee);
+
+        Map<String, Object> auditParams = new LinkedHashMap<>();
+        auditParams.put("employeeId", request.getId());
+        if (request.getDeptId() != null) {
+            auditParams.put("deptId", request.getDeptId());
+        }
+        if (request.getPostId() != null) {
+            auditParams.put("postId", request.getPostId());
+        }
+        if (request.getStatus() != null) {
+            auditParams.put("status", request.getStatus());
+        }
+        publishAudit("更新员工", auditParams);
     }
 
     /**
@@ -164,6 +184,14 @@ public class EmployeeApplicationService {
         Employee employee = getEmployeeOrThrow(employeeId);
         syncStatus(employee, request.getStatus(), request.getReason());
         employeeRepository.update(employee);
+
+        Map<String, Object> auditParams = new LinkedHashMap<>();
+        auditParams.put("employeeId", employeeId);
+        auditParams.put("status", request.getStatus());
+        if (StringUtils.hasText(request.getReason())) {
+            auditParams.put("reason", request.getReason());
+        }
+        publishAudit(Integer.valueOf(1).equals(request.getStatus()) ? "启用员工" : "禁用员工", auditParams);
     }
 
     /**
@@ -177,6 +205,9 @@ public class EmployeeApplicationService {
                 .newPassword(request.getNewPassword())
                 .build());
         assertSuccess(result, "重置密码失败");
+
+        // 审计只记对象，不记新密码明文
+        publishAudit("重置员工密码", Map.of("employeeId", employeeId));
     }
 
     /**
@@ -202,6 +233,8 @@ public class EmployeeApplicationService {
             throw new IllegalArgumentException("商户主账号的角色不可修改");
         }
         replaceRoles(employee.getIdentityId(), roleIds);
+
+        publishAudit("分配员工角色", Map.of("employeeId", employeeId, "roleIds", roleIds));
     }
 
     /**
@@ -226,6 +259,8 @@ public class EmployeeApplicationService {
         if (identityId != null) {
             userProfileRepository.removeByIdentityId(identityId);
         }
+
+        publishAudit("删除员工", Map.of("employeeId", id, "username", employee.getUsername()));
     }
 
     /**
@@ -260,6 +295,17 @@ public class EmployeeApplicationService {
     }
 
     // ==================== 内部方法 ====================
+
+    /**
+     * 发布操作审计（module 固定 user；事务内调用会延迟到提交后发送，回滚不留"成功"日志）
+     */
+    private void publishAudit(String operation, Map<String, Object> params) {
+        operLogPublisher.publish(OperLogMessage.builder()
+                .module("user")
+                .operation(operation)
+                .params(OperLogParams.of(params))
+                .build());
+    }
 
     /**
      * 取员工并校验商户归属；越权访问直接落空，不泄露记录是否存在

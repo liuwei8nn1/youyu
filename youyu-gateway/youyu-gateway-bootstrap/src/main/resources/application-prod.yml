@@ -50,4 +50,17 @@ demo:
     resource-name: api_rate_limit     # 资源名称
     max-requests-per-second: 50       # 每个IP每秒最大请求数
 
+# ========================================
+# API 文档（生产环境关闭）
+# gateway 为聚合文档入口（knife4j-gateway-spring-boot-starter），
+# 各业务服务的 /v3/api-docs 已关闭，此处关闭网关自身文档
+# ========================================
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+knife4j:
+  production: true
+
 

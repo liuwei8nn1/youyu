@@ -23,3 +23,14 @@ logging:
     root: WARN
     com.youyu.ai: INFO
     org.springframework.ai: WARN
+
+# ========================================
+# API 文档（生产环境关闭）
+# ========================================
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+knife4j:
+  production: true

@@ -7,6 +7,7 @@ import com.youyu.common.util.StringUtil;
 import com.youyu.framework.context.UserInfo;
 import com.youyu.framework.logging.rest.Logs;
 import com.youyu.framework.context.web.util.TraceIdGenerator;
+import com.youyu.gateway.util.WebUtil;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NullMarked;
@@ -191,8 +192,7 @@ public class GatewayLogFilter implements GlobalFilter, Ordered {
 		try {
 			String method = request.getMethod() != null ? request.getMethod().name() : "UNKNOWN";
 			String uri = request.getURI().getPath();
-			String clientIp = request.getRemoteAddress() != null
-					? request.getRemoteAddress().getAddress().getHostAddress() : "unknown";
+			String clientIp = WebUtil.resolveClientIp(request);
 
 			JSONObject headersJson = buildHeadersJson(request.getHeaders());
 

@@ -10,7 +10,6 @@ import com.youyu.framework.cache.redis.RedisUtil;
 import jakarta.annotation.Resource;
 import lombok.*;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Component;
 
 /**
@@ -266,18 +265,6 @@ public class AuthRedisService {
     // ==================== 登录防暴力破解 ====================
 
     /**
-     * Lua 脚本：INCR + 首次 EXPIRE 原子执行。
-     * <p>
-     * 单独"先 INCR 再 EXPIRE"存在竞态：INCR 成功但 EXPIRE 前进程崩溃/网络抖动，key 会永不过期。
-     * 用脚本保证"首次计数时写入 TTL"与"累加"在一个原子步骤内完成。
-     */
-    private static final DefaultRedisScript<Long> INCR_WITH_TTL_SCRIPT = new DefaultRedisScript<>(
-            "local c = redis.call('INCR', KEYS[1]) " +
-            "if c == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end " +
-            "return c",
-            Long.class);
-
-    /**
      * 登录失败计数 +1，返回累加后的失败次数。
      * <p>
      * 首次失败时设置 TTL（锁定窗口），窗口内连续失败累加；窗口过期自动清零。
@@ -289,9 +276,7 @@ public class AuthRedisService {
      */
     public long incrLoginFail(Long identityId, Integer userType, long windowSeconds) {
         String key = AuthRedisKey.calcLoginFailKey(identityId, userType);
-        Long count = RedisUtil.template().execute(INCR_WITH_TTL_SCRIPT, List.of(key),
-                String.valueOf(windowSeconds));
-        return count == null ? 0L : count;
+        return RedisUtil.incrWithTtl(key, Duration.ofSeconds(windowSeconds));
     }
 
     /**
@@ -332,9 +317,7 @@ public class AuthRedisService {
      */
     public long incrLoginFailByIp(String ip, long windowSeconds) {
         String key = AuthRedisKey.calcLoginFailIpKey(ip);
-        Long count = RedisUtil.template().execute(INCR_WITH_TTL_SCRIPT, List.of(key),
-                String.valueOf(windowSeconds));
-        return count == null ? 0L : count;
+        return RedisUtil.incrWithTtl(key, Duration.ofSeconds(windowSeconds));
     }
 
     /**

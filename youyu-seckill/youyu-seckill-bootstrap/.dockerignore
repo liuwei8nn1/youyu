@@ -1,0 +1,19 @@
+# 构建上下文上传给 Docker 守护进程时过滤掉无关文件。
+#
+# 它管的是「上下文上传量」，不影响镜像体积 —— 镜像大小只取决于 COPY 进去的内容。
+# 当前上下文 = 本模块目录，最大项就是要用的 jar，所以这里实际只省下几十 KB。
+#
+# 规则说明（顺序即优先级，最后一条匹配的规则生效）：
+#   *              排除模块目录下的一切
+#   !target        把 target 目录本身放回来（父目录被排除时，子文件的 ! 规则不会生效）
+#   target/*       排除 target 下的构建中间产物（classes / maven-status / *.jar.original）
+#   !target/*.jar  只放行可执行 jar
+#
+# 用通配 *.jar 而非写死文件名：pom 的 <finalName> 一旦调整，这里无需同步修改，
+# 否则上下文会变成 0 字节，docker build 直接失败。
+#
+# 产物名由 pom 的 <finalName> 固定（不含版本号），改版本号不必动这里。
+*
+!target
+target/*
+!target/*.jar

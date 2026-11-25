@@ -1,5 +1,6 @@
 package com.youyu.framework.context.web.util;
 
+import com.youyu.common.util.ClientIpResolver;
 import com.youyu.framework.context.UserInfo;
 import com.youyu.framework.context.UserContextUtils;
 import jakarta.servlet.http.HttpServletRequest;
@@ -95,6 +96,9 @@ public class RequestContextUtil {
 
     /**
      * 获取当前请求的 IP 地址
+     * <p>
+     * 解析顺序：x-real-ip → x-forwarded-for 第一个 → TCP 对端，
+     * 见 {@link ClientIpResolver#resolve}。
      *
      * @return 客户端 IP，如果不在请求上下文中则返回 null
      */
@@ -104,20 +108,9 @@ public class RequestContextUtil {
         if (request == null) {
             return null;
         }
-        
-        String ip = request.getHeader("X-Forwarded-For");
-        if (ip == null || ip.isEmpty() || "unknown".equalsIgnoreCase(ip)) {
-            ip = request.getHeader("X-Real-IP");
-        }
-        if (ip == null || ip.isEmpty() || "unknown".equalsIgnoreCase(ip)) {
-            ip = request.getRemoteAddr();
-        }
-        
-        // X-Forwarded-For 可能包含多个 IP，取第一个
-        if (ip != null && ip.contains(",")) {
-            ip = ip.split(",")[0].trim();
-        }
-        
-        return ip;
+        return ClientIpResolver.resolve(
+                request.getHeader("X-Real-IP"),
+                request.getHeader("X-Forwarded-For"),
+                request.getRemoteAddr());
     }
 }
