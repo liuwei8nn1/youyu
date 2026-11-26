@@ -1,5 +1,11 @@
 package com.youyu.user.application.service;
 
+import com.youyu.basics.api.file.FileFeignClient;
+import com.youyu.basics.api.file.dto.FileOwnershipRequest;
+import com.youyu.basics.api.file.dto.FileUrlBatchRequest;
+import com.youyu.basics.api.file.dto.FileUrlVO;
+import com.youyu.common.exception.DomainException;
+import com.youyu.common.model.Result;
 import com.youyu.framework.context.UserType;
 import com.youyu.user.api.dto.UserProfileCreateRequest;
 import com.youyu.user.domain.model.UserProfile;
@@ -15,21 +21,46 @@ import com.youyu.user.domain.repository.CustomerRepository;
 import com.youyu.user.domain.repository.EmployeeRepository;
 import com.youyu.user.domain.repository.UserProfileRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 import java.time.LocalDate;
+import java.util.Arrays;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class UserProfileApplicationService {
+
+    /**
+     * 内置头像前缀：{@code builtin:default} 这类值指向前端内置资源，不是 fileId。
+     * <p>
+     * 用前缀而不是「约定几个特殊字符串」，是为了让归属校验只对真正的 fileId 生效，
+     * 同时**不给任意 URL 开门** —— 如果允许直接把头像存成外部 URL，
+     * 前端 {@code <img src>} 会去加载第三方地址，等于把用户 IP / Referer 送给对方。
+     */
+    private static final String BUILTIN_AVATAR_PREFIX = "builtin:";
 
     private final UserProfileRepository userProfileRepository;
     private final AddressRepository addressRepository;
     private final CustomerRepository customerRepository;
     private final EmployeeRepository employeeRepository;
+    private final FileFeignClient fileFeignClient;
+
+    /**
+     * 允许的内置头像编码（逗号分隔），默认只有 {@code default}。
+     * <p>
+     * 白名单而非"任意 code 都放行"：否则这个字段又变回一个可存放任意字符串的口子。
+     */
+    @Value("${youyu.user.avatar.builtin-codes:default}")
+    private String builtinAvatarCodes;
 
     /**
      * 注册外部顾客（同时创建customer和user_profile）
@@ -118,28 +149,158 @@ public class UserProfileApplicationService {
     @Nullable
     public UserProfileVO getUserProfile(Long identityId) {
         UserProfile profile = userProfileRepository.findByIdentityId(identityId);
-        return profile == null ? null : UserProfileConverter.INSTANCE.toVO(profile);
+        if (profile == null) {
+            return null;
+        }
+        UserProfileVO vo = UserProfileConverter.INSTANCE.toVO(profile);
+        // avatar 落库存的是 fileId（文件服务的主键），返回前端前换成带有效期的访问地址；
+        // 同时保留原始 fileId，供前端重新提交时回传（URL 会过期，不能写回库）
+        vo.setAvatarFileId(profile.getAvatar());
+        vo.setAvatar(resolveAvatarUrl(profile.getAvatar()));
+        return vo;
+    }
+
+    /**
+     * 把存的 avatar 换成前端可直接用的值。
+     * <p>
+     * 三种来源分别处理：
+     * <ul>
+     *   <li>{@code builtin:xxx}：<b>原样返回</b>。内置头像是前端本地资源，服务端不知道它的
+     *       部署路径，硬拼一个 URL 只会在换前端部署时全部失效；</li>
+     *   <li>纯数字：当作 fileId，换成带有效期的访问地址；</li>
+     *   <li>其他（空、历史脏值）：返回 {@code null}，前端显示默认头像。</li>
+     * </ul>
+     * 容错策略：换取失败（文件已删、basics 不可用）也返回 {@code null} ——
+     * 不能因为头像取不到就让整个资料接口 500。
+     */
+    private String resolveAvatarUrl(String avatar) {
+        if (!StringUtils.hasText(avatar)) {
+            return null;
+        }
+        if (avatar.startsWith(BUILTIN_AVATAR_PREFIX)) {
+            return avatar;
+        }
+        if (!avatar.chars().allMatch(Character::isDigit)) {
+            return null;
+        }
+        try {
+            FileUrlBatchRequest request = new FileUrlBatchRequest();
+            request.setFileIds(List.of(avatar));
+            Result<List<FileUrlVO>> result = fileFeignClient.urls(request);
+            if (result == null || !result.isSuccess() || result.getData() == null
+                    || result.getData().isEmpty()) {
+                return null;
+            }
+            return result.getData().get(0).getUrl();
+        } catch (Exception e) {
+            log.warn("头像地址换取失败: avatar={}", avatar, e);
+            return null;
+        }
     }
 
     /**
      * 创建或更新用户资料
+     * <p>
+     * 头像是「存 fileId」的字段，写入前必须校验归属 —— 详见 {@link #normalizeAvatar}。
+     *
+     * @param userId 当前登录用户ID（与文件的 {@code owner_user_id} 同一口径，用于头像归属校验）
      */
     @Transactional
-    public void saveOrUpdateUserProfile(Long identityId, String nickname, String avatar, 
+    public void saveOrUpdateUserProfile(Long identityId, Long userId, String nickname, String avatar,
                                        String email, String phone, Integer gender,
                                        LocalDate birthday, String signature) {
+        String safeAvatar = normalizeAvatar(avatar, userId);
         UserProfile existing = userProfileRepository.findByIdentityId(identityId);
 
         if (existing != null) {
-            existing.updateProfile(nickname, avatar, email, phone, gender, birthday, signature);
+            existing.updateProfile(nickname, safeAvatar, email, phone, gender, birthday, signature);
             userProfileRepository.update(existing);
         } else {
             // TODO: username 应该从 auth-service 获取，这里暂时使用 identityId
             String username = "user" + identityId;
             UserProfile profile = UserProfile.create(identityId, username, nickname, phone);
-            profile.updateProfile(nickname, avatar, email, phone, gender, birthday, signature);
+            profile.updateProfile(nickname, safeAvatar, email, phone, gender, birthday, signature);
             userProfileRepository.save(profile);
         }
+    }
+
+    /**
+     * 归一化并校验头像字段。
+     * <p>
+     * 只接受三类值：
+     * <ol>
+     *   <li><b>空</b>：清除头像，前端显示内置默认图 —— 这是「系统默认头像」最省事的表达，
+     *       不用在库里塞一个假 fileId；</li>
+     *   <li><b>{@code builtin:xxx}</b>：内置头像，编码必须在白名单内（默认只有 {@code default}）；</li>
+     *   <li><b>纯数字</b>：文件服务的 fileId，<b>必须属于当前用户</b>。</li>
+     * </ol>
+     * <p>
+     * <b>为什么必须校验归属</b>：签名只能证明「请求是你发的」，证明不了「这个 fileId 是你的」。
+     * 不校验的话，任何人把自己的头像设成别人的 fileId，就能通过读资料接口持续拿到
+     * 别人文件的下载地址（雪花 ID 可枚举，不能指望"猜不到"）。
+     * <p>
+     * <b>为什么 owner 为空的文件也要拒绝</b>：{@code owner_user_id} 为空的是系统导出产物
+     * （用户列表报表之类），让它"无主可用"等于把报表变成公开文件。
+     */
+    private String normalizeAvatar(String avatar, Long userId) {
+        if (!StringUtils.hasText(avatar)) {
+            return null;
+        }
+        String value = avatar.trim();
+        if (value.startsWith(BUILTIN_AVATAR_PREFIX)) {
+            String code = value.substring(BUILTIN_AVATAR_PREFIX.length());
+            if (!builtinCodes().contains(code)) {
+                throw new DomainException("不支持的默认头像: " + code);
+            }
+            return value;
+        }
+        if (!value.chars().allMatch(Character::isDigit)) {
+            // 既不是内置头像也不是 fileId：拒绝，避免它变成"存任意 URL"的口子
+            throw new DomainException("不支持的头像格式");
+        }
+        if (!isOwnedBy(value, userId)) {
+            throw new DomainException("头像文件不存在或不属于当前用户");
+        }
+        return value;
+    }
+
+    /**
+     * 调文件服务校验 fileId 归属。
+     * <p>
+     * <b>失败即拒绝（fail closed）</b>：文件服务不可用时不能"先放过去"，
+     * 那样越权校验就形同虚设。
+     */
+    private boolean isOwnedBy(String fileId, Long userId) {
+        if (userId == null) {
+            return false;
+        }
+        FileOwnershipRequest request = new FileOwnershipRequest();
+        request.setFileIds(List.of(fileId));
+        request.setOwnerUserId(userId);
+        Result<List<String>> result;
+        try {
+            result = fileFeignClient.owned(request);
+        } catch (RuntimeException e) {
+            // 网络/超时也按失败处理，不能让异常穿成 500 让用户以为是自己填错了
+            log.warn("头像归属校验调用失败: fileId={}", fileId, e);
+            throw new DomainException("头像校验失败，请稍后重试");
+        }
+        if (result == null || !result.isSuccess()) {
+            throw new DomainException("头像校验失败，请稍后重试");
+        }
+        return result.getData() != null && result.getData().contains(fileId);
+    }
+
+    private Set<String> builtinCodes() {
+        if (!StringUtils.hasText(builtinAvatarCodes)) {
+            return Set.of();
+        }
+        Set<String> codes = new LinkedHashSet<>();
+        Arrays.stream(builtinAvatarCodes.split(","))
+                .map(String::trim)
+                .filter(StringUtils::hasText)
+                .forEach(codes::add);
+        return codes;
     }
 
     /**

@@ -17,10 +17,16 @@ import com.youyu.common.exception.DomainException;
 import com.youyu.common.exception.PermissionException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
+import org.springframework.validation.BindException;
 import org.springframework.validation.ObjectError;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.servlet.NoHandlerFoundException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 /**
  * 全局异常处理器
@@ -75,24 +81,94 @@ public class GlobalExceptionHandler {
         return Result.error(ex.getCode(), ex.getMessage());
     }
 
+    /**
+     * 请求方法不支持（例如用 GET 访问只接受 POST 的端点）。
+     * <p>
+     * 不处理时会被下面的 {@code Exception} 兜底成 500，把「客户端用错方法」误报为服务端故障，
+     * 既误导排查也会污染错误率监控。
+     */
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public Result<Object> handleMethodNotSupported(HttpRequestMethodNotSupportedException ex) {
+        log.warn("请求方法不支持: method={}, supported={}", ex.getMethod(), ex.getSupportedHttpMethods());
+        return Result.error(String.valueOf(HttpStatus.METHOD_NOT_ALLOWED.value()),
+                I18N.msg(BaseI18nKey.COMMON_METHOD_NOT_ALLOWED));
+    }
+
+    /**
+     * 请求内容类型不支持（例如 multipart/json 端点收到其他 Content-Type）。
+     */
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    public Result<Object> handleMediaTypeNotSupported(HttpMediaTypeNotSupportedException ex) {
+        log.warn("请求内容类型不支持: contentType={}, supported={}", ex.getContentType(), ex.getSupportedMediaTypes());
+        return Result.error(String.valueOf(HttpStatus.UNSUPPORTED_MEDIA_TYPE.value()),
+                I18N.msg(BaseI18nKey.COMMON_MEDIA_TYPE_NOT_SUPPORTED));
+    }
+
+    /**
+     * 路径不存在。
+     * <p>
+     * {@link NoResourceFoundException}：Spring 6.1+ 静态资源未命中时抛出；
+     * {@link NoHandlerFoundException}：开启 {@code throwExceptionIfNoHandlerFound} 后由映射层抛出。
+     * 两者都应返回 404 而不是 500。
+     */
+    @ExceptionHandler({NoResourceFoundException.class, NoHandlerFoundException.class})
+    public Result<Object> handleNotFound(Exception ex) {
+        log.warn("请求路径不存在: {}", ex.getMessage());
+        return Result.error(String.valueOf(HttpStatus.NOT_FOUND.value()),
+                I18N.msg(BaseI18nKey.COMMON_NOT_FOUND));
+    }
+
+    /**
+     * 请求参数校验失败（{@code @Valid} / {@code @Validated} 表单绑定）。
+     * <p>
+     * 返回 400 而不是 500：这是客户端传参问题，不是服务端故障，混在 500 里既误导排查，
+     * 也会把正常的校验拒绝算进错误率。
+     * <p>
+     * {@link MethodArgumentNotValidException} 是 {@link BindException} 的子类（@RequestBody 场景），
+     * 两者合并处理，提示文本沿用字段注解的 message（i18n key 找不到时原样返回），多条用 CRLF 拼接。
+     */
+    @ExceptionHandler({MethodArgumentNotValidException.class, BindException.class})
+    public Result<Object> handleValidationException(BindException ex) {
+        List<ObjectError> allErrors = ex.getAllErrors();
+        StringBuilder sb = new StringBuilder();
+        for (ObjectError allError : allErrors) {
+            String text = allError.getDefaultMessage();
+            // message 可能为空（分组校验未配置 message 时），跳过而不是拼出 "null"
+            if (text == null || text.isBlank()) {
+                continue;
+            }
+            if (!sb.isEmpty()) {
+                sb.append("\r\n");
+            }
+            sb.append(I18N.msg(text));
+        }
+        if (sb.isEmpty()) {
+            return Result.error(String.valueOf(HttpStatus.BAD_REQUEST.value()),
+                    I18N.msg(BaseI18nKey.COMMON_INVALID_PARAM));
+        }
+        String message = sb.toString();
+        log.warn("参数校验失败: {}", message);
+        return Result.error(String.valueOf(HttpStatus.BAD_REQUEST.value()), message);
+    }
+
+    /**
+     * 缺少必需的请求参数（例如 {@code /file/url} 没传 fileId、{@code /file/download} 没传 t）。
+     * <p>
+     * 与参数校验失败归为同一类：属客户端调用错误，返回 400 而不是被兜成 500。
+     */
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public Result<Object> handleMissingParameter(MissingServletRequestParameterException ex) {
+        log.warn("缺少必需参数: name={}, type={}", ex.getParameterName(), ex.getParameterType());
+        return Result.error(String.valueOf(HttpStatus.BAD_REQUEST.value()),
+                I18N.msg(BaseI18nKey.COMMON_INVALID_PARAM));
+    }
+
     @ExceptionHandler(Exception.class)
     public Result<Object> handleGenericException(Exception ex) {
         log.error("业务异常：", ex);
-        if( ex instanceof MethodArgumentNotValidException e){
-            List<ObjectError> allErrors = e.getAllErrors();
-            StringBuilder sb = new StringBuilder();
-            for (ObjectError allError : allErrors) {
-                String i18nKey = allError.getDefaultMessage();
-                if(sb.isEmpty()) {
-	                sb.append(I18N.msg(i18nKey));
-                }else {
-                    sb.append("\r\n").append(I18N.msg(i18nKey));
-                }
-            }
-            return Result.error(String.valueOf(HttpStatus.INTERNAL_SERVER_ERROR.value()), sb.toString());
-        }else if( ex instanceof AuthFailException e){
+        if (ex instanceof AuthFailException e) {
             return Result.error(e.getCode(), e.getMessage());
-        }else if( ex instanceof PermissionException e){
+        } else if (ex instanceof PermissionException e) {
             return Result.error(e.getCode(), e.getMessage());
         }
         String message = I18N.msg(BaseI18nKey.COMMON_SERVER_ERROR, ex.getMessage());

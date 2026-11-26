@@ -61,6 +61,10 @@ spring:
 # backend=log_only：纯日志模式（无 Redis / 无 RocketMQ，零网络依赖）
 # ========================================
 youyu:
+  file:
+    # 仅开发环境使用；生产必须通过环境变量 FILE_TOKEN_SECRET 注入，缺失会直接启动失败。
+    # 一旦生成过下载地址，改动此值会让已发出的地址全部失效（这是预期行为）。
+    token-secret: dev-only-file-token-secret
   mq:
     enabled: true
     backend: redis_stream

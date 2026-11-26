@@ -2,6 +2,7 @@ package com.youyu.basics.application.file;
 
 import java.util.HashMap;
 import java.util.List;
+import java.util.Objects;
 
 import com.youyu.basics.api.file.dto.*;
 import com.youyu.basics.application.file.converter.DownloadRecordConverter;
@@ -34,6 +35,8 @@ public class DownloadRecordApplicationService {
     private DownloadRecordRepository downloadRecordRepository;
     @Resource
     private FileRepository fileRepository;
+    @Resource
+    private FileUrlService fileUrlService;
 
     public Result<String> create(DownloadRecordRequest request) {
         DownloadRecord record = DownloadRecord.create(request.getUserId(), request.getFilename(),
@@ -73,8 +76,8 @@ public class DownloadRecordApplicationService {
     /**
      * 下载中心分页查询。
      * <p>
-     * url 非落库字段：凭记录的 fileId 批量查 file 表实时填充访问地址，
-     * 域名变更/存储迁移只改文件服务配置，历史记录地址自动跟随。
+     * url 非落库字段：凭记录的 fileId 批量查 file 表，再<b>实时</b>生成访问地址。
+     * 域名变更、网关地址调整、存储迁移都只改文件服务配置，历史记录地址自动跟随。
      */
     public Result<Page<DownloadRecordVO>> pageQuery(Page<?> page, DownloadRecordPageQuery request) {
         DownloadRecordQuery query = new DownloadRecordQuery();
@@ -83,16 +86,38 @@ public class DownloadRecordApplicationService {
         query.setSubType(request.getSubType());
         Page<DownloadRecord> listPage = downloadRecordRepository.pageQuery(page, query);
 
-        // 批量查文件表，换取访问地址（fileId -> accessUrl）
-        List<String> fileIds = CollectionUtil.filterAndMap(listPage.getRecords(), (t) -> !StringUtil.isBlank(t.getFileId()), DownloadRecord::getFileId);
+        // 批量查文件表，换取访问地址（带下载令牌，实时签发）
+        // 记录里 fileId 存的是字符串（跨端统一），查 file 表前转成雪花 Long，非法值直接跳过
+        List<Long> fileIds = listPage.getRecords().stream()
+                .map(DownloadRecord::getFileId)
+                .filter(id -> !StringUtil.isBlank(id))
+                .map(DownloadRecordApplicationService::parseFileId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
         List<File> byIds = fileRepository.findByIds(fileIds);
-        HashMap<String, String> urlMap = CollectionUtil.toFilterHashMap(byIds, (t) -> !StringUtil.isBlank(t.getFileId()), File::getFileId, File::getAccessUrl);
+        HashMap<Long, String> urlMap = new HashMap<>(byIds.size());
+        byIds.forEach(file -> urlMap.put(file.getFileId(), fileUrlService.buildUrl(file)));
 
         Page<DownloadRecordVO> resPage = listPage.transform(r -> {
             DownloadRecordVO vo = DownloadRecordConverter.INSTANCE.toVO(r);
-            vo.setUrl(urlMap.get(r.getFileId()));
+            vo.setUrl(urlMap.get(parseFileId(r.getFileId())));
             return vo;
         });
         return Result.success(resPage);
+    }
+
+    /**
+     * 记录里的 fileId 是字符串，查文件表需要雪花 Long；非法/空值返回 {@code null} 由调用方过滤。
+     */
+    private static Long parseFileId(String fileId) {
+        if (StringUtil.isBlank(fileId)) {
+            return null;
+        }
+        try {
+            return Long.parseLong(fileId.trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 }

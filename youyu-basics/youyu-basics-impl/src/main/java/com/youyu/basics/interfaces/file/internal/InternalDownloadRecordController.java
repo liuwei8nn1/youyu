@@ -2,7 +2,6 @@ package com.youyu.basics.interfaces.file.internal;
 
 import com.youyu.basics.api.file.DownloadRecordServiceApi;
 import com.youyu.basics.api.file.dto.DownloadRecordMarkFailRequest;
-import com.youyu.basics.api.file.dto.DownloadRecordMarkSuccessRequest;
 import com.youyu.basics.api.file.dto.DownloadRecordRequest;
 import com.youyu.basics.application.file.DownloadRecordApplicationService;
 import com.youyu.common.model.Result;
@@ -32,12 +31,6 @@ public class InternalDownloadRecordController implements DownloadRecordServiceAp
     @PostMapping
     public Result<String> create(@RequestBody DownloadRecordRequest request) {
         return downloadRecordApplicationService.create(request);
-    }
-
-    @Override
-    @PostMapping("/mark-success")
-    public Result<Boolean> markSuccess(@RequestBody DownloadRecordMarkSuccessRequest request) {
-        return downloadRecordApplicationService.markSuccess(request);
     }
 
     @Override

@@ -128,7 +128,41 @@ spring:
                 - StripPrefix=2
 
             # ---- basics-service (9000) ----
-            # 对外路径带版本号 /api/v1/**，与 Controller 路径一致，故不剥离
+            # 短链跳转：对外形态 /f/{code}，不带 /api 前缀（越短越好），故 StripPrefix=0。
+            # 不挂 PermissionFilter、也不参与验签 —— 短码本身就是凭证。
+            # 匿名可访问 + 可被无限请求 → 按 IP 限流（值偏宽松，只为拦住跑量，不影响正常分享）
+            - id: basics-short-link
+              uri: lb://basics-service
+              predicates:
+                - Path=/f/**
+                - NotInternal=
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    key-resolver: "#{@ipKeyResolver}"
+                    redis-rate-limiter.replenishRate: 30
+                    redis-rate-limiter.burstCapacity: 60
+                    redis-rate-limiter.requestedTokens: 1
+
+            # 文件下载：窄路径必须排在 basics-service 之前。
+            # 不挂 PermissionFilter —— 授权由 URL 里的下载令牌承担（<img src> 带不了 Authorization）。
+            # 同样匿名可访问，按 IP 限流；阈值比短链高，因为一个列表页会并发拉多张图
+            - id: basics-file-download
+              uri: lb://basics-service
+              predicates:
+                - Path=/api/v1/file/download
+                - NotInternal=
+              filters:
+                - StripPrefix=2
+                - name: RequestRateLimiter
+                  args:
+                    key-resolver: "#{@ipKeyResolver}"
+                    redis-rate-limiter.replenishRate: 50
+                    redis-rate-limiter.burstCapacity: 100
+                    redis-rate-limiter.requestedTokens: 1
+
+            # 对外路径带版本号 /api/v1/**，basics 的 Controller 不带版本号（/file/**），
+            # 故必须 StripPrefix=2 剥掉 /api/v1 后再转发
             - id: basics-service
               uri: lb://basics-service
               predicates:
@@ -138,6 +172,7 @@ spring:
                 - name: PermissionFilter
                   args:
                     requiredUserType: LOGIN
+                - StripPrefix=2
 
             # ---- ai-service ----
             - id: ai-service
@@ -161,6 +196,24 @@ api-sign:
     ios-app: ${IOS_APP_SECRET:ios-secret-key}
   time-window: 60
   require-request-digest: true    # 带 body 的请求是否必须携带 YY-Digest；GET / 空 body 不受影响（网关不读 body，只验签名）
-  nonce-enabled: true             # nonce 一次性消费（依赖 Redis，防 60s 内原样重放）
-  nonce-type: state-changing      # 消费范围：state-changing（默认，仅 POST/PUT/PATCH/DELETE）/ all（全部）
-  nonce-ttl-seconds: 120          # 建议 >= 2 * time-window
+  nonce-enabled: true             # nonce 一次性消费，防时间窗内的原样重放
+  nonce-type: state-changing      # 消费范围：state-changing（默认，仅 POST/PUT/PATCH/DELETE，GET 完全不碰存储）/ all（全部）
+  nonce-ttl-seconds: 120          # 建议 >= 2 * time-window；技术上 time-window 就够（超出窗口由时间戳校验先拒）
+  # nonce 存在哪儿：redis（默认，跨网关实例共享）/ local（进程内 Caffeine，省一次往返，但仅单实例部署与 redis 等价）
+  nonce-store: redis
+  nonce-local-max-size: 200000    # 仅 local 生效：条目硬上限，防 OOM（单条约 150-200 字节，20 万约 30-40MB）
+  # 整条豁免验签的路径（精确匹配）：仅限浏览器无法附加请求头的端点。
+  # 文件下载靠 URL 里的下载令牌授权，<img src> / <a href> 带不了 YY-* 头。
+  skip-paths:
+    - /api/v1/file/download
+    - /f/**
+
+# ========================================
+# 网关自身行为开关
+# ========================================
+youyu:
+  gateway:
+    # 每个响应注入 X-Server-Time（epoch 毫秒），供前端校正本机时钟偏差。
+    # 开销不到 1μs/请求（同一链路 HMAC 验签 20-80μs、Redis 往返 200-800μs），正常不要关：
+    # 关掉后客户端时间一旦漂出时间窗，只能靠「SIGN_ERROR 后重签重试」事后补救。
+    server-time-header-enabled: true

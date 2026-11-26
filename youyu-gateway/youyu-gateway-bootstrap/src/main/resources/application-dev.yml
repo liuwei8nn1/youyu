@@ -166,7 +166,42 @@ spring:
                     requiredUserType: LOGIN
                 - StripPrefix=2
 
+            # 短链跳转：对外形态 /f/{code}，不带 /api 前缀（越短越好），故 StripPrefix=0。
+            # 不挂 PermissionFilter、也不参与验签 —— 短码本身就是凭证，
+            # 由浏览器 / IM / 二维码直接打开，带不了 Authorization 与 YY-* 头。
+            # 匿名 + 可无限请求 → 按 IP 限流（值偏宽松，只为拦住跑量）
+            - id: basics-short-link
+              uri: http://localhost:9000
+              predicates:
+                - Path=/f/**
+                - NotInternal=
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    key-resolver: "#{@ipKeyResolver}"
+                    redis-rate-limiter.replenishRate: 30
+                    redis-rate-limiter.burstCapacity: 60
+                    redis-rate-limiter.requestedTokens: 1
+
             # ---- basics-service (9000) ----
+            # 文件下载：窄路径必须排在 basics-service 之前。
+            # 不挂 PermissionFilter —— 授权由 URL 里的下载令牌承担，
+            # 这样 <img src> / <a href> 这类无法附加 Authorization 的场景能直接引用。
+            # 阈值比短链高：一个列表页会并发拉多张图
+            - id: basics-file-download
+              uri: http://localhost:9000
+              predicates:
+                - Path=/api/v1/file/download
+                - NotInternal=
+              filters:
+                - StripPrefix=2
+                - name: RequestRateLimiter
+                  args:
+                    key-resolver: "#{@ipKeyResolver}"
+                    redis-rate-limiter.replenishRate: 50
+                    redis-rate-limiter.burstCapacity: 100
+                    redis-rate-limiter.requestedTokens: 1
+
             # 对外路径带版本号 /api/v1/**，basics 的 Controller 不带版本号，
             # 故 StripPrefix=2 剥掉 /api/v1 后再转发
             - id: basics-service
@@ -218,11 +253,25 @@ api-sign:
   time-window: 60
   # 请求体完整性：带 body 的请求是否必须携带 YY-Digest（GET / 空 body 不受影响；复核由下游 RequestDigestFilter 执行）
   require-request-digest: true
-  # nonce 一次性消费（Redis SETNX），TTL 需 ≥ 2 × time-window
+  # nonce 一次性消费，防时间窗内的原样重放；TTL 需 ≥ 2 × time-window
   nonce-enabled: true
-  # nonce 消费范围：state-changing（默认，仅 POST/PUT/PATCH/DELETE）/ all（全部方法）
+  # nonce 消费范围：state-changing（默认，仅 POST/PUT/PATCH/DELETE，GET 完全不碰存储）/ all（全部方法）
   nonce-type: state-changing
   nonce-ttl-seconds: 120
+  # nonce 存在哪儿：redis（跨实例共享）/ local（进程内 Caffeine，单实例调试时可省掉 Redis 往返）
+  nonce-store: redis
+  nonce-local-max-size: 200000
+  # 整条豁免验签的路径（精确匹配）：仅限浏览器无法附加请求头的端点。
+  # 文件下载靠 URL 里的下载令牌授权（加密 + 有效期），<img src> / <a href> 带不了 YY-* 头。
+  skip-paths:
+    - /api/v1/file/download
+    - /f/**
+
+# 网关自身行为开关
+youyu:
+  gateway:
+    # 每个响应注入 X-Server-Time（epoch 毫秒），供前端校正本机时钟偏差；开销不到 1μs/请求
+    server-time-header-enabled: true
 
 # 日志配置（开发环境详细日志）
 logging:

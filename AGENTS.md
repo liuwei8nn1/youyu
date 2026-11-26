@@ -32,6 +32,7 @@
 公共服务: youyu-basics（file + notification）
 网关:     youyu-gateway
 业务服务: youyu-auth / youyu-user / youyu-product / youyu-order / youyu-seckill / youyu-ai
+前端:     youyu-web/youyu-admin（Vue 3 + Vite + Element Plus + Pinia）
 ```
 
 每个业务服务：`*-api` → `*-impl` → `*-bootstrap` → `*-sdk`
@@ -40,14 +41,54 @@
 
 | 你要做什么 | 读什么 |
 |------------|--------|
+| 📚 **不确定该读哪篇** | `docs/README.md`（全量索引；所有文档都在这里登记） |
 | 🧠 **了解项目全貌** | `docs/架构/项目知识库总览.md` |
 | 🏗️ **启动 / 运行项目** | `docs/agents/AGENTS-启动运维.md` |
 | ✍️ **编写 / 修改代码** | `docs/agents/AGENTS-编码速查.md` + `docs/规范/开发规范.md` |
 | 🏛️ **理解 DDD 分层** | `docs/架构/DDD分层.md` |
-| 📦 **使用框架组件** | `docs/框架组件/` 对应文档（MQ / 缓存 / 限流 / 导出等） |
 | 🧱 **理解模块职责** | `docs/架构/模块职责划分.md` |
-| 🔒 **安全相关规范** | `docs/规范/安全规范.md` |
+| 📦 **想用框架能力，但不知道有没有** | `docs/README.md` 的「框架组件」表（20 余篇，标注了「业务入口 / 技术实现」） |
+| 🔐 **文件上传 / 下载 / 短链** | `docs/框架组件/文件上传.md` |
+| 💾 **文件导出（CSV / 同步 / 异步）** | `docs/框架组件/文件导出.md` |
+| 🔑 **敏感配置加密（生成密文）** | `docs/框架组件/配置中心加密.md` |
+| 🖊️ **接口签名 / 验签 / 时钟偏差** | `docs/框架组件/接口签名与请求摘要.md` |
+| 🛡️ **给接口加鉴权** | `docs/框架组件/权限鉴权使用指南.md` |
+| 🔒 **安全红线（必读约束）** | `docs/规范/安全规范.md` |
+| 🖥️ **改管理后台前端** | `docs/前端文档/管理后台/管理后台说明.md`（`youyu-web/youyu-admin`） |
 | 🔍 **Code Review** | `docs/规范/开发规范.md` 检查清单 |
 | 🐛 **排查问题** | `docs/最佳实践/最佳实践与常见问题.md` |
 | ⚡ **快速查代码片段** | `docs/速查/快速参考手册.md` |
 | 📋 **查看待办** | `docs/待办清单.md` |
+
+> 上面只列高频入口。**框架能力共 20 余篇**，本表不可能列全 ——
+> 表里没写到不等于没有，先去 `docs/README.md` 的「框架组件」表按关键词找。
+
+## 可携带资产（换 AI 工具时看这里）
+
+> 本项目**不绑定任何 AI 工具**。入口只有本文件（`AGENTS.md` —— 由 Linux 基金会 Agentic AI
+> Foundation 托管的开放约定，Codex / Copilot / Cursor / opencode / WorkBuddy 等主流工具都读它），
+> 其余资产都放在工具无关的位置，换工具时不需要重写规则。
+> 少数工具仍只认自己的入口文件（如 Claude Code 的 `CLAUDE.md`），用到时加一个 3 行薄壳指过来即可，
+> **不要**因此把规则复制第二份。
+
+| 要搬什么 | 在哪 | 怎么用 |
+|----------|------|--------|
+| 项目约束 + 文档路由 | `AGENTS.md`（本文件） | 工具打开仓库即读，无需配置 |
+| MCP 定义 | `docs/agents/mcp.json.example` | `cp` 到仓库根 `.mcp.json` 后改路径；各工具读取位置不同，按该工具文档放 |
+| 项目级技能 | `docs/agents/skills/` | 目前为空；要用时放 `<name>/SKILL.md`，换工具整目录复制（离线可用） |
+| 全部文档 | `docs/`，索引 `docs/README.md` | 随仓库走，不用搬 |
+
+> 根 `.mcp.json` 不入库（已 gitignore），本机值只写在那里。有凭据的 server 用 `${ENV_NAME}` 占位，
+> 真实值走环境变量 —— 别把 key 写进任何提交的文件。
+> 只有一棵树：`docs/`。不再另建 `.ai/` 之类的目录，同一份内容放两处必然有一处过期。
+
+## 维护本文件
+
+- 新增 / 重命名 `docs/` 下的文档 → 必须在 `docs/README.md` 登记；
+  如果是**框架能力或安全能力**，同时在本文件「按任务导航」补一行
+- 新增 MCP server → 改 `docs/agents/mcp.json.example`（本机路径只写根 `.mcp.json`，那个不进库）
+- 新增项目级技能 → 放 `docs/agents/skills/<name>/SKILL.md`，并在本文件提一句
+- **只维护 `docs/` 一棵树**：规则进 `docs/规范/`、指南进 `docs/框架组件/`、agent 资产进 `docs/agents/`；
+  不要再开 `.ai/` 之类的第二棵树，同内容两处必然有一处过期
+- 教训：曾有 11 篇框架组件文档（含配置加密、文件上传、接口签名）从未进过索引，
+  结果从任何入口都找不到，「能力存在但读不到」比没有更糟。路由表宁可多一行

@@ -1,18 +1,17 @@
 package com.youyu.gateway.filter;
 
 import com.youyu.common.model.Result;
-import com.youyu.framework.cache.redis.RedisKeys;
 import com.youyu.gateway.config.ApiSignProperties;
+import com.youyu.gateway.nonce.NonceResult;
+import com.youyu.gateway.nonce.NonceStore;
 import tools.jackson.core.JacksonException;
 import com.youyu.common.util.JacksonJsonUtil;
 import tools.jackson.databind.json.JsonMapper;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.cloud.gateway.filter.GlobalFilter;
 import org.springframework.core.Ordered;
 import org.springframework.core.io.buffer.DataBuffer;
-import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -30,7 +29,6 @@ import java.nio.charset.StandardCharsets;
 import java.security.InvalidKeyException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.time.Duration;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.regex.Pattern;
@@ -72,14 +70,64 @@ public class ApiSignatureFilter implements GlobalFilter, Ordered {
     /** nonce 允许的字符集与长度，避免非法字符被拼进 Redis Key */
     private static final Pattern NONCE_PATTERN = Pattern.compile("[A-Za-z0-9._~-]{1,128}");
 
+    /**
+     * 文件本体上传通道：豁免「请求体摘要」校验。
+     * <p>
+     * 只豁免 {@code YY-Digest} 一项，<b>验签 / 时间窗 / nonce 全部照常生效</b>：
+     * <ul>
+     *   <li>body 就是文件本体，篡改 body 等于换了个文件，该威胁由 confirm 阶段的
+     *       大小 + MIME + 文件头校验覆盖，摘要没有对应的威胁可防；</li>
+     *   <li>客户端算不了：{@code crypto.subtle.digest} 不支持流式，必须整块读进内存；</li>
+     *   <li>与 S3 直传保持同一套前端代码：直连时不能带任何自定义头。</li>
+     * </ul>
+     * 硬编码而非配置：漏配会让所有文件上传直接 401，属于「配置忘了就炸」。
+     */
+    private static final java.util.List<String> UPLOAD_PATHS = java.util.List.of(
+            "/api/v1/file/put");
+
+    /** 签名算法名，同时用于按线程复用 Mac 实例 */
+    private static final String HMAC_ALGORITHM = "HmacSHA256";
+
+    /**
+     * 复用的 HMAC 实例（按线程）。
+     * <p>
+     * {@code Mac} <b>不是线程安全的</b>：它是有状态的加密引擎（SunJCE 的 {@code HmacCore}
+     * 持有 {@code md}、{@code k_ipad}、{@code k_opad}、{@code first}，{@code Mac} 自身还有
+     * {@code initialized} / {@code serviceIterator}），{@code init} 重写 key schedule、
+     * {@code update} 推进 digest 状态、{@code doFinal} 结算并重置。多线程共享会互相踩状态，
+     * 实测两线程共享一个实例算 300 轮，结果几乎全错（300/295 轮），<b>且不抛异常</b> ——
+     * 静默返回错误签名，是验签场景最恶劣的失败模式（合法请求全部 401，日志里只有 Invalid signature）。
+     * <p>
+     * 但 Reactor 事件循环线程在<b>同步段</b>内串行执行，且 {@code init()} 会重置密钥与内部状态，
+     * 所以按线程复用与每次新建等价。实例数 = 事件循环线程数（约 2×核数），内存 KB 级。
+     * <p>
+     * 不用全局 {@code synchronized}：那会把所有请求的验签串行化，在事件循环上争锁属于反模式；
+     * ThreadLocal 零争用，也更简单。
+     * <p>
+     * <b>唯一风险是同一线程内的重入</b>：若将来在签名计算过程中回调再调本方法，
+     * 会拿到同一个实例并踩掉正在计算的状态。当前方法纯同步、无回调、无递归，故安全；
+     * 往这条路加逻辑时不要嵌套调用。
+     * <p>
+     * <b>为什么值得复用</b>：{@code Mac.getInstance} 每次都要走 JCA 的 provider 查找 +
+     * 实例化，未充分预热时单次 10–30 μs，比真正的 HMAC 计算（几十字节输入约 1–2 μs）
+     * 还贵一个量级。这是签名链路上最值得省的一笔，而不是响应头那几十纳秒。
+     */
+    private static final ThreadLocal<Mac> HMAC = ThreadLocal.withInitial(() -> {
+        try {
+            return Mac.getInstance(HMAC_ALGORITHM);
+        } catch (NoSuchAlgorithmException e) {
+            // JVM 必须提供 HmacSHA256（JDK 规范要求），走到这里说明运行环境本身有问题
+            throw new IllegalStateException("JVM 不支持 " + HMAC_ALGORITHM, e);
+        }
+    });
+
     private final ApiSignProperties apiSignProperties;
-    private final ObjectProvider<ReactiveStringRedisTemplate> redisTemplateProvider;
+    private final NonceStore nonceStore;
     private final JsonMapper objectMapper = JacksonJsonUtil.applyDefaults(JsonMapper.builder()).build();
 
-    public ApiSignatureFilter(ApiSignProperties apiSignProperties,
-                              ObjectProvider<ReactiveStringRedisTemplate> redisTemplateProvider) {
+    public ApiSignatureFilter(ApiSignProperties apiSignProperties, NonceStore nonceStore) {
         this.apiSignProperties = apiSignProperties;
-        this.redisTemplateProvider = redisTemplateProvider;
+        this.nonceStore = nonceStore;
     }
 
     @Override
@@ -99,6 +147,12 @@ public class ApiSignatureFilter implements GlobalFilter, Ordered {
         // CORS 预检（OPTIONS）由浏览器自动发起，不会带自定义签名头；
         // 预检不改变任何服务端状态，跳过验签不扩大攻击面，否则跨域请求会在预检阶段全部失败
         if (HttpMethod.OPTIONS.equals(request.getMethod())) {
+            return chain.filter(exchange);
+        }
+
+        // 配置化的整条豁免：仅用于浏览器无法附加请求头的端点（文件下载，靠 URL 令牌授权）。
+        // 与「上传豁免摘要」不同——上传仍走完整验签，只豁免 YY-Digest。
+        if (isSignSkipped(request)) {
             return chain.filter(exchange);
         }
 
@@ -137,9 +191,10 @@ public class ApiSignatureFilter implements GlobalFilter, Ordered {
             return writeErrorResponse(exchange, HttpStatus.BAD_REQUEST, "Invalid timestamp format");
         }
 
-        // 强校验模式只对真正带 body 的请求生效；GET / 空 body 不应被误杀
+        // 强校验模式只对真正带 body 的请求生效；GET / 空 body 不应被误杀。
+        // 文件本体上传通道豁免摘要（原因见 UPLOAD_PATHS），其余校验项不受影响。
         if (apiSignProperties.isRequireRequestDigest() && hasRequestBody(request)
-                && !StringUtils.hasText(digest)) {
+                && !StringUtils.hasText(digest) && !isUploadPath(request)) {
             return writeErrorResponse(exchange, HttpStatus.UNAUTHORIZED, "Missing body digest");
         }
 
@@ -154,8 +209,12 @@ public class ApiSignatureFilter implements GlobalFilter, Ordered {
             return writeErrorResponse(exchange, HttpStatus.UNAUTHORIZED, "Invalid signature");
         }
 
-        // 验签通过后再消费 nonce：先验签可以避免未授权请求白白占用 nonce 存储
-        return consumeNonce(appId, nonce, request.getMethod())
+        // 验签通过后再消费 nonce：先验签可以避免未授权请求白白占用 nonce 存储。
+        // 是否需要消费由「开关 + 方法语义」决定，具体存哪儿交给 NonceStore（redis / local）。
+        if (!apiSignProperties.isNonceEnabled() || !requiresNonce(request.getMethod())) {
+            return chain.filter(exchange);
+        }
+        return nonceStore.consume(appId, nonce, request.getMethod())
                 .flatMap(result -> switch (result) {
                     case OK -> chain.filter(exchange);
                     case DUPLICATE -> {
@@ -171,69 +230,11 @@ public class ApiSignatureFilter implements GlobalFilter, Ordered {
     }
 
     /**
-     * nonce 消费结果三态：仅 {@link NonceResult#OK} 允许继续
-     */
-    private enum NonceResult {
-        /** 无需消费，或首次消费成功 */
-        OK,
-        /** nonce 已被使用，判定为重放 */
-        DUPLICATE,
-        /** nonce 存储不可用 */
-        UNAVAILABLE
-    }
-
-    /**
-     * 一次性消费 nonce
-     * <p>
-     * 必须在所有网关实例间共享，因此使用 Redis SETNX；TTL 覆盖整个时间窗并留出余量，
-     * 否则多实例时钟偏差会留出重放窗口。
-     * <p>
-     * 降级策略按方法语义区分：
-     * <ul>
-     *   <li>状态变更请求（POST/PUT/PATCH/DELETE）：Redis 不可用时 <b>fail-closed</b>，返回
-     *       {@link NonceResult#UNAVAILABLE}。宁可短暂阻断写操作，也不能在 Redis 故障期间
-     *       留下重放窗口——写操作一旦被重放，后果不可逆。</li>
-     *   <li>只读请求（仅 ALL 模式会走到这里）：fail-open，避免缓存抖动阻断读流量。</li>
-     * </ul>
-     */
-    private Mono<NonceResult> consumeNonce(String appId, String nonce, HttpMethod method) {
-        if (!apiSignProperties.isNonceEnabled() || !requiresNonce(method)) {
-            return Mono.just(NonceResult.OK);
-        }
-        ReactiveStringRedisTemplate redisTemplate = redisTemplateProvider.getIfAvailable();
-        if (redisTemplate == null) {
-            return Mono.just(degradeOnStorageUnavailable(method, appId, nonce, null));
-        }
-        String key = RedisKeys.calcSignNonceKey(appId, nonce);
-        return redisTemplate.opsForValue()
-                .setIfAbsent(key, "1", Duration.ofSeconds(apiSignProperties.getNonceTtlSeconds()))
-                .map(acquired -> acquired ? NonceResult.OK : NonceResult.DUPLICATE)
-                .onErrorResume(e -> Mono.just(degradeOnStorageUnavailable(method, appId, nonce, e)));
-    }
-
-    /**
-     * 存储不可用时的降级决策：状态变更请求 fail-closed，只读请求 fail-open
-     * <p>
-     * 能走到这里说明 {@code requiresNonce(method)} 为 true。ALL 模式下 GET/HEAD 等
-     * 只读方法也会被纳入 nonce，此时存储故障不应阻断读流量，故 fail-open；
-     * 其余（STATE_CHANGING 下的写方法）一律 fail-closed。
-     */
-    private NonceResult degradeOnStorageUnavailable(HttpMethod method, String appId, String nonce, Throwable cause) {
-        boolean readOnly = HttpMethod.GET.equals(method) || HttpMethod.HEAD.equals(method)
-                || HttpMethod.OPTIONS.equals(method) || HttpMethod.TRACE.equals(method);
-        if (readOnly) {
-            log.warn("Nonce 存储不可用，只读请求降级放行: appId={}, nonce={}", appId, nonce, cause);
-            return NonceResult.OK;
-        }
-        log.error("Nonce 存储不可用，状态变更请求 fail-closed: appId={}, nonce={}", appId, nonce, cause);
-        return NonceResult.UNAVAILABLE;
-    }
-
-    /**
      * 当前请求是否需要消费 nonce
      * <p>
      * STATE_CHANGING 模式只覆盖会改变状态的 POST/PUT/PATCH/DELETE；
-     * GET/HEAD/OPTIONS 等只读请求即使被重放也不会产生写副作用，跳过 Redis 以降低压力。
+     * GET/HEAD/OPTIONS 等只读请求即使被重放也不会产生写副作用，<b>跳过整个 nonce 环节</b>，
+     * 高并发下这部分流量完全不碰 Redis。
      */
     private boolean requiresNonce(HttpMethod method) {
         if (apiSignProperties.getNonceType() == ApiSignProperties.NonceType.ALL) {
@@ -272,6 +273,54 @@ public class ApiSignatureFilter implements GlobalFilter, Ordered {
     }
 
     /**
+     * 是否文件本体上传通道（豁免请求体摘要，见 {@link #UPLOAD_PATHS}）。
+     */
+    private boolean isUploadPath(ServerHttpRequest request) {
+        String path = request.getURI().getRawPath();
+        if (path == null) {
+            return false;
+        }
+        String normalized = path.endsWith("/") ? path.substring(0, path.length() - 1) : path;
+        return UPLOAD_PATHS.contains(normalized);
+    }
+
+    /**
+     * 是否配置里整条豁免验签的路径。
+     * <p>
+     * 支持两种写法：
+     * <ul>
+     *   <li>{@code /api/v1/file/download}：精确匹配；</li>
+     *   <li>{@code /f/**}：前缀匹配（含 {@code /f} 本身）。用于「路径里带标识符」的公开端点，
+     *       这类路径没法逐个枚举 —— 例如短链 {@code /f/{code}}。</li>
+     * </ul>
+     */
+    private boolean isSignSkipped(ServerHttpRequest request) {
+        java.util.List<String> skipPaths = apiSignProperties.getSkipPaths();
+        if (skipPaths == null || skipPaths.isEmpty()) {
+            return false;
+        }
+        String path = request.getURI().getRawPath();
+        if (path == null) {
+            return false;
+        }
+        String normalized = path.endsWith("/") ? path.substring(0, path.length() - 1) : path;
+        for (String rule : skipPaths) {
+            if (!StringUtils.hasText(rule)) {
+                continue;
+            }
+            if (rule.endsWith("/**")) {
+                String prefix = rule.substring(0, rule.length() - 3);
+                if (normalized.equals(prefix) || normalized.startsWith(prefix + "/")) {
+                    return true;
+                }
+            } else if (rule.equals(normalized)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * 查询串规范化：按 "name=value" 片段字典序排序后重新拼接，空查询串返回空字符串
      */
     private String canonicalQuery(String rawQuery) {
@@ -286,15 +335,16 @@ public class ApiSignatureFilter implements GlobalFilter, Ordered {
 
     /**
      * 计算 HMAC-SHA256 签名
+     * <p>
+     * 复用线程私有的 {@code Mac}，每次只重设密钥（{@code init} 同时完成状态重置）。
      */
     private String calculateHmacSha256(String data, String secret) {
         try {
-            Mac mac = Mac.getInstance("HmacSHA256");
-            SecretKeySpec keySpec = new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256");
-            mac.init(keySpec);
+            Mac mac = HMAC.get();
+            mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), HMAC_ALGORITHM));
             byte[] hash = mac.doFinal(data.getBytes(StandardCharsets.UTF_8));
             return Base64.getEncoder().encodeToString(hash);
-        } catch (NoSuchAlgorithmException | InvalidKeyException e) {
+        } catch (InvalidKeyException e) {
             throw new RuntimeException("Failed to calculate HMAC-SHA256", e);
         }
     }

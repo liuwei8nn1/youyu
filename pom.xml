@@ -229,6 +229,31 @@
 				<scope>import</scope>
 			</dependency>
 
+			<!--
+				统一日志入口：排除全部 starter 传递进来的 Logback。
+
+				spring-boot-starter 是所有 spring-boot-starter-* 的公共底座，在这里统一排除
+				spring-boot-starter-logging，等价于「全局禁用 Logback」，子模块不必再逐个写 exclusion。
+				本项目统一使用 Log4j2（youyu-framework 引 spring-boot-starter-log4j2）。
+
+				漏排的后果：logback-classic 与 log4j-slf4j2-impl 同时在类路径，
+				SLF4J 会绑定到 log4j 的 provider，而 Spring Boot 的 LogbackLoggingSystem
+				仍按 logback 存在去初始化，启动即失败：
+				  LoggerFactory is not a Logback LoggerContext but Logback is on the classpath
+				新增任何 starter/sdk 依赖时都不需要再关心这件事，由本处兜底。
+			-->
+			<dependency>
+				<groupId>org.springframework.boot</groupId>
+				<artifactId>spring-boot-starter</artifactId>
+				<version>${spring-boot.version}</version>
+				<exclusions>
+					<exclusion>
+						<groupId>org.springframework.boot</groupId>
+						<artifactId>spring-boot-starter-logging</artifactId>
+					</exclusion>
+				</exclusions>
+			</dependency>
+
 			<!-- Spring Cloud 依赖管理 -->
 			<dependency>
 				<groupId>org.springframework.cloud</groupId>

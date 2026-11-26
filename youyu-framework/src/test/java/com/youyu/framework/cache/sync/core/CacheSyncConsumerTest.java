@@ -106,12 +106,29 @@ class CacheSyncConsumerTest {
 		// stringRedisTemplate.delete(STREAM_KEY);
 	}
 
-	/** 测试消费者线程启动并运行 10 秒 */
+	/**
+	 * 启动消费线程，验证线程确实起来了。
+	 * <p>
+	 * 原实现是 {@code Thread.sleep(1000 * 60 * 60)}（注释写的是「运行 10 秒」）——
+	 * 一个手工观察日志的用例，会让整个 {@code mvn test} 挂满一小时。
+	 * 这里改成有限断言：验证 {@code start()} 建好消费线程且处于运行态，随后在
+	 * {@code finally} 里 {@code stop()} 收尾。需要看实际消费日志时，临时加个短 sleep 本地跑即可。
+	 */
 	@Test
-	void consumerTest() throws InterruptedException {
+	@SuppressWarnings("unchecked")
+	void consumerTest() {
 		properties.setEnabled(true);
-		consumer.start();
-		Thread.sleep(1000 * 60 * 60);
+		try {
+			consumer.start();
+
+			List<Thread> threads = (List<Thread>) ReflectionTestUtils.getField(consumer, "consumerThreads");
+			assertNotNull(threads, "start() 之后 consumerThreads 不应为 null");
+			assertFalse(threads.isEmpty(), "start() 应该启动至少一个消费线程");
+			assertTrue(threads.stream().allMatch(Thread::isAlive), "消费线程应处于运行状态");
+		} finally {
+			// 必须停：定时扫描任务不关掉，surefire fork 会退不出去
+			consumer.stop();
+		}
 	}
 
 	/** 反射调用私有方法 createConsumerGroup（内部已处理 Stream 不存在 / group 已存在的情况） */
@@ -152,16 +169,19 @@ class CacheSyncConsumerTest {
 	 * 场景：afterSingletonsInstantiated 初始化
 	 * 验证：
 	 * 1. consumerGroup / consumerName 由 properties 计算并赋值
-	 * 2. handlerMapping 构建完成，注册了真实 Handler（user/info）
+	 * 2. handlerMapping 构建完成，注册了 setUp 里那个 Handler（声明的是 {@code *​/*}）
 	 */
 	@Test
+	@SuppressWarnings("unchecked")
 	void afterSingletonsInstantiated_shouldInitializeHandlerMapping() {
 		Map<String, Map<String, List<CacheCleanHandler>>> handlerMapping =
 				(Map<String, Map<String, List<CacheCleanHandler>>>) ReflectionTestUtils.getField(consumer, "handlerMapping");
 		assertNotNull(handlerMapping, "handlerMapping 应该已初始化");
 
-		List<CacheCleanHandler> handlers = handlerMapping.get("user").get("info");
-		assertNotNull(handlers, "应该注册了 type=user, subType=info 的 handler");
+		// setUp 中的 testHandler 声明 supportType="*"、supportSubType="*"，
+		// 映射表按声明值原样建索引，所以查 "*" 而不是 "user/info"
+		List<CacheCleanHandler> handlers = handlerMapping.get("*").get("*");
+		assertNotNull(handlers, "应该注册了 type=*, subType=* 的 handler");
 		assertEquals(1, handlers.size());
 
 		assertEquals(CONSUMER_GROUP, ReflectionTestUtils.getField(consumer, "consumerGroup"));

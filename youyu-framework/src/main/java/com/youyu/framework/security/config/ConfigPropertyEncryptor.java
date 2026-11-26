@@ -14,7 +14,7 @@ import java.util.Base64;
  * <p>
  * 约定：敏感配置值以 {@value #PREFIX} 前缀开头，如 {@code yy-encr:...}。
  * 启动时由 {@link ConfigDecryptSupport} 遍历 environment 的 PropertySource，
- * 将前缀密文原地替换为明文，避免数据库密码、第三方 key、jwt.secret 等明文落入配置中心。
+ * 把前缀密文替换为明文，避免数据库密码、第三方 key、jwt.secret 等明文落入配置中心。
  * <p>
  * 密钥来源（优先级从高到低）：
  * <ol>
@@ -57,6 +57,9 @@ public final class ConfigPropertyEncryptor {
 
 	/** 密钥惰性初始化：首次调用时解析，避免静态块早于环境变量注入 */
 	private static volatile Key key;
+
+	/** 当前生效密钥的来源描述（不含密钥本身），供排查「密文与运行环境密钥不一致」 */
+	private static volatile String keySource;
 
 	private ConfigPropertyEncryptor() {
 	}
@@ -120,18 +123,82 @@ public final class ConfigPropertyEncryptor {
 		if (key == null) {
 			synchronized (ConfigPropertyEncryptor.class) {
 				if (key == null) {
-					String raw = System.getenv(ENV_KEY);
-					if (isBlank(raw)) {
-						raw = System.getProperty(SYS_PROP_KEY);
-					}
-					if (isBlank(raw)) {
+					String fromEnv = System.getenv(ENV_KEY);
+					String fromProp = System.getProperty(SYS_PROP_KEY);
+					String raw;
+					if (!isBlank(fromEnv)) {
+						raw = fromEnv;
+						keySource = "环境变量 " + ENV_KEY;
+					} else if (!isBlank(fromProp)) {
+						raw = fromProp;
+						keySource = "系统属性 " + SYS_PROP_KEY;
+					} else {
 						raw = DEFAULT_KEY;
+						keySource = "本地兜底密钥（仅限开发；生产必须注入 " + ENV_KEY + "）";
 					}
 					key = new SecretKeySpec(sha256(raw), ALGORITHM);
 				}
 			}
 		}
 		return key;
+	}
+
+	/**
+	 * 当前生效密钥的来源描述（<b>不含密钥本身</b>）。
+	 * <p>
+	 * 存在的理由：密文只能用「加密时那把密钥」解开，密钥不一致时启动直接失败，
+	 * 而报错信息里看不出用的是哪把。生成密文前先看一眼这个值，能避免一整类上线事故 ——
+	 * 尤其是本地没设 {@code CONFIG_ENCRYPT_KEY}，就会静默落到兜底密钥，
+	 * 生成的密文拿去生产（注入了环境变量）必然解不开。
+	 */
+	public static String describeKeySource() {
+		resolveKey();
+		return keySource;
+	}
+
+	/**
+	 * 命令行生成密文（运维/开发用）。
+	 * <p>
+	 * 纯 JDK 实现、无外部依赖，可以直接跑 framework 的 jar：
+	 * <pre>
+	 * java -cp youyu-framework-0.0.1-SNAPSHOT.jar \
+	 *      com.youyu.framework.security.config.ConfigPropertyEncryptor '新的数据库密码'
+	 * </pre>
+	 * 会先打印<b>当前生效的密钥来源</b>，再打印密文。加密与运行环境必须用同一把密钥。
+	 * <p>
+	 * 反向校验（拿到一段密文，确认当前密钥能不能解开）：
+	 * <pre>
+	 * java -cp youyu-framework-0.0.1-SNAPSHOT.jar \
+	 *      com.youyu.framework.security.config.ConfigPropertyEncryptor -d 'yy-encr:...'
+	 * </pre>
+	 */
+	public static void main(String[] args) {
+		if (args.length == 0) {
+			System.err.println("用法: java -cp <youyu-framework.jar> "
+					+ ConfigPropertyEncryptor.class.getName() + " <明文>");
+			System.err.println("      java -cp <youyu-framework.jar> "
+					+ ConfigPropertyEncryptor.class.getName() + " -d <密文>   # 反向校验");
+			System.err.println("当前密钥来源: " + describeKeySource());
+			System.exit(2);
+			return;
+		}
+
+		// 反向校验：确认某段密文能否被当前密钥解开（排查「密钥不一致」最快的手段）
+		if (args.length == 2 && ("-d".equals(args[0]) || "--decrypt".equals(args[0]))) {
+			System.out.println("密钥来源 : " + describeKeySource());
+			System.out.println("明文     : " + maybeDecrypt(args[1]));
+			return;
+		}
+
+		// 支持带空格的密码：shell 已按引号合并的会是一个参数，未加引号的用空格拼回
+		String plain = String.join(" ", args);
+		String cipher = encrypt(plain);
+		System.out.println("密钥来源 : " + describeKeySource());
+		System.out.println("明文     : " + plain);
+		System.out.println("密文     : " + cipher);
+		System.out.println();
+		System.out.println("把下面整行（含 yy-encr: 前缀）粘到配置里即可：");
+		System.out.println(cipher);
 	}
 
 	private static byte[] sha256(String raw) {

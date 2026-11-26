@@ -342,11 +342,9 @@ public class ExportResponseBodyAdvice implements ResponseBodyAdvice<Object> {
             } else if (filename.toLowerCase().endsWith(".xlsx")) {
                 contentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
             }
-            String fileId = fileStore.store(filename, contentType, tmp);
-            if (recordService != null) {
-                recordService.markSuccess(recordId, fileId, size);
-            }
-            log.info("异步导出完成(已上传文件服务): id={}, fileId={}, size={}", recordId, fileId, size);
+            // 一次调用完成「存文件 + 落 file 表 + 回写下载记录」，不留中间态
+            String fileId = fileStore.store(recordId, filename, contentType, tmp, size);
+            log.info("异步导出完成(已落库): id={}, fileId={}, size={}", recordId, fileId, size);
         } catch (Exception e) {
             log.error("异步导出失败: id={}", recordId, e);
             if (recordService != null) {

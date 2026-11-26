@@ -14,4 +14,40 @@ spring:
   # 默认激活 prod 环境（生产环境）
   profiles:
     active: dev
+  # multipart 上限：Spring Boot 默认 max-file-size=1MB，而内部导出接口
+  # /internal/file/export-result 收的就是 multipart —— 不放开的话，导出文件一超过 1MB
+  # 就会被容器直接拒绝（MaxUploadSizeExceededException），与 youyu.file.max-size 无关。
+  # 对外上传走 PUT 流式（不解析 multipart），不受这两个值影响。
+  servlet:
+    multipart:
+      max-file-size: 200MB
+      max-request-size: 210MB
 
+# ========================================
+# 文件存储配置（三段式上传）
+# ========================================
+youyu:
+  file:
+    storage-type: local            # local / s3
+    local-dir: ./upload            # 正式目录；临时目录固定为其下 tmp/
+    public-base-url: ""            # 对外基址（网关）；留空则返回相对路径
+    max-size: 104857600            # 单文件上限 100MB
+    upload-ttl-seconds: 600        # presign 建的 PENDING 记录初始有效期（传输窗口）
+    confirm-ttl-seconds: 300       # PUT 成功后的确认窗口（会覆盖剩余 TTL）
+    max-pending-per-user: 10       # 单用户并发 PENDING 上限，防刷磁盘
+    download-url-ttl-seconds: 3600 # 下载地址默认有效期（1 小时）
+    download-url-max-ttl-seconds: 604800 # 下载地址可指定有效期上限（7 天），超过直接拒绝
+    # 文件令牌密钥：缺失即启动失败，禁止默认值（生产环境用 FILE_TOKEN_SECRET 注入）
+    token-secret: ${FILE_TOKEN_SECRET:}
+    allowed-extensions: jpg,jpeg,png,gif,webp,bmp,pdf,csv,txt,xls,xlsx,doc,docx,zip,mp4
+    short-link:
+      max-ttl-seconds: 315360000   # 短链可指定有效期上限（10 年）；不传 ttl 时短链永久
+      redirect-ttl-seconds: 300    # 跳转时签发的下载地址有效期（5 分钟），要短才能保证"可撤销"
+      code-length: 10              # 短码长度（Base62，62^10 ≈ 8.4e17）
+    cleanup:
+      enabled: true                # 关闭后磁盘只增不减，仅用于无文件系统权限的降级部署
+      cron: "0 0 3 * * ?"          # 每天凌晨 3 点
+      pending-retention-hours: 24  # PENDING 超期多久算垃圾
+      deleted-retention-days: 30   # 逻辑删除后保留多久再清物理文件
+      delete-physical: true        # false=只清表，物理文件交给运维（需有替代清理手段）
+      batch-size: 200              # 单轮最多处理多少条，避免扫全表

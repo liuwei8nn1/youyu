@@ -176,8 +176,10 @@ class RedisStreamCacheSyncPublisherTest {
 		// 验证 ZSet 中已移除
 		assertNull(stringRedisTemplate.opsForZSet().score(DELAYED_KEY, messageId), "ZSet 中应该已移除消息");
 
-		// 验证 Hash 已删除
-		assertNull(stringRedisTemplate.opsForHash().entries(DELAYED_KEY + ":message:" + messageId), "Hash 应该已删除");
+		// 验证 Hash 已删除（Spring Data Redis 新版对不存在的 key 返回空 Map 而非 null，两种都接受）
+		Map<Object, Object> remaining = stringRedisTemplate.opsForHash()
+				.entries(DELAYED_KEY + ":message:" + messageId);
+		assertTrue(remaining == null || remaining.isEmpty(), "Hash 应该已删除");
 	}
 
 	/**

@@ -43,7 +43,11 @@
             </span>
             <template #dropdown>
               <el-dropdown-menu>
-                <el-dropdown-item command="logout">
+                <el-dropdown-item command="profile">
+                  <el-icon><Setting /></el-icon>
+                  个人中心
+                </el-dropdown-item>
+                <el-dropdown-item command="logout" divided>
                   <el-icon><SwitchButton /></el-icon>
                   退出登录
                 </el-dropdown-item>
@@ -67,11 +71,12 @@
 
 <script setup lang="ts">
 import { ref, computed } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import SidebarItem from './components/SidebarItem.vue'
 
 const route = useRoute()
+const router = useRouter()
 const userStore = useUserStore()
 
 const isCollapse = ref(false)
@@ -89,6 +94,10 @@ const toggleCollapse = () => {
 
 // 处理下拉菜单命令
 const handleCommand = async (command: string | number | object) => {
+  if (command === 'profile') {
+    router.push('/profile')
+    return
+  }
   if (command === 'logout') {
     await userStore.logout()
   }

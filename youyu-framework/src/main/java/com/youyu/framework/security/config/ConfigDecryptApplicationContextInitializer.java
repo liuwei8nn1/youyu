@@ -6,14 +6,22 @@ import org.springframework.core.Ordered;
 import org.springframework.core.env.ConfigurableEnvironment;
 
 /**
- * Nacos 远程配置解密初始化器
+ * 第二道解密 + 启动日志回放
  * <p>
- * spring-cloud 的 PropertySourceBootstrapConfiguration（order = HIGHEST_PRECEDENCE + 10）
- * 在 main context 的 ApplicationContextInitializer 阶段才从 Nacos 拉取远程配置，
- * 并以 bootstrapProperties 复合源的形式 addFirst 插入 environment。
- * 本类 order 取 LOWEST_PRECEDENCE，保证在其之后执行，从而能在 Bean 初始化之前
- * 解密 Nacos 上的 {@value ConfigPropertyEncryptor#PREFIX} 密文
- * （EnvironmentPostProcessor 执行时 Nacos 配置尚未加载，处理不了远程配置）。
+ * 这里做两件事：
+ * <ol>
+ *   <li><b>回放启动日志</b>：{@link ConfigDecryptSupport} 用的是 {@code DeferredLog} ——
+ *       {@link ConfigDecryptEnvironmentPostProcessor} 跑的时候日志系统还没初始化，
+ *       直接打会丢。到本阶段（context 初始化）日志已就绪，一次性补上。</li>
+ *   <li><b>再解一遍</b>（幂等）。本项目用 {@code spring.config.import: nacos:...}（ConfigData API），
+ *       Nacos 配置在上一个阶段就已加载、由 EnvironmentPostProcessor 解过了，所以这一步主要不是
+ *       为它服务，而是兜底<b>老式 bootstrap 上下文</b>：那种模式下 Nacos 由
+ *       {@code PropertySourceBootstrapConfiguration}（order = {@code HIGHEST_PRECEDENCE + 10}）
+ *       在本阶段以 {@code bootstrapProperties} 复合源 addFirst 插入，先前的 EnvironmentPostProcessor
+ *       根本看不到它。</li>
+ * </ol>
+ * order 取 {@link Ordered#LOWEST_PRECEDENCE}，保证排在 {@code PropertySourceBootstrapConfiguration}
+ * 之后、Bean 初始化之前完成解密。
  */
 public class ConfigDecryptApplicationContextInitializer implements ApplicationContextInitializer<ConfigurableApplicationContext>, Ordered {
 
@@ -24,6 +32,9 @@ public class ConfigDecryptApplicationContextInitializer implements ApplicationCo
 
 	@Override
 	public void initialize(ConfigurableApplicationContext applicationContext) {
+		// 日志系统此时已就绪：先回放 EnvironmentPostProcessor 阶段被缓冲的启动日志，
+		// 否则「解密了哪些配置项」在启动日志里看不到，排查时容易误判成功能未生效
+		ConfigDecryptSupport.replayLogs();
 		ConfigurableEnvironment environment = applicationContext.getEnvironment();
 		ConfigDecryptSupport.decryptAll(environment);
 	}

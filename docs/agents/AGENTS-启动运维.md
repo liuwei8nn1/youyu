@@ -66,6 +66,49 @@ GET /api/auth/role-permission/menusAll
 - 日志输出到 `logs/` 目录
 - 本地开发可在 `application-dev.yml` 中禁用 RocketMQ consumer 加速启动
 
+## 必须注入的环境变量
+
+`application-dev.yml` 里多的是本机硬编码值；**prod 一律靠环境变量**，yml 里的缺省值只是占位
+（如 `${DB_HOST:prod-db-server}`），不能当可用值。
+
+| 类别 | 变量 | 说明 |
+|------|------|------|
+| Nacos | `NACOS_SERVER_ADDR` / `NACOS_NAMESPACE` / `NACOS_GROUP` | 8 个服务都要，namespace 形如 `youyu-cloud_prod` |
+| 数据库 | `DB_HOST` / `DB_USERNAME` / `DB_PASSWORD` | 见 `nacos-config/common-db.yml` |
+| 缓存 | `REDIS_HOST` / `REDIS_PORT` / `REDIS_PASSWORD` | 见 `common-redis.yml` |
+| 鉴权 | `JWT_SECRET` / `JWT_ACCESS_TOKEN_TTL` / `JWT_REFRESH_TOKEN_TTL` | `JWT_SECRET` 生产必须覆盖 |
+| 登录策略 | `LOGIN_MODE` | `MULTI` / `SINGLE` / `MAX:n` |
+| 验签 | `WEB_APP_SECRET` / `IOS_APP_SECRET` | 网关验签密钥，客户端与服务端必须一致 |
+| 文件 | `FILE_TOKEN_SECRET` | 下载令牌签名；**basics 缺失即启动失败**（无默认值） |
+| MQ | `ROCKETMQ_NAME_SERVER` | |
+| 限流 | `SENTINEL_DASHBOARD` / `SENTINEL_CLIENT_PORT` | |
+| 配置加密 | `CONFIG_ENCRYPT_KEY` | 代码里 `System.getenv` 读，**不在任何 yml**；不注入会落到兜底密钥 |
+| AI | `DASHSCOPE_API_KEY` / `ZHIPU_API_KEY` / `SILICONFLOW_API_KEY` / `OPENAI_API_KEY` / `MOONSHOT_API_KEY` / `DEEPSEEK_API_KEY` | 按启用的模型填 |
+
+换机器 / 换 AI 工具时照这张表配一遍即可。为什么不提交 `.env`、样板怎么放，见 `.ai/README.md`。
+
+## 配置加密（上线必做）
+
+敏感配置（数据库密码、`jwt.secret`、第三方 key）以 `yy-encr:` 密文存放，启动自动解密。
+机制与注意事项见 [配置中心加密](../框架组件/配置中心加密.md)，这里只列运维动作。
+
+```bash
+# 生成密文：先看输出的「密钥来源」，再复制密文
+CONFIG_ENCRYPT_KEY='生产密钥' java -cp youyu-framework/target/classes \
+     com.youyu.framework.security.config.ConfigPropertyEncryptor '明文'
+
+# 反向校验：确认这段密文能否被当前密钥解开（不一致会报 AEADBadTagException）
+CONFIG_ENCRYPT_KEY='生产密钥' java -cp youyu-framework/target/classes \
+     com.youyu.framework.security.config.ConfigPropertyEncryptor -d 'yy-encr:...'
+```
+
+- 生产必须注入 `CONFIG_ENCRYPT_KEY`（环境变量）或 `-Dconfig.encrypt.key`；两者都没有时静默用源码里的
+  兜底密钥 `youyu-local-dev-key`，用它加密的密文拿到生产**必然解不开**
+- 密钥不一致 / 密文被篡改 → **启动直接失败**（fail-closed），不会带病运行，这是期望行为
+- 验证是否真生效：**不能只看「启动成功」**。数据源是懒加载的，要触发一次查询，看到
+  `HikariPool-1 - Added connection` 才算过（密文没解开时 MySQL 会拿 `yy-encr:...` 当用户名）
+- 本地 dev 保持明文即可；密文的意义在 Nacos 与 Git 历史，不在本地文件
+
 ## 常见坑
 
 - 新增服务后必须在根 pom.xml 的 `<modules>` 中注册

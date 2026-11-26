@@ -241,7 +241,9 @@ public class JdbcMessageCompensationRepository implements MessageCompensationRep
      */
     @Override
     public MessageCompensationRecord findByMessageId(String messageId) {
-        String sql = "SELECT * FROM " + tableName + " WHERE message_id = ? ORDER BY id LIMIT 1";
+        // 显式 ASC：同一 message_id 可能有多条历史记录，必须固定取最早一条，
+        // 否则数据库返回顺序变化会让重试逻辑处理到不同记录
+        String sql = "SELECT * FROM " + tableName + " WHERE message_id = ? ORDER BY id ASC LIMIT 1";
         
         List<MessageCompensationRecord> results = jdbcTemplate.query(sql, ROW_MAPPER, messageId);
         return results.isEmpty() ? null : results.getFirst();

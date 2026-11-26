@@ -53,7 +53,8 @@ public class UserProfileController {
     @PostMapping
     public Result<Void> saveOrUpdateUserProfile(@Valid @RequestBody SaveUserProfileRequest request) {
         userProfileApplicationService.saveOrUpdateUserProfile(
-                UserContextHolder.requireSid(), request.getNickname(), request.getAvatar(),
+                UserContextHolder.requireSid(), UserContextHolder.requireUserId(),
+                request.getNickname(), request.getAvatar(),
                 request.getEmail(), request.getPhone(), request.getGender(),
                 request.getBirthday(), request.getSignature());
         return Result.success();

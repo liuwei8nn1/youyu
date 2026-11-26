@@ -4,17 +4,18 @@ import java.nio.file.Path;
 
 import com.youyu.basics.api.file.FileFeignClient;
 import com.youyu.basics.api.file.dto.FileUploadResponse;
+import com.youyu.common.model.Result;
 import com.youyu.framework.export.async.ExportFileStore;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * 导出文件存储实现：走 basics 文件服务（Feign）持久化并返回文件 ID。
+ * 导出文件存储实现：走 basics 文件服务（Feign）持久化，并在同一次调用里回写下载记录。
  * <p>
- * 异步导出框架生成本地临时文件后，将文件 {@link Path} 交由本实现，以
- * {@code multipart/form-data} + {@code File} 流式上传到 basics file 服务
- * （本地目录 + 外网域名，见 youyu-basics），返回的 fileId 写入下载中心记录；
- * 访问地址由下载中心凭 fileId 实时向文件服务换取，不落库 URL。
+ * 异步导出框架生成本地临时文件后，将文件 {@link Path} 交由本实现，包装为
+ * {@link org.springframework.web.multipart.MultipartFile}，以
+ * {@code multipart/form-data} 上传到 {@code POST /internal/file/export-result}，
+ * 服务端一次完成「存文件 + 落 file 表 + 标记记录成功」。
  * <p>
  * 由 {@code BasicsFileStoreAutoConfiguration} 自动注册：业务服务引了 basics-sdk 并启用
  * {@link FileFeignClient} 即生效，无需自行实现 {@code ExportFileStore}；
@@ -27,9 +28,20 @@ public class BasicsExportFileStore implements ExportFileStore {
     private final FileFeignClient fileFeignClient;
 
     @Override
-    public String store(String originalName, String contentType, Path file) {
-        FileUploadResponse resp = fileFeignClient.uploadBytes(file.toFile(), "export", originalName, contentType);
-        log.info("导出文件已流式上传至文件服务: fileId={}", resp.getFileId());
+    public String store(String recordId, String originalName, String contentType, Path file, long size) {
+        Result<FileUploadResponse> result = fileFeignClient.exportResult(
+                new PathMultipartFile(file, originalName, contentType), recordId, originalName, contentType);
+        // 服务端失败时回的是 Result.error（HTTP 仍是 200），这里必须显式判定：
+        // 只看 data 会把"失败"当"成功"，日志打成 fileId=null 却没人发现
+        if (result == null || !result.isSuccess()) {
+            String reason = result == null ? "文件服务无响应" : result.getMessage();
+            throw new IllegalStateException("导出文件落库失败: " + reason);
+        }
+        FileUploadResponse resp = result.getData();
+        if (resp == null || resp.getFileId() == null) {
+            throw new IllegalStateException("导出文件落库失败: 文件服务未返回 fileId");
+        }
+        log.info("导出文件已落库: recordId={}, fileId={}, size={}", recordId, resp.getFileId(), size);
         return resp.getFileId();
     }
 }

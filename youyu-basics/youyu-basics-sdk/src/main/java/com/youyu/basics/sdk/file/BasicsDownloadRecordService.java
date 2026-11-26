@@ -2,7 +2,6 @@ package com.youyu.basics.sdk.file;
 
 import com.youyu.basics.api.file.DownloadRecordFeignClient;
 import com.youyu.basics.api.file.dto.DownloadRecordMarkFailRequest;
-import com.youyu.basics.api.file.dto.DownloadRecordMarkSuccessRequest;
 import com.youyu.basics.api.file.dto.DownloadRecordRequest;
 import com.youyu.common.model.Result;
 import com.youyu.common.util.StringUtil;
@@ -13,6 +12,9 @@ import lombok.extern.slf4j.Slf4j;
 
 /**
  * 下载中心记录：框架 {@link DownloadRecordService} 的 basics 实现（Feign）。
+ * <p>
+ * 只负责「创建记录」和「失败回写」；成功回写合并进
+ * {@link BasicsExportFileStore#store}，不单独调用。
  * <p>
  * 引了 basics-sdk 的服务，下载中心记录落到 basics 的 {@code yy_download_record} 表，
  * 下载中心归口 basics。未引 basics-sdk 时框架无该 SPI 实现，异步导出不可用（明确报错）。
@@ -28,17 +30,11 @@ public class BasicsDownloadRecordService implements DownloadRecordService {
 
     @Override
     public String create(Long userId, String filename, String type, String subType, String remark) {
-        DownloadRecordRequest request = DownloadRecordRequest.of(userId, filename, StringUtil.isBlank(type) ? DEFAULT_TYPE : type, subType, remark);
+        DownloadRecordRequest request = DownloadRecordRequest.of(userId, filename,
+                StringUtil.isBlank(type) ? DEFAULT_TYPE : type, subType, remark);
         Result<String> result = client.create(request);
         I18N.assertTrue(result.isSuccess());
         return result.getData();
-    }
-
-    @Override
-    public void markSuccess(String id, String fileId, long size) {
-        DownloadRecordMarkSuccessRequest request = DownloadRecordMarkSuccessRequest.of(id, fileId, size);
-        Result<Boolean> result = client.markSuccess(request);
-        I18N.assertTrue(result.isSuccess());
     }
 
     @Override

@@ -172,6 +172,8 @@ INSERT INTO `yy_sys_menu` (`id`, `parent_id`, `name`, `path`, `component`, `icon
 (15, 13, '创建菜单', '', '', '', 'menu:create', 3, 2, 1, 2),
 (16, 13, '修改菜单', '', '', '', 'menu:update', 3, 2, 1, 3),
 (17, 13, '删除菜单', '', '', '', 'menu:delete', 3, 2, 1, 4),
+-- 下载中心：导出产物统一入口（异步导出完成后在这里下载），接口只要求登录，无需权限码
+(108, 1, '下载中心', '/system/download', 'system/download/index', 'Download', NULL, 2, 2, 1, 4),
 
 -- ============
 -- 平台管理（仅平台角色可见，商户后台不出现）

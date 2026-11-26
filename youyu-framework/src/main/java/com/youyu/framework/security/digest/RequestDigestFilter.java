@@ -18,6 +18,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -45,6 +46,18 @@ public class RequestDigestFilter extends OncePerRequestFilter {
     private static final String ERROR_CODE_REQUIRED = "DIGEST_REQUIRED";
     private static final String ERROR_CODE_TOO_LARGE = "DIGEST_TOO_LARGE";
 
+    /**
+     * 上传通道：body 就是文件本体，摘要校验没有对应的威胁可防，且必然打穿内存上限。
+     * <p>
+     * <b>写死，不走配置</b>：这是结构性约束而非运维参数——{@code skip-paths} 漏配
+     * 会让所有文件上传直接 413，属于「配置忘了就炸」。与 {@link #isInternalPath} 同一原则。
+     * <p>
+     * 精确匹配而非前缀匹配：只有这几个端点是文件本体通道，避免误放行
+     * 恰好同前缀的业务接口。新增分片上传端点时在此追加。
+     */
+    private static final List<String> UPLOAD_PATHS = List.of(
+            "/file/put", "/api/v1/file/put");
+
     private final RequestDigestProperties properties;
 
     /** 预转小写、过滤空白的跳过 Content-Type 前缀，避免每个请求重复 toLowerCase */
@@ -68,7 +81,7 @@ public class RequestDigestFilter extends OncePerRequestFilter {
         }
 
         String path = request.getRequestURI();
-        if (isInternalPath(path) || shouldSkip(path, request.getContentType())) {
+        if (isInternalPath(path) || isUploadPath(path) || shouldSkip(path, request.getContentType())) {
             chain.doFilter(request, response);
             return;
         }
@@ -167,17 +180,16 @@ public class RequestDigestFilter extends OncePerRequestFilter {
      */
     private boolean hasNoRequestBody(HttpServletRequest request) {
         long contentLength = request.getContentLengthLong();
-        if (contentLength == 0) {
-            return true;
-        }
         if (contentLength >= 0) {
-            return false;
+            // 有明确长度：0 就是没 body
+            return contentLength == 0;
         }
-        String method = request.getMethod();
-        return method != null && switch (method.toUpperCase(Locale.ROOT)) {
-            case "GET", "HEAD", "OPTIONS", "TRACE" -> true;
-            default -> false;
-        };
+        // 长度未知：只有分块传输才可能真的有 body。
+        // 不能按「方法白名单」判断 —— DELETE 等无 body 的请求既没有 Content-Length
+        // 也没有 Transfer-Encoding，按方法判断会把它们误判成「有 body」，
+        // 而客户端对无 body 请求本来就不会带 YY-Digest，结果必然 400。
+        String transferEncoding = request.getHeader(HttpHeaders.TRANSFER_ENCODING);
+        return transferEncoding == null || transferEncoding.isBlank();
     }
 
     /**
@@ -194,6 +206,20 @@ public class RequestDigestFilter extends OncePerRequestFilter {
         }
         String normalized = path.endsWith("/") ? path : path + "/";
         return normalized.startsWith("/internal/") || normalized.startsWith("/api/internal/");
+    }
+
+    /**
+     * 是否文件本体上传通道：这类请求不算摘要。
+     * <p>
+     * 与 {@link #isInternalPath} 一样是硬编码的结构性判断，不依赖配置——
+     * 原因见 {@link #UPLOAD_PATHS} 的说明。
+     */
+    private boolean isUploadPath(String path) {
+        if (path == null) {
+            return false;
+        }
+        String normalized = path.endsWith("/") ? path.substring(0, path.length() - 1) : path;
+        return UPLOAD_PATHS.contains(normalized);
     }
 
     /**

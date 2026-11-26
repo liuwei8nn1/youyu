@@ -23,7 +23,10 @@ spring:
       - "nacos:common-db.yaml"
       - "nacos:common-redis.yaml"
       - "nacos:common-sentinel.yaml"
-      - "nacos:${spring.application.name}.yaml"
+      # 服务自己的覆盖配置用 optional：本地 application.yml 已提供完整默认值，
+      # Nacos 上没有这个 dataId 时应当"用默认值启动"，而不是启动失败。
+      # （不带 optional 时，dataId 不存在会直接抛异常）
+      - "optional:nacos:${spring.application.name}.yaml"
 
 # ========================================
 # API 文档（生产环境关闭）

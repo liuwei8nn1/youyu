@@ -20,6 +20,14 @@ export const constantRoutes = [
         name: 'Dashboard',
         component: () => import('@/views/dashboard/index.vue'),
         meta: { title: '首页', icon: 'HomeFilled' }
+      },
+      {
+        // 个人中心放在静态路由：它是"所有人的入口"（顶栏头像下拉），
+        // 不该依赖菜单配置，否则新环境没初始化菜单就打不开
+        path: 'profile',
+        name: 'Profile',
+        component: () => import('@/views/profile/index.vue'),
+        meta: { title: '个人中心', hidden: true }
       }
     ]
   },
@@ -54,6 +62,7 @@ function generateRoutes(menus: MenuItem[]): any[] {
     'system/user/index': () => import('@/views/system/user/index.vue'),
     'system/role/index': () => import('@/views/system/role/index.vue'),
     'system/menu/index': () => import('@/views/system/menu/index.vue'),
+    'system/download/index': () => import('@/views/system/download/index.vue'),
     'product/list/index': () => import('@/views/product/list/index.vue'),
     'product/category/index': () => import('@/views/product/category/index.vue'),
     'order/list/index': () => import('@/views/order/list/index.vue'),

@@ -6,6 +6,42 @@
 
 项目使用 **Log4j2** 作为日志框架（非 Logback），配置文件位于 `youyu-starter/src/main/resources/log4j2-spring.xml`。各业务服务通过在 bootstrap 中依赖 `youyu-starter` 自动继承日志配置。
 
+### 依赖治理：Logback 由根 pom 统一排除
+
+Spring Boot 的所有 `spring-boot-starter-*` 最终都依赖 `spring-boot-starter`，而它默认带 `spring-boot-starter-logging`（即 Logback）。若不清除，类路径会同时出现 `logback-classic` 与 `log4j-slf4j2-impl` 两个 SLF4J 绑定，启动直接失败：
+
+```
+SLF4J(W): Class path contains multiple SLF4J providers.
+Exception in thread "main" java.lang.IllegalStateException:
+  LoggerFactory is not a Logback LoggerContext but Logback is on the classpath.
+```
+
+因此**根 `pom.xml` 的 `dependencyManagement` 对 `spring-boot-starter` 统一排除了 `spring-boot-starter-logging`**：
+
+```xml
+<dependency>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter</artifactId>
+    <version>${spring-boot.version}</version>
+    <exclusions>
+        <exclusion>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-logging</artifactId>
+        </exclusion>
+    </exclusions>
+</dependency>
+```
+
+含义与约束：
+
+| 事项 | 说明 |
+|------|------|
+| 新增模块 | **不需要**再自己写日志相关 exclusion，父 pom 已兜底 |
+| 新增第三方 starter | 若它**直接**依赖 `spring-boot-starter-logging`（而非经 `spring-boot-starter`），仍需在该依赖上单独排除 |
+| 排查手段 | `mvn dependency:tree -Dincludes=ch.qos.logback:*`，有输出就是漏排 |
+| 不要只排 `log4j-to-slf4j` | 那只是去掉冲突的一半，`logback-classic` 仍在，会以另一种形态报错（本项即由此踩坑） |
+
+
 ### 日志输出清单
 
 | 日志类型 | 输出位置 | 格式 | 说明 |

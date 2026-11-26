@@ -5,6 +5,7 @@ import com.youyu.basics.api.file.dto.DownloadRecordPageQuery;
 import com.youyu.basics.api.file.dto.DownloadRecordVO;
 import com.youyu.basics.application.file.DownloadRecordApplicationService;
 import com.youyu.common.model.Result;
+import com.youyu.framework.context.UserContextHolder;
 import com.youyu.framework.context.web.resolver.ProxyRequest;
 import com.youyu.framework.datasource.mybatis.Page;
 import lombok.RequiredArgsConstructor;
@@ -25,10 +26,15 @@ public class DownloadRecordController {
 
     /**
      * 下载中心分页查询。
+     * <p>
+     * <b>userId 强制取当前登录用户</b>，忽略请求体里的值：否则任何登录用户改个 userId
+     * 就能翻别人的下载记录、拿到别人文件的下载地址 —— 这是越权，不是过滤条件。
+     * 下载中心语义就是「我的下载」；管理端若要跨用户查，应另开带权限码的管理接口。
      */
     @PostMapping("/page")
     @Permission(Permission.LOGIN)
     public Result<Page<DownloadRecordVO>> pageQuery(ProxyRequest q, @RequestBody DownloadRecordPageQuery request) {
+        request.setUserId(UserContextHolder.requireUserId());
         return downloadRecordApplicationService.pageQuery(q.getPage(), request);
     }
 }

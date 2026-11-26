@@ -22,6 +22,73 @@ export function getAppSecret(): string {
   return APP_SECRET
 }
 
+/**
+ * 服务端与客户端的时钟偏差（毫秒）：`Date.now() + clockOffsetMs` 约等于服务端时间。
+ *
+ * 网关的 `YY-Timestamp` 校验有 60 秒时间窗，客户端系统时间不准会直接导致所有请求
+ * 返回 `SIGN_ERROR`。这不是罕见情况：
+ * - 双系统（Windows/Linux 共用 RTC）把硬件时钟当成本地时间写，中国时区直接差 8 小时；
+ * - 长期断电后 CMOS 电池失效，开机时间回到出厂值；
+ * - 虚拟机/容器从快照恢复，时钟停在快照时刻；
+ * - 用户手工改过系统时间，或设备从未联网对时。
+ *
+ * 校正来源是网关在每个响应上注入的 `X-Server-Time`（epoch 毫秒），
+ * 取不到时退化到标准 `Date` 头。因此不需要额外的"取服务端时间"接口 ——
+ * 那个接口本身还得先过验签或单独开豁免，反而多一个公开端点。
+ */
+let clockOffsetMs = 0
+
+/** 当前生效的时钟偏差（毫秒），仅用于排查与日志 */
+export function getClockOffsetMs(): number {
+  return clockOffsetMs
+}
+
+/**
+ * 用一次响应的头校正时钟偏差。
+ *
+ * 优先读网关注入的 `X-Server-Time`（epoch 毫秒，见 gateway `ServerTimeHeaderFilter`），
+ * 取不到再退化到标准 `Date` 头（秒级）。
+ *
+ * @param headers 响应头（axios 的 `response.headers`）
+ * @returns 偏差是否发生变化（变化即说明之前的时间戳算错了，调用方可据此重签一次）
+ */
+export function syncServerTime(headers: Record<string, unknown> | undefined): boolean {
+  const serverTime = resolveServerTime(headers)
+  if (serverTime === null) {
+    return false
+  }
+  const offset = serverTime - Date.now()
+  // 小于 1.5 秒视为测量噪声（网络有往返延迟），不动它，否则每个响应都让时间戳抖动一次
+  if (Math.abs(offset) < 1500) {
+    return false
+  }
+  const changed = Math.abs(offset - clockOffsetMs) > 1500
+  clockOffsetMs = offset
+  return changed
+}
+
+/** 取服务端时间（毫秒）：优先 X-Server-Time，退化到 Date；都不可用返回 null。 */
+function resolveServerTime(headers: Record<string, unknown> | undefined): number | null {
+  if (!headers) {
+    return null
+  }
+  const rawMillis = headers['x-server-time']
+  if (typeof rawMillis === 'string' && rawMillis.trim() !== '') {
+    const parsed = Number(rawMillis)
+    if (Number.isFinite(parsed) && parsed > 0) {
+      return parsed
+    }
+  }
+  const rawDate = headers['date']
+  if (typeof rawDate === 'string') {
+    const parsed = Date.parse(rawDate)
+    if (!Number.isNaN(parsed)) {
+      return parsed
+    }
+  }
+  return null
+}
+
 const textEncoder = new TextEncoder()
 
 /**
@@ -161,7 +228,8 @@ export async function buildSignatureHeaders(
   const rawPath = queryIndex >= 0 ? pathWithQuery.slice(0, queryIndex) : pathWithQuery
   const rawQuery = queryIndex >= 0 ? pathWithQuery.slice(queryIndex + 1) : ''
 
-  const timestamp = String(Math.floor(Date.now() / 1000))
+  // 按校正后的服务端时间取时间戳：本机时钟不准不应该让所有请求被网关拒掉
+  const timestamp = String(Math.floor((Date.now() + clockOffsetMs) / 1000))
   const nonce = createNonce()
 
   const signString = [

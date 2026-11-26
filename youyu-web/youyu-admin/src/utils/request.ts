@@ -8,7 +8,8 @@ import {
   paramDigest,
   serializeRequestBody,
   stringifyParams,
-  getAppSecret
+  getAppSecret,
+  syncServerTime
 } from './sign'
 import { decryptData } from './decrypt'
 
@@ -153,6 +154,8 @@ const refreshTokenFn = async (): Promise<string> => {
 
 service.interceptors.response.use(
   async (response: AxiosResponse): Promise<any> => {
+    // 顺手用响应头校正时钟偏差（本机时间不准会让 YY-Timestamp 落在网关窗口外）
+    syncServerTime(response.headers as unknown as Record<string, unknown>)
     // 二进制下载（导出/附件）：文件流没有统一 Result 包装，跳过 JSON 解析与业务码判断
     if (response.config.responseType === 'blob') {
       return response
@@ -184,6 +187,19 @@ service.interceptors.response.use(
 
     // 签名/摘要错误不是登录态问题，不能触发刷新 Token，否则会陷入循环
     if (bizCode === 'SIGN_ERROR') {
+      // 时钟偏差是 SIGN_ERROR 最常见的成因（时间窗 60 秒），拿本次响应的服务端时间头校正后重签一次。
+      // 只重试一次，且只在偏差真的变了才重试：密钥配错时 offset≈0 不会重试，
+      // 既不会把真实错误吞掉，也不会打成循环。
+      const retryConfig = error.config as
+        | (InternalAxiosRequestConfig & { _signRetry?: boolean })
+        | undefined
+      const adjusted = syncServerTime(
+        error.response?.headers as unknown as Record<string, unknown> | undefined
+      )
+      if (adjusted && retryConfig && !retryConfig._signRetry) {
+        retryConfig._signRetry = true
+        return service(retryConfig)
+      }
       ElMessage.error('请求签名失败，请检查本机时间是否准确或签名配置')
       return Promise.reject(error)
     }

@@ -30,3 +30,9 @@ youyu-gateway/youyu-gateway-bootstrap/logs/webapp.log
 /.trae/documents/*
 /.workbuddy/*
 */logs/*.log
+# 环境变量：真实值不进仓库，只提交 .env.example 样板
+.env
+.env.local
+.env.*.local
+# MCP 本机配置：含本机绝对路径/凭据，样板见 docs/agents/mcp.json.example
+.mcp.json
