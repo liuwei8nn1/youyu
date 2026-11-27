@@ -16,4 +16,5 @@ public class RefreshTokenResponse {
     
     private String accessToken;   // 新的 Access Token
     private String refreshToken;  // 新的 Refresh Token（可选，滚动刷新时返回）
+    private boolean remember;     // 沿用原会话的"记住登录"标记
 }

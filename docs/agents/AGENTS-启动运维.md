@@ -78,7 +78,7 @@ GET /api/auth/role-permission/menusAll
 | 缓存 | `REDIS_HOST` / `REDIS_PORT` / `REDIS_PASSWORD` | 见 `common-redis.yml` |
 | 鉴权 | `JWT_SECRET` / `JWT_ACCESS_TOKEN_TTL` / `JWT_REFRESH_TOKEN_TTL` | `JWT_SECRET` 生产必须覆盖 |
 | 登录策略 | `LOGIN_MODE` | `MULTI` / `SINGLE` / `MAX:n` |
-| 验签 | `WEB_APP_SECRET` / `IOS_APP_SECRET` | 网关验签密钥，客户端与服务端必须一致 |
+| 验签 | `WEB_APP_SECRET` / `IOS_APP_SECRET` | 网关验签密钥；前端构建时注入同一值，业务服务无需配置 |
 | 文件 | `FILE_TOKEN_SECRET` | 下载令牌签名；**basics 缺失即启动失败**（无默认值） |
 | MQ | `ROCKETMQ_NAME_SERVER` | |
 | 限流 | `SENTINEL_DASHBOARD` / `SENTINEL_CLIENT_PORT` | |

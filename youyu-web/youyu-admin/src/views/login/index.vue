@@ -37,6 +37,10 @@
         </el-form-item>
 
         <el-form-item>
+          <el-checkbox v-model="loginForm.rememberMe">记住登录</el-checkbox>
+        </el-form-item>
+
+        <el-form-item>
           <el-button
             type="primary"
             size="large"
@@ -72,7 +76,9 @@ const loginForm = reactive({
   loginType: 'USERNAME',
   // 管理端只服务 B 端员工（userType=2）
   userType: 2,
-  deviceUniqueId: getDeviceUniqueId()
+  deviceUniqueId: getDeviceUniqueId(),
+  // 默认不记住登录：关闭浏览器后需要重新登录
+  rememberMe: false
 })
 
 const loginRules: FormRules = {

@@ -16,9 +16,13 @@ import org.springframework.context.annotation.Configuration;
  * <pre>
  * api-sign:
  *   enabled: true
- *   secrets:
- *     web-app: web-secret-key
- *     ios-app: ios-secret-key
+ *   clients:
+ *     web-app:
+ *       secret: web-secret-key
+ *       scene: WEB              # refresh token 只走 HttpOnly Cookie
+ *     ios-app:
+ *       secret: ios-secret-key
+ *       scene: API              # refresh token 走响应体
  *   time-window: 60
  *   require-request-digest: true
  *   nonce-enabled: true
@@ -35,8 +39,8 @@ public class ApiSignProperties {
     /** 是否启用签名验证（默认false） */
     private boolean enabled = false;
 
-    /** 签名密钥映射 (AppId -> AppSecret) */
-    private Map<String, String> secrets = new HashMap<>();
+    /** 客户端配置映射 (AppId -> 客户端信息：密钥 + 场景) */
+    private Map<String, Client> clients = new HashMap<>();
 
     /**
      * 完全跳过验签的路径（精确匹配）。
@@ -101,6 +105,24 @@ public class ApiSignProperties {
      * 被淘汰的 nonce 可以被重放（降级方向是漏放，不会误拒正常请求）。
      */
     private int nonceLocalMaxSize = 200_000;
+
+    /**
+     * 单个客户端配置
+     */
+    @Data
+    public static class Client {
+
+        /** 签名密钥 */
+        private String secret;
+
+        /**
+         * 客户端场景
+         * <p>
+         * WEB：refresh token 只通过 HttpOnly Cookie 下发，响应体不返回；
+         * API：refresh token 走响应体，兼容 App / 第三方接入。
+         */
+        private String scene = "API";
+    }
 
     /**
      * nonce 消费范围

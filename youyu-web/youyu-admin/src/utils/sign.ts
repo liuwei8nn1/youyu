@@ -12,7 +12,7 @@
  * 不能把浏览器端签名当作安全边界；真正的兜底仍然是服务端校验与鉴权。
  */
 
-// 默认值必须与网关 nacos-config/youyu-gateway.yml 中 api-sign.secrets.web-app 的 fallback 保持一致，
+// 默认值必须与网关 nacos-config/youyu-gateway.yml 中 api-sign.clients.web-app.secret 的 fallback 保持一致，
 // 否则环境变量漏配时会永久验签失败。生产环境务必通过 VITE_APP_SIGN_SECRET 显式注入强密钥。
 const APP_ID = (import.meta.env.VITE_APP_SIGN_APP_ID as string | undefined) || 'web-app'
 const APP_SECRET = (import.meta.env.VITE_APP_SIGN_SECRET as string | undefined) || 'web-secret-key'

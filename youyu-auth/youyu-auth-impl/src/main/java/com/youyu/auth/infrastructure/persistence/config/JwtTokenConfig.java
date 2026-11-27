@@ -27,10 +27,16 @@ public class JwtTokenConfig {
 	 */
 	@Value("${jwt.refresh-token-ttl}")
 	Long refreshTokenTtl = 60 * 60 * 24 * 15L;
+	/**
+	 * 会话级 Refresh Token 有效期（秒）
+	 * 未勾选"记住登录"时使用，默认 1 天
+	 */
+	@Value("${jwt.refresh-token-ttl-session:86400}")
+	Long sessionRefreshTokenTtl = 86400L;
 
 	@Bean
 	public JwtTokenProvider jwtTokenProvider(){
-		return new JwtTokenProvider(this.secret,this.accessTokenTtl,this.refreshTokenTtl);
+		return new JwtTokenProvider(this.secret, this.accessTokenTtl, this.refreshTokenTtl, this.sessionRefreshTokenTtl);
 	}
 
 }

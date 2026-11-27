@@ -3,6 +3,7 @@ package com.youyu.gateway.config;
 import org.springframework.cloud.gateway.filter.ratelimit.KeyResolver;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Primary;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.util.StringUtils;
 import reactor.core.publisher.Mono;
@@ -29,7 +30,15 @@ public class RateLimitConfig {
     /** 限流键的 bean 名，yml 里以 {@code "#{@ipKeyResolver}"} 引用 */
     public static final String IP_KEY_RESOLVER = "ipKeyResolver";
 
+    /**
+     * 路由通过 bean 名 {@code #{@ipKeyResolver}} 显式引用。
+     * <p>
+     * 标 {@code @Primary} 是因为 {@code RequestRateLimiterGatewayFilterFactory}
+     * 要求容器里只有单个 {@code KeyResolver} 可注入；当前存在 {@code smartKeyResolver}
+     * 和本 bean 两个实现，必须指定默认候选，否则网关启动失败。
+     */
     @Bean(IP_KEY_RESOLVER)
+    @Primary
     public KeyResolver ipKeyResolver() {
         return exchange -> Mono.just(resolveClientIp(exchange.getRequest()));
     }

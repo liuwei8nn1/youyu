@@ -98,6 +98,10 @@ public class JwtFilter implements GlobalFilter, Ordered {
 		try {
 			// 验证 Token 签名和有效期
 			final Claims claims = jwtTokenProvider.validateToken(token);
+			// 业务接口只认 access token；refresh token 只能用于 /auth/sso/refresh
+			if (!jwtTokenProvider.isAccessToken(claims)) {
+				return writeUnauthorizedResponse(exchange, BaseI18nKey.AUTH_TOKEN_INVALID);
+			}
 			final UserInfo userInfo = jwtTokenProvider.getUserInfo(claims);
 
 			// 3️⃣ 验证用户状态（Redis 检查）

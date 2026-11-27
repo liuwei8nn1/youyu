@@ -27,9 +27,8 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
  *   response-encrypt:
  *     enabled: true
  *     global: false
- *     secret: web-secret-key
- *     salt: resp
  * }</pre>
+ * 加密密钥由网关注入的 {@code YY-Resp-Key} 提供；没有该头（内部直连）时跳过加密。
  * 关闭方式：{@code app.response-encrypt.enabled=false}。
  */
 @Configuration(proxyBeanMethods = false)

@@ -73,12 +73,11 @@ Exception in thread "main" java.lang.IllegalStateException:
 ### 1. Log4j2 配置（log4j2-spring.xml）
 
 ```xml
-<!-- 自定义精简堆栈转换器 -->
-<Configuration packages="com.youyu.framework.logging.converter">
+<Configuration status="warn">
 
-  <!-- 应用日志 Pattern：含 TraceId -->
+  <!-- 应用日志 Pattern：含 TraceId，异常用 log4j2 原生 %ex -->
   <Property name="PATTERN">
-    %d{yyyy-MM-dd HH:mm:ss.SSS} %5p ${appName} [%X{TraceId}] %c - %m%n${sys:LOG_EXCEPTION_CONVERSION_WORD}
+    %d{yyyy-MM-dd HH:mm:ss.SSS} %5p ${appName} [%X{TraceId}] %c - %m%n%ex
   </Property>
 
   <!-- 请求日志：纯消息体（JSON），Logs.logJSON 已构建好 JSON -->
@@ -90,14 +89,20 @@ Exception in thread "main" java.lang.IllegalStateException:
   </Property>
 ```
 
-### 2. ThinThrowablePatternConverter — 精简堆栈
+### 2. ThinThrowablePatternConverter（可选，当前未启用）
 
-`%thinEx{com.youyu}` 是自定义 Log4j2 Pattern Converter：
+项目**默认不启用**这个转换器，异常栈走 log4j2 原生的 `%ex`。类保留在
+`com.youyu.framework.logging.converter`，供日志膨胀时按需打开。
+
+启用方式：Pattern 末尾把 `%ex` 换成 `%thinEx{com.youyu}`，并在配置根节点加
+`<Configuration packages="com.youyu.framework.logging.converter">`。启用后的行为：
 
 - **local / dev 环境**：打印完整堆栈（方便调试）
 - **其他环境**：仅打印 `com.youyu` 包前缀下的堆栈帧，默认深度 7 行
 
-> 配置中 `${sys:LOG_EXCEPTION_CONVERSION_WORD}` = `%thinEx{com.youyu}`，由 JVM 系统属性控制。
+> 启用时不要写成 `${sys:LOG_EXCEPTION_CONVERSION_WORD}`：Spring Boot 会把
+> `logging.exception-conversion-word` 写成同名 JVM 系统属性并优先命中，可能覆盖掉自定义值。
+> 直接写 `%thinEx{...}`，或用同文件内的 `${LOG_EXCEPTION_CONVERSION_WORD}` 中转。
 
 ### 3. GlobalLogFilter — 请求日志 JSON 化
 

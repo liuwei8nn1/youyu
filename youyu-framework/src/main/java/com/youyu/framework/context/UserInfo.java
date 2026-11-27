@@ -51,6 +51,10 @@ public class UserInfo implements Serializable {
     public static final String JWT_DEVICEID = "deviceId";
     public static final String JWT_MERCHANTID = "merchantId";
     public static final String JWT_ISOWNER = "isOwner";
+    /** Token 类型：access / refresh，用于区分访问令牌与刷新令牌 */
+    public static final String JWT_TOKEN_TYPE = "tokenType";
+    /** 记住登录标记（仅 refresh token）：true=持久登录，false=会话级登录 */
+    public static final String JWT_REMEMBER = "remember";
 
     /**
      * 用户身份ID (session identity, yy_user_identity.id)

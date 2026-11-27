@@ -18,6 +18,7 @@ public class LoginResponse {
     
     private String accessToken;   // Access Token
     private String refreshToken;  // Refresh Token
+    private boolean remember;     // 是否"记住登录"（决定 Cookie 是否持久）
     private Long userId;
     private String username;
     private Integer userType;

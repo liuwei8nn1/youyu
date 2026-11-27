@@ -192,8 +192,9 @@ public class LoginApplicationService {
                 .merchantId(userInfo.getMerchantId())
                 .isOwner(Boolean.TRUE.equals(userInfo.getOwner()))
                 .build();
+        boolean rememberMe = Boolean.TRUE.equals(request.getRememberMe());
         String accessToken = jwtTokenProvider.generateAccessToken(tokenUserInfo);
-        String refreshToken = jwtTokenProvider.generateRefreshToken(tokenUserInfo);
+        String refreshToken = jwtTokenProvider.generateRefreshToken(tokenUserInfo, rememberMe);
 
         // 登录成功：清空失败计数（账号维度 + IP 维度）
         authRedisService.resetLoginFail(userIdentityId, userType);
@@ -207,6 +208,7 @@ public class LoginApplicationService {
         return LoginResponse.builder()
                 .accessToken(accessToken)
                 .refreshToken(refreshToken)
+                .remember(rememberMe)
                 .userId(userId)
                 .username(username)
                 .userType(userType)
@@ -318,12 +320,18 @@ public class LoginApplicationService {
     public RefreshTokenResponse refreshToken(String refreshToken) {
         // 1. 验证 Refresh Token 签名、有效期
         Claims claims = jwtTokenProvider.validateToken(refreshToken);
+        // access token 不能拿来刷新，避免长短期凭据混用
+        if (!jwtTokenProvider.isRefreshToken(claims)) {
+            throw new RuntimeException("无效的Token");
+        }
         UserInfo userInfo = jwtTokenProvider.getUserInfo(claims);
         Long userIdentityId = userInfo.getSid();  // 从 Token 中解析 sid
         Long deviceId = userInfo.getDeviceId(); // 从 Token 中解析 deviceId
         Long userId = userInfo.getUserId();
         Integer userType = userInfo.getUserType();
         String username = userInfo.getUsername();
+        // 沿用原会话的"记住登录"标记，避免滚动刷新把长会话刷成短会话
+        boolean remember = jwtTokenProvider.isRemember(claims);
 
         log.info("刷新Token，userId: {}, deviceId: {}", userId, deviceId);
 
@@ -354,8 +362,8 @@ public class LoginApplicationService {
                 .build();
         String newAccessToken = jwtTokenProvider.generateAccessToken(tokenUserInfo);
 
-        // 6. 生成新的 Refresh Token（滚动刷新）
-        String newRefreshToken = jwtTokenProvider.generateRefreshToken(tokenUserInfo);
+        // 6. 生成新的 Refresh Token（滚动刷新），沿用原会话的记住登录标记
+        String newRefreshToken = jwtTokenProvider.generateRefreshToken(tokenUserInfo, remember);
 
         // 7. 更新在线状态（利用 Token 刷新机制，每15分钟更新一次）
         authRedisService.updatePresence(userIdentityId, userType, deviceId);
@@ -365,6 +373,7 @@ public class LoginApplicationService {
         return RefreshTokenResponse.builder()
                 .accessToken(newAccessToken)
                 .refreshToken(newRefreshToken)
+                .remember(remember)
                 .build();
     }
 

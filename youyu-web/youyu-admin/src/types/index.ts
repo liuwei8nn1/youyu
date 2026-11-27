@@ -31,14 +31,18 @@ export interface LoginRequest {
   loginType: string
   userType: number
   deviceUniqueId: string
+  /** 是否记住登录：true 走长有效期，false 为会话级（关闭浏览器失效） */
+  rememberMe?: boolean
 }
 
 /**
  * 登录响应数据
+ * <p>
+ * Web 场景 refreshToken 只下发 HttpOnly Cookie，响应体里为 null。
  */
 export interface LoginResponse {
   accessToken: string
-  refreshToken: string
+  refreshToken?: string
   userId: string
   username: string
   userType: number

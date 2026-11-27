@@ -15,7 +15,40 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 /**
- * 精简堆栈的异常日志输出转换器
+ * 精简堆栈的异常日志输出转换器（可选能力，当前项目<b>未启用</b>）。
+ * <p>
+ * 本类没有接入任何 log4j2 配置，保留它只是为了需要"日志里异常栈太长"时能快速打开。
+ * 默认请使用 log4j2 原生的 {@code %ex}；要启用本类时，按下面的方式配置即可。
+ * <p>
+ * 注册的转换符是 {@code %thinEx}（见 {@link ConverterKeys}），用法与 log4j2 原生 {@code %ex} 一致，
+ * 直接放在 Pattern 末尾即可：
+ * <pre>{@code
+ * <Configuration status="warn" packages="com.youyu.framework.logging.converter">
+ *   <Properties>
+ *     <Property name="PATTERN">%d{yyyy-MM-dd HH:mm:ss.SSS} %5p [%X{TraceId}] %c - %m%n%thinEx{com.youyu}</Property>
+ *   </Properties>
+ * </Configuration>
+ * }</pre>
+ * 参数格式为 {@code %thinEx{包前缀[,深度]}}：
+ * <ul>
+ *   <li>{@code %thinEx{com.youyu}} —— 只保留 {@code com.youyu} 开头的栈帧，每个异常最多 7 行（默认深度）</li>
+ *   <li>{@code %thinEx{com.youyu,3}} —— 同上，深度改为 3 行</li>
+ *   <li>{@code %thinEx{!org.springframework}} —— 前缀带 {@code !} 表示"排除该包"</li>
+ *   <li>{@code %thinEx} —— 不带参数，等价于原生 {@code %ex}（完整堆栈）</li>
+ * </ul>
+ * 运行时行为：
+ * <ul>
+ *   <li>当前环境为 local / dev（{@link Env#inLocal()}、{@link Env#inDev()}）时不裁剪，直接打完整堆栈</li>
+ *   <li>其它环境：每个异常栈只打前 N 行，且从第 3 帧起只保留匹配包前缀的帧；最多展开 7 层 cause</li>
+ *   <li>{@code MybatisPlusException} 始终打完整堆栈（SQL 问题需要完整链路）</li>
+ * </ul>
+ * <b>注意</b>：若使用 Spring Boot，{@code logging.exception-conversion-word} 会被写成同名 JVM 系统属性，
+ * 而 log4j2 的 {@code ${sys:...}} 优先读系统属性。所以 Pattern 里要么直接写 {@code %thinEx{...}}，
+ * 要么引用同文件内的 Property（{@code ${LOG_EXCEPTION_CONVERSION_WORD}}），不要写 {@code ${sys:LOG_EXCEPTION_CONVERSION_WORD}}，
+ * 否则可能被 Spring Boot 的默认值覆盖，导致本转换器不生效。
+ * <p>
+ * 另外，{@code %thinEx} 依赖 log4j2 的插件扫描：配置根节点要带上
+ * {@code packages="com.youyu.framework.logging.converter"}，否则会因找不到插件而报错。
  *
  * @see ThrowablePatternConverter
  */
@@ -150,12 +183,31 @@ public class ThinThrowablePatternConverter extends LogEventPatternConverter {
 	 */
 	public static void printStack(Throwable t, int stackDepth, boolean include, @Nullable String[] packages, StringBuilder sb) {
 		// MyBatisPlus 异常保留完整堆栈，便于调试
-		if (t instanceof com.baomidou.mybatisplus.core.exceptions.MybatisPlusException) {
+		if (isMybatisPlusException(t)) {
 			t.printStackTrace(new PrintWriter(new StringBuilderWriter(sb)));
 			return;
 		}
 		// 最多打印 7 层 cause 链
 		doPrintStack(t, 7, stackDepth, include, packages, sb);
+	}
+
+	/**
+	 * 判断是否为 MyBatis-Plus 异常。
+	 * <p>
+	 * 用类名逐级比较父类，而不是 {@code instanceof}：网关等模块排除了 MyBatis-Plus，
+	 * 直接引用该类会在异常处理时触发 {@link NoClassDefFoundError}，反而把日志打坏。
+	 *
+	 * @param t 待判断的异常
+	 * @return true 表示是 MyBatis-Plus 异常
+	 */
+	private static boolean isMybatisPlusException(Throwable t) {
+		final String target = "com.baomidou.mybatisplus.core.exceptions.MybatisPlusException";
+		for (Class<?> type = t.getClass(); type != null; type = type.getSuperclass()) {
+			if (target.equals(type.getName())) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

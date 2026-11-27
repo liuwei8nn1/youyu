@@ -32,17 +32,19 @@ let isRefreshing = false
 let requests: Array<(token: string) => void> = []
 
 const getAccessToken = (): string | null => localStorage.getItem('accessToken')
-const getRefreshToken = (): string | null => localStorage.getItem('refreshToken')
 
-const saveTokens = (accessToken: string, refreshToken?: string): void => {
+const saveTokens = (accessToken: string): void => {
   localStorage.setItem('accessToken', accessToken)
-  if (refreshToken) localStorage.setItem('refreshToken', refreshToken)
 }
 
 const clearTokens = (): void => {
   localStorage.removeItem('accessToken')
+  // 兼容旧版本遗留的 refreshToken，新版 Web 端不再落盘
   localStorage.removeItem('refreshToken')
 }
+
+// 旧版本把 refreshToken 存在 localStorage，新版改为 HttpOnly Cookie，启动时清掉残留
+localStorage.removeItem('refreshToken')
 
 /**
  * 把 params 固化成 URL 查询串，并返回网关看到的完整路径。
@@ -130,18 +132,15 @@ service.interceptors.request.use(signRequest)
 authClient.interceptors.request.use(signRequest)
 
 const refreshTokenFn = async (): Promise<string> => {
-  const refreshTokenValue = getRefreshToken()
-  if (!refreshTokenValue) throw new Error('No refresh token')
   try {
     // 必须走签名客户端：开启网关验签后，裸 axios 的刷新请求会被拒绝
-    const response = await authClient.post<ApiResponse<{ accessToken: string; refreshToken?: string }>>(
-      '/auth/sso/refresh',
-      null,
-      { params: { refreshToken: refreshTokenValue } }
+    // Web 端 refreshToken 存在 HttpOnly Cookie 里，浏览器自动携带（同源 /api），前端不传也不落盘
+    const response = await authClient.post<ApiResponse<{ accessToken: string }>>(
+      '/auth/sso/refresh'
     )
     if (response.data.code === '200' && response.data.data) {
-      const { accessToken, refreshToken: newRefreshToken } = response.data.data
-      saveTokens(accessToken, newRefreshToken || refreshTokenValue)
+      const { accessToken } = response.data.data
+      saveTokens(accessToken)
       return accessToken
     }
     throw new Error(response.data.message || 'Token refresh failed')

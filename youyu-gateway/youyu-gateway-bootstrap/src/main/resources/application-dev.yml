@@ -248,8 +248,10 @@ jwt:
 # API 签名验证配置（本地开启，方便端到端验证；上线前按环境通过 Nacos 覆盖）
 api-sign:
   enabled: true
-  secrets:
-    web-app: web-secret-key
+  clients:
+    web-app:
+      secret: web-secret-key
+      scene: WEB
   time-window: 60
   # 请求体完整性：带 body 的请求是否必须携带 YY-Digest（GET / 空 body 不受影响；复核由下游 RequestDigestFilter 执行）
   require-request-digest: true

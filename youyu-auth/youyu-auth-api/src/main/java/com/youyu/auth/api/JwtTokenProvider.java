@@ -16,6 +16,11 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class JwtTokenProvider {
 
+    /** 访问令牌类型 */
+    public static final String TOKEN_TYPE_ACCESS = "access";
+    /** 刷新令牌类型 */
+    public static final String TOKEN_TYPE_REFRESH = "refresh";
+
     private final SecretKey secretKey;
 	/**
 	 *  获取 Access Token 有效期（秒）
@@ -27,11 +32,22 @@ public class JwtTokenProvider {
 	 */
 	@Getter
 	private final long refreshTokenTtl; // Refresh Token 有效期（秒）
+	/**
+	 *  获取会话级 Refresh Token 有效期（秒）
+	 *  未勾选"记住登录"时使用
+	 */
+	@Getter
+	private final long sessionRefreshTokenTtl;
 
     public JwtTokenProvider(String secret, long accessTokenTtl, long refreshTokenTtl) {
+        this(secret, accessTokenTtl, refreshTokenTtl, refreshTokenTtl);
+    }
+
+    public JwtTokenProvider(String secret, long accessTokenTtl, long refreshTokenTtl, long sessionRefreshTokenTtl) {
         this.secretKey = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
         this.accessTokenTtl = accessTokenTtl;
         this.refreshTokenTtl = refreshTokenTtl;
+        this.sessionRefreshTokenTtl = sessionRefreshTokenTtl;
     }
 
     /**
@@ -42,17 +58,20 @@ public class JwtTokenProvider {
      * @return JWT Token字符串
      */
     public String generateAccessToken(UserInfo userInfo) {
-        return generateToken(userInfo, accessTokenTtl);
+        return generateToken(userInfo, accessTokenTtl, TOKEN_TYPE_ACCESS);
     }
 
     /**
      * 生成 Refresh Token
      *
      * @param userInfo 用户信息
+     * @param remember 是否"记住登录"：true 用长有效期（{@link #refreshTokenTtl}），
+     *                 false 用会话级有效期（{@link #sessionRefreshTokenTtl}）
      * @return JWT Token字符串
      */
-    public String generateRefreshToken(UserInfo userInfo) {
-        return generateToken(userInfo, refreshTokenTtl);
+    public String generateRefreshToken(UserInfo userInfo, boolean remember) {
+        long ttl = remember ? refreshTokenTtl : sessionRefreshTokenTtl;
+        return generateToken(userInfo, ttl, TOKEN_TYPE_REFRESH, remember);
     }
 
     /**
@@ -60,10 +79,28 @@ public class JwtTokenProvider {
      *
      * @param userInfo 用户信息
      * @param ttlSeconds 有效期（秒）
+     * @param tokenType Token 类型：{@link #TOKEN_TYPE_ACCESS} / {@link #TOKEN_TYPE_REFRESH}
      * @return JWT Token字符串
      */
-    private String generateToken(UserInfo userInfo, long ttlSeconds) {
+    private String generateToken(UserInfo userInfo, long ttlSeconds, String tokenType) {
+        return generateToken(userInfo, ttlSeconds, tokenType, null);
+    }
+
+    /**
+     * 生成 Token
+     *
+     * @param userInfo 用户信息
+     * @param ttlSeconds 有效期（秒）
+     * @param tokenType Token 类型：{@link #TOKEN_TYPE_ACCESS} / {@link #TOKEN_TYPE_REFRESH}
+     * @param remember 记住登录标记，仅 refresh token 写入；access token 传 null
+     * @return JWT Token字符串
+     */
+    private String generateToken(UserInfo userInfo, long ttlSeconds, String tokenType, Boolean remember) {
         Map<String, Object> claims = new HashMap<>();
+        claims.put(UserInfo.JWT_TOKEN_TYPE, tokenType);
+        if (remember != null) {
+            claims.put(UserInfo.JWT_REMEMBER, remember);
+        }
         claims.put(UserInfo.JWT_SID, userInfo.getSid());
         claims.put(UserInfo.JWT_USERID, userInfo.getUserId());
         claims.put(UserInfo.JWT_USERNAME, userInfo.getUsername());
@@ -108,6 +145,37 @@ public class JwtTokenProvider {
             log.error("JWT Token验证失败: {}", e.getMessage(), e);
             throw new IllegalArgumentException("无效的Token");
         }
+    }
+
+    /**
+     * 从 Token 中获取类型（access / refresh）。
+     *
+     * @param claims 已解析的 claims
+     * @return Token 类型，缺失时返回 null
+     */
+    public String getTokenType(Claims claims) {
+        return claims.get(UserInfo.JWT_TOKEN_TYPE, String.class);
+    }
+
+    /**
+     * 是否为访问令牌（业务接口只认 access）。
+     */
+    public boolean isAccessToken(Claims claims) {
+        return TOKEN_TYPE_ACCESS.equals(getTokenType(claims));
+    }
+
+    /**
+     * 是否为刷新令牌（只有刷新接口认 refresh）。
+     */
+    public boolean isRefreshToken(Claims claims) {
+        return TOKEN_TYPE_REFRESH.equals(getTokenType(claims));
+    }
+
+    /**
+     * 是否为"记住登录"签发的 Token。
+     */
+    public boolean isRemember(Claims claims) {
+        return Boolean.TRUE.equals(claims.get(UserInfo.JWT_REMEMBER, Boolean.class));
     }
 
     /**

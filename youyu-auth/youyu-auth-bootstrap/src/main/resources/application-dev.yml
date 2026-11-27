@@ -92,12 +92,16 @@ mybatis-plus:
 jwt:
   secret: ${JWT_SECRET:this-is-a-secure-jwt-secret-key-for-testing-purpose}
   access-token-ttl: ${JWT_ACCESS_TOKEN_TTL:900}        # 15分钟（秒）
-  refresh-token-ttl: ${JWT_REFRESH_TOKEN_TTL:864000}   # 10天（秒）
+  refresh-token-ttl: ${JWT_REFRESH_TOKEN_TTL:864000}   # 10天（秒），记住登录
+  refresh-token-ttl-session: ${JWT_REFRESH_TOKEN_TTL_SESSION:86400}   # 1天（秒），未记住登录
 
 # 安全配置
 security:
   login-mode:
     global: ${LOGIN_MODE:MULTI}  # MULTI / SINGLE / MAX:3
+  refresh-cookie:
+    secure: false                # 本地 http 调试必须关闭；HTTPS 环境保持默认 true
+    path: /api/auth/sso          # 浏览器可见的外部路径（网关 /api 前缀）
 
 service:
   url:

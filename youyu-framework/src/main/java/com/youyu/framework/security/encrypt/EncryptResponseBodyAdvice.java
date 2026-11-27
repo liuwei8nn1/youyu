@@ -1,5 +1,6 @@
 package com.youyu.framework.security.encrypt;
 
+import com.youyu.common.constant.ApiHeaderConstants;
 import com.youyu.common.model.Result;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
@@ -12,6 +13,8 @@ import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyAdvice;
+
+import java.util.Base64;
 
 /**
  * 响应数据加密增强。
@@ -79,6 +82,29 @@ public class EncryptResponseBodyAdvice implements ResponseBodyAdvice<Object> {
 		return "1".equals(value);
 	}
 
+	/**
+	 * 读取网关按请求方 appId 派生并注入的响应加密密钥。
+	 * <p>
+	 * 不存在（服务被内部直接调用、未经过网关）时返回 null，调用方据此跳过加密。
+	 */
+	private byte[] resolveInjectedKey(ServerHttpRequest request) {
+		String encoded = request.getHeaders().getFirst(ApiHeaderConstants.RESP_KEY);
+		if (encoded == null || encoded.isBlank()) {
+			return null;
+		}
+		try {
+			byte[] key = Base64.getDecoder().decode(encoded);
+			if (key.length != 32) {
+				log.warn("{} 长度非法（期望 32 字节），跳过响应加密", ApiHeaderConstants.RESP_KEY);
+				return null;
+			}
+			return key;
+		} catch (IllegalArgumentException e) {
+			log.warn("{} 不是合法的 Base64，跳过响应加密", ApiHeaderConstants.RESP_KEY);
+			return null;
+		}
+	}
+
 	@Override
 	public Object beforeBodyWrite(Object body, @NonNull MethodParameter returnType,
 	                              @NonNull MediaType selectedContentType,
@@ -96,9 +122,16 @@ public class EncryptResponseBodyAdvice implements ResponseBodyAdvice<Object> {
 		if (data == null) {
 			return body;
 		}
+		// 密钥只来自网关验签后的注入；没有该头说明是内部直连调用，按约定不加密，
+		// 避免用任何本地兜底密钥加密后导致客户端无法解密
+		byte[] injectedKey = resolveInjectedKey(request);
+		if (injectedKey == null) {
+			log.warn("未获取到 {}，跳过响应加密: {}", ApiHeaderConstants.RESP_KEY, returnType.getMethod());
+			return body;
+		}
 		// data 由与响应转换器同源的序列化器序列化为 JSON 后加密，回填为密文；前端解密后自行反序列化
 		String json = serializer.serialize(data);
-		String cipherText = AesEncryptor.encrypt(json, properties.getSecret(), properties.getSalt());
+		String cipherText = AesEncryptor.encryptWithKey(injectedKey, json);
 		// 加密后 data 类型由 T 变为 String，语义上类型已擦除，故用 raw 类型回填
 		@SuppressWarnings({"rawtypes", "unchecked"})
 		Result raw = result;

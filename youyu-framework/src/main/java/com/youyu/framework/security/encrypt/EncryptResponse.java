@@ -1,5 +1,7 @@
 package com.youyu.framework.security.encrypt;
 
+import com.youyu.common.constant.ApiHeaderConstants;
+
 import java.lang.annotation.Documented;
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
@@ -32,8 +34,8 @@ import java.lang.annotation.Target;
 public @interface EncryptResponse {
 
 	/** 加密响应标记头：后端加密 data 后设置，前端据此识别密文响应并解密 */
-	String HEADER_NAME = "YY-Encrypted";
+	String HEADER_NAME = ApiHeaderConstants.ENCRYPTED;
 
 	/** 请求触发头：非全局模式下，前端可带 {@code YY-Encrypt: 1} 临时触发本次响应加密（调试/灰度用） */
-	String REQUEST_HEADER_NAME = "YY-Encrypt";
+	String REQUEST_HEADER_NAME = ApiHeaderConstants.ENCRYPT;
 }

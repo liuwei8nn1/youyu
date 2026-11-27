@@ -1,6 +1,8 @@
 package com.youyu.gateway.filter;
 
 import com.youyu.common.model.Result;
+import com.youyu.common.constant.ApiHeaderConstants;
+import com.youyu.common.util.ResponseKeyDeriver;
 import com.youyu.gateway.config.ApiSignProperties;
 import com.youyu.gateway.nonce.NonceResult;
 import com.youyu.gateway.nonce.NonceStore;
@@ -26,6 +28,7 @@ import reactor.core.publisher.Mono;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.security.InvalidKeyException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -57,15 +60,6 @@ public class ApiSignatureFilter implements GlobalFilter, Ordered {
 
     /** 签名字段分隔符，避免 appId/nonce 等相邻字段拼接产生歧义 */
     private static final String FIELD_SEPARATOR = "\n";
-
-    /** 客户端签名头，统一 YY- 前缀，避免与第三方或基础设施请求头冲突 */
-    private static final String HEADER_APP_ID = "YY-App-Id";
-    private static final String HEADER_TIMESTAMP = "YY-Timestamp";
-    private static final String HEADER_NONCE = "YY-Nonce";
-    private static final String HEADER_SIGNATURE = "YY-Signature";
-
-    /** 统一请求摘要头：原始 body 用 sha-256，表单用 sha-256-form，网关只纳入签名、不读 Body */
-    private static final String HEADER_DIGEST = "YY-Digest";
 
     /** nonce 允许的字符集与长度，避免非法字符被拼进 Redis Key */
     private static final Pattern NONCE_PATTERN = Pattern.compile("[A-Za-z0-9._~-]{1,128}");
@@ -131,14 +125,17 @@ public class ApiSignatureFilter implements GlobalFilter, Ordered {
     }
 
     @Override
-    public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
+    public Mono<Void> filter(ServerWebExchange rawExchange, GatewayFilterChain chain) {
+        // 无条件剥离客户端伪造的场景头：只有验签通过后才按 appId 重新注入，
+        // 否则关闭验签 / 豁免路径 / OPTIONS 时，客户端可以自报 YY-Client-Scene 影响下游行为
+        final ServerWebExchange exchange = stripInternalHeaders(rawExchange);
         // 如果未开启验签，直接放行；是否校验完全由 api-sign.enabled 配置控制
         if (!apiSignProperties.isEnabled()) {
             return chain.filter(exchange);
         }
-        // 已开启验签但未配置任何密钥时实际不会校验，给出显式告警，避免「开了验签却静默失效」
-        if (apiSignProperties.getSecrets().isEmpty()) {
-            log.warn("api-sign.enabled=true 但未配置 secrets，验签实际未生效，所有请求直接放行");
+        // 已开启验签但未配置任何客户端时实际不会校验，给出显式告警，避免「开了验签却静默失效」
+        if (apiSignProperties.getClients().isEmpty()) {
+            log.warn("api-sign.enabled=true 但未配置 clients，验签实际未生效，所有请求直接放行");
             return chain.filter(exchange);
         }
 
@@ -156,18 +153,22 @@ public class ApiSignatureFilter implements GlobalFilter, Ordered {
             return chain.filter(exchange);
         }
 
-        String appId = request.getHeaders().getFirst(HEADER_APP_ID);
-        
-        // 根据 AppId 获取对应的密钥
-        String secret = apiSignProperties.getSecrets().get(appId);
-        if (!StringUtils.hasText(secret)) {
+        String appId = request.getHeaders().getFirst(ApiHeaderConstants.APP_ID);
+
+        // AppId 对应的密钥与客户端场景（场景随 appId 一起配置，避免另一套 appId 映射）
+        ApiSignProperties.Client client = apiSignProperties.getClients().get(appId);
+        if (client == null || !StringUtils.hasText(client.getSecret())) {
             log.warn("Unknown AppId: {}", appId);
             return writeErrorResponse(exchange, HttpStatus.UNAUTHORIZED, "Invalid AppId");
         }
-        String timestamp = request.getHeaders().getFirst(HEADER_TIMESTAMP);
-        String nonce = request.getHeaders().getFirst(HEADER_NONCE);
-        String signature = request.getHeaders().getFirst(HEADER_SIGNATURE);
-        String digest = request.getHeaders().getFirst(HEADER_DIGEST);
+        String secret = client.getSecret();
+        // 用该 appId 的 secret 派生响应加密密钥并注入下游：
+        // 多 appId 各自 secret 不同也能正确加密，服务端不再依赖本地配置的 secret
+        String respKey = Base64.getEncoder().encodeToString(ResponseKeyDeriver.derive(secret));
+        String timestamp = request.getHeaders().getFirst(ApiHeaderConstants.TIMESTAMP);
+        String nonce = request.getHeaders().getFirst(ApiHeaderConstants.NONCE);
+        String signature = request.getHeaders().getFirst(ApiHeaderConstants.SIGNATURE);
+        String digest = request.getHeaders().getFirst(ApiHeaderConstants.DIGEST);
 
         // 基础参数校验
         if (!StringUtils.hasText(appId) || !StringUtils.hasText(timestamp) || 
@@ -212,11 +213,11 @@ public class ApiSignatureFilter implements GlobalFilter, Ordered {
         // 验签通过后再消费 nonce：先验签可以避免未授权请求白白占用 nonce 存储。
         // 是否需要消费由「开关 + 方法语义」决定，具体存哪儿交给 NonceStore（redis / local）。
         if (!apiSignProperties.isNonceEnabled() || !requiresNonce(request.getMethod())) {
-            return chain.filter(exchange);
+            return chain.filter(withInternalHeaders(exchange, client.getScene(), respKey));
         }
         return nonceStore.consume(appId, nonce, request.getMethod())
                 .flatMap(result -> switch (result) {
-                    case OK -> chain.filter(exchange);
+                    case OK -> chain.filter(withInternalHeaders(exchange, client.getScene(), respKey));
                     case DUPLICATE -> {
                         log.warn("检测到请求重放，nonce 已被使用: appId={}, nonce={}", appId, nonce);
                         yield writeErrorResponse(exchange, HttpStatus.UNAUTHORIZED, "Duplicate request");
@@ -227,6 +228,41 @@ public class ApiSignatureFilter implements GlobalFilter, Ordered {
                                 "Nonce storage unavailable");
                     }
                 });
+    }
+
+    /**
+     * 移除客户端传入的内部头，作为可信注入前的兜底。
+     */
+    private ServerWebExchange stripInternalHeaders(ServerWebExchange exchange) {
+        if (exchange.getRequest().getHeaders().getFirst(ApiHeaderConstants.CLIENT_SCENE) == null
+                && exchange.getRequest().getHeaders().getFirst(ApiHeaderConstants.RESP_KEY) == null) {
+            return exchange;
+        }
+        ServerHttpRequest mutated = exchange.getRequest().mutate()
+                .headers(headers -> {
+                    headers.remove(ApiHeaderConstants.CLIENT_SCENE);
+                    headers.remove(ApiHeaderConstants.RESP_KEY);
+                })
+                .build();
+        return exchange.mutate().request(mutated).build();
+    }
+
+    /**
+     * 写入网关注入的内部请求头：客户端场景 + 响应加密密钥。
+     * <p>
+     * 两个头都先移除客户端传入的值再写入，防止伪造。
+     */
+    private ServerWebExchange withInternalHeaders(ServerWebExchange exchange, String scene, String respKey) {
+        String effectiveScene = StringUtils.hasText(scene) ? scene : "API";
+        ServerHttpRequest mutated = exchange.getRequest().mutate()
+                .headers(headers -> {
+                    headers.remove(ApiHeaderConstants.CLIENT_SCENE);
+                    headers.set(ApiHeaderConstants.CLIENT_SCENE, effectiveScene);
+                    headers.remove(ApiHeaderConstants.RESP_KEY);
+                    headers.set(ApiHeaderConstants.RESP_KEY, respKey);
+                })
+                .build();
+        return exchange.mutate().request(mutated).build();
     }
 
     /**

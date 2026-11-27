@@ -5,6 +5,7 @@ import java.util.*;
 import java.util.concurrent.ThreadLocalRandom;
 
 import com.alibaba.fastjson2.JSONObject;
+import com.youyu.common.constant.ApiHeaderConstants;
 import com.youyu.common.util.SensitiveDataUtil;
 import com.youyu.framework.context.*;
 import com.youyu.framework.context.web.util.*;
@@ -271,7 +272,8 @@ public class GlobalLogFilter implements Filter {
 	 * 覆盖 X-Access-Token、X-App-Secret 这类自定义敏感头。
 	 */
 	private boolean isSensitiveHeader(String name) {
-		if ("authorization".equalsIgnoreCase(name) || "cookie".equalsIgnoreCase(name)) {
+		if ("authorization".equalsIgnoreCase(name) || "cookie".equalsIgnoreCase(name)
+				|| ApiHeaderConstants.RESP_KEY.equalsIgnoreCase(name)) {
 			return true;
 		}
 		String lower = name.toLowerCase(Locale.ROOT);

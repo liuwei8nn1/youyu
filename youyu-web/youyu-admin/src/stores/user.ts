@@ -20,7 +20,6 @@ function pruneMenus(list: MenuItem[]): MenuItem[] {
 
 export const useUserStore = defineStore('user', () => {
   const token = ref<string>(localStorage.getItem('accessToken') || '')
-  const refreshTokenValue = ref<string>(localStorage.getItem('refreshToken') || '')
 
   // 从 localStorage 恢复用户信息
   const savedUserInfo = localStorage.getItem('userInfo')
@@ -43,11 +42,11 @@ export const useUserStore = defineStore('user', () => {
   async function login(loginForm: LoginRequest) {
     try {
       const res = await loginApi(loginForm)
-      const { accessToken, refreshToken, userId, username, userType, roles: userRoles } = res.data
+      // Web 端 refreshToken 在 HttpOnly Cookie 里，响应体不再返回，也不落盘
+      const { accessToken, userId, username, userType, roles: userRoles } = res.data
 
-      saveTokens(accessToken, refreshToken)
+      saveTokens(accessToken)
       token.value = accessToken
-      refreshTokenValue.value = refreshToken
 
       const userData: UserInfo = { userId, username, userType }
       userInfo.value = userData
@@ -121,7 +120,6 @@ export const useUserStore = defineStore('user', () => {
     clearTokens()
     localStorage.removeItem('userInfo')
     token.value = ''
-    refreshTokenValue.value = ''
     userInfo.value = null
     menus.value = []
     roles.value = []
@@ -133,7 +131,6 @@ export const useUserStore = defineStore('user', () => {
 
   return {
     token,
-    refreshToken: refreshTokenValue,
     userInfo,
     menus,
     roles,

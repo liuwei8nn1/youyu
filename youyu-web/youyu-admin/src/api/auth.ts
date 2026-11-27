@@ -16,17 +16,6 @@ export function login(data: LoginRequest) {
 }
 
 /**
- * 刷新 token
- */
-export function refreshToken(refreshToken: string) {
-  return request({
-    url: '/auth/sso/refresh',
-    method: 'post',
-    params: { refreshToken }
-  })
-}
-
-/**
  * 用户登出
  */
 export function logout() {

@@ -44,6 +44,14 @@ public class LoginRequest implements Form {
      */
     private Integer userType;
 
+    /**
+     * 是否记住登录
+     * <p>
+     * true=签发长有效期 refresh token（并下发持久 Cookie）；false=签发会话级 refresh token。
+     * 不传按 false 处理。
+     */
+    private Boolean rememberMe;
+
     @Override
     public void validate() {
         I18N.assertTrue(deviceUniqueId != null && !deviceUniqueId.isBlank(), AuthI18nKey.AUTH_LOGIN_DEVICE_UNIQUE_ID_REQUIRED);

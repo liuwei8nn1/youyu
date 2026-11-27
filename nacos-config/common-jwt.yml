@@ -2,4 +2,5 @@
 jwt:
   secret: ${JWT_SECRET:your-secret-key-change-in-production}
   access-token-ttl: ${JWT_ACCESS_TOKEN_TTL:900}        # 15分钟（秒）
-  refresh-token-ttl: ${JWT_REFRESH_TOKEN_TTL:864000}   # 10天（秒）
+  refresh-token-ttl: ${JWT_REFRESH_TOKEN_TTL:864000}   # 10天（秒），记住登录
+  refresh-token-ttl-session: ${JWT_REFRESH_TOKEN_TTL_SESSION:86400}   # 1天（秒），未记住登录
