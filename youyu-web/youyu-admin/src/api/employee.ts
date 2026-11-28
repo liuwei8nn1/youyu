@@ -70,7 +70,8 @@ const toExportParams = (params: Omit<EmployeeQuery, 'page' | 'pageSize'>) => ({
 })
 
 /**
- * 导出 CSV ——「员工管理」入口，权限 `employee:view:export`
+ * 导出 CSV ——「员工管理」入口（同步，直接下载文件）
+ * 权限 `employee:view:export`
  */
 export function exportEmployees(params: Omit<EmployeeQuery, 'page' | 'pageSize'>) {
   return downloadFile(
@@ -80,13 +81,19 @@ export function exportEmployees(params: Omit<EmployeeQuery, 'page' | 'pageSize'>
 }
 
 /**
- * 导出 CSV ——「用户管理」入口，权限 `system:user:export`
+ * 导出 CSV ——「用户管理」入口（异步）
+ * <p>
+ * 提交后立即返回下载中心任务 ID，文件由后台生成，完成后到下载中心下载。
+ * 权限 `system:user:export`
+ *
+ * @returns 下载记录 ID（字符串，避免大整数精度问题）
  */
 export function exportSystemUsers(params: Omit<EmployeeQuery, 'page' | 'pageSize'>) {
-  return downloadFile(
-    { url: '/user/employee/systemList', method: 'get', params: toExportParams(params) },
-    '用户列表.csv'
-  )
+  return request<string>({
+    url: '/user/employee/systemList',
+    method: 'get',
+    params: { ...toExportParams(params), async: 1 }
+  })
 }
 
 /**

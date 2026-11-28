@@ -226,7 +226,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, h } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import { Plus, Edit, Delete, Key, Download } from '@element-plus/icons-vue'
 import {
@@ -305,6 +306,8 @@ const roles = ref<Role[]>([])
 const total = ref(0)
 const loading = ref(false)
 const exporting = ref(false)
+
+const router = useRouter()
 
 const query = reactive({
   page: 1,
@@ -386,22 +389,71 @@ const handleResetQuery = () => {
 /**
  * 导出当前查询条件下的员工列表（CSV）
  * <p>用页面上的筛选条件而非仅当前页，符合「导出我筛出来的这些人」的直觉。</p>
+ * <p>
+ * 两个入口的导出方式不同：
+ * <ul>
+ *   <li>员工管理（org）：同步导出，浏览器直接下载文件</li>
+ *   <li>用户管理（system）：异步导出，提交后返回任务ID，后台生成完成后到下载中心下载</li>
+ * </ul>
  */
 const handleExport = async () => {
   exporting.value = true
   try {
-    const doExport = isSystemScope.value ? exportSystemUsers : exportEmployees
-    await doExport({
+    const params = {
       keyword: query.keyword || undefined,
       deptId: query.deptId,
       postId: query.postId,
       status: query.status
-    })
+    }
+    if (isSystemScope.value) {
+      const res = await exportSystemUsers(params)
+      showAsyncExportTip(res.data)
+    } else {
+      await exportEmployees(params)
+    }
   } catch (error) {
-    // downloadFile 内已提示具体错误，这里只留日志便于排查
+    // downloadFile / request 内已提示具体错误，这里只留日志便于排查
     console.error('导出员工失败:', error)
   } finally {
     exporting.value = false
+  }
+}
+
+/**
+ * 异步导出提交后的提示：反显任务ID（可一键复制），并提供跳转下载中心。
+ */
+const showAsyncExportTip = async (recordId: string) => {
+  const copyId = async () => {
+    try {
+      await navigator.clipboard.writeText(recordId)
+      ElMessage.success('任务ID已复制')
+    } catch {
+      ElMessage.warning('复制失败，请手动选择复制')
+    }
+  }
+  try {
+    await ElMessageBox.confirm(
+      h('div', null, [
+        h('p', { style: 'margin: 0 0 8px' }, '导出任务已提交，生成完成后请到下载中心下载。'),
+        h('p', { style: 'margin: 0; display: flex; align-items: center; gap: 8px' }, [
+          h('span', null, '任务ID：'),
+          h('code', { style: 'user-select: all; word-break: break-all' }, recordId),
+          h(
+            'a',
+            {
+              style: 'color: var(--el-color-primary); cursor: pointer; white-space: nowrap',
+              onClick: copyId
+            },
+            '复制'
+          )
+        ])
+      ]),
+      '导出任务已提交',
+      { confirmButtonText: '去下载中心', cancelButtonText: '知道了', type: 'success' }
+    )
+    router.push('/system/download')
+  } catch {
+    // 用户选择「知道了」，不跳转
   }
 }
 

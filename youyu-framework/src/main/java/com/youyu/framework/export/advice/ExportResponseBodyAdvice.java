@@ -11,7 +11,10 @@ import java.util.stream.Collectors;
 import com.baomidou.mybatisplus.extension.plugins.pagination.PageDTO;
 import com.youyu.common.model.Result;
 import com.youyu.common.i18n.I18N;
+import com.youyu.framework.context.UserContextHolder;
 import com.youyu.framework.context.UserContextUtils;
+import com.youyu.framework.context.UserInfo;
+import com.youyu.framework.context.web.util.TraceIdGenerator;
 import com.youyu.framework.context.web.util.ServletUtil;
 import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.framework.export.annotation.Export;
@@ -29,6 +32,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
+import org.slf4j.MDC;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.core.MethodParameter;
 import org.springframework.http.MediaType;
@@ -265,7 +269,29 @@ public class ExportResponseBodyAdvice implements ResponseBodyAdvice<Object> {
         // 剥离 request/response，后台线程只持有文件生成所需的纯值元信息
         final ExportContext detachedContext = context.detach();
 
-        Thread.startVirtualThread(() -> doAsyncFileWrite(detachedContext, id, filename, snapshotProvider, maxRows));
+        // 后台线程没有请求线程的 ThreadLocal 上下文：不显式传递的话，仓储层
+        // MerchantScopedRepositoryImpl 会因「无登录上下文」fail closed 抛异常。
+        // 传完整 UserInfo（不可变、可安全跨线程），而不是用 MerchantContextHolder.runAsPlatform：
+        // 后者等于声明「平台身份」，会把商户员工的查询范围放大到全平台，属于越权。
+        final UserInfo userInfo = UserContextHolder.getUserInfo();
+        // 后台线程同样没有 MDC（Log4j2 ThreadContext）里的 TraceId，
+        // 不传播会导致后台 Feign 调用断链、生成新根 TraceId。
+        final String traceId = TraceIdGenerator.getCurFullTraceId();
+
+        Thread.startVirtualThread(() -> {
+            UserContextHolder.setUserInfo(userInfo);
+            if (traceId != null) {
+                MDC.put(TraceIdGenerator.TRACE_ID, traceId);
+            }
+            try {
+                doAsyncFileWrite(detachedContext, id, filename, snapshotProvider, maxRows);
+            } finally {
+                if (traceId != null) {
+                    MDC.remove(TraceIdGenerator.TRACE_ID);
+                }
+                UserContextHolder.clear();
+            }
+        });
 
         return Result.success(recordId).setMessage("导出任务已提交，请到下载中心下载");
     }

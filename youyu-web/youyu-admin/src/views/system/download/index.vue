@@ -130,7 +130,7 @@ async function load() {
       type: query.type || undefined,
       subType: query.subType || undefined
     })
-    records.value = res.data.records ?? []
+    records.value = res.data.list ?? []
     total.value = res.data.total ?? 0
     scheduleRefresh()
   } catch (e) {
