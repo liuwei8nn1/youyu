@@ -38,7 +38,7 @@ CREATE TABLE IF NOT EXISTS `yy_user_profile` (
     `nickname` VARCHAR(50) DEFAULT NULL COMMENT '昵称',
     `avatar` VARCHAR(200) DEFAULT NULL COMMENT '头像URL',
     `email` VARCHAR(100) DEFAULT NULL COMMENT '邮箱',
-    `phone` VARCHAR(20) DEFAULT NULL COMMENT '手机号',
+    `phone` VARCHAR(64) DEFAULT NULL COMMENT '手机号(落库密文, 长度需容纳加密后信封)',
     `gender` TINYINT DEFAULT 0 COMMENT '性别: 0-未知, 1-男, 2-女',
     `birthday` DATE DEFAULT NULL COMMENT '生日',
     `signature` VARCHAR(200) DEFAULT NULL COMMENT '个性签名',

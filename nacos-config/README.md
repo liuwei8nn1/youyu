@@ -12,6 +12,7 @@ nacos-config/
 ├── common-redis.yml         # Redis
 ├── common-rocketmq.yml      # RocketMQ
 ├── common-sentinel.yml      # Sentinel 传输层 / 控制台地址
+├── common-xxl-job.yml       # xxl-job 调度（按需导入即启用）
 ├── common-jwt.yml           # JWT 密钥与 Token 有效期
 ├── common-i18n.yml          # 国际化 / Locale
 ├── gateway-sentinel.yml     # 网关专属：Sentinel 网关数据源
@@ -26,7 +27,7 @@ nacos-config/
 Nacos 里配置的 Data ID **取决于各服务 `application.yml` 的 `spring.config.import`**，
 本目录的文件名只是本地备份名。两者目前**对不上**，排查配置问题时注意这点。
 
-只有 4 个公共配置的 Data ID 能对上（`.yml` ↔ `.yaml` 只是扩展名差异）：
+只有 5 个公共配置的 Data ID 能对上（`.yml` ↔ `.yaml` 只是扩展名差异）：
 
 | Data ID（导入时用） | 本地备份 |
 |---------------------|---------|
@@ -34,6 +35,7 @@ Nacos 里配置的 Data ID **取决于各服务 `application.yml` 的 `spring.co
 | `common-redis.yaml` | `common-redis.yml` |
 | `common-rocketmq.yaml` | `common-rocketmq.yml` |
 | `common-sentinel.yaml` | `common-sentinel.yml` |
+| `common-xxl-job.yaml` | `common-xxl-job.yml` |
 
 **对不上的部分**：
 
@@ -67,12 +69,13 @@ Nacos 里配置的 Data ID **取决于各服务 `application.yml` 的 `spring.co
 配置加载优先级（从高到低）：
 
 1. `${spring.application.name}.yaml` - 应用专属配置
-2. `common-sentinel.yaml` - 公共 Sentinel 配置
-3. `common-rocketmq.yaml` - 公共 RocketMQ 配置
-4. `common-redis.yaml` - 公共 Redis 配置
-5. `common-db.yaml` - 公共数据库配置
-6. `application-dev.yml` - 开发环境本地配置（本地开发的主要来源）
-7. `application.yml` - 基础配置
+2. `common-xxl-job.yaml` - 公共 xxl-job 配置（按需导入）
+3. `common-sentinel.yaml` - 公共 Sentinel 配置
+4. `common-rocketmq.yaml` - 公共 RocketMQ 配置
+5. `common-redis.yaml` - 公共 Redis 配置
+6. `common-db.yaml` - 公共数据库配置
+7. `application-dev.yml` - 开发环境本地配置（本地开发的主要来源）
+8. `application.yml` - 基础配置
 
 ## 🚀 使用方式
 
@@ -86,6 +89,8 @@ spring:
       - "nacos:common-redis.yaml"
       - "nacos:common-rocketmq.yaml"
       - "nacos:common-sentinel.yaml"
+      # 需要跑批 / 定时任务的服务才导入，导入即启用；其他服务不加，保持关闭
+      - "optional:nacos:common-xxl-job.yaml"
       - "nacos:${spring.application.name}.yaml"
 ```
 

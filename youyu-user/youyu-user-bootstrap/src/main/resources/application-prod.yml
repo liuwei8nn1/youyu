@@ -23,6 +23,9 @@ spring:
       - "nacos:common-db.yaml"
       - "nacos:common-redis.yaml"
       - "nacos:common-sentinel.yaml"
+      # xxl-job 为可选能力：Nacos 上没配该 dataId 时用默认值（关闭）启动，
+      # 需对应调度中心执行器配置时才在 common-xxl-job.yaml 中开启
+      - "optional:nacos:common-xxl-job.yaml"
       - "nacos:${spring.application.name}.yaml"
 
 # ========================================

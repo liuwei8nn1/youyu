@@ -101,6 +101,14 @@ knife4j:
 # YouYu 组件配置
 # ========================================
 youyu:
+  # 数据库字段加密（@EncryptedField，详见 docs/框架组件/数据库字段加密.md）
+  # dev 默认开启，使用兜底密钥（仅本地）；生产必须通过环境变量注入真实密钥，禁止提交。
+  # 关闭只需 YOUYU_CRYPTO_ENABLED=false，业务代码零改动（拦截器不注册，无反射开销）。
+  # 存量明文数据（含 init seed）需用 ENCRYPT 跑批迁移，否则按加密列等值查询会查不到。
+  crypto:
+    enabled: ${YOUYU_CRYPTO_ENABLED:true}
+    master-key: ${YOUYU_CRYPTO_MASTER_KEY:youyu-local-dev-crypto-key-change-me}
+
   # MQ 组件（dev 走本地 Redis Stream）
   # backend=redis_stream：本地 Redis Stream 全链路，零依赖 RocketMQ
   # backend=rocketmq：真实 RocketMQ Broker

@@ -10,6 +10,10 @@ com.youyu.starter.autoconfigure.security.RequestDigestAutoConfiguration
 com.youyu.starter.autoconfigure.security.ConfigDecryptAutoConfiguration
 # 响应数据加密自动配置 (@EncryptResponse 注解，加密 Result.data)
 com.youyu.starter.autoconfigure.security.EncryptResponseAutoConfiguration
+# 数据库字段加密自动配置 (@EncryptedField 注解，落库加解密)
+com.youyu.starter.autoconfigure.security.FieldCryptoAutoConfiguration
+# xxl-job 调度自动配置 (默认关闭, xxl.job.enabled=true 时启用)
+com.youyu.starter.autoconfigure.job.XxlJobAutoConfiguration
 # 数据层自动配置
 com.youyu.starter.autoconfigure.data.DataAutoConfiguration
 # ID 生成器自动配置

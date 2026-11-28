@@ -71,6 +71,22 @@
 				</exclusion>
 			</exclusions>
 		</dependency>
+		<!-- xxl-job 调度（xxl.job.enabled=true 时启用，默认关闭不影响启动） -->
+		<dependency>
+			<groupId>com.xuxueli</groupId>
+			<artifactId>xxl-job-core</artifactId>
+			<exclusions>
+				<!-- 排除 xxl-job 自带的 Spring Boot Web/Logback，避免与项目 Spring Boot 4 / Log4j2 冲突 -->
+				<exclusion>
+					<groupId>org.springframework.boot</groupId>
+					<artifactId>spring-boot-starter-web</artifactId>
+				</exclusion>
+				<exclusion>
+					<groupId>org.springframework.boot</groupId>
+					<artifactId>spring-boot-starter-logging</artifactId>
+				</exclusion>
+			</exclusions>
+		</dependency>
 		<!-- SpringDoc OpenAPI + Knife4j UI (仅微服务使用) -->
 		<dependency>
 			<groupId>com.github.xiaoymin</groupId>

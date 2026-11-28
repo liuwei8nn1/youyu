@@ -1,6 +1,7 @@
 package com.youyu.user.infrastructure.persistence.repository;
 
 import com.youyu.framework.datasource.mybatis.*;
+import com.youyu.framework.security.encrypt.field.FieldCryptoService;
 import com.youyu.user.domain.query.UserQuery;
 import com.youyu.user.domain.model.UserProfile;
 import com.youyu.user.domain.repository.UserProfileRepository;
@@ -11,6 +12,12 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public class UserProfileRepositoryImpl extends BaseRepositoryImpl<UserProfileDO, UserProfileMapper, Long> implements UserProfileRepository {
+
+    private final FieldCryptoService fieldCryptoService;
+
+    public UserProfileRepositoryImpl(FieldCryptoService fieldCryptoService) {
+        this.fieldCryptoService = fieldCryptoService;
+    }
 
     @Override
     public void save(UserProfile userProfile) {
@@ -38,8 +45,11 @@ public class UserProfileRepositoryImpl extends BaseRepositoryImpl<UserProfileDO,
     @Override
     @Nullable
     public UserProfile findByPhone(String phone) {
+        // phone 是确定性加密列，查询条件必须用同样上下文加密后再比对
+        String encryptedPhone = fieldCryptoService.encryptForQuery(
+                phone, UserProfileDO.PHONE_CONTEXT, UserProfileDO.PHONE_DETERMINISTIC);
         UserProfileDO po = selectOne(new SmartQueryWrapper<UserProfileDO>()
-                .eq(UserProfileDO.PHONE, phone));
+                .eq(UserProfileDO.PHONE, encryptedPhone));
         return po == null ? null : convertToDomain(po);
     }
 
