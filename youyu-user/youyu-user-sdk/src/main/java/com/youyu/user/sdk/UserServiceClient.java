@@ -3,11 +3,15 @@ package com.youyu.user.sdk;
 import com.youyu.common.model.Result;
 import com.youyu.user.api.client.UserFeignClient;
 import com.youyu.user.api.dto.UserLoginInfo;
+import com.youyu.user.api.dto.UserSummaryVO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -128,5 +132,35 @@ public class UserServiceClient {
             redisTemplate.delete(cacheKey);
             log.debug("Evicted cache for username: {}", username);
         }
+    }
+
+    /**
+     * 批量查询用户摘要（列表页回填用户名 / 昵称 / 头像）。
+     * <p>
+     * 一次远程调用取回全部结果，直接配合
+     * {@code com.youyu.framework.support.EmbedFiller} 使用：
+     * <pre>{@code
+     * EmbedFiller.fill(rows, Row::getUserId,
+     *         ids -> userServiceClient.findSummaries(ids).stream()
+     *                 .collect(Collectors.toMap(UserSummaryVO::getId, v -> v)),
+     *         Row::setUser);
+     * }</pre>
+     * 服务不可用时降级返回空列表，不阻断调用方主流程。
+     *
+     * @param identityIds 身份ID集合（yy_user_identity.id）
+     */
+    public List<UserSummaryVO> findSummaries(Collection<Long> identityIds) {
+        if (userFeignClient == null || identityIds == null || identityIds.isEmpty()) {
+            return List.of();
+        }
+        try {
+            Result<List<UserSummaryVO>> result = userFeignClient.findSummaries(new ArrayList<>(identityIds));
+            if (result != null && result.isSuccess() && result.getData() != null) {
+                return result.getData();
+            }
+        } catch (Exception e) {
+            log.warn("批量查询用户摘要失败，size={}", identityIds.size(), e);
+        }
+        return List.of();
     }
 }

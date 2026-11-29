@@ -9,7 +9,7 @@
 
 CREATE TABLE IF NOT EXISTS `yy_category` (
     `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
-    `merchant_id` BIGINT DEFAULT NULL COMMENT '所属商户ID(NULL-平台公共分类)',
+    `merchant_id` BIGINT NOT NULL DEFAULT 0 COMMENT '所属商户ID(0-平台公共分类)',
     `category_name` VARCHAR(100) NOT NULL COMMENT '分类名称',
     `parent_id` BIGINT NOT NULL DEFAULT 0 COMMENT '父分类ID',
     `level` TINYINT NOT NULL DEFAULT 1 COMMENT '分类层级',

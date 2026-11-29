@@ -107,7 +107,8 @@ public class JwtTokenProvider {
         claims.put(UserInfo.JWT_USERTYPE, userInfo.getUserType());
         claims.put(UserInfo.JWT_ROLES, userInfo.getRoles());
         claims.put(UserInfo.JWT_DEVICEID, userInfo.getDeviceId());
-        // 商户维度：null（平台员工）或空值不写入 claim，下游解析为 null 即"不受商户边界约束"
+        // 商户维度：0 表示平台，正整数表示具体商户，都会写入 claim；
+        // null 表示无商户归属（顾客/系统线程），不写入，下游解析为 null。
         if (userInfo.getMerchantId() != null) {
             claims.put(UserInfo.JWT_MERCHANTID, userInfo.getMerchantId());
         }

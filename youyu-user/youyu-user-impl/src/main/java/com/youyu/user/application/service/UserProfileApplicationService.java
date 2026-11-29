@@ -6,6 +6,7 @@ import com.youyu.basics.api.file.dto.FileUrlBatchRequest;
 import com.youyu.basics.api.file.dto.FileUrlVO;
 import com.youyu.common.exception.DomainException;
 import com.youyu.common.model.Result;
+import com.youyu.framework.cache.redis.RedisUtil;
 import com.youyu.framework.context.UserType;
 import com.youyu.user.api.dto.UserProfileCreateRequest;
 import com.youyu.user.domain.model.UserProfile;
@@ -27,6 +28,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
@@ -48,11 +50,16 @@ public class UserProfileApplicationService {
      */
     private static final String BUILTIN_AVATAR_PREFIX = "builtin:";
 
+    /** 文件访问地址缓存：签名默认 1 小时，缓存窗口留足余量。 */
+    private static final String FILE_URL_CACHE_PREFIX = "file:url:v1:";
+    private static final Duration FILE_URL_CACHE_TTL = Duration.ofMinutes(25);
+
     private final UserProfileRepository userProfileRepository;
     private final AddressRepository addressRepository;
     private final CustomerRepository customerRepository;
     private final EmployeeRepository employeeRepository;
     private final FileFeignClient fileFeignClient;
+    private final UserSummaryApplicationService userSummaryApplicationService;
 
     /**
      * 允许的内置头像编码（逗号分隔），默认只有 {@code default}。
@@ -183,6 +190,11 @@ public class UserProfileApplicationService {
         if (!avatar.chars().allMatch(Character::isDigit)) {
             return null;
         }
+        String cacheKey = FILE_URL_CACHE_PREFIX + avatar;
+        String cached = RedisUtil.opsForValue().get(cacheKey);
+        if (cached != null) {
+            return cached;
+        }
         try {
             FileUrlBatchRequest request = new FileUrlBatchRequest();
             request.setFileIds(List.of(avatar));
@@ -191,7 +203,12 @@ public class UserProfileApplicationService {
                     || result.getData().isEmpty()) {
                 return null;
             }
-            return result.getData().get(0).getUrl();
+            String url = result.getData().get(0).getUrl();
+            if (url != null) {
+                // TTL 必须短于签名有效期（默认 1 小时），否则会把过期地址发给前端
+                RedisUtil.opsForValue().set(cacheKey, url, FILE_URL_CACHE_TTL);
+            }
+            return url;
         } catch (Exception e) {
             log.warn("头像地址换取失败: avatar={}", avatar, e);
             return null;
@@ -222,6 +239,8 @@ public class UserProfileApplicationService {
             profile.updateProfile(nickname, safeAvatar, email, phone, gender, birthday, signature);
             userProfileRepository.save(profile);
         }
+        // 摘要缓存（用户名/昵称/头像）随之失效
+        userSummaryApplicationService.evict(identityId);
     }
 
     /**

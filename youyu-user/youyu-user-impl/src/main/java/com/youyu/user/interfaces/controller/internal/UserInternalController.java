@@ -7,9 +7,11 @@ import com.youyu.user.api.dto.AddressDTO;
 import com.youyu.user.api.dto.CreateUserRequest;
 import com.youyu.user.api.dto.UserLoginInfo;
 import com.youyu.user.api.dto.UserProfileCreateRequest;
+import com.youyu.user.api.dto.UserSummaryVO;
 import com.youyu.user.application.service.UserCreateApplicationService;
 import com.youyu.user.application.service.UserProfileApplicationService;
 import com.youyu.user.application.service.UserQueryApplicationService;
+import com.youyu.user.application.service.UserSummaryApplicationService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -18,6 +20,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
 
 /**
  * 用户服务内部接口（服务间调用专用）
@@ -57,6 +61,7 @@ public class UserInternalController {
     private final UserQueryApplicationService userQueryApplicationService;
     private final UserProfileApplicationService userProfileApplicationService;
     private final UserCreateApplicationService userCreateApplicationService;
+    private final UserSummaryApplicationService userSummaryApplicationService;
 
     /**
      * 根据用户名查询用户登录信息（供 auth-service 登录时调用）
@@ -151,5 +156,16 @@ public class UserInternalController {
     @PostMapping("/create")
     public Result<Long> createUser(@RequestBody CreateUserRequest request) {
         return Result.success(userCreateApplicationService.createUser(request));
+    }
+
+    /**
+     * 批量查询用户摘要（列表页回填用户名 / 昵称 / 头像）。
+     * <p>
+     * 按明确的身份ID集合精确查询，不是可枚举的列表接口；只返回最小字段。
+     * {@code yy_user_profile} 不是商户作用域表，不存在按商户越界的问题。
+     */
+    @PostMapping("/summaries")
+    public Result<List<UserSummaryVO>> findSummaries(@RequestBody List<Long> ids) {
+        return Result.success(userSummaryApplicationService.findSummaries(ids));
     }
 }

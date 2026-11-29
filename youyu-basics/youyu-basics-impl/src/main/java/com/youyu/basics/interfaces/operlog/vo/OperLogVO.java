@@ -32,7 +32,7 @@ public class OperLogVO {
     /** 操作人名称快照 */
     private String operatorName;
 
-    /** 操作人所属商户ID（平台员工 / 顾客为空） */
+    /** 操作人所属商户ID（平台员工为 0，顾客为空） */
     private String merchantId;
 
     private String params;

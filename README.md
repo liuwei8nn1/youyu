@@ -1,6 +1,6 @@
-# YouYu 微服务电商项目
+# YouYu 微服务脚手架
 
-基于 **Java 25 + Spring Boot 4.0.5 + Spring Cloud 2025.1.0 + Spring Cloud Alibaba 2025.1.0.0** 的微服务电商秒杀系统，采用 DDD（领域驱动设计）架构。
+基于 **Java 25 + Spring Boot 4.0.5 + Spring Cloud 2025.1.0 + Spring Cloud Alibaba 2025.1.0.0** 的微服务脚手架（内置秒杀场景演示），采用 DDD（领域驱动设计）架构。
 
 ## 模块架构
 

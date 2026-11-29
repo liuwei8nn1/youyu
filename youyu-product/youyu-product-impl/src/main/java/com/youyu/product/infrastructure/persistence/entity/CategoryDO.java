@@ -8,7 +8,7 @@ import lombok.EqualsAndHashCode;
 
 /**
  * 分类数据对象
- * <p>分类可挂在平台（merchantId 为空）作为全平台公共分类，也可挂在某个商户下作为店内分类
+ * <p>分类可挂在平台（merchantId 为 0）作为全平台公共分类，也可挂在某个商户下作为店内分类
  */
 @Data
 @EqualsAndHashCode(callSuper = true)

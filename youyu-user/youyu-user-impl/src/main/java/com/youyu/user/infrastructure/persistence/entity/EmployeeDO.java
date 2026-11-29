@@ -10,7 +10,7 @@ import java.time.LocalDateTime;
 
 /**
  * 员工资料数据对象
- * <p>平台员工与商户员工同表，用 merchantId 区分（null = 平台员工）
+ * <p>平台员工与商户员工同表，用 merchantId 区分（0 = 平台员工）
  */
 @Getter
 @Setter
@@ -24,7 +24,7 @@ public class EmployeeDO extends LogicDeleteBaseDO implements MerchantScoped {
     /** 关联user_identity.id（Auth领域主键，用于授权） */
     private Long identityId;
 
-    /** 所属商户ID（null = 平台员工） */
+    /** 所属商户ID（0 = 平台员工） */
     private Long merchantId;
 
     /** 是否商户主账号 */

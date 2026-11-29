@@ -46,17 +46,18 @@ class UserContextUtilsExtractTest {
     }
 
     @Test
-    @DisplayName("平台员工：merchantId 为 null 视为平台身份，可见全平台数据")
-    void platformStaffHasNullMerchantId() {
+    @DisplayName("平台员工：merchantId 为 0 视为平台身份，可见全平台数据")
+    void platformStaffHasZeroMerchantId() {
         final HttpServletRequest request = request(Map.of(
                 UserContextUtils.USER_ID_HEADER, "1",
                 UserContextUtils.SID_HEADER, "1",
-                UserContextUtils.USER_TYPE_HEADER, "2"));
+                UserContextUtils.USER_TYPE_HEADER, "2",
+                UserContextUtils.MERCHANT_ID_HEADER, "0"));
 
         final UserInfo userInfo = UserContextUtils.extract(request);
 
-        assertNull(userInfo.getMerchantId());
-        assertTrue(userInfo.isPlatformStaff(), "STAFF + merchantId 为空 = 平台员工");
+        assertEquals(0L, userInfo.getMerchantId());
+        assertTrue(userInfo.isPlatformStaff(), "STAFF + merchantId 为 0 = 平台员工");
         assertFalse(userInfo.isMerchantStaff());
     }
 

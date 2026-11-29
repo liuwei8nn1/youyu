@@ -5,6 +5,9 @@ import com.youyu.user.domain.query.UserQuery;
 import com.youyu.user.domain.model.UserProfile;
 import org.jspecify.annotations.Nullable;
 
+import java.util.Collection;
+import java.util.List;
+
 /**
  * 用户资料仓储接口
  */
@@ -46,6 +49,11 @@ public interface UserProfileRepository {
      */
     @Nullable
     UserProfile findByEmail(String email);
+
+    /**
+     * 按身份ID批量查询（摘要回填用，单次 IN 查询）。
+     */
+    List<UserProfile> findByIdentityIds(Collection<Long> identityIds);
 
     /**
      * 根据身份ID删除（逻辑删除）

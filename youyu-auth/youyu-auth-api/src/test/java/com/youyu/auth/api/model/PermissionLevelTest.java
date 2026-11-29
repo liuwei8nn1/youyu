@@ -58,12 +58,12 @@ public class PermissionLevelTest {
     // ==================== UserInfo 维度（商户判定） ====================
 
     /**
-     * 测试 MERCHANT 权限 - 仅商户员工（merchantId 非空）可以访问
+     * 测试 MERCHANT 权限 - 仅商户员工（merchantId 为正整数）可以访问，平台员工（0）不可
      */
     @Test
     public void testMerchantPermission() {
         UserInfo platformStaff = UserInfo.builder()
-                .userId(1L).userType(UserType.STAFF.getValue()).merchantId(null).build();
+                .userId(1L).userType(UserType.STAFF.getValue()).merchantId(UserInfo.PLATFORM_MERCHANT_ID).build();
         UserInfo merchantStaff = UserInfo.builder()
                 .userId(2L).userType(UserType.STAFF.getValue()).merchantId(10L).build();
         UserInfo customer = UserInfo.builder()
@@ -81,7 +81,7 @@ public class PermissionLevelTest {
     @Test
     public void testStaffPermissionWithUserInfo() {
         UserInfo platformStaff = UserInfo.builder()
-                .userId(1L).userType(UserType.STAFF.getValue()).merchantId(null).build();
+                .userId(1L).userType(UserType.STAFF.getValue()).merchantId(UserInfo.PLATFORM_MERCHANT_ID).build();
         assertTrue("STAFF 应该允许平台员工", PermissionLevel.STAFF.isAllowed(platformStaff));
     }
 
@@ -109,7 +109,7 @@ public class PermissionLevelTest {
         assertTrue("商户员工应该有 MERCHANT 权限", PermissionLevel.hasPermission(merchantOnly, staff));
 
         UserInfo platformStaff = UserInfo.builder()
-                .userId(3L).userType(UserType.STAFF.getValue()).merchantId(null).build();
+                .userId(3L).userType(UserType.STAFF.getValue()).merchantId(UserInfo.PLATFORM_MERCHANT_ID).build();
         assertFalse("平台员工不应该有 MERCHANT 权限", PermissionLevel.hasPermission(merchantOnly, platformStaff));
 
         // 场景4: 要求 STAFF 或 MERCHANT，两者都可接受

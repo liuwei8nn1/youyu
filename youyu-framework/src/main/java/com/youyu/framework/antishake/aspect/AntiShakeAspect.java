@@ -14,6 +14,7 @@ import com.youyu.framework.antishake.annotation.CacheType;
 import com.youyu.framework.antishake.exception.AntiShakeException;
 import com.youyu.framework.cache.redis.RedisKeys;
 import com.youyu.framework.context.UserContextHolder;
+import com.youyu.framework.context.UserInfo;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.codec.digest.DigestUtils;
 import org.aspectj.lang.ProceedingJoinPoint;
@@ -123,7 +124,7 @@ public class AntiShakeAspect {
             return "u" + userId;
         }
         Long merchantId = UserContextHolder.getMerchantId();
-        if (merchantId != null) {
+        if (merchantId != null && merchantId != UserInfo.PLATFORM_MERCHANT_ID) {
             return "m" + merchantId;
         }
         return "anon";

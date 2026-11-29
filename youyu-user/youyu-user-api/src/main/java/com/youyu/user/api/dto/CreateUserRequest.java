@@ -30,7 +30,7 @@ public class CreateUserRequest {
 
     /**
      * 所属商户ID
-     * <p>null 表示平台员工；非 null 表示商户员工
+     * <p>0 表示平台员工；正整数表示商户员工；null 表示无商户归属
      */
     private Long merchantId;
 

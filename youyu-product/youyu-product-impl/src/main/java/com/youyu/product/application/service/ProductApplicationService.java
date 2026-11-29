@@ -53,10 +53,10 @@ public class ProductApplicationService {
         log.info("开始创建商品，productName: {}", productName);
 
         // 一商品一商户：商品必须归属于某个商户。
-        // 平台员工（merchantId 为空）没有店铺身份，无法建商品——这是刻意的 fail closed，
-        // 否则会插入 merchant_id=NULL 的孤儿商品，后续商户后台永远看不到也清理不掉。
+        // 平台员工（merchantId 为 0）没有店铺身份，无法建商品——这是刻意的 fail closed，
+        // 否则会插入 merchant_id=0 的孤儿商品，后续商户后台永远看不到也清理不掉。
         Long merchantId = UserContextHolder.getMerchantId();
-        if (merchantId == null) {
+        if (merchantId == null || merchantId == 0L) {
             throw new IllegalArgumentException("商品必须归属于某个商户，平台员工无法直接创建商品");
         }
 

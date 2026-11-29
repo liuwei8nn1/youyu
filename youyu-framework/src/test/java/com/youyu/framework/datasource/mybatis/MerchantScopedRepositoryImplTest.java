@@ -27,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.fail;
  * 验证 {@link MerchantScopedRepositoryImpl} 的核心约定：
  * <ol>
  *     <li>商户员工的所有读写入口都被强制加上 {@code merchant_id = ?}</li>
- *     <li>平台员工（merchantId 为空）与顾客不受限制，可见全平台数据</li>
+ *     <li>平台员工（merchantId 为 0）与顾客不受限制，可见全平台数据</li>
  *     <li>遇到不支持字符串列名的 wrapper 直接抛异常，绝不静默放行（fail closed）</li>
  *     <li><b>无登录上下文且未声明平台身份时直接抛异常</b>（fail closed）；
  *         异步入口必须用 {@link MerchantContextHolder#runAsPlatform(Runnable)} 显式声明</li>

@@ -5,8 +5,11 @@ import com.youyu.user.api.dto.AddressDTO;
 import com.youyu.user.api.dto.CreateUserRequest;
 import com.youyu.user.api.dto.UserLoginInfo;
 import com.youyu.user.api.dto.UserProfileCreateRequest;
+import com.youyu.user.api.dto.UserSummaryVO;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 
 /**
  * 用户服务 Feign 客户端（服务间调用）
@@ -106,4 +109,18 @@ public interface UserFeignClient {
      */
     @PostMapping("/create")
     Result<Long> createUser(@RequestBody CreateUserRequest request);
+
+    /**
+     * 批量查询用户摘要（供其他服务列表页回填用户名 / 昵称 / 头像）。
+     * <p>
+     * <b>与「内部接口禁止列表查询」红线的关系</b>：这条红线的目的是防止无登录上下文时
+     * 跨商户枚举数据。本接口按<b>明确的身份ID集合</b>精确查询，且 {@code yy_user_profile}
+     * 不是商户作用域表（{@code BaseRepositoryImpl}），只返回最小字段，
+     * 不存在批量枚举或跨商户泄漏的可能。实现侧另有单次上限保护。
+     *
+     * @param ids 身份ID集合（{@code yy_user_identity.id}，即登录上下文的 sid），最多 200 个
+     * @return 命中的用户摘要，查不到的 id 直接缺席
+     */
+    @PostMapping("/summaries")
+    Result<List<UserSummaryVO>> findSummaries(@RequestBody List<Long> ids);
 }

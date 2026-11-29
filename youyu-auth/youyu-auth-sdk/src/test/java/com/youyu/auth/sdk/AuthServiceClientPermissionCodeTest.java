@@ -42,7 +42,8 @@ class AuthServiceClientPermissionCodeTest {
     }
 
     private static UserInfo staff() {
-        return UserInfo.builder().userId(1L).sid(1L).userType(UserType.STAFF.getValue()).build();
+        return UserInfo.builder().userId(1L).sid(1L).userType(UserType.STAFF.getValue())
+                .merchantId(UserInfo.PLATFORM_MERCHANT_ID).build();
     }
 
     private static UserInfo merchantStaff() {
@@ -154,12 +155,12 @@ class AuthServiceClientPermissionCodeTest {
         }
 
         @Test
-        @DisplayName("MERCHANT 只放行 merchantId 非空的员工，平台员工判否")
+        @DisplayName("MERCHANT 只放行 merchantId 为正整数的员工，平台员工判否")
         void merchantRequiresNonNullMerchantId() {
             AuthServiceClient client = clientWithPermissions();
 
             assertTrue(client.hasPermission(merchantStaff(), Permission.MERCHANT), "商户员工应放行");
-            assertFalse(client.hasPermission(staff(), Permission.MERCHANT), "平台员工（merchantId 为空）应判否");
+            assertFalse(client.hasPermission(staff(), Permission.MERCHANT), "平台员工（merchantId 为 0）应判否");
         }
 
         @Test

@@ -59,10 +59,10 @@ public class RoleApplicationService {
 
         // 先解析默认作用域，再做越权校验：商户不传 scope 时按商户角色处理，
         // 若默认成 PLATFORM 再校验会把正常请求误杀（也堵住了传 null 绕过校验建平台角色的口子）
-        Long merchantId = UserContextHolder.getMerchantId();
+        boolean merchantStaff = UserContextHolder.isMerchantScoped();
         Integer resolvedScope = scope != null ? scope
-                : (merchantId != null ? RoleScope.MERCHANT.getValue() : RoleScope.PLATFORM.getValue());
-        if (merchantId != null && RoleScope.PLATFORM.getValue().equals(resolvedScope)) {
+                : (merchantStaff ? RoleScope.MERCHANT.getValue() : RoleScope.PLATFORM.getValue());
+        if (merchantStaff && RoleScope.PLATFORM.getValue().equals(resolvedScope)) {
             throw new IllegalArgumentException("商户不能创建平台角色");
         }
 
@@ -113,13 +113,12 @@ public class RoleApplicationService {
      * 且只能是员工类型的角色。
      */
     public List<RoleVO> getAssignableRoles() {
-        Long merchantId = UserContextHolder.getMerchantId();
+        boolean merchantStaff = UserContextHolder.isMerchantScoped();
         return roleRepository.listAll().stream()
                 .filter(role -> Integer.valueOf(1).equals(role.getStatus()))
                 .filter(role -> Objects.equals(UserType.STAFF.getValue(), role.getUserType()))
-                .filter(role -> merchantId == null
-                        ? true
-                        : RoleScope.merchantAssignable().contains(role.getScope()))
+                .filter(role -> !merchantStaff
+                        || RoleScope.merchantAssignable().contains(role.getScope()))
                 .map(RoleConverter.INSTANCE::toVO)
                 .collect(Collectors.toList());
     }
@@ -134,7 +133,7 @@ public class RoleApplicationService {
         if (!Objects.equals(UserType.STAFF.getValue(), role.getUserType())) {
             throw new IllegalArgumentException("不能给员工分配非员工角色: " + role.getRoleCode());
         }
-        if (UserContextHolder.getMerchantId() != null
+        if (UserContextHolder.isMerchantScoped()
                 && !RoleScope.merchantAssignable().contains(role.getScope())) {
             throw new IllegalArgumentException("商户不能分配平台角色: " + role.getRoleCode());
         }
@@ -144,7 +143,7 @@ public class RoleApplicationService {
      * 当前调用者可见的角色范围
      */
     private boolean isVisibleToCurrentUser(Integer scope) {
-        if (UserContextHolder.getMerchantId() == null) {
+        if (!UserContextHolder.isMerchantScoped()) {
             return true;
         }
         return RoleScope.merchantAssignable().contains(scope);

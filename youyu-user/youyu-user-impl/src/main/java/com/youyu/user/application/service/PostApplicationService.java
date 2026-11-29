@@ -1,7 +1,13 @@
 package com.youyu.user.application.service;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
+import com.youyu.common.util.CollectionUtil;
+import com.youyu.framework.cache.sync.core.CacheCleanHandler;
+import com.youyu.framework.cache.sync.core.CacheSyncPublisher;
 import com.youyu.framework.context.UserContextHolder;
+import com.youyu.framework.support.EmbedFiller;
 import com.youyu.user.application.dto.CreatePostRequest;
 import com.youyu.user.application.dto.UpdatePostRequest;
 import com.youyu.user.domain.model.Merchant;
@@ -12,30 +18,52 @@ import com.youyu.user.domain.repository.PostRepository;
 import com.youyu.user.infrastructure.persistence.entity.PostDO;
 import com.youyu.user.interfaces.converter.PostConverter;
 import com.youyu.user.interfaces.vo.PostVO;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
+import java.util.concurrent.TimeUnit;
 
 /**
  * 岗位应用服务
  * <p>
  * 岗位归属由当前登录者决定：商户员工建的岗位挂在本商户下，平台员工建的岗位
  * {@code merchant_id} 为 null。编码唯一性只在同一商户内成立。
+ * <p>
+ * 全量岗位列表走 JVM 本地缓存，写操作后通过 Redis MQ 广播清理各实例缓存。
+ * 缓存 key 是 merchantId（0 表示平台），理由同 {@link DeptApplicationService}。
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
-public class PostApplicationService {
+public class PostApplicationService implements CacheCleanHandler {
+
+    /** 本地缓存：key=merchantId（0 表示平台），value=该视角下的全部岗位 */
+    private static final Cache<Long, List<Post>> CACHE = Caffeine.newBuilder()
+            .initialCapacity(8)
+            .maximumSize(1024)
+            .expireAfterAccess(1, TimeUnit.HOURS)
+            .build();
+
+    private static final String CACHE_TYPE = "user";
+    private static final String CACHE_SUB_TYPE = "post";
 
     private final PostRepository postRepository;
     private final EmployeeRepository employeeRepository;
     private final MerchantRepository merchantRepository;
+    private final ObjectProvider<CacheSyncPublisher> cacheSyncPublisherProvider;
+
+    public PostApplicationService(PostRepository postRepository,
+                                  EmployeeRepository employeeRepository,
+                                  MerchantRepository merchantRepository,
+                                  ObjectProvider<CacheSyncPublisher> cacheSyncPublisherProvider) {
+        this.postRepository = postRepository;
+        this.employeeRepository = employeeRepository;
+        this.merchantRepository = merchantRepository;
+        this.cacheSyncPublisherProvider = cacheSyncPublisherProvider;
+    }
 
     /**
      * 创建岗位
@@ -50,6 +78,7 @@ public class PostApplicationService {
         Post post = Post.create(UserContextHolder.getMerchantId(), code,
                 request.getPostName(), request.getSortOrder(), request.getRemark());
         Long postId = postRepository.save(post);
+        evictPostCache(post.getMerchantId());
 
         log.info("岗位创建成功，postId: {}, code: {}", postId, code);
         return postId;
@@ -65,6 +94,7 @@ public class PostApplicationService {
 
         post.updateInfo(request.getPostName(), request.getSortOrder(), request.getStatus(), request.getRemark());
         postRepository.update(post);
+        evictPostCache(post.getMerchantId());
 
         log.info("岗位更新成功，postId: {}", request.getId());
     }
@@ -75,13 +105,14 @@ public class PostApplicationService {
     @Transactional
     public void deletePost(Long postId) {
         // 先判存在再判引用，报错信息才准确
-        postRepository.findById(postId)
+        Post post = postRepository.findById(postId)
                 .orElseThrow(() -> new IllegalArgumentException("岗位不存在或不属于当前商户"));
         if (employeeRepository.existsByPostId(postId)) {
             throw new IllegalArgumentException("岗位已被员工引用，不能删除");
         }
 
         postRepository.removeById(postId);
+        evictPostCache(post.getMerchantId());
         log.info("岗位删除成功，postId: {}", postId);
     }
 
@@ -92,7 +123,7 @@ public class PostApplicationService {
      */
     public Page<PostVO> listPosts(Page<PostDO> page, String keyword, Integer status,
                                   Long merchantId, Boolean platformOnly) {
-        if (UserContextHolder.getMerchantId() != null) {
+        if (UserContextHolder.isMerchantScoped()) {
             merchantId = null;
             platformOnly = null;
         }
@@ -108,9 +139,57 @@ public class PostApplicationService {
      * 全部岗位（下拉用）
      */
     public List<PostVO> listAllPosts() {
-        List<PostVO> posts = PostConverter.INSTANCE.toVOList(postRepository.listAll());
+        List<PostVO> posts = PostConverter.INSTANCE.toVOList(listAllCached());
         fillMerchantNames(posts);
         return posts;
+    }
+
+    /**
+     * 按当前身份读穿缓存：商户员工只缓存本商户视角，平台缓存全量视角（0）。
+     */
+    private List<Post> listAllCached() {
+        long scope = scopeOf(UserContextHolder.getMerchantId());
+        return CACHE.get(scope, key -> postRepository.listAll());
+    }
+
+    /**
+     * 广播清理岗位缓存。平台视角（0）包含所有商户的岗位，任何商户变更都要同时清平台缓存。
+     */
+    private void evictPostCache(Long merchantId) {
+        long scope = scopeOf(merchantId);
+        CacheSyncPublisher publisher = cacheSyncPublisherProvider.getIfAvailable();
+        if (publisher == null) {
+            // 未启用缓存同步：只能清本机，其他实例靠 TTL 兜底
+            CACHE.invalidate(scope);
+            if (scope != 0L) {
+                CACHE.invalidate(0L);
+            }
+            return;
+        }
+        publisher.publishCacheClean(CACHE_TYPE, CACHE_SUB_TYPE, String.valueOf(scope));
+        if (scope != 0L) {
+            publisher.publishCacheClean(CACHE_TYPE, CACHE_SUB_TYPE, "0");
+        }
+    }
+
+    private static long scopeOf(Long merchantId) {
+        return merchantId == null ? 0L : merchantId;
+    }
+
+    @Override
+    public String supportType() {
+        return CACHE_TYPE;
+    }
+
+    @Override
+    public String supportSubType() {
+        return CACHE_SUB_TYPE;
+    }
+
+    @Override
+    public void cacheSync(String type, String subType, String cacheKey, Map<String, String> metadata) {
+        CACHE.invalidate(Long.valueOf(cacheKey));
+        log.debug("岗位缓存已清理: merchantId={}", cacheKey);
     }
 
     /**
@@ -120,25 +199,15 @@ public class PostApplicationService {
      * 没必要为此多查一次商户表。跨商户辨识才是这个字段的唯一用途。
      */
     private void fillMerchantNames(List<PostVO> posts) {
-        if (posts == null || posts.isEmpty()) {
+        Long merchantId = UserContextHolder.getMerchantId();
+        // 只有平台视角（merchantId=0）才有跨商户辨识需求；商户员工看到的岗位全属本商户
+        if (posts == null || posts.isEmpty() || merchantId == null || merchantId != 0L) {
             return;
         }
-        if (UserContextHolder.getMerchantId() != null) {
-            return;
-        }
-        List<Long> merchantIds = posts.stream()
-                .map(PostVO::getMerchantId)
-                .filter(Objects::nonNull)
-                .distinct()
-                .toList();
-        if (merchantIds.isEmpty()) {
-            return;
-        }
-        Map<Long, String> nameMap = new HashMap<>();
-        for (Merchant merchant : merchantRepository.findByIds(merchantIds)) {
-            nameMap.put(merchant.getId(), merchant.getMerchantName());
-        }
-        posts.forEach(post -> post.setMerchantName(nameMap.get(post.getMerchantId())));
+        EmbedFiller.fill(posts, PostVO::getMerchantId,
+                ids -> CollectionUtil.toHashMap(merchantRepository.findByIds(List.copyOf(ids)),
+                        Merchant::getId, Merchant::getMerchantName),
+                PostVO::setMerchantName);
     }
 
     /**

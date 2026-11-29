@@ -40,7 +40,7 @@ public class OperLog {
     /** 操作人名称快照 */
     private String operatorName;
 
-    /** 操作人所属商户ID（平台员工 / 顾客为 null） */
+    /** 操作人所属商户ID（平台员工为 0，顾客为 null） */
     private Long merchantId;
 
     /** 请求参数（脱敏后的序列化字符串） */

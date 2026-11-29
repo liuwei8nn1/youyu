@@ -74,7 +74,7 @@ public class CreateRoleRequest {
 ### 对应的枚举定义（framework 模块）
 
 `com.youyu.framework.context.UserType` 只区分「谁是用户」，**不区分「属于哪个组织」**：
-平台员工与商户员工都是 `STAFF`，归属差异由 `employee.merchant_id`（NULL = 平台员工）+ 角色表达。
+平台员工与商户员工都是 `STAFF`，归属差异由 `employee.merchant_id`（0 = 平台员工）+ 角色表达。
 
 ```java
 @Getter

@@ -10,6 +10,7 @@ import com.youyu.common.exception.PermissionException;
 import com.youyu.common.model.Result;
 import com.youyu.common.i18n.I18N;
 import com.youyu.framework.context.UserContextUtils;
+import com.youyu.framework.context.UserInfo;
 import com.youyu.framework.context.UserType;
 import jakarta.servlet.http.HttpServletRequest;
 import org.aspectj.lang.JoinPoint;
@@ -149,7 +150,7 @@ class PermissionCheckAspectTest {
     @Test
     @DisplayName("类级注解：方法没写 @Permission 时沿用类级权限码，有该码就放行")
     void classLevelAppliesWhenMethodHasNoAnnotation() {
-        loginAsStaff(1L, null);
+        loginAsStaff(1L, UserInfo.PLATFORM_MERCHANT_ID);
 
         assertDoesNotThrow(() -> check(ClassLevelController.class, "inheritedFromClass"));
     }
@@ -158,7 +159,7 @@ class PermissionCheckAspectTest {
     @DisplayName("类级注解不等于全类放行：缺该码就 403")
     void classLevelStillDeniesWhenCodeMissing() {
         granted = List.of("menu:create");
-        loginAsStaff(1L, null);
+        loginAsStaff(1L, UserInfo.PLATFORM_MERCHANT_ID);
 
         // SubController 的类级是 menu:view，当前身份只有 menu:create → 403
         assertThrows(PermissionException.class,
@@ -170,7 +171,7 @@ class PermissionCheckAspectTest {
     void methodLevelOverridesClassLevelAndDenies() {
         // 该身份有 role:view（类级要求）但没有 user:delete（方法级要求）→ 必须 403。
         // 若实现错误地「类级通过就放行」，这条会红。
-        loginAsStaff(1L, null);
+        loginAsStaff(1L, UserInfo.PLATFORM_MERCHANT_ID);
 
         assertThrows(PermissionException.class,
                 () -> check(ClassLevelController.class, "refinedByMethod"));
@@ -180,7 +181,7 @@ class PermissionCheckAspectTest {
     @DisplayName("方法级覆盖类级：方法要的码有授权就放行")
     void methodLevelOverridesClassLevelAndPasses() {
         granted = List.of("role:view", "user:delete");
-        loginAsStaff(1L, null);
+        loginAsStaff(1L, UserInfo.PLATFORM_MERCHANT_ID);
 
         assertDoesNotThrow(() -> check(ClassLevelController.class, "refinedByMethod"));
     }
@@ -227,7 +228,7 @@ class PermissionCheckAspectTest {
     @Test
     @DisplayName("没有类级注解的类，方法级独立生效")
     void methodOnlyControllerWorks() {
-        loginAsStaff(1L, null);
+        loginAsStaff(1L, UserInfo.PLATFORM_MERCHANT_ID);
 
         assertDoesNotThrow(() -> check(MethodOnlyController.class, "onlyMethodHasAnnotation"));
     }
@@ -238,7 +239,7 @@ class PermissionCheckAspectTest {
         // 该方法在基类上、自身无注解；SubController 类级是 menu:view，
         // 当前身份没有任何业务码 → 403。若类级没生效，会误判为「无注解」而放行
         granted = List.of();
-        loginAsStaff(1L, null);
+        loginAsStaff(1L, UserInfo.PLATFORM_MERCHANT_ID);
 
         assertThrows(PermissionException.class,
                 () -> check(SubController.class, "plainOnBaseClass"));
@@ -250,7 +251,7 @@ class PermissionCheckAspectTest {
         // declaredOnBaseClass 标了 role:view，当前身份无任何授权 → 403，
         // 说明方法级注解确实被读到了（否则会被当成「无注解」而放行）
         granted = List.of();
-        loginAsStaff(1L, null);
+        loginAsStaff(1L, UserInfo.PLATFORM_MERCHANT_ID);
 
         assertThrows(PermissionException.class,
                 () -> check(SubController.class, "declaredOnBaseClass"));
@@ -262,7 +263,7 @@ class PermissionCheckAspectTest {
         // 父类 overridable 标了 role:delete；子类 override 后没写注解。
         // 授权里只有 role:view → 必须 403。
         // 若解析不到父类那份注解，会被当成「无权限要求」而放行 —— fail open。
-        loginAsStaff(1L, null);
+        loginAsStaff(1L, UserInfo.PLATFORM_MERCHANT_ID);
 
         assertThrows(PermissionException.class,
                 () -> check(OverrideSub.class, "overridable"));
@@ -272,7 +273,7 @@ class PermissionCheckAspectTest {
     @DisplayName("子类 override 后拿到父类那份注解时，授权通过")
     void overridePassesWhenParentAnnotationGranted() {
         granted = List.of("role:delete");
-        loginAsStaff(1L, null);
+        loginAsStaff(1L, UserInfo.PLATFORM_MERCHANT_ID);
 
         assertDoesNotThrow(() -> check(OverrideSub.class, "overridable"));
     }

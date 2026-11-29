@@ -41,8 +41,8 @@ public class UserLoginInfo implements Serializable {
 
     /**
      * 所属商户ID
-     * <p>null 表示平台员工（可见全平台数据）；非 null 表示商户员工
-     * （数据操作被限制在本商户内）
+     * <p>0 表示平台员工（可见全平台数据）；正整数表示商户员工
+     * （数据操作被限制在本商户内）；null 表示无商户归属
      */
     private Long merchantId;
 

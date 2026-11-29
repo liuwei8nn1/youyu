@@ -13,8 +13,8 @@ import java.time.LocalDateTime;
  * <p>
  * 平台岗位与商户岗位统一存放于本表，用 {@link #merchantId} 区分：
  * <ul>
- *   <li>{@code merchantId == null} 平台岗位</li>
- *   <li>{@code merchantId != null} 商户自有岗位</li>
+ *   <li>{@code merchantId == 0} 平台岗位</li>
+ *   <li>{@code merchantId} 为正整数时是商户自有岗位</li>
  * </ul>
  * {@code postCode} 在同一 {@code merchantId} 内唯一。
  */
@@ -85,6 +85,6 @@ public class Post extends BaseDO implements Serializable {
      * 是否平台岗位
      */
     public boolean isPlatformPost() {
-        return merchantId == null;
+        return merchantId != null && merchantId == 0L;
     }
 }

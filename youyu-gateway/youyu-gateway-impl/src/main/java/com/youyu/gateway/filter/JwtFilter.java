@@ -162,7 +162,7 @@ public class JwtFilter implements GlobalFilter, Ordered {
 					setIfPresent(headers, UserContextUtils.USER_NAME_HEADER, userInfo.getUsername());
 					setIfPresent(headers, UserContextUtils.USER_ROLES_HEADER, userInfo.getRoles());
 					setIfPresent(headers, UserContextUtils.DEVICE_ID_HEADER, userInfo.getDeviceId());
-					// 商户维度：平台员工无 merchantId，天然不受商户数据边界约束
+					// 商户维度：平台员工 merchantId 为 0，顾客为 null，均不受商户数据边界约束
 					setIfPresent(headers, UserContextUtils.MERCHANT_ID_HEADER, userInfo.getMerchantId());
 					if (userInfo.isOwnerAccount()) {
 						headers.set(UserContextUtils.IS_OWNER_HEADER, Boolean.TRUE.toString());

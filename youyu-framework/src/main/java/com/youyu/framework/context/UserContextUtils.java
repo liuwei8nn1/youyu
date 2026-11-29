@@ -14,15 +14,15 @@ import org.jspecify.annotations.Nullable;
  * <p>
  * 网关需要在转发请求时添加以下请求头。
  * <b>注意：除 YY-User-Id 外，其余都是「值非 null 才写」，所以「header 缺失」= 「该字段为 null」</b>
- * （最典型的是 YY-Merchant-Id，顾客与平台员工都没有）：
+ * （最典型的是 YY-Merchant-Id，顾客没有，平台员工为 0）：
  * <ul>
  *   <li>YY-User-Id: 用户ID</li>
  *   <li>YY-User-Sid: 用户身份ID（yy_user_identity.id）</li>
  *   <li>YY-User-Name: 用户名</li>
  *   <li>YY-User-Type: 用户类型（customer/staff）</li>
  *   <li>YY-User-Roles: 角色列表（逗号分隔）</li>
- *   <li>YY-Merchant-Id: 所属商户ID。<b>平台员工与顾客没有这个 header</b>，
- *       解析结果为 null，语义是「不受商户数据边界约束」</li>
+ *   <li>YY-Merchant-Id: 所属商户ID。<b>平台员工为 0，顾客没有这个 header</b>，
+ *       平台员工解析为 0（不受商户数据边界约束），顾客为 null</li>
  *   <li>YY-Is-Owner: 是否商户主账号（true/false）</li>
  *   <li>YY-Device-Id: 设备ID</li>
  *   <li>YY-RootTrace-Id: 链路追踪ID</li>
@@ -63,7 +63,7 @@ public class UserContextUtils {
     public static final String USER_ROLES_HEADER = "YY-User-Roles";
     /** 设备ID请求头 */
     public static final String DEVICE_ID_HEADER = "YY-Device-Id";
-    /** 所属商户ID请求头（平台员工不传） */
+    /** 所属商户ID请求头（0=平台，顾客不传） */
     public static final String MERCHANT_ID_HEADER = "YY-Merchant-Id";
     /** 是否商户主账号请求头 */
     public static final String IS_OWNER_HEADER = "YY-Is-Owner";
@@ -99,7 +99,7 @@ public class UserContextUtils {
      * 就等于「这个字段是 null」。因此下面每个可选字段都必须用
      * {@link NumberUtil} 的<b>可空重载</b>解析：
      * <ul>
-     *   <li>{@code merchantId}：顾客与平台员工天然为 null（他们不属于任何商户），
+     *   <li>{@code merchantId}：顾客天然为 null（不属于任何商户）；平台员工为 0，
      *       网关不会写 {@code YY-Merchant-Id} → <b>这是最常缺失的一个</b></li>
      *   <li>{@code deviceId} / {@code sid} / {@code userType}：老 Token 或非登录态
      *       来源的调用都可能缺失</li>
@@ -133,7 +133,7 @@ public class UserContextUtils {
         Integer userType = NumberUtil.getInteger(request.getHeader(USER_TYPE_HEADER), null);
         String roles = request.getHeader(USER_ROLES_HEADER);
         Long deviceId = NumberUtil.getLong(request.getHeader(DEVICE_ID_HEADER), (Long) null);
-        // null = 平台员工 / 顾客（不受商户数据边界约束），见 UserInfo#isPlatformStaff
+        // null = 顾客（无商户归属）；0 = 平台员工，见 UserInfo#isPlatformStaff
         Long merchantId = NumberUtil.getLong(request.getHeader(MERCHANT_ID_HEADER), (Long) null);
         Boolean isOwner = Boolean.parseBoolean(request.getHeader(IS_OWNER_HEADER));
 

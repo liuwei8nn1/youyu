@@ -63,7 +63,7 @@ public class PostRepositoryImpl extends MerchantScopedRepositoryImpl<PostDO, Pos
                                Long merchantId, Boolean platformOnly) {
         SmartQueryWrapper<PostDO> wrapper = new SmartQueryWrapper<PostDO>();
         if (Boolean.TRUE.equals(platformOnly)) {
-            wrapper.isNull(MerchantScoped.MERCHANT_ID);
+            wrapper.eq(MerchantScoped.MERCHANT_ID, MerchantScoped.PLATFORM_MERCHANT_ID);
         } else if (merchantId != null) {
             wrapper.eq(MerchantScoped.MERCHANT_ID, merchantId);
         }

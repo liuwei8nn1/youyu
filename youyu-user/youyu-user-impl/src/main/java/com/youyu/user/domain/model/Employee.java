@@ -13,8 +13,8 @@ import java.time.LocalDateTime;
  * <p>
  * 平台员工与商户员工统一存放于本表，用 {@link #merchantId} 区分：
  * <ul>
- *   <li>{@code merchantId == null} 平台员工，可见全平台数据</li>
- *   <li>{@code merchantId != null} 商户员工，只能操作本商户数据</li>
+ *   <li>{@code merchantId == 0} 平台员工，可见全平台数据</li>
+ *   <li>{@code merchantId} 为正整数时是商户员工，只能操作本商户数据</li>
  * </ul>
  */
 @Getter
@@ -29,7 +29,7 @@ public class Employee extends BaseDO implements Serializable {
 
     /**
      * 所属商户ID
-     * <p>null 表示平台员工；非 null 表示该商户的员工
+     * <p>0 表示平台员工；正整数表示该商户的员工；null 表示无商户归属
      */
     private Long merchantId;
 
@@ -77,8 +77,8 @@ public class Employee extends BaseDO implements Serializable {
         if (username == null || username.trim().isEmpty()) {
             throw new IllegalArgumentException("用户名不能为空");
         }
-        // 主账号必然属于某个商户，否则"主账号"概念无意义
-        if (Boolean.TRUE.equals(owner) && merchantId == null) {
+        // 主账号必然属于某个商户，否则"主账号"概念无意义；平台员工(0)不是任何商户的主账号
+        if (Boolean.TRUE.equals(owner) && (merchantId == null || merchantId == 0L)) {
             throw new IllegalArgumentException("主账号必须归属于某个商户");
         }
 
@@ -108,14 +108,14 @@ public class Employee extends BaseDO implements Serializable {
      * 是否平台员工
      */
     public boolean isPlatformEmployee() {
-        return merchantId == null;
+        return merchantId != null && merchantId == 0L;
     }
 
     /**
      * 是否商户员工
      */
     public boolean isMerchantEmployee() {
-        return merchantId != null;
+        return merchantId != null && merchantId != 0L;
     }
 
     /**

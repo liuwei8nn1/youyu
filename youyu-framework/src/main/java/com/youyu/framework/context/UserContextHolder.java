@@ -75,7 +75,7 @@ public class UserContextHolder {
 
     /**
      * 获取当前用户所属商户ID
-     * @return 商户ID，平台员工或未登录时返回 null
+     * @return 商户ID；0 = 平台员工，正整数 = 商户员工，null = 顾客或未登录
      */
     @Nullable
     public static Long getMerchantId() {

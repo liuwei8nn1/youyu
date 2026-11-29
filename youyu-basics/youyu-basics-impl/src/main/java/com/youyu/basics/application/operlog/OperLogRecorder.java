@@ -65,7 +65,8 @@ public class OperLogRecorder {
         message.setOperatorId(userInfo.getSid());
         message.setOperatorType(userInfo.getUserType());
         message.setOperatorName(userInfo.getUsername());
-        if (userInfo.getMerchantId() != null) {
+        // 商户员工强制覆盖为本商户；平台员工（0）与顾客（null）保留调用方显式指定的值（代商户操作场景）
+        if (userInfo.getMerchantId() != null && userInfo.getMerchantId() != UserInfo.PLATFORM_MERCHANT_ID) {
             message.setMerchantId(userInfo.getMerchantId());
         }
 

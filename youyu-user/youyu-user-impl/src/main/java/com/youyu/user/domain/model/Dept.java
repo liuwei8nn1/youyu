@@ -15,8 +15,8 @@ import java.util.List;
  * <p>
  * 平台部门与商户部门统一存放于本表，用 {@link #merchantId} 区分：
  * <ul>
- *   <li>{@code merchantId == null} 平台部门</li>
- *   <li>{@code merchantId != null} 商户内部的部门，部门树在商户内自成体系</li>
+ *   <li>{@code merchantId == 0} 平台部门</li>
+ *   <li>{@code merchantId} 为正整数时是商户内部的部门，部门树在商户内自成体系</li>
  * </ul>
  */
 @Getter
@@ -86,7 +86,7 @@ public class Dept extends BaseDO implements Serializable {
      * 是否平台部门
      */
     public boolean isPlatformDept() {
-        return merchantId == null;
+        return merchantId != null && merchantId == 0L;
     }
 
     /**

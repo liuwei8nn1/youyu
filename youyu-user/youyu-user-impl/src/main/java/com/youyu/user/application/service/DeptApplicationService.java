@@ -1,29 +1,57 @@
 package com.youyu.user.application.service;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
+import com.youyu.framework.cache.sync.core.CacheCleanHandler;
+import com.youyu.framework.cache.sync.core.CacheSyncPublisher;
 import com.youyu.framework.context.UserContextHolder;
 import com.youyu.user.domain.model.Dept;
 import com.youyu.user.domain.repository.DeptRepository;
 import com.youyu.user.interfaces.converter.DeptConverter;
 import com.youyu.user.interfaces.vo.DeptVO;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 /**
  * 部门应用服务
+ * <p>
+ * 全量部门列表走 JVM 本地缓存，写操作后通过 Redis MQ 广播清理各实例缓存。
+ * <p>
+ * <b>缓存 key 是 merchantId</b>：{@code listAll()} 返回的是「当前身份可见的全部部门」，
+ * 商户员工只看到本商户，平台员工看到全量 —— 同一份缓存不能跨身份复用。
+ * 平台用 {@code 0} 占位（{@link UserContextHolder#getMerchantId()} 返回 null 表示平台）。
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
-public class DeptApplicationService {
+public class DeptApplicationService implements CacheCleanHandler {
+
+    /** 本地缓存：key=merchantId（0 表示平台），value=该视角下的全部部门 */
+    private static final Cache<Long, List<Dept>> CACHE = Caffeine.newBuilder()
+            .initialCapacity(8)
+            .maximumSize(1024)
+            .expireAfterAccess(1, TimeUnit.HOURS)
+            .build();
+
+    private static final String CACHE_TYPE = "user";
+    private static final String CACHE_SUB_TYPE = "dept";
 
     private final DeptRepository deptRepository;
+    private final ObjectProvider<CacheSyncPublisher> cacheSyncPublisherProvider;
+
+    public DeptApplicationService(DeptRepository deptRepository,
+                                  ObjectProvider<CacheSyncPublisher> cacheSyncPublisherProvider) {
+        this.deptRepository = deptRepository;
+        this.cacheSyncPublisherProvider = cacheSyncPublisherProvider;
+    }
 
     /**
      * 创建部门
@@ -50,7 +78,9 @@ public class DeptApplicationService {
         dept.setPhone(phone);
         dept.setEmail(email);
 
-        return deptRepository.save(dept);
+        Long deptId = deptRepository.save(dept);
+        evictDeptCache(dept.getMerchantId());
+        return deptId;
     }
 
     /**
@@ -64,6 +94,7 @@ public class DeptApplicationService {
 
         dept.updateInfo(deptName, deptCode, leader, phone, email, sortOrder, status);
         deptRepository.update(dept);
+        evictDeptCache(dept.getMerchantId());
     }
 
     /**
@@ -80,21 +111,71 @@ public class DeptApplicationService {
         }
 
         deptRepository.removeById(deptId);
+        evictDeptCache(dept.getMerchantId());
     }
 
     /**
      * 获取所有部门（树形结构）
      */
     public List<DeptVO> getDeptTree() {
-        List<Dept> allDepts = deptRepository.listAll();
-        return buildDeptVOTree(allDepts, 0L);
+        return buildDeptVOTree(listAllCached(), 0L);
     }
 
     /**
      * 获取所有部门（平铺列表）
      */
     public List<DeptVO> getAllDepts() {
-        return DeptConverter.INSTANCE.toVOList(deptRepository.listAll());
+        return DeptConverter.INSTANCE.toVOList(listAllCached());
+    }
+
+    /**
+     * 按当前身份读穿缓存：商户员工只缓存本商户视角，平台缓存全量视角（0）。
+     */
+    private List<Dept> listAllCached() {
+        long scope = scopeOf(UserContextHolder.getMerchantId());
+        return CACHE.get(scope, key -> deptRepository.listAll());
+    }
+
+    /**
+     * 广播清理部门缓存。
+     * <p>
+     * 平台视角（0）包含所有商户的部门，所以任何商户的变更都必须同时清平台缓存。
+     */
+    private void evictDeptCache(Long merchantId) {
+        long scope = scopeOf(merchantId);
+        CacheSyncPublisher publisher = cacheSyncPublisherProvider.getIfAvailable();
+        if (publisher == null) {
+            // 未启用缓存同步（如未配置 cache.sync.enabled）：只能清本机，其他实例靠 TTL 兜底
+            CACHE.invalidate(scope);
+            if (scope != 0L) {
+                CACHE.invalidate(0L);
+            }
+            return;
+        }
+        publisher.publishCacheClean(CACHE_TYPE, CACHE_SUB_TYPE, String.valueOf(scope));
+        if (scope != 0L) {
+            publisher.publishCacheClean(CACHE_TYPE, CACHE_SUB_TYPE, "0");
+        }
+    }
+
+    private static long scopeOf(Long merchantId) {
+        return merchantId == null ? 0L : merchantId;
+    }
+
+    @Override
+    public String supportType() {
+        return CACHE_TYPE;
+    }
+
+    @Override
+    public String supportSubType() {
+        return CACHE_SUB_TYPE;
+    }
+
+    @Override
+    public void cacheSync(String type, String subType, String cacheKey, Map<String, String> metadata) {
+        CACHE.invalidate(Long.valueOf(cacheKey));
+        log.debug("部门缓存已清理: merchantId={}", cacheKey);
     }
 
     private List<DeptVO> buildDeptVOTree(List<Dept> allDepts, Long parentId) {

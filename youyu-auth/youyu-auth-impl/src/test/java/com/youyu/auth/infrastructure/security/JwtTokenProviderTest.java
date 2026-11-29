@@ -21,8 +21,8 @@ public class JwtTokenProviderTest {
 				.userType(UserType.STAFF.getValue())
 				.roles("PLATFORM_ADMIN")
 				.deviceId(123456L)
-				// 平台员工：merchantId 为空，不受商户数据边界约束
-				.merchantId(null)
+				// 平台员工：merchantId 为 0，不受商户数据边界约束
+				.merchantId(UserInfo.PLATFORM_MERCHANT_ID)
 				.isOwner(false)
 				.build();
 		String accessToken = jwtTokenProvider.generateAccessToken(userInfo);
@@ -36,7 +36,9 @@ public class JwtTokenProviderTest {
 		Assert.assertEquals(userInfo.getUserType(), parsed.getUserType());
 		Assert.assertEquals("PLATFORM_ADMIN", parsed.getRoles());
 		Assert.assertEquals(userInfo.getDeviceId(), parsed.getDeviceId());
-		Assert.assertNull("平台员工不应带 merchantId", parsed.getMerchantId());
+		Assert.assertEquals(Long.valueOf(0L), parsed.getMerchantId());
+		Assert.assertTrue("平台员工 merchantId 应为 0 并识别为平台员工", parsed.isPlatformStaff());
+		Assert.assertFalse(parsed.isMerchantStaff());
 		Assert.assertFalse(parsed.isOwnerAccount());
 	}
 

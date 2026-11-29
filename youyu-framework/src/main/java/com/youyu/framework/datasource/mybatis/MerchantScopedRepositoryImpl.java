@@ -28,7 +28,11 @@ import com.youyu.framework.context.UserContextHolder;
  * 这是硬边界，不可配置。
  * <p>
  * <b>怎么做</b>：所有读写入口统一 append {@code merchant_id = ?} 条件。
- * 平台员工（{@code merchantId == null}）不受限制，可见全平台数据。
+ * 平台员工（{@code merchantId == 0}）不受限制，可见全平台数据。
+ * <p>
+ * <b>null 与 0 的区别</b>：{@link #PLATFORM_MERCHANT_ID} 表示平台身份；
+ * {@code null} 只表示「没有商户归属」（C 端顾客、无登录上下文的异步线程），
+ * 后者一律 fail closed，必须显式 {@code runAsPlatform} 才能跳过边界。
  * <p>
  * <b>为什么用继承而不是拦截器</b>：范围可控且编译期强制——只有明确继承本类的
  * Repository 才会被隔离；误用的代价是"查不到数据"（fail closed），
@@ -53,9 +57,12 @@ import com.youyu.framework.context.UserContextHolder;
 public abstract class MerchantScopedRepositoryImpl<T extends Bean<K> & MerchantScoped, D extends BaseDao<T>, K extends Serializable>
         extends BaseRepositoryImpl<T, D, K> {
 
+    /** 平台商户ID（平台自身是 0 号特殊商户） */
+    protected static final long PLATFORM_MERCHANT_ID = MerchantScoped.PLATFORM_MERCHANT_ID;
+
     /**
      * 当前请求的商户ID
-     * @return 商户ID；平台员工、顾客、未登录或异步线程无上下文时返回 null
+     * @return 商户ID；平台为 0；顾客、未登录或异步线程无上下文时为 null
      */
     @Nullable
     public static Long currentMerchantId() {
@@ -74,9 +81,8 @@ public abstract class MerchantScopedRepositoryImpl<T extends Bean<K> & MerchantS
      * <p>
      * 只有三种情况允许：
      * <ol>
-     *   <li>当前上下文有 {@code merchantId} —— 商户员工，正常限定，无需处理</li>
-     *   <li>已登录但 {@code merchantId} 为空 —— 平台员工（{@code employee.merchant_id IS NULL}）
-     *       或顾客，本身就该看全量</li>
+     *   <li>当前上下文有非 0 的 {@code merchantId} —— 商户员工，正常限定，无需处理</li>
+     *   <li>已登录且 {@code merchantId == 0} —— 平台员工，本就该看全量</li>
      *   <li>{@link MerchantContextHolder#isPlatformScope()} —— 异步入口用
      *       {@code runAsPlatform} 显式声明的平台级操作</li>
      * </ol>
@@ -85,7 +91,7 @@ public abstract class MerchantScopedRepositoryImpl<T extends Bean<K> & MerchantS
      * （MQ 消费线程、定时任务）静默获得全表可见性 —— 属于隐式越权，且没有任何日志痕迹。
      */
     private void assertScopeAllowed(@Nullable Long merchantId) {
-        if (merchantId != null) {
+        if (merchantId != null && merchantId != PLATFORM_MERCHANT_ID) {
             return;
         }
         if (UserContextHolder.isLogin()) {
@@ -124,7 +130,7 @@ public abstract class MerchantScopedRepositoryImpl<T extends Bean<K> & MerchantS
         }
         final Long merchantId = currentMerchantId();
         assertScopeAllowed(merchantId);
-        if (merchantId == null) {
+        if (merchantId == null || merchantId == PLATFORM_MERCHANT_ID) {
             return wrapper;
         }
         if (wrapper instanceof SmartQueryWrapper<T> smart) {
@@ -145,7 +151,9 @@ public abstract class MerchantScopedRepositoryImpl<T extends Bean<K> & MerchantS
         final Long merchantId = currentMerchantId();
         assertScopeAllowed(merchantId);
         SmartQueryWrapper<T> wrapper = new SmartQueryWrapper<>();
-        return merchantId == null ? wrapper : wrapper.eq(MerchantScoped.MERCHANT_ID, merchantId);
+        return merchantId == null || merchantId == PLATFORM_MERCHANT_ID
+                ? wrapper
+                : wrapper.eq(MerchantScoped.MERCHANT_ID, merchantId);
     }
 
     /**
@@ -161,14 +169,14 @@ public abstract class MerchantScopedRepositoryImpl<T extends Bean<K> & MerchantS
      * 写入前纠正商户归属
      * <p>商户员工：强制覆盖为当前商户，<b>忽略</b>业务传入的值，
      * 防止商户 A 的员工把数据创建到商户 B 名下。
-     * <p>平台员工：保留业务显式指定的值（如平台代建商户商品）。
+     * <p>平台员工（0）：保留业务显式指定的值（如平台代建商户商品）。
      */
     protected void fillMerchantId(T entity) {
         if (entity == null) {
             return;
         }
         final Long current = currentMerchantId();
-        if (current != null) {
+        if (current != null && current != PLATFORM_MERCHANT_ID) {
             entity.setMerchantId(current);
         }
     }

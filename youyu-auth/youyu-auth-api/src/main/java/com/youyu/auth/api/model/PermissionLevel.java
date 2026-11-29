@@ -44,8 +44,8 @@ public enum PermissionLevel implements ValueEnum<PermissionLevel, Integer> {
     STAFF(3, "员工专属", Set.of(UserType.STAFF)),
 
     /**
-     * 商户员工专属（仅 merchantId 非空的员工，商户后台入口用这个）
-     * <p>平台员工（merchantId == null）走 STAFF 即可
+     * 商户员工专属（仅 merchantId 为正整数的员工，商户后台入口用这个）
+     * <p>平台员工（merchantId == 0）走 STAFF 即可
      */
     MERCHANT(4, "商户员工专属", Set.of(UserType.STAFF));
 

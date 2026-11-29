@@ -91,7 +91,7 @@ class OrderApplicationServiceVisibilityTest {
         UserContextHolder.setUserInfo(UserInfo.builder()
                 .userId(1L)
                 .userType(UserType.STAFF.getValue())
-                .merchantId(null)
+                .merchantId(UserInfo.PLATFORM_MERCHANT_ID)
                 .build());
     }
 

@@ -61,9 +61,9 @@ import static com.youyu.framework.context.UserInfo.JWT_USERINFO;
  * - 如果配置了权限要求但 userInfo 为 null（未登录），返回 401
  * - 如果已登录但用户类型不满足要求，返回 403
  * - {@code MERCHANT} 与 {@code STAFF} 的用户类型集合都是 {@code Set.of(STAFF)}，
- *   但**并不等价**：{@code MERCHANT} 额外要求 {@code merchantId != null}
+ *   但**并不等价**：{@code MERCHANT} 额外要求 {@code merchantId} 是正整数
  *   （见 {@code PermissionLevel#isAllowed(UserInfo)}），因此网关层能区分
- *   平台员工（merchantId 为空）与商户员工。merchantId 来自 JWT claims，
+ *   平台员工（merchantId 为 0）与商户员工。merchantId 来自 JWT claims，
  *   由 {@code JwtFilter} 透传进 {@code UserInfo}。
  */
 @Component

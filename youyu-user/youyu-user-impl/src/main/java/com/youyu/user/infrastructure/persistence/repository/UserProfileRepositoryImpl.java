@@ -1,5 +1,6 @@
 package com.youyu.user.infrastructure.persistence.repository;
 
+import com.youyu.common.util.CollectionUtil;
 import com.youyu.framework.datasource.mybatis.*;
 import com.youyu.framework.security.encrypt.field.FieldCryptoService;
 import com.youyu.user.domain.query.UserQuery;
@@ -9,6 +10,9 @@ import com.youyu.user.infrastructure.persistence.entity.UserProfileDO;
 import com.youyu.user.infrastructure.persistence.mapper.UserProfileMapper;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Repository;
+
+import java.util.Collection;
+import java.util.List;
 
 @Repository
 public class UserProfileRepositoryImpl extends BaseRepositoryImpl<UserProfileDO, UserProfileMapper, Long> implements UserProfileRepository {
@@ -59,6 +63,16 @@ public class UserProfileRepositoryImpl extends BaseRepositoryImpl<UserProfileDO,
         UserProfileDO po = selectOne(new SmartQueryWrapper<UserProfileDO>()
                 .eq(UserProfileDO.EMAIL, email));
         return po == null ? null : convertToDomain(po);
+    }
+
+    @Override
+    public List<UserProfile> findByIdentityIds(Collection<Long> identityIds) {
+        if (identityIds == null || identityIds.isEmpty()) {
+            return List.of();
+        }
+        List<UserProfileDO> pos = selectList(new SmartQueryWrapper<UserProfileDO>()
+                .in(UserProfileDO.IDENTITY_ID, identityIds));
+        return CollectionUtil.toList(pos, this::convertToDomain);
     }
 
     @Override

@@ -69,7 +69,7 @@ public class OperLogMessage implements Serializable {
     /** 操作人名称快照（写时冗余，避免管理端逐行跨服务解析身份） */
     private String operatorName;
 
-    /** 操作人所属商户ID（平台员工 / 顾客为 null） */
+    /** 操作人所属商户ID（平台员工为 0，顾客为 null） */
     private Long merchantId;
 
     /** 请求参数（序列化后的字符串，建议用 {@code OperLogParams#of(Object)} 生成） */

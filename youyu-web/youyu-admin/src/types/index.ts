@@ -109,7 +109,7 @@ export interface Role {
  */
 export interface Department {
   id: number
-  merchantId?: number | null
+  merchantId?: number // 0 表示平台
   parentId: number
   deptName: string
   deptCode?: string
@@ -127,7 +127,7 @@ export interface Department {
 export interface Employee {
   id: number
   identityId?: number | null
-  merchantId?: number | null
+  merchantId?: number // 0 表示平台
   owner: boolean
   username: string
   phone?: string
@@ -143,7 +143,7 @@ export interface Employee {
  */
 export interface Post {
   id: number
-  merchantId?: number | null
+  merchantId?: number // 0 表示平台
   /** 所属商户名称（平台岗位为空） */
   merchantName?: string
   postCode: string

@@ -106,8 +106,8 @@ public class OperLogPublisher {
             message.setOperatorName(userInfo.getUsername());
         }
         // 商户归属以当前上下文为准：商户员工的日志不允许写到别的商户名下；
-        // 平台员工（上下文 merchantId 为空）保留调用方显式指定的值（代商户操作场景）
-        if (userInfo.getMerchantId() != null) {
+        // 平台员工（merchantId 为 0）与顾客（null）保留调用方显式指定的值（代商户操作场景）
+        if (userInfo.getMerchantId() != null && userInfo.getMerchantId() != UserInfo.PLATFORM_MERCHANT_ID) {
             message.setMerchantId(userInfo.getMerchantId());
         }
 

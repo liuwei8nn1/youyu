@@ -24,8 +24,8 @@ import lombok.*;
  * </ol>
  * 需要构造请用 {@link #builder()}。
  * <p>
- * {@code merchantId} 语义：{@code null} = 平台员工 / 顾客（不受商户边界约束），
- * 非 null = 该商户员工。
+ * {@code merchantId} 语义：{@code 0} = 平台员工（不受商户边界约束），
+ * 正整数 = 该商户员工，{@code null} = 无商户归属（C 端顾客、系统线程）。
  */
 @Getter
 @Builder
@@ -55,6 +55,8 @@ public class UserInfo implements Serializable {
     public static final String JWT_TOKEN_TYPE = "tokenType";
     /** 记住登录标记（仅 refresh token）：true=持久登录，false=会话级登录 */
     public static final String JWT_REMEMBER = "remember";
+    /** 平台商户ID（平台自身是 0 号特殊商户） */
+    public static final long PLATFORM_MERCHANT_ID = 0L;
 
     /**
      * 用户身份ID (session identity, yy_user_identity.id)
@@ -77,8 +79,9 @@ public class UserInfo implements Serializable {
 
     /**
      * 所属商户ID
-     * <p>null 表示平台员工（不受商户数据边界约束，可见全平台数据）
-     * <p>非 null 表示该商户的员工，B 端数据查询必须限定在此商户内
+     * <p>{@code 0} 表示平台员工（不受商户数据边界约束，可见全平台数据）
+     * <p>正整数表示该商户的员工，B 端数据查询必须限定在此商户内
+     * <p>{@code null} 表示没有商户归属（C 端顾客、无登录上下文的系统线程）
      */
     private final Long merchantId;
 
@@ -129,11 +132,16 @@ public class UserInfo implements Serializable {
     }
 
     public boolean isPlatformStaff() {
-        return isStaff() && merchantId == null;
+        return isStaff() && isPlatformMerchant();
     }
 
     public boolean isMerchantStaff() {
-        return isStaff() && merchantId != null;
+        return isStaff() && merchantId != null && merchantId != PLATFORM_MERCHANT_ID;
+    }
+
+    /** 是否属于平台（0 号商户） */
+    public boolean isPlatformMerchant() {
+        return merchantId != null && merchantId == PLATFORM_MERCHANT_ID;
     }
 
     private boolean isStaff() {
