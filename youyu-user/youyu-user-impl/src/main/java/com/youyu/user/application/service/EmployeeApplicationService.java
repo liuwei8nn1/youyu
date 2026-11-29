@@ -88,6 +88,7 @@ public class EmployeeApplicationService {
             throw new IllegalArgumentException("邮箱已被注册: " + request.getEmail());
         }
         assertPostExists(request.getPostId());
+        assertDeptExists(request.getDeptId());
 
         // 2. 先落员工，拿到自增主键作为 userId
         // 商户归属由当前登录者决定，MerchantScopedRepositoryImpl.save() 会强制覆盖，防请求体伪造
@@ -149,6 +150,7 @@ public class EmployeeApplicationService {
         }
 
         assertPostExists(request.getPostId());
+        assertDeptExists(request.getDeptId());
         employee.setDeptId(request.getDeptId());
         employee.setPostId(request.getPostId());
 
@@ -324,6 +326,17 @@ public class EmployeeApplicationService {
         }
         postRepository.findById(postId)
                 .orElseThrow(() -> new IllegalArgumentException("岗位不存在或不属于当前商户"));
+    }
+
+    /**
+     * 部门必须存在且属于当前商户；不校验会把跨商户 / 不存在的 deptId 写进员工档案
+     */
+    private void assertDeptExists(Long deptId) {
+        if (deptId == null) {
+            return;
+        }
+        deptRepository.findById(deptId)
+                .orElseThrow(() -> new IllegalArgumentException("部门不存在或不属于当前商户"));
     }
 
     /**

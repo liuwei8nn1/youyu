@@ -67,6 +67,11 @@ public interface EmployeeRepository {
     boolean existsByPostId(Long postId);
 
     /**
+     * 检查部门下是否还有员工（删除部门前的守卫）
+     */
+    boolean existsByDeptId(Long deptId);
+
+    /**
      * 分页查询员工列表
      */
     Page<Employee> listPage(Page<EmployeeDO> page, String keyword, Long deptId, Long postId, Integer status);

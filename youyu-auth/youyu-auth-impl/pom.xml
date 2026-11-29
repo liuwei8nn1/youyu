@@ -24,6 +24,12 @@
 			<groupId>com.youyu</groupId>
 			<artifactId>youyu-auth-api</artifactId>
 		</dependency>
+
+		<!-- Basics SDK：角色/菜单等高危授权的操作审计（OperLogPublisher） -->
+		<dependency>
+			<groupId>com.youyu</groupId>
+			<artifactId>youyu-basics-sdk</artifactId>
+		</dependency>
 		
 		<!-- Spring Boot Web -->
 		<dependency>

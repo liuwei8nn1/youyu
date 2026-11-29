@@ -5,6 +5,7 @@ import com.youyu.auth.api.dto.CreateUserIdentityRequest;
 import com.youyu.auth.api.dto.CreateUserIdentityResponse;
 import com.youyu.auth.application.service.UserIdentityApplicationService;
 import com.youyu.common.model.Result;
+import com.youyu.common.validator.PasswordPolicy;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -58,8 +59,10 @@ public class AuthIdentityInternalController implements UserIdentityFeignClient {
         if (request.getUsername() == null || request.getUsername().trim().isEmpty()) {
             return Result.error("用户名不能为空");
         }
-        if (request.getPassword() == null || request.getPassword().length() < 6) {
-            return Result.error("密码长度不能少于6位");
+        try {
+            PasswordPolicy.validate(request.getPassword());
+        } catch (RuntimeException e) {
+            return Result.error(e.getMessage());
         }
 
         return Result.success(userIdentityApplicationService.createUserIdentity(request));

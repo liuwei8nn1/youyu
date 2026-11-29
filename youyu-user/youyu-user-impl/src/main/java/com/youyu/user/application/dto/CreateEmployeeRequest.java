@@ -3,6 +3,7 @@ package com.youyu.user.application.dto;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
+import com.youyu.common.validator.PasswordPolicy;
 import lombok.Data;
 
 /**
@@ -31,7 +32,7 @@ public class CreateEmployeeRequest implements Form {
     public void validate() {
         I18N.assertTrue(username != null && !username.isBlank(), "用户名不能为空");
         I18N.assertTrue(password != null && !password.isBlank(), "密码不能为空");
-        I18N.assertTrue(password != null && password.length() >= 6, "密码长度不能少于6位");
+        PasswordPolicy.validate(password);
         if (phone != null && !phone.isBlank()) {
             I18N.assertTrue(phone.matches("^1[3-9]\\d{9}$"), "手机号格式错误");
         }

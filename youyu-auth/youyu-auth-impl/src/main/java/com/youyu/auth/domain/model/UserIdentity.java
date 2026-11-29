@@ -1,6 +1,7 @@
 package com.youyu.auth.domain.model;
 
 import com.youyu.common.util.PasswordUtil;
+import com.youyu.common.validator.PasswordPolicy;
 import com.youyu.framework.context.UserType;
 import com.youyu.framework.datasource.mybatis.BaseDO;
 import lombok.Getter;
@@ -154,9 +155,7 @@ public class UserIdentity extends BaseDO implements Serializable {
         }
 
         // 2. 验证新密码
-        if (newRawPassword == null || newRawPassword.length() < 6) {
-            throw new IllegalArgumentException("新密码长度不能少于6位");
-        }
+        PasswordPolicy.validate(newRawPassword);
 
         // 3. 加密并更新
 	    this.password = encryptPassword(newRawPassword);

@@ -2,11 +2,15 @@ package com.youyu.user.application.service;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import com.youyu.basics.api.operlog.dto.OperLogMessage;
+import com.youyu.basics.sdk.operlog.OperLogParams;
+import com.youyu.basics.sdk.operlog.OperLogPublisher;
 import com.youyu.framework.cache.sync.core.CacheCleanHandler;
 import com.youyu.framework.cache.sync.core.CacheSyncPublisher;
 import com.youyu.framework.context.UserContextHolder;
 import com.youyu.user.domain.model.Dept;
 import com.youyu.user.domain.repository.DeptRepository;
+import com.youyu.user.domain.repository.EmployeeRepository;
 import com.youyu.user.interfaces.converter.DeptConverter;
 import com.youyu.user.interfaces.vo.DeptVO;
 import lombok.extern.slf4j.Slf4j;
@@ -45,12 +49,18 @@ public class DeptApplicationService implements CacheCleanHandler {
     private static final String CACHE_SUB_TYPE = "dept";
 
     private final DeptRepository deptRepository;
+    private final EmployeeRepository employeeRepository;
     private final ObjectProvider<CacheSyncPublisher> cacheSyncPublisherProvider;
+    private final OperLogPublisher operLogPublisher;
 
     public DeptApplicationService(DeptRepository deptRepository,
-                                  ObjectProvider<CacheSyncPublisher> cacheSyncPublisherProvider) {
+                                  EmployeeRepository employeeRepository,
+                                  ObjectProvider<CacheSyncPublisher> cacheSyncPublisherProvider,
+                                  OperLogPublisher operLogPublisher) {
         this.deptRepository = deptRepository;
+        this.employeeRepository = employeeRepository;
         this.cacheSyncPublisherProvider = cacheSyncPublisherProvider;
+        this.operLogPublisher = operLogPublisher;
     }
 
     /**
@@ -80,6 +90,8 @@ public class DeptApplicationService implements CacheCleanHandler {
 
         Long deptId = deptRepository.save(dept);
         evictDeptCache(dept.getMerchantId());
+        publishAudit("创建部门", Map.of("deptId", deptId,
+                "deptName", deptName == null ? "" : deptName));
         return deptId;
     }
 
@@ -95,6 +107,8 @@ public class DeptApplicationService implements CacheCleanHandler {
         dept.updateInfo(deptName, deptCode, leader, phone, email, sortOrder, status);
         deptRepository.update(dept);
         evictDeptCache(dept.getMerchantId());
+        publishAudit("更新部门", Map.of("deptId", deptId,
+                "deptName", deptName == null ? "" : deptName));
     }
 
     /**
@@ -110,8 +124,15 @@ public class DeptApplicationService implements CacheCleanHandler {
             throw new IllegalStateException("部门下存在子部门，无法删除");
         }
 
+        // 检查是否还有员工挂在该部门下，否则会留下 dept_id 指向空部门的孤儿档案
+        if (employeeRepository.existsByDeptId(deptId)) {
+            throw new IllegalStateException("部门下存在员工，无法删除");
+        }
+
         deptRepository.removeById(deptId);
         evictDeptCache(dept.getMerchantId());
+        publishAudit("删除部门", Map.of("deptId", deptId,
+                "deptName", dept.getDeptName() == null ? "" : dept.getDeptName()));
     }
 
     /**
@@ -160,6 +181,14 @@ public class DeptApplicationService implements CacheCleanHandler {
 
     private static long scopeOf(Long merchantId) {
         return merchantId == null ? 0L : merchantId;
+    }
+
+    private void publishAudit(String operation, Object params) {
+        operLogPublisher.publish(OperLogMessage.builder()
+                .module("user")
+                .operation(operation)
+                .params(OperLogParams.of(params))
+                .build());
     }
 
     @Override

@@ -99,6 +99,11 @@ public class EmployeeRepositoryImpl extends MerchantScopedRepositoryImpl<Employe
     }
 
     @Override
+    public boolean existsByDeptId(Long deptId) {
+        return count(new SmartQueryWrapper<EmployeeDO>().eq(EmployeeDO.DEPT_ID, deptId)) > 0;
+    }
+
+    @Override
     public Page<Employee> listPage(Page<EmployeeDO> page, String keyword, Long deptId, Long postId, Integer status) {
         log.debug("查询员工列表 - page: {}, size: {}, keyword: {}, deptId: {}, postId: {}, status: {}",
                 page.getCurrent(), page.getSize(), keyword, deptId, postId, status);

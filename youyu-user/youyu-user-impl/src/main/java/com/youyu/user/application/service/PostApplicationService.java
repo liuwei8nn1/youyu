@@ -3,6 +3,9 @@ package com.youyu.user.application.service;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import com.youyu.basics.api.operlog.dto.OperLogMessage;
+import com.youyu.basics.sdk.operlog.OperLogParams;
+import com.youyu.basics.sdk.operlog.OperLogPublisher;
 import com.youyu.common.util.CollectionUtil;
 import com.youyu.framework.cache.sync.core.CacheCleanHandler;
 import com.youyu.framework.cache.sync.core.CacheSyncPublisher;
@@ -54,15 +57,18 @@ public class PostApplicationService implements CacheCleanHandler {
     private final EmployeeRepository employeeRepository;
     private final MerchantRepository merchantRepository;
     private final ObjectProvider<CacheSyncPublisher> cacheSyncPublisherProvider;
+    private final OperLogPublisher operLogPublisher;
 
     public PostApplicationService(PostRepository postRepository,
                                   EmployeeRepository employeeRepository,
                                   MerchantRepository merchantRepository,
-                                  ObjectProvider<CacheSyncPublisher> cacheSyncPublisherProvider) {
+                                  ObjectProvider<CacheSyncPublisher> cacheSyncPublisherProvider,
+                                  OperLogPublisher operLogPublisher) {
         this.postRepository = postRepository;
         this.employeeRepository = employeeRepository;
         this.merchantRepository = merchantRepository;
         this.cacheSyncPublisherProvider = cacheSyncPublisherProvider;
+        this.operLogPublisher = operLogPublisher;
     }
 
     /**
@@ -79,6 +85,7 @@ public class PostApplicationService implements CacheCleanHandler {
                 request.getPostName(), request.getSortOrder(), request.getRemark());
         Long postId = postRepository.save(post);
         evictPostCache(post.getMerchantId());
+        publishAudit("创建岗位", Map.of("postId", postId, "postCode", code));
 
         log.info("岗位创建成功，postId: {}, code: {}", postId, code);
         return postId;
@@ -95,6 +102,7 @@ public class PostApplicationService implements CacheCleanHandler {
         post.updateInfo(request.getPostName(), request.getSortOrder(), request.getStatus(), request.getRemark());
         postRepository.update(post);
         evictPostCache(post.getMerchantId());
+        publishAudit("更新岗位", Map.of("postId", request.getId(), "postCode", post.getPostCode()));
 
         log.info("岗位更新成功，postId: {}", request.getId());
     }
@@ -113,6 +121,7 @@ public class PostApplicationService implements CacheCleanHandler {
 
         postRepository.removeById(postId);
         evictPostCache(post.getMerchantId());
+        publishAudit("删除岗位", Map.of("postId", postId, "postCode", post.getPostCode()));
         log.info("岗位删除成功，postId: {}", postId);
     }
 
@@ -174,6 +183,14 @@ public class PostApplicationService implements CacheCleanHandler {
 
     private static long scopeOf(Long merchantId) {
         return merchantId == null ? 0L : merchantId;
+    }
+
+    private void publishAudit(String operation, Object params) {
+        operLogPublisher.publish(OperLogMessage.builder()
+                .module("user")
+                .operation(operation)
+                .params(OperLogParams.of(params))
+                .build());
     }
 
     @Override

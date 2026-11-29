@@ -7,6 +7,7 @@ import com.youyu.auth.domain.repository.RoleRepository;
 import com.youyu.auth.domain.repository.UserIdentityRepository;
 import com.youyu.auth.domain.repository.UserRoleRepository;
 import com.youyu.framework.cache.sync.core.CacheSyncPublisher;
+import com.youyu.framework.context.UserContextHolder;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Lazy;
@@ -59,6 +60,7 @@ public class UserRoleApplicationService {
     public void replaceRoles(Long userIdentityId, List<Long> roleIds) {
         UserIdentity identity = getIdentity(userIdentityId);
         assertStaffIdentity(identity);
+        assertNotSelf(identity);
 
         List<Long> targetRoleIds = roleIds == null ? Collections.emptyList()
                 : roleIds.stream().filter(Objects::nonNull).distinct().collect(Collectors.toList());
@@ -115,6 +117,7 @@ public class UserRoleApplicationService {
 
         UserIdentity identity = getIdentity(userIdentityId);
         assertStaffIdentity(identity);
+        assertNotSelf(identity);
         userRoleRepository.save(UserRole.create(
                 userIdentityId, identity.getUserId(), identity.getUserType(), roleId));
 
@@ -215,6 +218,22 @@ public class UserRoleApplicationService {
     private void assertStaffIdentity(UserIdentity identity) {
         if (!identity.isStaff()) {
             throw new IllegalArgumentException("只能给员工身份分配角色: " + identity.getId());
+        }
+    }
+
+    /**
+     * 禁止修改自己的角色：授权是「管理他人」的动作，自己改自己等于绕过权限子集校验。
+     * 服务间 / 系统调用（无登录上下文）不受限制。
+     */
+    private void assertNotSelf(UserIdentity identity) {
+        Long currentUserId = UserContextHolder.getUserId();
+        if (currentUserId == null) {
+            return;
+        }
+        Integer currentUserType = UserContextHolder.getUserInfo().getUserType();
+        if (Objects.equals(currentUserId, identity.getUserId())
+                && Objects.equals(currentUserType, identity.getUserType())) {
+            throw new IllegalArgumentException("不能修改自己的角色");
         }
     }
 

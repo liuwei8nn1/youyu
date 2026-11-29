@@ -5,6 +5,7 @@ import com.youyu.auth.domain.model.UserIdentity;
 import com.youyu.auth.domain.repository.UserDeviceRepository;
 import com.youyu.auth.domain.repository.UserIdentityRepository;
 import com.youyu.auth.infrastructure.persistence.redis.AuthRedisService;
+import com.youyu.common.validator.PasswordPolicy;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -82,9 +83,7 @@ public class AdminUserService {
      */
     @Transactional
     public void resetPassword(Long identityId, String newPassword) {
-        if (newPassword == null || newPassword.length() < 6) {
-            throw new IllegalArgumentException("新密码长度不能少于6位");
-        }
+        PasswordPolicy.validate(newPassword);
         UserIdentity identity = getIdentity(identityId);
         identity.changePassword(UserIdentity.encryptPassword(newPassword));
         userIdentityRepository.update(identity);

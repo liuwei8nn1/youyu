@@ -10,6 +10,9 @@ import com.youyu.auth.domain.repository.RoleMenuRepository;
 import com.youyu.auth.domain.repository.UserRoleRepository;
 import com.youyu.auth.interfaces.converter.MenuConverter;
 import com.youyu.auth.interfaces.vo.MenuVO;
+import com.youyu.basics.api.operlog.dto.OperLogMessage;
+import com.youyu.basics.sdk.operlog.OperLogParams;
+import com.youyu.basics.sdk.operlog.OperLogPublisher;
 import com.youyu.common.util.CollectionUtil;
 import com.youyu.framework.cache.sync.core.CacheSyncPublisher;
 import com.youyu.framework.context.UserType;
@@ -43,6 +46,8 @@ public class MenuApplicationService {
     private RoleMenuRepository roleMenuRepository;
     @Resource
     private UserRoleRepository userRoleRepository;
+    @Resource
+    private OperLogPublisher operLogPublisher;
     // @Lazy 断环：本服务被 AuthPermissionInternalController（进程内 AuthFeignClient）反向依赖，
     // 而切面初始化链 PermissionCheckAspect → AuthServiceClient → 该 Controller 会回指本服务；
     // 若此处即时注入 CacheSyncPublisher，创建链会经 AOP 初始化回到本服务，构成循环依赖
@@ -81,6 +86,8 @@ public class MenuApplicationService {
         // 菜单树是本地缓存，新增后必须失效，否则最长 10 分钟看不到新菜单
         menuTreeCache.invalidateAll();
         publishPermissionCacheCleanAll();
+        publishAudit("创建菜单", Map.of("menuId", menuId,
+                "permissionCode", permissionCode == null ? "" : permissionCode));
         return menuId;
     }
 
@@ -116,6 +123,8 @@ public class MenuApplicationService {
         menuTreeCache.invalidateAll();
         // 菜单变更影响所有用户，全量清理各业务服务权限缓存
         publishPermissionCacheCleanAll();
+        publishAudit("更新菜单", Map.of("menuId", menuId,
+                "permissionCode", permissionCode == null ? "" : permissionCode));
     }
 
     @Transactional
@@ -131,6 +140,7 @@ public class MenuApplicationService {
 
         menuTreeCache.invalidateAll();
         publishPermissionCacheCleanAll();
+        publishAudit("删除菜单", Map.of("menuId", menuId));
     }
 
     public List<MenuVO> getAllMenus() {
@@ -260,6 +270,14 @@ public class MenuApplicationService {
 
     private void publishPermissionCacheCleanAll() {
         cacheSyncPublisher.publishCacheClean("auth", "permission", "");
+    }
+
+    private void publishAudit(String operation, Object params) {
+        operLogPublisher.publish(OperLogMessage.builder()
+                .module("auth")
+                .operation(operation)
+                .params(OperLogParams.of(params))
+                .build());
     }
 
     private List<Menu> filterMenuTree(List<Menu> menuTree, Set<Long> menuIdSet) {

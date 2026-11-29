@@ -26,8 +26,6 @@ public class RegisterRequest implements Form {
         if (username.length() < 3 || username.length() > 50) {
             throw new ValidateException("用户名长度必须在3-50个字符之间");
         }
-        if (password.length() < 6) {
-            throw new ValidateException("密码长度不能少于6位");
-        }
+        PasswordPolicy.validate(password);
     }
 }

@@ -2,6 +2,7 @@ package com.youyu.auth.application.dto;
 
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
+import com.youyu.common.validator.PasswordPolicy;
 import com.youyu.common.validator.ValidateException;
 import lombok.Data;
 
@@ -27,8 +28,6 @@ public class ChangePasswordRequest implements Form {
         if (newPassword == null || newPassword.isEmpty()) {
             throw new ValidateException("新密码不能为空");
         }
-        if (newPassword.length() < 6) {
-            throw new ValidateException("新密码长度不能少于6位");
-        }
+        PasswordPolicy.validate(newPassword);
     }
 }
