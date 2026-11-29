@@ -3,6 +3,7 @@ package com.youyu.user.interfaces.controller.internal;
 import com.youyu.common.constant.BaseI18nKey;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.model.Result;
+import com.youyu.user.api.client.UserFeignClient;
 import com.youyu.user.api.dto.AddressDTO;
 import com.youyu.user.api.dto.CreateUserRequest;
 import com.youyu.user.api.dto.UserLoginInfo;
@@ -56,7 +57,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/internal/user")
 @RequiredArgsConstructor
-public class UserInternalController {
+public class UserInternalController implements UserFeignClient {
 
     private final UserQueryApplicationService userQueryApplicationService;
     private final UserProfileApplicationService userProfileApplicationService;

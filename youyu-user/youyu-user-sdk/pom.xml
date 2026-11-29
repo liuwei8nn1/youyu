@@ -10,27 +10,13 @@
 	<artifactId>youyu-user-sdk</artifactId>
 	<packaging>jar</packaging>
 	<name>youyu-user-sdk</name>
-	<description>User Service SDK - Convenient Client with Cache Support</description>
+	<description>User Service SDK</description>
 
 	<dependencies>
 		<!-- YouYu User API -->
 		<dependency>
 			<groupId>com.youyu</groupId>
 			<artifactId>youyu-user-api</artifactId>
-		</dependency>
-		
-		<!-- Spring Boot Starter (for Redis support) -->
-		<dependency>
-			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-data-redis</artifactId>
-			<optional>true</optional>
-		</dependency>
-		
-		<!-- Lombok -->
-		<dependency>
-			<groupId>org.projectlombok</groupId>
-			<artifactId>lombok</artifactId>
-			<optional>true</optional>
 		</dependency>
 	</dependencies>
 

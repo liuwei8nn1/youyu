@@ -127,6 +127,19 @@ import com.youyu.basics.api.file.dto.*;
 生成密文用 `ConfigPropertyEncryptor` 的 `main`，详见 `docs/框架组件/配置中心加密.md`。
 密钥不一致时服务**启动即失败**（fail-closed），这是设计而非 bug。
 
+### 11. 内部接口：Controller 实现 api 的契约接口
+
+`*-impl` 的内部 Controller 必须 `implements` api 模块里的契约接口，不要手写同签名映射。
+两种形态：
+
+- 默认：`implements XxxFeignClient`
+- 契约需多传输方式复用 / 服务端不感知服务名时：拆 `XxxServiceApi`（纯契约），
+  `XxxFeignClient extends XxxServiceApi`，Controller `implements XxxServiceApi`
+
+好处：签名、参数注解、返回值由编译期对齐，防止「接口改了实现没改」的 400/404；
+IDE 一键跳到实现。放在 `interfaces/controller/internal/`，类名 `XxxInternalController`。
+详见 `docs/规范/开发规范.md`「内部接口」。
+
 ## 文档索引
 
 | 找什么 | 去哪 |
