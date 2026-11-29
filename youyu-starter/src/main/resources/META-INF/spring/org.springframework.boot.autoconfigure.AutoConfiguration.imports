@@ -51,3 +51,5 @@ com.youyu.starter.autoconfigure.mq.MqCompensationAutoConfiguration
 com.youyu.starter.autoconfigure.mq.DlqAutoConfiguration
 # 导出能力自动配置
 com.youyu.starter.autoconfigure.export.ExportAutoConfiguration
+# 动态线程池自动配置（按配置注册 Bean + Nacos 变更调参）
+com.youyu.starter.autoconfigure.threadpool.DynamicThreadPoolAutoConfiguration
