@@ -21,7 +21,7 @@ import com.youyu.common.i18n.I18N;
 import com.youyu.common.util.CollectionUtil;
 import com.youyu.common.util.StringUtil;
 import com.youyu.framework.cache.redis.RedisUtil;
-import com.youyu.framework.context.UserInfo;
+import com.youyu.common.context.UserInfo;
 import com.youyu.user.api.dto.UserLoginInfo;
 import io.jsonwebtoken.Claims;
 import jakarta.annotation.Resource;

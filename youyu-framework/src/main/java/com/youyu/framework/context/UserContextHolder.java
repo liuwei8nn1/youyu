@@ -2,6 +2,7 @@ package com.youyu.framework.context;
 
 import java.util.function.Consumer;
 
+import com.youyu.common.context.UserInfo;
 import com.youyu.common.exception.DomainException;
 import org.apache.commons.lang3.tuple.Pair;
 import org.jspecify.annotations.NonNull;

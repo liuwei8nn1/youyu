@@ -3,7 +3,7 @@ package com.youyu.user.application.service;
 import java.util.Optional;
 
 import com.youyu.framework.context.MerchantContextHolder;
-import com.youyu.framework.context.UserType;
+import com.youyu.common.context.UserType;
 import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.user.api.dto.AddressDTO;
 import com.youyu.user.api.dto.UserLoginInfo;

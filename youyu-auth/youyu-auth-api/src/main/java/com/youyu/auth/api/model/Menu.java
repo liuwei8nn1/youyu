@@ -30,28 +30,29 @@ import java.lang.annotation.*;
 @Documented
 public @interface Menu {
 
-	String DEFAULT_SUFFIX = "\0";
-
 	/**
 	 * 菜单名称
 	 */
 	String name();
 
 	/**
-	 * 菜单参数。例如：<code "1", " "1", "type", "1"} </code>
-	 * 注意：* 表示任意非null, "" 表示null, 其他表示精确匹配
+	 * 菜单参数。例如：<code>{"id", "*"}, {"type", "1"}</code>
+	 * <p>成对出现 {@code {参数名, 期望值}}：
+	 * <ul>
+	 *   <li>{@code "*"} 表示任意非空值</li>
+	 *   <li>{@code ""} 表示空值（参数缺失也算空）</li>
+	 *   <li>其他表示精确匹配</li>
+	 * </ul>
 	 */
 	String[] args() default {};
 
 	/**
-	 * 权限码后缀
-	 * <pre>
-	 * 存在多个menu，且没有配置suffix，则从第二个开始默认使用数组下标标识，固定通过 “-”分隔
-	 *
-	 * 数据库 permission_code 字段写入 -$suffix 区别
-	 * </pre>
+	 * 权限码后缀。仅在 {@link #value()} 为空时生效：
+	 * 最终权限码 = {@code @Permission.value() + "-" + suffix}。
+	 * <p>默认空串表示<b>不加后缀</b>，直接用 {@code @Permission.value()}；
+	 * 不需要（也不存在）其他哨兵值。
 	 */
-	String suffix() default DEFAULT_SUFFIX;
+	String suffix() default "";
 
 	/**
 	 * 权限码

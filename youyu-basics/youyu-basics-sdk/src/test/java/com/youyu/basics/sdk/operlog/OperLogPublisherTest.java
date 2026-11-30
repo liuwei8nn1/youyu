@@ -5,7 +5,7 @@ import com.youyu.basics.api.operlog.OperLogServiceApi;
 import com.youyu.basics.api.operlog.dto.OperLogMessage;
 import com.youyu.common.model.Result;
 import com.youyu.framework.context.UserContextHolder;
-import com.youyu.framework.context.UserInfo;
+import com.youyu.common.context.UserInfo;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

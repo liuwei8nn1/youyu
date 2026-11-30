@@ -21,12 +21,15 @@ import java.util.*;
  * Menu 内部规则:
  * <ul>
  *   <li>Menu 有 value: 直接使用该 value 作为权限码</li>
- *   <li>Menu 没有 value: 使用 @Permission 的 value + suffix 拼接</li>
+ *   <li>Menu 没有 value: 使用 {@code @Permission} 的 value + {@code "-"} + suffix；
+ *       suffix 为空（默认）时<b>不拼</b>，直接返回 value</li>
  *   <li>args 匹配(从 HttpServletRequest 获取参数):</li>
  *   <li>- { "id", "*" } - request.getParameter("id") 有任意非空值</li>
- *   <li>- { "id", "" } - request.getParameter("id") 为空或 null</li>
+ *   <li>- { "id", "" } - request.getParameter("id") 为空或 null（<b>参数缺失也算空</b>）</li>
  *   <li>- { "type", "1" } - request.getParameter("type") 等于 "1"</li>
  * </ul>
+ * 注意 {@code {"id", ""}} 的语义是「id 为空时命中」，因此它<b>不能</b>用来表达
+ * 「id 必须有值」，也构造不出「所有 menu 都不匹配」的场景 —— 要用 {@code "*"} 或精确值。
  * <p>
  * 注意: 权限相关参数应放在 URL query string 或 form data 中,不要放在 @RequestBody 的 JSON 里
  */
@@ -107,8 +110,8 @@ public class PermissionCodeResolver {
 
         // 3. 如果 Menu 没有 value，使用 baseCode + suffix
         String suffix = menu.suffix();
-        if (suffix == null || suffix.isBlank() || Menu.DEFAULT_SUFFIX.equals(suffix)) {
-            // 没有配置 suffix（含显式写空串），直接使用 baseCode
+        if (suffix == null || suffix.isBlank()) {
+            // 没有配置 suffix（默认空串），直接使用 baseCode
             return baseCode;
         }
 

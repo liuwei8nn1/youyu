@@ -1,7 +1,7 @@
 package com.youyu.auth.infrastructure.persistence.entity;
 
 import com.baomidou.mybatisplus.annotation.TableName;
-import com.youyu.framework.context.UserType;
+import com.youyu.common.context.UserType;
 import com.youyu.framework.datasource.mybatis.LogicDeleteBaseDO;
 import lombok.Data;
 import lombok.EqualsAndHashCode;

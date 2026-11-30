@@ -2,6 +2,8 @@ package com.youyu.framework.context;
 
 import java.util.function.Supplier;
 
+import com.youyu.common.context.UserInfo;
+
 /**
  * 平台商户作用域上下文
  * <p>

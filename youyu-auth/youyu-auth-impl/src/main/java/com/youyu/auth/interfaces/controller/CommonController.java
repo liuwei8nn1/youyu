@@ -9,7 +9,7 @@ import com.youyu.auth.api.model.Permission;
 import com.youyu.common.enums.EnableStatus;
 import com.youyu.common.enums.RoleScope;
 import com.youyu.common.model.Result;
-import com.youyu.framework.context.UserType;
+import com.youyu.common.context.UserType;
 import com.youyu.framework.context.web.resolver.ProxyRequest;
 import com.youyu.framework.model.EnumOption;
 import com.youyu.framework.model.EnumRegistry;

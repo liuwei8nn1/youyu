@@ -1,7 +1,7 @@
 package com.youyu.framework.context.web.util;
 
 import com.youyu.common.util.ClientIpResolver;
-import com.youyu.framework.context.UserInfo;
+import com.youyu.common.context.UserInfo;
 import com.youyu.framework.context.UserContextUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import org.jspecify.annotations.NonNull;

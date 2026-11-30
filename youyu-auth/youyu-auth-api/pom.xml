@@ -25,14 +25,20 @@
 			<artifactId>youyu-common</artifactId>
 		</dependency>
 		
-		<!-- Base -->
-		<dependency>
-			<groupId>com.youyu</groupId>
-			<artifactId>youyu-framework</artifactId>
-		</dependency>
 		<dependency>
 			<groupId>org.apache.commons</groupId>
 			<artifactId>commons-lang3</artifactId>
+		</dependency>
+
+		<!--
+			PermissionCodeResolver 从 request.getParameter 读取分流参数，
+			所以本模块天然需要 Servlet API。
+			servlet-api 用 provided：运行期由各服务的容器提供，不会传递出去。
+		-->
+		<dependency>
+			<groupId>jakarta.servlet</groupId>
+			<artifactId>jakarta.servlet-api</artifactId>
+			<scope>provided</scope>
 		</dependency>
 		<!-- Lombok -->
 		<dependency>

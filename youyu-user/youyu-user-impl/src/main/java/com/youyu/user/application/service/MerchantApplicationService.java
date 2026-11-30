@@ -3,7 +3,7 @@ package com.youyu.user.application.service;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.youyu.common.exception.PermissionException;
 import com.youyu.framework.context.UserContextHolder;
-import com.youyu.framework.context.UserInfo;
+import com.youyu.common.context.UserInfo;
 import com.youyu.user.application.dto.CreateMerchantRequest;
 import com.youyu.user.application.dto.UpdateMerchantRequest;
 import com.youyu.user.domain.model.Merchant;

@@ -20,7 +20,7 @@
 - **Java 25**：低版本无法编译
 - **全量编译**：必须从根目录执行 `mvn clean install -DskipTests`
 - **服务间调用**：通过 Feign + SDK，禁止直接依赖其他服务的 impl 模块
-- **API 模块纯净**：`*-api` 只能依赖 youyu-common
+- **API 模块纯净**：`*-api` 只能依赖 youyu-common。跨服务共享的数据契约（`UserInfo` / `UserType` 等）放 common 的 `com.youyu.common.context`，不放 framework；唯一例外是 `auth-api` 为 `PermissionCodeResolver` 声明 `jakarta.servlet-api`（provided，不传递）
 - **循环依赖**：严禁模块间循环依赖
 - **Lombok + MapStruct**：不要手动修改 annotationProcessorPaths 顺序
 - **无历史包袱**：个人项目、尚未上线。不需要考虑存量数据/存量环境兼容/历史数据表的修改ddl。不写兼容性分支、不写“旧版本曾经…”式叙述、不在 SQL 里附存量升级脚本；发现问题直接改到当前最优形态，文档只描述现状

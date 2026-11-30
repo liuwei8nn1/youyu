@@ -17,7 +17,7 @@ import com.youyu.basics.sdk.operlog.OperLogPublisher;
 import com.youyu.common.enums.RoleScope;
 import com.youyu.framework.cache.sync.core.CacheSyncPublisher;
 import com.youyu.framework.context.UserContextHolder;
-import com.youyu.framework.context.UserType;
+import com.youyu.common.context.UserType;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Lazy;

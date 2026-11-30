@@ -1,6 +1,6 @@
 package com.youyu.gateway.filter;
 
-import com.youyu.framework.context.UserInfo;
+import com.youyu.common.context.UserInfo;
 import com.youyu.gateway.util.WebUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cloud.gateway.filter.ratelimit.KeyResolver;
@@ -8,7 +8,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
-import static com.youyu.framework.context.UserInfo.JWT_USERINFO;
+import static com.youyu.common.context.UserInfo.JWT_USERINFO;
 
 
 /**

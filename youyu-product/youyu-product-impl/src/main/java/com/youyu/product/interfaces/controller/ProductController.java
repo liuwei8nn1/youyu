@@ -4,8 +4,8 @@ import java.math.BigDecimal;
 import java.util.Locale;
 
 import com.youyu.auth.api.model.Permission;
-import com.youyu.framework.context.UserType;
-import com.youyu.framework.context.UserInfo;
+import com.youyu.common.context.UserType;
+import com.youyu.common.context.UserInfo;
 import com.youyu.framework.context.web.resolver.ProxyRequest;
 import com.youyu.common.model.Result;
 import com.youyu.product.api.dto.ProductDetailDTO;

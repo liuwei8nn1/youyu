@@ -4,7 +4,7 @@ import java.io.Serial;
 import java.io.Serializable;
 
 import com.baomidou.mybatisplus.annotation.TableName;
-import com.youyu.framework.context.UserType;
+import com.youyu.common.context.UserType;
 import com.youyu.framework.datasource.mybatis.BaseDO;
 import lombok.Data;
 

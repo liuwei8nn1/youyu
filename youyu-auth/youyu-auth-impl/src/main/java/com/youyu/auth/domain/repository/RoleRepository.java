@@ -6,7 +6,7 @@ import java.util.Optional;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.youyu.auth.domain.model.Role;
 import com.youyu.auth.infrastructure.persistence.entity.RoleDO;
-import com.youyu.framework.context.UserType;
+import com.youyu.common.context.UserType;
 
 /**
  * 角色仓储接口

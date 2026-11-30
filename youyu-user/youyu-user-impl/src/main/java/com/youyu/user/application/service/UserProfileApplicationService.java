@@ -7,7 +7,7 @@ import com.youyu.basics.api.file.dto.FileUrlVO;
 import com.youyu.common.exception.DomainException;
 import com.youyu.common.model.Result;
 import com.youyu.framework.cache.redis.RedisUtil;
-import com.youyu.framework.context.UserType;
+import com.youyu.common.context.UserType;
 import com.youyu.user.api.dto.UserProfileCreateRequest;
 import com.youyu.user.domain.model.UserProfile;
 import com.youyu.user.domain.model.Address;

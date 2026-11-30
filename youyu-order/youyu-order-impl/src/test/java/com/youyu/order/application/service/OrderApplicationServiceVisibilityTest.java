@@ -2,8 +2,8 @@ package com.youyu.order.application.service;
 
 import com.youyu.common.exception.DomainException;
 import com.youyu.framework.context.UserContextHolder;
-import com.youyu.framework.context.UserInfo;
-import com.youyu.framework.context.UserType;
+import com.youyu.common.context.UserInfo;
+import com.youyu.common.context.UserType;
 import com.youyu.order.domain.model.Order;
 import com.youyu.order.domain.repository.OrderRepository;
 import com.youyu.order.domain.service.OrderDomainService;

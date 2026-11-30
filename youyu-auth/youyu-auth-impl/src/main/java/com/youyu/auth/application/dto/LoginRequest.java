@@ -4,7 +4,7 @@ import com.youyu.auth.constant.AuthI18nKey;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
 import com.youyu.common.i18n.I18N;
-import com.youyu.framework.context.UserType;
+import com.youyu.common.context.UserType;
 import lombok.Data;
 
 /**

@@ -7,6 +7,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import com.alibaba.fastjson2.JSONObject;
 import com.youyu.common.constant.ApiHeaderConstants;
 import com.youyu.common.util.SensitiveDataUtil;
+import com.youyu.common.context.UserInfo;
 import com.youyu.framework.context.*;
 import com.youyu.framework.context.web.util.*;
 import com.youyu.framework.logging.rest.Logs;

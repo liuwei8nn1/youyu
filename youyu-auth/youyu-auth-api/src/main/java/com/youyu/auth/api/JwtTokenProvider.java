@@ -4,7 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 import javax.crypto.SecretKey;
 
-import com.youyu.framework.context.UserInfo;
+import com.youyu.common.context.UserInfo;
 import io.jsonwebtoken.*;
 import io.jsonwebtoken.security.Keys;
 import lombok.Getter;

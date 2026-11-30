@@ -1,6 +1,6 @@
 package com.youyu.user.application.service;
 
-import com.youyu.framework.context.UserType;
+import com.youyu.common.context.UserType;
 import com.youyu.user.api.dto.CreateUserRequest;
 import com.youyu.user.domain.model.Customer;
 import com.youyu.user.domain.model.UserProfile;

@@ -4,7 +4,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.youyu.auth.api.model.Menu;
 import com.youyu.auth.api.model.Permission;
 import com.youyu.common.model.Result;
-import com.youyu.framework.context.UserType;
+import com.youyu.common.context.UserType;
 import com.youyu.framework.context.web.resolver.ProxyRequest;
 import com.youyu.framework.export.annotation.Export;
 import com.youyu.framework.export.interceptor.ExportContextHolder;

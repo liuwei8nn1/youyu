@@ -3,8 +3,8 @@ package com.youyu.auth.api.model;
 import java.util.Set;
 
 import com.youyu.common.enums.ValueEnum;
-import com.youyu.framework.context.UserInfo;
-import com.youyu.framework.context.UserType;
+import com.youyu.common.context.UserInfo;
+import com.youyu.common.context.UserType;
 import jakarta.annotation.Nullable;
 import lombok.Getter;
 

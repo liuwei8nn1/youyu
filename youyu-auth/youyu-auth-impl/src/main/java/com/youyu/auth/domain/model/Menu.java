@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.youyu.auth.api.model.MenuType;
-import com.youyu.framework.context.UserType;
+import com.youyu.common.context.UserType;
 import com.youyu.framework.datasource.mybatis.BaseDO;
 import lombok.*;
 import lombok.experimental.Accessors;

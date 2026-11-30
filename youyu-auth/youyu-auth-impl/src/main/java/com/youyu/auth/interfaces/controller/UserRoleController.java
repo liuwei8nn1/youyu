@@ -3,7 +3,7 @@ package com.youyu.auth.interfaces.controller;
 import com.youyu.auth.api.model.Permission;
 import com.youyu.auth.application.service.UserRoleApplicationService;
 import com.youyu.common.model.Result;
-import com.youyu.framework.context.UserType;
+import com.youyu.common.context.UserType;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.GetMapping;

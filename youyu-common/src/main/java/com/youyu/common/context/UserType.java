@@ -1,6 +1,5 @@
-package com.youyu.framework.context;
+package com.youyu.common.context;
 
-import com.baomidou.mybatisplus.annotation.EnumValue;
 import com.youyu.common.enums.ValueEnum;
 import lombok.Getter;
 
@@ -19,6 +18,8 @@ import lombok.Getter;
  * <ul>
  *   <li>新增用户类型时，需要在数据库 {@code yy_sys_role} 表的 {@code user_type} 字段同步添加</li>
  *   <li>菜单权限通过 {@code target_user_type} 字段控制可见范围</li>
+ *   <li>实体里持久化的是 {@code Integer}（{@code user_type} 列），不是枚举，所以本枚举
+ *       不需要 {@code @EnumValue}，也不依赖 MyBatis-Plus</li>
  * </ul>
  */
 @Getter
@@ -46,7 +47,6 @@ public enum UserType implements ValueEnum<UserType, Integer> {
      */
     STAFF("staff", "员工");
 
-    @EnumValue
     private final Integer value;
     private final String code;
     private final String description;

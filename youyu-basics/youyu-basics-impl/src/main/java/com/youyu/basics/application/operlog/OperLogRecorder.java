@@ -3,7 +3,7 @@ package com.youyu.basics.application.operlog;
 import com.alibaba.fastjson2.JSON;
 import com.youyu.basics.api.operlog.dto.OperLogMessage;
 import com.youyu.framework.context.UserContextHolder;
-import com.youyu.framework.context.UserInfo;
+import com.youyu.common.context.UserInfo;
 import com.youyu.framework.context.web.util.RequestContextUtil;
 import com.youyu.framework.context.web.util.TraceIdGenerator;
 import jakarta.servlet.http.HttpServletRequest;

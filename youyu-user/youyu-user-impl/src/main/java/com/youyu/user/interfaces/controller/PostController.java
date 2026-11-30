@@ -3,7 +3,7 @@ package com.youyu.user.interfaces.controller;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.youyu.auth.api.model.Permission;
 import com.youyu.common.model.Result;
-import com.youyu.framework.context.UserType;
+import com.youyu.common.context.UserType;
 import com.youyu.framework.context.web.resolver.ProxyRequest;
 import com.youyu.user.application.dto.CreatePostRequest;
 import com.youyu.user.application.dto.UpdatePostRequest;

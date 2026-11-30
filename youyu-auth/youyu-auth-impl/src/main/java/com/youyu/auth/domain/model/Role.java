@@ -24,7 +24,7 @@ public class Role extends BaseDO {
 
     /**
      * 用户类型: 0-UNKNOWN, 1-CUSTOMER, 2-ENTERPRISE, 3-PLATFORM
-     * @see com.youyu.common.enums.UserType
+     * @see com.youyu.common.context.UserType
      */
     private Integer userType;
 

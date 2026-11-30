@@ -25,12 +25,6 @@ xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/x
 		<artifactId>youyu-common</artifactId>
 		</dependency>
 		
-		<!-- Base -->
-		<dependency>
-			<groupId>com.youyu</groupId>
-			<artifactId>youyu-framework</artifactId>
-	</dependency>
-	
 	<!-- Lombok -->
 	<dependency>
 		<groupId>org.projectlombok</groupId>

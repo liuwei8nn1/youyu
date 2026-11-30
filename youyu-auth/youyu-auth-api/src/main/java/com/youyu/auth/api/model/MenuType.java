@@ -1,7 +1,7 @@
 package com.youyu.auth.api.model;
 
 import com.youyu.common.enums.ValueEnum;
-import com.youyu.framework.context.UserType;
+import com.youyu.common.context.UserType;
 import lombok.Getter;
 
 /**

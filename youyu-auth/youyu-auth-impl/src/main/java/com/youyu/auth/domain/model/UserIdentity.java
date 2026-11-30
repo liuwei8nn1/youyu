@@ -2,7 +2,7 @@ package com.youyu.auth.domain.model;
 
 import com.youyu.common.util.PasswordUtil;
 import com.youyu.common.validator.PasswordPolicy;
-import com.youyu.framework.context.UserType;
+import com.youyu.common.context.UserType;
 import com.youyu.framework.datasource.mybatis.BaseDO;
 import lombok.Getter;
 

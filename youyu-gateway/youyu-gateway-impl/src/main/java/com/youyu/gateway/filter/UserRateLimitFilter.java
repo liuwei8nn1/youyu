@@ -3,7 +3,7 @@ package com.youyu.gateway.filter;
 import com.alibaba.csp.sentinel.Entry;
 import com.alibaba.csp.sentinel.SphU;
 import com.alibaba.csp.sentinel.slots.block.BlockException;
-import com.youyu.framework.context.UserInfo;
+import com.youyu.common.context.UserInfo;
 import com.youyu.gateway.util.WebUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
-import static com.youyu.framework.context.UserInfo.JWT_USERINFO;
+import static com.youyu.common.context.UserInfo.JWT_USERINFO;
 
 /**
  * 用户维度限流过滤器 (基于 Sentinel 热点参数限流)

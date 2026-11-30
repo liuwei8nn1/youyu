@@ -2,7 +2,7 @@ package com.youyu.user.interfaces.controller;
 
 import com.youyu.auth.api.model.Permission;
 import com.youyu.common.model.Result;
-import com.youyu.framework.context.UserType;
+import com.youyu.common.context.UserType;
 import com.youyu.user.application.dto.CreateDeptRequest;
 import com.youyu.user.application.dto.UpdateDeptRequest;
 import com.youyu.user.application.service.DeptApplicationService;

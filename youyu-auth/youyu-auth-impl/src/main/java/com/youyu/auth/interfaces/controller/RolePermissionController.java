@@ -13,7 +13,7 @@ import com.youyu.auth.application.service.RoleApplicationService;
 import com.youyu.auth.interfaces.vo.MenuVO;
 import com.youyu.auth.interfaces.vo.RoleVO;
 import com.youyu.common.model.Result;
-import com.youyu.framework.context.UserType;
+import com.youyu.common.context.UserType;
 import com.youyu.framework.context.web.resolver.ProxyRequest;
 import jakarta.annotation.Resource;
 import jakarta.validation.Valid;

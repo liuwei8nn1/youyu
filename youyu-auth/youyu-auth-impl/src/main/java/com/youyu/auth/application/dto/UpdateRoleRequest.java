@@ -3,7 +3,7 @@ package com.youyu.auth.application.dto;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
 import com.youyu.common.validator.ValidateException;
-import com.youyu.framework.context.UserType;
+import com.youyu.common.context.UserType;
 import lombok.Data;
 
 @Data

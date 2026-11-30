@@ -59,7 +59,7 @@ public interface MenuRepository {
     /**
      * 根据目标用户类型查询菜单
      * @param targetUserType 目标用户类型值
-     * @see com.youyu.common.enums.UserType
+     * @see com.youyu.common.context.UserType
      */
     List<Menu> findByTargetUserType(Integer targetUserType);
 

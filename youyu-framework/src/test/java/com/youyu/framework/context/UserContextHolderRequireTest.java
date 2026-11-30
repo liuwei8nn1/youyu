@@ -1,5 +1,6 @@
 package com.youyu.framework.context;
 
+import com.youyu.common.context.UserInfo;
 import com.youyu.common.exception.DomainException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;

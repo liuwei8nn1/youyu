@@ -4,7 +4,7 @@ import com.youyu.auth.api.model.PermissionLevel;
 import com.youyu.common.util.StringUtil;
 import com.youyu.common.constant.BaseI18nKey;
 import com.youyu.common.i18n.I18N;
-import com.youyu.framework.context.UserInfo;
+import com.youyu.common.context.UserInfo;
 import com.youyu.common.model.Result;
 import tools.jackson.core.JacksonException;
 import com.youyu.common.util.JacksonJsonUtil;
@@ -26,7 +26,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-import static com.youyu.framework.context.UserInfo.JWT_USERINFO;
+import static com.youyu.common.context.UserInfo.JWT_USERINFO;
 
 /**
  * 权限检查过滤器（路由过滤器）

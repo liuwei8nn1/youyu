@@ -2,7 +2,7 @@ package com.youyu.auth.api.model;
 
 import java.lang.annotation.*;
 
-import com.youyu.framework.context.UserType;
+import com.youyu.common.context.UserType;
 
 /**
  * 需要权限的注解

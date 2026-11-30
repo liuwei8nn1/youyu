@@ -1,5 +1,6 @@
 package com.youyu.framework.context;
 
+import com.youyu.common.context.UserInfo;
 import com.youyu.common.util.NumberUtil;
 import com.youyu.common.util.StringUtil;
 import com.youyu.framework.context.web.util.TraceIdGenerator;

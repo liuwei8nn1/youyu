@@ -14,7 +14,7 @@ import com.youyu.framework.antishake.annotation.CacheType;
 import com.youyu.framework.antishake.exception.AntiShakeException;
 import com.youyu.framework.cache.redis.RedisKeys;
 import com.youyu.framework.context.UserContextHolder;
-import com.youyu.framework.context.UserInfo;
+import com.youyu.common.context.UserInfo;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.codec.digest.DigestUtils;
 import org.aspectj.lang.ProceedingJoinPoint;

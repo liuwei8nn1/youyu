@@ -1,4 +1,4 @@
-package com.youyu.framework.context;
+package com.youyu.common.context;
 
 import java.io.Serial;
 import java.io.Serializable;
@@ -23,6 +23,10 @@ import lombok.*;
  *       天然不该存在于这个位置</li>
  * </ol>
  * 需要构造请用 {@link #builder()}。
+ * <p>
+ * 放在 {@code youyu-common} 而不是 {@code youyu-framework}：它是纯数据契约，
+ * 不依赖 Web / 数据库 / MQ，却要被 {@code *-api}（Feign 契约、权限注解）和
+ * 网关共用 —— 放在 framework 会让每个引用 api 的服务都传递依赖整个技术栈。
  * <p>
  * {@code merchantId} 语义：{@code 0} = 平台员工（不受商户边界约束），
  * 正整数 = 该商户员工，{@code null} = 无商户归属（C 端顾客、系统线程）。
@@ -73,7 +77,7 @@ public class UserInfo implements Serializable {
 
     /**
      * 用户类型
-     * @see com.youyu.framework.context.UserType
+     * @see UserType
      */
     private final Integer userType;
 

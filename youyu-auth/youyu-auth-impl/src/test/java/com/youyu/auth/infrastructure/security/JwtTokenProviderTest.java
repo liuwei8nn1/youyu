@@ -1,8 +1,8 @@
 package com.youyu.auth.infrastructure.security;
 
 import com.youyu.auth.api.JwtTokenProvider;
-import com.youyu.framework.context.UserInfo;
-import com.youyu.framework.context.UserType;
+import com.youyu.common.context.UserInfo;
+import com.youyu.common.context.UserType;
 import org.junit.Assert;
 import org.junit.Test;
 

@@ -2,7 +2,7 @@ package com.youyu.auth.api.model;
 
 import java.lang.annotation.Annotation;
 
-import com.youyu.framework.context.UserType;
+import com.youyu.common.context.UserType;
 import org.junit.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.web.context.request.RequestContextHolder;
@@ -214,7 +214,7 @@ public class PermissionCodeResolverTest {
             @Override
             public String[] args() { return args; }
             @Override
-            public String suffix() { return suffix != null ? suffix : Menu.DEFAULT_SUFFIX; }
+            public String suffix() { return suffix != null ? suffix : ""; }
             @Override
             public String value() { return value != null ? value : ""; }
             @Override

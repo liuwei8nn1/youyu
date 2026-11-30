@@ -4,7 +4,7 @@ import java.util.List;
 
 import com.youyu.auth.api.model.AuthRedisKey;
 import com.youyu.common.util.StringUtil;
-import com.youyu.framework.context.UserInfo;
+import com.youyu.common.context.UserInfo;
 import org.jspecify.annotations.*;
 
 /**

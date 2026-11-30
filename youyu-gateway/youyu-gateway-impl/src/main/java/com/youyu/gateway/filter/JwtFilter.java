@@ -5,6 +5,7 @@ import com.youyu.auth.api.JwtTokenProvider;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.util.StringUtil;
 import com.youyu.common.constant.BaseI18nKey;
+import com.youyu.common.context.UserInfo;
 import com.youyu.framework.context.*;
 import com.youyu.framework.context.web.util.TraceIdGenerator;
 import com.youyu.common.model.Result;
@@ -31,7 +32,7 @@ import reactor.core.publisher.Mono;
 
 import java.util.List;
 
-import static com.youyu.framework.context.UserInfo.JWT_USERINFO;
+import static com.youyu.common.context.UserInfo.JWT_USERINFO;
 
 /**
  * JWT 认证过滤器（全局过滤器）

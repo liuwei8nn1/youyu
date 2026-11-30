@@ -15,7 +15,7 @@ import com.youyu.auth.application.dto.LoginResponse;
 import com.youyu.auth.application.dto.RefreshTokenRequest;
 import com.youyu.auth.application.dto.RefreshTokenResponse;
 import com.youyu.common.model.Result;
-import com.youyu.framework.context.UserInfo;
+import com.youyu.common.context.UserInfo;
 import com.youyu.framework.context.web.resolver.ProxyRequest;
 import com.youyu.framework.security.encrypt.EncryptResponse;
 import jakarta.annotation.Resource;

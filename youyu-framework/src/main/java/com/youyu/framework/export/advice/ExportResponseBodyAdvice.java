@@ -13,7 +13,7 @@ import com.youyu.common.model.Result;
 import com.youyu.common.i18n.I18N;
 import com.youyu.framework.context.UserContextHolder;
 import com.youyu.framework.context.UserContextUtils;
-import com.youyu.framework.context.UserInfo;
+import com.youyu.common.context.UserInfo;
 import com.youyu.framework.context.web.util.TraceIdGenerator;
 import com.youyu.framework.context.web.util.ServletUtil;
 import com.youyu.framework.datasource.mybatis.Page;

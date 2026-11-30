@@ -14,7 +14,7 @@ import com.youyu.basics.sdk.operlog.OperLogParams;
 import com.youyu.basics.sdk.operlog.OperLogPublisher;
 import com.youyu.common.model.Result;
 import com.youyu.framework.context.UserContextHolder;
-import com.youyu.framework.context.UserType;
+import com.youyu.common.context.UserType;
 import com.youyu.framework.export.provider.ExportDataProvider;
 import com.youyu.user.application.dto.CreateEmployeeRequest;
 import com.youyu.user.application.dto.ResetEmployeePasswordRequest;

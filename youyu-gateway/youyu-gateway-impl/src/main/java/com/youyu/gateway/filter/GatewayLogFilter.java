@@ -4,7 +4,7 @@ import java.util.concurrent.ThreadLocalRandom;
 
 import com.alibaba.fastjson2.JSONObject;
 import com.youyu.common.util.StringUtil;
-import com.youyu.framework.context.UserInfo;
+import com.youyu.common.context.UserInfo;
 import com.youyu.framework.logging.rest.Logs;
 import com.youyu.framework.context.web.util.TraceIdGenerator;
 import com.youyu.gateway.util.WebUtil;
