@@ -60,7 +60,7 @@ export interface DownloadRecordPage {
  */
 export function pageDownloadRecords(data: DownloadRecordQuery) {
   return request<DownloadRecordPage>({
-    url: '/v1/download-records/page',
+    url: '/basics/download-records/page',
     method: 'post',
     data
   })

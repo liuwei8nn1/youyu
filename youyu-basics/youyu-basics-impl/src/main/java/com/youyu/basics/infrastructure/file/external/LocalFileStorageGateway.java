@@ -2,6 +2,7 @@ package com.youyu.basics.infrastructure.file.external;
 
 import com.youyu.basics.domain.file.FileStorageGateway;
 import com.youyu.basics.domain.file.FileTypeDetector;
+import com.youyu.basics.domain.file.StoragePathRules;
 import com.youyu.basics.domain.file.UploadSlot;
 import com.youyu.basics.infrastructure.file.FileStorageProperties;
 import com.youyu.common.exception.DomainException;
@@ -17,8 +18,6 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
-import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
 
 /**
  * 本地目录存储实现（非对象存储）。
@@ -29,7 +28,7 @@ import java.time.format.DateTimeFormatter;
  *       记录在库中是 PENDING 状态，仓储默认查询不会返回它；</li>
  *   <li>正式区 {@code {localDir}/{businessType}/{ownerUserId}/{yyyyMM}/{fileId}{ext}}：confirm 校验通过后移入。</li>
  * </ul>
- * 上传与下载地址都指向网关（{@code /api/v1/file/put?t=} / {@code /api/v1/file/download?t=}），
+ * 上传与下载地址都指向网关（{@code /api/basics/file/put?t=} / {@code /api/basics/file/download?t=}），
  * 令牌由应用层签发，本实现只负责拼 URL。
  * <p>
  * 不自行注册为 Bean，由 {@link com.youyu.basics.infrastructure.file.FileStorageConfig}
@@ -43,9 +42,7 @@ public class LocalFileStorageGateway implements FileStorageGateway {
     private static final String TMP_DIR = "tmp";
 
     /** 内部导出等无归属场景的目录名 */
-    private static final String EXPORT_BIZ = "export";
-
-    private static final DateTimeFormatter MONTH = DateTimeFormatter.ofPattern("yyyyMM");
+    private static final String EXPORT_BIZ = StoragePathRules.EXPORT_BIZ;
 
     private static final int BUFFER_SIZE = 8192;
 
@@ -61,14 +58,12 @@ public class LocalFileStorageGateway implements FileStorageGateway {
 
     @Override
     public String buildStoragePath(Long fileId, String fileName, String businessType, Long ownerUserId) {
-        String biz = sanitizeSegment(businessType, EXPORT_BIZ);
-        String owner = ownerUserId == null ? "0" : String.valueOf(ownerUserId);
-        return biz + "/" + owner + "/" + LocalDate.now().format(MONTH) + "/" + fileId + extractExtension(fileName);
+        return StoragePathRules.build(fileId, fileName, businessType, ownerUserId);
     }
 
     @Override
     public UploadSlot createUploadSlot(Long fileId, String uploadToken) {
-        String uploadUrl = baseUrl() + "/api/v1/file/put?" + TOKEN_PARAM + "=" + uploadToken;
+        String uploadUrl = baseUrl() + "/api/basics/file/put?" + TOKEN_PARAM + "=" + uploadToken;
         return new UploadSlot(fileId, uploadUrl, false);
     }
 
@@ -122,7 +117,7 @@ public class LocalFileStorageGateway implements FileStorageGateway {
             throw new DomainException("文件超过大小上限: " + maxSize + " 字节");
         }
         // 文件头校验：扩展名与实际内容必须一致（挡住「改扩展名传脚本」）
-        FileTypeDetector.validate(extractExtension(fileName), readHead(tmp));
+        FileTypeDetector.validate(StoragePathRules.extensionWithDot(fileName), readHead(tmp));
 
         Path target = resolve(storagePath);
         try {
@@ -147,7 +142,7 @@ public class LocalFileStorageGateway implements FileStorageGateway {
 
     @Override
     public StoredFile store(Long fileId, String fileName, String contentType, String businessType,
-                            Long ownerUserId, InputStream content) throws IOException {
+                            Long ownerUserId, long contentLength, InputStream content) throws IOException {
         String storagePath = buildStoragePath(fileId, fileName, businessType, ownerUserId);
         Path target = resolve(storagePath);
         Files.createDirectories(target.getParent());
@@ -162,9 +157,13 @@ public class LocalFileStorageGateway implements FileStorageGateway {
         return Files.newInputStream(resolve(storagePath));
     }
 
+    /**
+     * 本地存储没有「直连」这条路：字节在本机磁盘上，只能由服务端读盘透传。
+     * {@code storagePath} / {@code ttlSeconds} 用不上（有效期已写进令牌），保留参数是为了对齐接口。
+     */
     @Override
-    public String buildAccessUrl(Long fileId, String downloadToken) {
-        return baseUrl() + "/api/v1/file/download?" + TOKEN_PARAM + "=" + downloadToken;
+    public String buildAccessUrl(Long fileId, String storagePath, String downloadToken, long ttlSeconds) {
+        return baseUrl() + "/api/basics/file/download?" + TOKEN_PARAM + "=" + downloadToken;
     }
 
     @Override
@@ -176,26 +175,6 @@ public class LocalFileStorageGateway implements FileStorageGateway {
     }
 
     // ==================== 内部方法 ====================
-
-    /** 目录段安全化：只保留字母数字、下划线、中划线，长度截断 */
-    private String sanitizeSegment(String value, String fallback) {
-        if (!StringUtils.hasText(value)) {
-            return fallback;
-        }
-        String safe = value.trim().replaceAll("[^A-Za-z0-9_-]", "");
-        if (safe.isEmpty()) {
-            return fallback;
-        }
-        return safe.length() > 32 ? safe.substring(0, 32) : safe;
-    }
-
-    private String extractExtension(String fileName) {
-        if (!StringUtils.hasText(fileName)) {
-            return "";
-        }
-        int dot = fileName.lastIndexOf('.');
-        return dot >= 0 ? fileName.substring(dot).toLowerCase() : "";
-    }
 
     /** 临时区路径 */
     private Path tmpPath(Long fileId) {
@@ -225,7 +204,7 @@ public class LocalFileStorageGateway implements FileStorageGateway {
         }
     }
 
-    /** 对外基址：未配置时返回空串（拼出相对路径 /api/v1/...） */
+    /** 对外基址：未配置时返回空串（拼出相对路径 /api/basics/...） */
     private String baseUrl() {
         String base = properties.getPublicBaseUrl();
         if (!StringUtils.hasText(base)) {

@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
  * 短链跳转端点（对外公开）。
  * <p>
  * 对外地址形态 {@code /f/{code}}：<b>不带签名、长期有效</b>，由浏览器/IM/二维码直接打开。
- * 服务端校验通过后 302 到短期签名地址（本地为 {@code /api/v1/file/download?t=}，
+ * 服务端校验通过后 302 到短期签名地址（本地为 {@code /api/basics/file/download?t=}，
  * 对象存储为预签名 GET），因此「长期可用」和「短期授权」被解耦。
  * <p>
  * <b>为什么要 {@code @PathVariable}</b>：短链的对外形态是产品属性（越短越好、要贴进二维码），

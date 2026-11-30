@@ -29,7 +29,17 @@ import java.util.List;
  *       pending-retention-hours: 24
  *       deleted-retention-days: 30
  *       delete-physical: true
- * </pre>
+ *     s3:                                        # storage-type=s3 时生效
+ *       endpoint: https://{accountId}.r2.cloudflarestorage.com
+ *       region: auto
+ *       bucket: youyu-files
+     *       access-key: ${S3_ACCESS_KEY:}
+     *       secret-key: ${S3_SECRET_KEY:}
+     *       path-style-access: true
+     *       tmp-prefix: tmp
+     *       public-endpoint:            # 留空=同 endpoint；内外网分离时才填
+     *       direct-download: true       # 下载直连（预签名 GET）
+     * </pre>
  * 存储实现由 {@code storage-type} 驱动装配（见 {@link FileStorageConfig}）。
  */
 @Data
@@ -47,7 +57,7 @@ public class FileStorageProperties {
      * 对外访问基址（网关地址，如 https://api.example.com）。
      * <p>
      * 拼上传地址与下载地址用，必须指向<b>网关</b>而不是文件服务本身——本地 PUT 要走网关验签与登录态。
-     * 留空时返回相对路径（{@code /api/v1/...}），由前端按同源处理。
+     * 留空时返回相对路径（{@code /api/basics/...}），由前端按同源处理。
      */
     private String publicBaseUrl = "";
 
@@ -122,6 +132,103 @@ public class FileStorageProperties {
 
     /** 短链配置。 */
     private ShortLink shortLink = new ShortLink();
+
+    /**
+     * 对象存储（S3 协议）配置，仅 {@code storage-type: s3} 时生效。
+     * <p>
+     * 兼容任何 S3 协议实现：Cloudflare R2、MinIO、阿里云 OSS（S3 兼容端点）、AWS S3。
+     * 差异只在 {@code endpoint} / {@code region} / {@code path-style-access} 三项。
+     */
+    private S3 s3 = new S3();
+
+    /**
+     * S3 协议对象存储配置。
+     * <p>
+     * 以 Cloudflare R2 为例：
+     * <pre>
+     * youyu:
+     *   file:
+     *     storage-type: s3
+     *     s3:
+     *       endpoint: https://{accountId}.r2.cloudflarestorage.com
+     *       region: auto
+     *       bucket: youyu-files
+     *       access-key: ${S3_ACCESS_KEY:}
+     *       secret-key: ${S3_SECRET_KEY:}
+     *       path-style-access: true
+     * </pre>
+     * 密钥三种来源，彼此等价（启动校验只看值是否为空，不关心从哪来）：
+     * <ul>
+     *   <li>只读环境变量：{@code access-key: ${S3_ACCESS_KEY:}}；</li>
+     *   <li>环境变量 + 明文兜底：{@code access-key: ${S3_ACCESS_KEY:本地值}}，环境变量优先；</li>
+     *   <li>配置文件直接写明文或用 {@code yy-encr:} 密文（提交进仓库时用密文）。</li>
+     * </ul>
+     */
+    @Data
+    public static class S3 {
+
+        /**
+         * 服务端点（必填）。
+         * <p>
+         * R2：{@code https://<accountId>.r2.cloudflarestorage.com}；MinIO：{@code http://host:9000}；
+         * AWS：{@code https://s3.<region>.amazonaws.com}。
+         */
+        private String endpoint;
+
+        /**
+         * 浏览器访问用的端点，<b>留空 = 与 {@link #endpoint} 相同</b>。
+         * <p>
+         * 为什么会有两个：预签名 URL 的 host 参与签名，所以「签给浏览器的地址」必须是
+         * <b>浏览器能访问到的那个域名</b>。服务端自身读写走 {@link #endpoint}（可以是内网、
+         * 免流量费），给浏览器签的 URL 走这里。
+         * <ul>
+         *   <li>R2：没有内外网之分，一个全球端点，留空即可；</li>
+         *   <li>MinIO / 阿里云 OSS：内网 endpoint 给服务端、公网 endpoint 给浏览器，两边都填；</li>
+         *   <li>挂了自定义域名 / CDN：这里填自定义域名（必须指向同一个桶，否则签名对不上）。</li>
+         * </ul>
+         */
+        private String publicEndpoint;
+
+        /**
+         * 区域（必填）。
+         * <p>
+         * R2 固定 {@code auto}（SigV4 的 credential scope 要它，写别的会签名不匹配）；
+         * MinIO 任意值均可（默认 {@code us-east-1}）。
+         */
+        private String region = "auto";
+
+        /** Access Key（必填；环境变量 / 明文 / yy-encr 密文均可）。 */
+        private String accessKey;
+
+        /** Secret Key（必填；环境变量 / 明文 / yy-encr 密文均可）。 */
+        private String secretKey;
+
+        /** 桶名（必填）。桶需要预先创建，本服务不自动建桶。 */
+        private String bucket;
+
+        /**
+         * 是否使用 path-style 寻址（{@code endpoint/bucket/key}）。
+         * <p>
+         * MinIO 必须开；R2 两种都支持，但桶名带点号时 virtual-host 风格会触发 TLS 通配符证书问题，
+         * 所以默认开。AWS S3 可以关掉走 {@code bucket.s3.region.amazonaws.com}。
+         */
+        private boolean pathStyleAccess = true;
+
+        /** 临时区前缀：直传先落到 {@code tmp/{fileId}}，confirm 校验通过后复制到正式路径。 */
+        private String tmpPrefix = "tmp";
+
+        /**
+         * 下载是否直连对象存储（预签名 GET），S3 模式默认 {@code true}。
+         * <p>
+         * <b>开</b>：访问地址是对象存储域名，浏览器直接拉对象，服务端不占带宽；
+         * 代价是链接一旦签发，在有效期内即使文件被逻辑删除（物理文件保留
+         * {@code cleanup.deleted-retention-days} 天）也仍可下载。
+         * <p>
+         * <b>关</b>：退回网关的令牌地址，每次下载都过服务端，删除即 404、
+         * 可限流、强制 {@code attachment}；代价是带宽全压在应用上。
+         */
+        private boolean directDownload = true;
+    }
 
     /**
      * 短链配置：对外长期链接 {@code /f/{code}} 的相关参数。

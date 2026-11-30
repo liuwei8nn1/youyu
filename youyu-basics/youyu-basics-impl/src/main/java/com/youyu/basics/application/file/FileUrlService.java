@@ -55,8 +55,10 @@ public class FileUrlService {
      * @param ttlSeconds 自定义有效期（秒），{@code null} 表示用配置默认值
      */
     public String buildUrl(File file, Long ttlSeconds) {
-        long expireAt = nowSeconds() + resolveTtl(ttlSeconds);
-        return fileStorageGateway.buildAccessUrl(file.getFileId(), sign(file.getFileId(), expireAt));
+        long ttl = resolveTtl(ttlSeconds);
+        long expireAt = nowSeconds() + ttl;
+        return fileStorageGateway.buildAccessUrl(file.getFileId(), file.getStoragePath(),
+                sign(file.getFileId(), expireAt), ttl);
     }
 
     /**
@@ -137,7 +139,8 @@ public class FileUrlService {
         long expireAt = nowSeconds() + ttlSeconds;
         FileUrlVO vo = new FileUrlVO();
         vo.setFileId(String.valueOf(file.getFileId()));
-        vo.setUrl(fileStorageGateway.buildAccessUrl(file.getFileId(), sign(file.getFileId(), expireAt)));
+        vo.setUrl(fileStorageGateway.buildAccessUrl(file.getFileId(), file.getStoragePath(),
+                sign(file.getFileId(), expireAt), ttlSeconds));
         vo.setExpireAt(expireAt);
         return vo;
     }

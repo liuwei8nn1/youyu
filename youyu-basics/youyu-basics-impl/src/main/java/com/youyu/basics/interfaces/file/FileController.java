@@ -47,7 +47,7 @@ import org.springframework.web.bind.annotation.RestController;
  * <b>fileId 对外一律是字符串</b>：内部是雪花 BIGINT（19 位），超出 JS 安全整数范围，
  * 直接输出 number 前端会丢精度。本类负责字符串与内部 Long 的边界转换。
  * <p>
- * 路径均单段（网关 {@code Path=/api/v1/**} + {@code StripPrefix=2} 后到达本类），
+ * 路径均单段（网关 {@code Path=/api/basics/**} + {@code StripPrefix=2} 后到达本类），
  * 标识符一律走 query 或请求体。
  * <p>
  * <b>上传与下载都不参与请求体摘要校验</b>：见 {@code RequestDigestFilter} / {@code ApiSignatureFilter}

@@ -78,9 +78,23 @@
 		<fesod-sheet.version>2.0.2-incubating</fesod-sheet.version>
 		<feign-form.version>13.6</feign-form.version>
 		<jsoup.version>1.17.2</jsoup.version>
+		<!-- AWS SDK v2：S3 协议对象存储（R2 / MinIO / AWS S3），版本统一由 BOM 管理 -->
+		<awssdk.version>2.59.13</awssdk.version>
 	</properties>
 	<dependencyManagement>
 		<dependencies>
+			<!-- AWS SDK v2：S3 协议对象存储（Cloudflare R2 / MinIO / AWS S3）
+			     s3 模块不自带 HTTP 实现，url-connection-client 是体积最小的同步客户端 -->
+			<dependency>
+				<groupId>software.amazon.awssdk</groupId>
+				<artifactId>s3</artifactId>
+				<version>${awssdk.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>software.amazon.awssdk</groupId>
+				<artifactId>url-connection-client</artifactId>
+				<version>${awssdk.version}</version>
+			</dependency>
 			<dependency>
 				<groupId>org.apache.fesod</groupId>
 				<artifactId>fesod-sheet</artifactId>

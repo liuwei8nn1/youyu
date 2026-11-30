@@ -65,8 +65,7 @@ spring:
           #             StripPrefix=2 剥掉 /api/{服务标识}
           #             下游 Controller 必须只写「短路径」（/orders、/product、/profile），
           #             绝不能重复写 /api/{服务标识} 前缀，否则拼不上、必然 404。
-          #             例外：basics 对外路径带版本号 /api/v1/**，与 Controller 一致，
-          #             故 StripPrefix=0，不剥。
+          #             六个服务一律遵守，没有例外（basics 也不再用 /api/v1 版本号前缀）。
           # 2. 内部接口 /internal/{服务标识}/** 禁止出现在任何 Path 谓词中，
           #    且每条路由都必须显式声明 NotInternal= 谓词。
           #    缺少该谓词时 InternalRouteGuard 会直接阻止启动（不是告警）。
@@ -191,7 +190,7 @@ spring:
             - id: basics-file-download
               uri: http://localhost:9000
               predicates:
-                - Path=/api/v1/file/download
+                - Path=/api/basics/file/download
                 - NotInternal=
               filters:
                 - StripPrefix=2
@@ -202,12 +201,11 @@ spring:
                     redis-rate-limiter.burstCapacity: 100
                     redis-rate-limiter.requestedTokens: 1
 
-            # 对外路径带版本号 /api/v1/**，basics 的 Controller 不带版本号，
-            # 故 StripPrefix=2 剥掉 /api/v1 后再转发
+            # basics 与其他服务同构：对外 /api/basics/**，Controller 只写业务段（/file、/oper-logs）
             - id: basics-service
               uri: http://localhost:9000
               predicates:
-                - Path=/api/v1/**
+                - Path=/api/basics/**
                 - NotInternal=
               filters:
                 - name: PermissionFilter
@@ -266,7 +264,7 @@ api-sign:
   # 整条豁免验签的路径（精确匹配）：仅限浏览器无法附加请求头的端点。
   # 文件下载靠 URL 里的下载令牌授权（加密 + 有效期），<img src> / <a href> 带不了 YY-* 头。
   skip-paths:
-    - /api/v1/file/download
+    - /api/basics/file/download
     - /f/**
 
 # 网关自身行为开关

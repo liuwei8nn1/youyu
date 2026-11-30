@@ -109,7 +109,7 @@ class NotInternalRouteIsolationTest {
         // 必须判定为 internal
         assertTrue(NotInternalRoutePredicateFactory.isInternalPath("/internal/user/by-username"));
         assertTrue(NotInternalRoutePredicateFactory.isInternalPath("/api/user/internal/user/by-username"));
-        assertTrue(NotInternalRoutePredicateFactory.isInternalPath("/api/v1/internal/x"));
+        assertTrue(NotInternalRoutePredicateFactory.isInternalPath("/api/basics/internal/x"));
         assertTrue(NotInternalRoutePredicateFactory.isInternalPath("/api/user/profile/internal"));
         assertTrue(NotInternalRoutePredicateFactory.isInternalPath("/internal"));
 

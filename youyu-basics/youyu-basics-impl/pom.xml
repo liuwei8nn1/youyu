@@ -37,6 +37,16 @@
 			<groupId>org.mapstruct</groupId>
 			<artifactId>mapstruct</artifactId>
 		</dependency>
+		<!-- 对象存储：S3 协议（Cloudflare R2 / MinIO / AWS S3），版本由根 BOM 管理 -->
+		<dependency>
+			<groupId>software.amazon.awssdk</groupId>
+			<artifactId>s3</artifactId>
+		</dependency>
+		<!-- s3 模块不自带 HTTP 客户端，显式引最轻的同步实现（避免拖进 Apache HttpClient） -->
+		<dependency>
+			<groupId>software.amazon.awssdk</groupId>
+			<artifactId>url-connection-client</artifactId>
+		</dependency>
 	</dependencies>
 
 </project>

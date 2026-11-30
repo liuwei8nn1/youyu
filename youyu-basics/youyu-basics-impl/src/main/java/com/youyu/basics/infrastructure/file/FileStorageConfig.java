@@ -5,6 +5,7 @@ import com.youyu.basics.domain.file.FileTokenCodec;
 import com.youyu.basics.domain.file.FileUploadPolicy;
 import com.youyu.basics.domain.file.ShortLinkPolicy;
 import com.youyu.basics.infrastructure.file.external.LocalFileStorageGateway;
+import com.youyu.basics.infrastructure.file.external.S3FileStorageGateway;
 import com.youyu.basics.infrastructure.security.AesGcmFileTokenCodec;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -19,8 +20,8 @@ import java.util.Set;
  * 所有实现的 bean 名统一为 {@code fileStorageGateway}（与接口名一致），
  * 应用侧 {@code @Resource} 按名称即可唯一匹配，切换存储介质应用层零改动。
  * <p>
- * 后续接入对象存储时，新增实现类 + 在此追加一个同名 {@code @Bean} 方法（条件
- * {@code havingValue = "s3"}）即可；同一时刻仅一个条件命中，互不冲突。
+ * 新增存储实现时，追加一个同名 {@code @Bean} 方法（条件 {@code havingValue = "<类型>"}）即可；
+ * 同一时刻仅一个条件命中，互不冲突。
  */
 @Configuration
 public class FileStorageConfig {
@@ -30,6 +31,18 @@ public class FileStorageConfig {
             havingValue = "local", matchIfMissing = true)
     public FileStorageGateway fileStorageGateway(FileStorageProperties properties) {
         return new LocalFileStorageGateway(properties);
+    }
+
+    /**
+     * S3 协议对象存储（Cloudflare R2 / MinIO / AWS S3）。
+     * <p>
+     * 配置缺项在构造阶段就抛异常（启动失败），不拖到第一次上传才暴露；
+     * {@code destroyMethod} 显式指定 —— 声明类型是接口，Spring 推断不出实现类的 {@code close()}。
+     */
+    @Bean(value = "fileStorageGateway", destroyMethod = "close")
+    @ConditionalOnProperty(prefix = "youyu.file", name = "storage-type", havingValue = "s3")
+    public FileStorageGateway s3FileStorageGateway(FileStorageProperties properties) {
+        return new S3FileStorageGateway(properties);
     }
 
     /**

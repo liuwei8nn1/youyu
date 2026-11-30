@@ -48,22 +48,22 @@ export interface FileUrlInfo {
 
 /** 申请上传地址与令牌 */
 export function presign(data: FilePresignRequest) {
-  return request<FilePresignVO>({ url: '/v1/file/presign', method: 'post', data })
+  return request<FilePresignVO>({ url: '/basics/file/presign', method: 'post', data })
 }
 
 /** 确认上传（服务端校验并发布） */
 export function confirmFile(token: string) {
-  return request<FileInfo>({ url: '/v1/file/confirm', method: 'post', data: { token } })
+  return request<FileInfo>({ url: '/basics/file/confirm', method: 'post', data: { token } })
 }
 
 /** 换取单个文件的访问地址（带有效期） */
 export function getFileUrl(fileId: string) {
-  return request<FileUrlInfo>({ url: '/v1/file/url', method: 'get', params: { fileId } })
+  return request<FileUrlInfo>({ url: '/basics/file/url', method: 'get', params: { fileId } })
 }
 
 /** 批量换取访问地址（列表页/富文本回显） */
 export function getFileUrls(fileIds: string[]) {
-  return request<FileUrlInfo[]>({ url: '/v1/file/urls', method: 'post', data: { fileIds } })
+  return request<FileUrlInfo[]>({ url: '/basics/file/urls', method: 'post', data: { fileIds } })
 }
 
 /**
@@ -73,7 +73,7 @@ export function getFileUrls(fileIds: string[]) {
  * 一对多的附件（相册、多图详情）不要顺手删。
  */
 export function deleteFile(fileId: string) {
-  return request<void>({ url: '/v1/file', method: 'delete', params: { fileId } })
+  return request<void>({ url: '/basics/file', method: 'delete', params: { fileId } })
 }
 
 /**
@@ -103,7 +103,7 @@ export async function uploadFile(file: File, businessType: string): Promise<File
     }
   } else {
     // 自家网关：复用 request 封装（签名、登录态、401 刷新）。
-    // baseURL 置空 —— uploadUrl 已是 /api/v1/... 完整路径，不能再拼一次 /api。
+    // baseURL 置空 —— uploadUrl 已是 /api/basics/... 完整路径，不能再拼一次 /api。
     // timeout 置 0 —— 默认 15s 对大文件必然超时。
     await request<void>({
       url: slot.uploadUrl,

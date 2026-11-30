@@ -27,7 +27,7 @@ public class FilePresignVO {
      */
     private String token;
 
-    /** 上传地址（绝对 URL 或 /api/v1/... 相对路径） */
+    /** 上传地址（绝对 URL 或 /api/basics/... 相对路径） */
     private String uploadUrl;
 
     /** 上传方法，固定 PUT */

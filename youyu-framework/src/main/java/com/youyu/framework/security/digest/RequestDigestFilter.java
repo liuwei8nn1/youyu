@@ -56,7 +56,7 @@ public class RequestDigestFilter extends OncePerRequestFilter {
      * 恰好同前缀的业务接口。新增分片上传端点时在此追加。
      */
     private static final List<String> UPLOAD_PATHS = List.of(
-            "/file/put", "/api/v1/file/put");
+            "/file/put", "/api/basics/file/put");
 
     private final RequestDigestProperties properties;
 

@@ -77,7 +77,7 @@ public class ApiSignatureFilter implements GlobalFilter, Ordered {
      * 硬编码而非配置：漏配会让所有文件上传直接 401，属于「配置忘了就炸」。
      */
     private static final java.util.List<String> UPLOAD_PATHS = java.util.List.of(
-            "/api/v1/file/put");
+            "/api/basics/file/put");
 
     /** 签名算法名，同时用于按线程复用 Mac 实例 */
     private static final String HMAC_ALGORITHM = "HmacSHA256";
@@ -325,7 +325,7 @@ public class ApiSignatureFilter implements GlobalFilter, Ordered {
      * <p>
      * 支持两种写法：
      * <ul>
-     *   <li>{@code /api/v1/file/download}：精确匹配；</li>
+     *   <li>{@code /api/basics/file/download}：精确匹配；</li>
      *   <li>{@code /f/**}：前缀匹配（含 {@code /f} 本身）。用于「路径里带标识符」的公开端点，
      *       这类路径没法逐个枚举 —— 例如短链 {@code /f/{code}}。</li>
      * </ul>

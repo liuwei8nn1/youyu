@@ -67,9 +67,11 @@ public interface FileStorageGateway {
 
     /**
      * 同步存储（内部导出：服务端自己产出文件，无需两段确认）。
+     *
+     * @param contentLength 内容字节数；对象存储必须已知才能流式 PUT（不缓冲进内存）
      */
     StoredFile store(Long fileId, String fileName, String contentType, String businessType,
-                     Long ownerUserId, InputStream content) throws IOException;
+                     Long ownerUserId, long contentLength, InputStream content) throws IOException;
 
     /**
      * 打开读取流（调用方负责关闭）。
@@ -78,10 +80,20 @@ public interface FileStorageGateway {
 
     /**
      * 生成访问地址。
+     * <p>
+     * 两种形态由实现自己决定，调用方不感知：
+     * <ul>
+     *   <li>本地：网关的令牌地址，服务端读盘透传；</li>
+     *   <li>S3：默认直连（预签名 GET），服务端不占带宽；配 {@code direct-download=false} 时
+     *       退回网关令牌地址。</li>
+     * </ul>
+     * {@code downloadToken} 是网关令牌，只有需要走服务端时才用得上；{@code storagePath}
+     * 只有对象存储签预签名 GET 时才用得上 —— 两边各取所需，签名一次就能覆盖两种形态。
      *
      * @param downloadToken 下载令牌（自带有效期与签名，构成唯一授权凭证）
+     * @param ttlSeconds    访问地址有效期，对象存储实现需据此签 {@code X-Amz-Expires}
      */
-    String buildAccessUrl(Long fileId, String downloadToken);
+    String buildAccessUrl(Long fileId, String storagePath, String downloadToken, long ttlSeconds);
 
     /**
      * 删除正式区物理文件（不存在时静默跳过）。

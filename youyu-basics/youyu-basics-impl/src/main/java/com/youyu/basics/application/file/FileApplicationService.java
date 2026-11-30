@@ -433,7 +433,7 @@ public class FileApplicationService {
                 ? contentType : FileTypeDetector.contentTypeOf(extractExtension(fileName));
         FileStorageGateway.StoredFile stored = null;
         try {
-            stored = fileStorageGateway.store(fileId, fileName, resolvedType, EXPORT_BIZ, null, content);
+            stored = fileStorageGateway.store(fileId, fileName, resolvedType, EXPORT_BIZ, null, size, content);
             File file = File.published(fileId, fileName, size, resolvedType, stored.storagePath(),
                     null, null, EXPORT_BIZ, fileStorageGateway.storageType());
             if (!fileRepository.save(file)) {

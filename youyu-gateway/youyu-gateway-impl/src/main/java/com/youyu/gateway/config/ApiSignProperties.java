@@ -48,7 +48,7 @@ public class ApiSignProperties {
      * 只用于「浏览器无法附加请求头」的场景：目前是文件下载端点——
      * 它靠 URL 里的签名令牌授权，{@code <img src>} / {@code <a href>} 带不了 {@code YY-*} 头。
      * <p>
-     * 注意与「上传豁免摘要」区分：上传（{@code /api/v1/file/put}）走完整验签，
+     * 注意与「上传豁免摘要」区分：上传（{@code /api/basics/file/put}）走完整验签，
      * 只在 {@code ApiSignatureFilter} 内部豁免 {@code YY-Digest} 一项，不在此列。
      */
     private List<String> skipPaths = new ArrayList<>();
