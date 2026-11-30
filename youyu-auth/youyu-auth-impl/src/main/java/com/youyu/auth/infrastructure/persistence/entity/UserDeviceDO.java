@@ -29,6 +29,9 @@ public class UserDeviceDO extends BaseDO implements Serializable {
 
     private String deviceUniqueId;
 
+    /** 终端类型 code（见 TerminalType），客户端上报 */
+    private String clientType;
+
     private String deviceName;
 
     private String os;
@@ -48,6 +51,7 @@ public class UserDeviceDO extends BaseDO implements Serializable {
     public static final String STATUS = "status";
     public static final String USER_TYPE = "user_type";
     public static final String DEVICE_UNIQUE_ID = "device_unique_id";
+    public static final String CLIENT_TYPE = "client_type";
     public static final String LOGIN_TIME = "login_time";
 
 

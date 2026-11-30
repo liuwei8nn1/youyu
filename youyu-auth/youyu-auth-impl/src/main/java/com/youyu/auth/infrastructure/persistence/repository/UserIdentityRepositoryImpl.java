@@ -1,5 +1,6 @@
 package com.youyu.auth.infrastructure.persistence.repository;
 
+import java.util.List;
 import java.util.Optional;
 
 import com.youyu.auth.domain.model.UserIdentity;
@@ -71,5 +72,28 @@ public class UserIdentityRepositoryImpl extends BaseRepositoryImpl<UserIdentityD
         UserIdentityDO userIdentityDO = baseDao.selectOne(queryWrapper);
         return Optional.ofNullable(userIdentityDO)
                 .map(converter::toDomain);
+    }
+
+    @Override
+    public List<UserIdentity> findByIds(List<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return List.of();
+        }
+        // 批量查询走 selectBatchIds：主键 IN，不受逻辑删除列影响
+        return baseDao.selectBatchIds(ids).stream()
+                .map(converter::toDomain)
+                .toList();
+    }
+
+    @Override
+    public List<Long> findIdsByUsernameLike(String keyword) {
+        if (keyword == null || keyword.isBlank()) {
+            return List.of();
+        }
+        SmartQueryWrapper<UserIdentityDO> queryWrapper = new SmartQueryWrapper<UserIdentityDO>()
+                .like(UserIdentityDO.USERNAME, keyword.trim());
+        return baseDao.selectList(queryWrapper).stream()
+                .map(UserIdentityDO::getId)
+                .toList();
     }
 }

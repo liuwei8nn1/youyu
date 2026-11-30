@@ -29,6 +29,7 @@ public class UserIdentityConverter {
                 userIdentityDO.getPassword(),
                 userIdentityDO.getUserType(),
                 userIdentityDO.getEnabled(),
+                userIdentityDO.getMustChangePassword(),
                 userIdentityDO.getCreateTime(),
                 userIdentityDO.getUpdateTime()
         );
@@ -49,6 +50,7 @@ public class UserIdentityConverter {
         userIdentityDO.setPassword(userIdentity.getPassword());
         userIdentityDO.setUserType(userIdentity.getUserType());
         userIdentityDO.setEnabled(userIdentity.getEnabled());
+        userIdentityDO.setMustChangePassword(userIdentity.getMustChangePassword());
         userIdentityDO.setCreateTime(userIdentity.getCreateTime());
         userIdentityDO.setUpdateTime(userIdentity.getUpdateTime());
         

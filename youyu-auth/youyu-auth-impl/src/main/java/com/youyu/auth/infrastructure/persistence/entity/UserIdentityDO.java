@@ -27,7 +27,10 @@ public class UserIdentityDO extends BaseDO implements Serializable {
     private Integer userType;
     /** 是否启用 */
     private Boolean enabled;
-    
+
+    /** 是否必须先修改密码（管理员创建 / 重置后为 true，本人改密后置 false） */
+    private Boolean mustChangePassword;
+
     /** @see #userId */
     public static final String USER_ID = "user_id";
     /** @see #username */
@@ -38,5 +41,7 @@ public class UserIdentityDO extends BaseDO implements Serializable {
     public static final String USER_TYPE = "user_type";
     /** @see #enabled */
     public static final String ENABLED = "enabled";
+    /** @see #mustChangePassword */
+    public static final String MUST_CHANGE_PASSWORD = "must_change_password";
 
 }

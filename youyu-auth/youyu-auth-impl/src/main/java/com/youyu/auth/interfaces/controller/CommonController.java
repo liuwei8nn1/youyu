@@ -8,6 +8,8 @@ import com.youyu.auth.api.model.MenuType;
 import com.youyu.auth.api.model.Permission;
 import com.youyu.common.enums.EnableStatus;
 import com.youyu.common.enums.RoleScope;
+import com.youyu.common.enums.TerminalCategory;
+import com.youyu.common.enums.TerminalType;
 import com.youyu.common.model.Result;
 import com.youyu.common.context.UserType;
 import com.youyu.framework.context.web.resolver.ProxyRequest;
@@ -47,6 +49,8 @@ public class CommonController {
             builder.register(locale, "userType", UserType.CACHE);
             builder.register(locale, "enableStatus", EnableStatus.CACHE);
             builder.register(locale, "roleScope", RoleScope.CACHE);
+            builder.register(locale, "terminalCategory", TerminalCategory.CACHE);
+            builder.register(locale, "terminalType", TerminalType.CACHE);
         }
         return builder.build();
     }

@@ -3,10 +3,17 @@ package com.youyu.user.application.dto;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
+import com.youyu.common.validator.PasswordPolicy;
 import lombok.Data;
 
 /**
  * 开通商户请求
+ * <p>
+ * 开通商户 = 建商户 + 建主账号，所以必须同时给出 owner 的登录名与初始密码：
+ * 只有商户没有账号，等于开了个没人能进的空壳。
+ * <p>
+ * 主账号角色（{@code MERCHANT_OWNER}）固定由本流程分配，请求体里不接受 roleIds
+ * —— 那是提权入口，授权接口已经禁止分配该角色。
  *
  * @author LiuWei
  * @since 2026/10/10
@@ -28,6 +35,17 @@ public class CreateMerchantRequest implements Form {
      */
     private Integer status;
 
+    // ==================== 主账号 ====================
+
+    /** 主账号登录名（全局唯一） */
+    private String ownerUsername;
+    /** 主账号初始密码（首次登录会被强制修改） */
+    private String ownerPassword;
+    /** 主账号手机号 */
+    private String ownerPhone;
+    /** 主账号邮箱 */
+    private String ownerEmail;
+
     @Override
     public void validate() {
         I18N.assertTrue(merchantName != null && !merchantName.isBlank(), "商户名称不能为空");
@@ -35,6 +53,16 @@ public class CreateMerchantRequest implements Form {
         I18N.assertTrue(merchantCode != null && merchantCode.matches("^[A-Z0-9_]+$"), "商户编码只允许大写字母、数字和下划线");
         if (contactPhone != null && !contactPhone.isBlank()) {
             I18N.assertTrue(contactPhone.matches("^1[3-9]\\d{9}$"), "联系电话格式错误");
+        }
+
+        I18N.assertTrue(ownerUsername != null && !ownerUsername.isBlank(), "主账号用户名不能为空");
+        I18N.assertTrue(ownerPassword != null && !ownerPassword.isBlank(), "主账号初始密码不能为空");
+        PasswordPolicy.validate(ownerPassword);
+        if (ownerPhone != null && !ownerPhone.isBlank()) {
+            I18N.assertTrue(ownerPhone.matches("^1[3-9]\\d{9}$"), "主账号手机号格式错误");
+        }
+        if (ownerEmail != null && !ownerEmail.isBlank()) {
+            I18N.assertTrue(ownerEmail.matches("^[\\w.-]+@[\\w.-]+\\.[a-zA-Z]{2,}$"), "主账号邮箱格式错误");
         }
     }
 }

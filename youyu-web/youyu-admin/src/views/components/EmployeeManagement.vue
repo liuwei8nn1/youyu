@@ -13,6 +13,9 @@
             >
               导出
             </el-button>
+            <el-button v-permission="perms.import" :icon="Upload" @click="handleOpenImport">
+              导入
+            </el-button>
             <el-button v-permission="perms.create" type="primary" :icon="Plus" @click="handleAdd">
               新增
             </el-button>
@@ -141,7 +144,7 @@
           </el-col>
           <el-col v-if="!isEdit" :span="12">
             <el-form-item label="初始密码" prop="password">
-              <el-input v-model="form.password" type="password" placeholder="至少 6 位" show-password />
+              <el-input v-model="form.password" type="password" placeholder="8-64 位，至少两类字符" show-password />
             </el-form-item>
           </el-col>
         </el-row>
@@ -214,12 +217,91 @@
     <el-dialog v-model="passwordVisible" title="重置密码" width="420px" destroy-on-close>
       <el-form ref="passwordFormRef" :model="passwordForm" :rules="passwordRules" label-width="90px">
         <el-form-item label="新密码" prop="newPassword">
-          <el-input v-model="passwordForm.newPassword" type="password" placeholder="至少 6 位" show-password />
+          <el-input v-model="passwordForm.newPassword" type="password" placeholder="8-64 位，至少两类字符" show-password />
         </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="passwordVisible = false">取消</el-button>
         <el-button type="primary" :loading="passwordLoading" @click="handleSubmitPassword">确定</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 批量导入 -->
+    <el-dialog v-model="importVisible" title="批量导入员工" width="860px" destroy-on-close>
+      <el-alert
+        type="info"
+        :closable="false"
+        show-icon
+        title="Excel 在浏览器里解析，服务端只收 JSON"
+        description="表头需包含：用户名、初始密码（可选：手机号、邮箱、部门、岗位）。部门/岗位按名称匹配当前可见的部门与岗位。单次最多 200 行。"
+        style="margin-bottom: 12px"
+      />
+
+      <el-upload
+        drag
+        :auto-upload="false"
+        :show-file-list="false"
+        accept=".xlsx,.xls,.csv"
+        :on-change="handleImportFileChange"
+      >
+        <el-icon class="el-icon--upload"><UploadFilled /></el-icon>
+        <div class="el-upload__text">把 xls / xlsx / csv 拖到这里，或 <em>点击选择</em></div>
+      </el-upload>
+
+      <template v-if="importRows.length">
+        <div class="import-summary">
+          已解析 <b>{{ importRows.length }}</b> 行，其中格式有问题的
+          <b :class="{ 'text-danger': importInvalidCount > 0 }">{{ importInvalidCount }}</b> 行
+          <span class="import-tip">（有问题的行不会提交，导入后请单独处理）</span>
+        </div>
+        <el-table :data="importPreview" border stripe max-height="320" size="small">
+          <el-table-column prop="rowNo" label="行号" width="70" />
+          <el-table-column prop="username" label="用户名" min-width="130" />
+          <el-table-column prop="phone" label="手机号" width="130" />
+          <el-table-column prop="email" label="邮箱" min-width="170" show-overflow-tooltip />
+          <el-table-column prop="deptName" label="部门" width="130" />
+          <el-table-column prop="postName" label="岗位" width="130" />
+          <el-table-column label="校验" width="90">
+            <template #default="{ row }">
+              <el-tag v-if="row.error" type="danger" size="small">有问题</el-tag>
+              <el-tag v-else type="success" size="small">通过</el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column prop="error" label="问题说明" min-width="200" show-overflow-tooltip>
+            <template #default="{ row }">{{ row.error || '-' }}</template>
+          </el-table-column>
+        </el-table>
+      </template>
+
+      <template #footer>
+        <el-button @click="importVisible = false">取消</el-button>
+        <el-button
+          type="primary"
+          :loading="importSubmitting"
+          :disabled="importValidCount === 0"
+          @click="handleImportSubmit"
+        >
+          导入 {{ importValidCount }} 条
+        </el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 导入结果 -->
+    <el-dialog v-model="importResultVisible" title="导入结果" width="640px" destroy-on-close>
+      <el-result
+        :icon="importResult && importResult.failedCount === 0 ? 'success' : 'warning'"
+        :title="`成功 ${importResult?.successCount ?? 0} 条，失败 ${importResult?.failedCount ?? 0} 条`"
+        :sub-title="`共提交 ${importResult?.total ?? 0} 行`"
+      />
+      <el-table v-if="importResult?.failures?.length" :data="importResult.failures" border stripe max-height="260">
+        <el-table-column prop="row" label="行号" width="80" />
+        <el-table-column prop="username" label="用户名" width="150">
+          <template #default="{ row }">{{ row.username || '-' }}</template>
+        </el-table-column>
+        <el-table-column prop="reason" label="失败原因" min-width="260" show-overflow-tooltip />
+      </el-table>
+      <template #footer>
+        <el-button type="primary" @click="handleImportResultClose">知道了</el-button>
       </template>
     </el-dialog>
   </div>
@@ -229,7 +311,7 @@
 import { ref, reactive, computed, onMounted, h } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
-import { Plus, Edit, Delete, Key, Download } from '@element-plus/icons-vue'
+import { Plus, Edit, Delete, Key, Download, Upload, UploadFilled } from '@element-plus/icons-vue'
 import {
   getEmployeeList,
   getSystemUserList,
@@ -242,14 +324,16 @@ import {
   replaceEmployeeRoles,
   exportEmployees,
   exportSystemUsers,
-  type EmployeeScene
+  importEmployees,
+  type EmployeeScene,
+  type CreateEmployeePayload
 } from '@/api/employee'
 import { getDeptTree } from '@/api/dept'
 import { getAllPosts } from '@/api/post'
 import { getAssignableRoles } from '@/api/role'
 import { useEnumOptions } from '@/composables/useEnumOptions'
 import { useUserStore } from '@/stores/user'
-import type { Department, Employee, Post, Role } from '@/types'
+import type { Department, Employee, ImportEmployeesResult, Post, Role } from '@/types'
 
 /**
  * 「用户管理」与「员工管理」是两个独立菜单、同一套页面，
@@ -276,6 +360,7 @@ const perms = computed(() =>
   isSystemScope.value
     ? {
         create: 'system:user:create',
+        import: 'system:user:create',
         update: 'system:user:update',
         delete: 'system:user:delete',
         resetPassword: 'system:user:reset_password',
@@ -284,6 +369,7 @@ const perms = computed(() =>
       }
     : {
         create: 'employee:create',
+        import: 'employee:create',
         update: 'employee:update',
         delete: 'employee:delete',
         resetPassword: 'employee:reset_password',
@@ -595,7 +681,18 @@ const passwordForm = reactive({ employeeId: 0, newPassword: '' })
 const passwordRules: FormRules = {
   newPassword: [
     { required: true, message: '请输入新密码', trigger: 'blur' },
-    { min: 6, message: '密码长度不能少于 6 位', trigger: 'blur' }
+    { min: 8, max: 64, message: '密码长度必须在 8-64 位之间', trigger: 'blur' },
+    {
+      validator: (_rule, value: string, callback) => {
+        if (!value) return callback()
+        const kinds = [/[A-Z]/, /[a-z]/, /\d/, /[^A-Za-z0-9]/].filter((re) => re.test(value)).length
+        if (/\s/.test(value) || kinds < 2) {
+          return callback(new Error('需包含大写字母、小写字母、数字、符号中的至少两类，且不含空白字符'))
+        }
+        callback()
+      },
+      trigger: 'blur'
+    }
   ]
 }
 
@@ -639,6 +736,210 @@ const handleDelete = async (row: Employee) => {
   }
 }
 
+// ==================== 批量导入 ====================
+
+/** 解析后的一行（rowNo 按 Excel 口径：表头是第 1 行，数据从第 2 行开始） */
+interface ImportRow {
+  rowNo: number
+  username: string
+  password: string
+  phone?: string
+  email?: string
+  deptName?: string
+  postName?: string
+  deptId: number | null
+  postId: number | null
+  /** 前端能判出来的问题；有值的行不提交 */
+  error?: string
+}
+
+/** 表头别名：尽量容忍中文/英文、全角空格等写法差异 */
+const HEADER_ALIASES: Record<keyof Omit<ImportRow, 'rowNo' | 'deptId' | 'postId' | 'error'>, string[]> = {
+  username: ['用户名', '登录名', '账号', 'username'],
+  password: ['初始密码', '密码', 'password'],
+  phone: ['手机号', '手机', 'phone'],
+  email: ['邮箱', 'email'],
+  deptName: ['部门', '部门名称', 'deptname', 'dept'],
+  postName: ['岗位', '岗位名称', 'postname', 'post']
+}
+
+const importVisible = ref(false)
+const importSubmitting = ref(false)
+const importResultVisible = ref(false)
+const importRows = ref<ImportRow[]>([])
+const importResult = ref<ImportEmployeesResult | null>(null)
+
+/** 预览最多渲染 100 行，避免几千行时表格卡死（提交仍按全量） */
+const importPreview = computed(() => importRows.value.slice(0, 100))
+const importInvalidCount = computed(() => importRows.value.filter((row) => row.error).length)
+const importValidCount = computed(() => importRows.value.filter((row) => !row.error).length)
+
+/** 部门名 -> ID（按当前可见部门树展平） */
+const deptIdByName = computed(() => {
+  const map = new Map<string, number>()
+  const walk = (nodes: Department[]) => {
+    nodes.forEach((node) => {
+      map.set(node.deptName.trim(), node.id)
+      if (node.children?.length) walk(node.children)
+    })
+  }
+  walk(deptTree.value)
+  return map
+})
+
+/** 岗位名 -> ID */
+const postIdByName = computed(() => new Map(posts.value.map((post) => [post.postName.trim(), post.id])))
+
+const handleOpenImport = () => {
+  importRows.value = []
+  importResult.value = null
+  importVisible.value = true
+}
+
+/**
+ * 选文件即解析，不上传：
+ * xls/xlsx 由 SheetJS 在浏览器里读成 JSON，服务端只收行数据。
+ */
+const handleImportFileChange = async (uploadFile: { raw?: File }) => {
+  const file = uploadFile.raw
+  if (!file) return
+  try {
+    // 动态引入：SheetJS 只服务于「导入」这一个动作，不该进员工页的首屏包
+    const XLSX = await import('xlsx')
+    const buffer = await file.arrayBuffer()
+    const workbook = XLSX.read(buffer, { type: 'array' })
+    const sheet = workbook.Sheets[workbook.SheetNames[0]]
+    if (!sheet) {
+      ElMessage.error('文件里没有可读的工作表')
+      return
+    }
+    // defval 让空单元格也进对象，避免列缺失时取值 undefined
+    const rawRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: '', raw: false })
+    if (!rawRows.length) {
+      ElMessage.warning('没有解析到数据行')
+      return
+    }
+    importRows.value = rawRows.map((raw, index) => buildImportRow(raw, index + 2))
+    ElMessage.success(`已解析 ${importRows.value.length} 行`)
+  } catch (error) {
+    console.error('解析文件失败:', error)
+    ElMessage.error('文件解析失败，请确认是有效的 xls / xlsx / csv')
+  }
+}
+
+const pickColumn = (raw: Record<string, unknown>, aliases: string[]): string => {
+  const entries = Object.entries(raw)
+  for (const alias of aliases) {
+    const hit = entries.find(([key]) => key.trim().toLowerCase() === alias.toLowerCase())
+    if (hit) {
+      const value = hit[1]
+      return value === null || value === undefined ? '' : String(value).trim()
+    }
+  }
+  return ''
+}
+
+const buildImportRow = (raw: Record<string, unknown>, rowNo: number): ImportRow => {
+  const row: ImportRow = {
+    rowNo,
+    username: pickColumn(raw, HEADER_ALIASES.username),
+    password: pickColumn(raw, HEADER_ALIASES.password),
+    phone: pickColumn(raw, HEADER_ALIASES.phone) || undefined,
+    email: pickColumn(raw, HEADER_ALIASES.email) || undefined,
+    deptName: pickColumn(raw, HEADER_ALIASES.deptName) || undefined,
+    postName: pickColumn(raw, HEADER_ALIASES.postName) || undefined,
+    deptId: null,
+    postId: null
+  }
+
+  // 用户名与密码必填（提交前就挡住，省一次往返）
+  if (!row.username) {
+    row.error = '用户名为空'
+    return row
+  }
+  if (!row.password) {
+    row.error = '初始密码为空'
+    return row
+  }
+  if (row.password.length < 8 || row.password.length > 64) {
+    row.error = '密码长度必须在 8-64 位之间'
+    return row
+  }
+  const kinds = [/[A-Z]/, /[a-z]/, /\d/, /[^A-Za-z0-9]/].filter((re) => re.test(row.password!)).length
+  if (/\s/.test(row.password) || kinds < 2) {
+    row.error = '密码不能含空白字符，且需包含至少两类字符'
+    return row
+  }
+
+  if (row.deptName) {
+    const deptId = deptIdByName.value.get(row.deptName)
+    if (deptId === undefined) {
+      row.error = `部门不存在：${row.deptName}`
+      return row
+    }
+    row.deptId = deptId
+  }
+  if (row.postName) {
+    const postId = postIdByName.value.get(row.postName)
+    if (postId === undefined) {
+      row.error = `岗位不存在：${row.postName}`
+      return row
+    }
+    row.postId = postId
+  }
+  return row
+}
+
+const handleImportSubmit = async () => {
+  const validRows = importRows.value.filter((row) => !row.error)
+  if (!validRows.length) {
+    ElMessage.warning('没有可导入的行')
+    return
+  }
+  if (validRows.length > 200) {
+    ElMessage.warning('单次最多导入 200 行，请拆分成多个文件')
+    return
+  }
+
+  const payload: CreateEmployeePayload[] = validRows.map((row) => ({
+    username: row.username,
+    password: row.password,
+    phone: row.phone,
+    email: row.email,
+    deptId: row.deptId,
+    postId: row.postId,
+    status: 1
+  }))
+
+  importSubmitting.value = true
+  try {
+    const res = await importEmployees(payload, scene.value)
+    // 前端判出的问题行也合并进失败明细，用户一次就能看全
+    const localFailures = importRows.value
+      .filter((row) => row.error)
+      .map((row) => ({ row: row.rowNo, username: row.username || null, reason: row.error as string }))
+    const merged = res.data
+    importResult.value = {
+      ...merged,
+      total: merged.total + localFailures.length,
+      failedCount: merged.failedCount + localFailures.length,
+      failures: [...merged.failures, ...localFailures].sort((a, b) => a.row - b.row)
+    }
+    importVisible.value = false
+    importResultVisible.value = true
+    loadEmployees()
+  } catch (error) {
+    console.error('批量导入失败:', error)
+  } finally {
+    importSubmitting.value = false
+  }
+}
+
+const handleImportResultClose = () => {
+  importResultVisible.value = false
+  importRows.value = []
+}
+
 onMounted(() => {
   loadEmployees()
   loadOptions()
@@ -670,6 +971,19 @@ onMounted(() => {
   .form-tip {
     font-size: 12px;
     color: var(--el-text-color-secondary);
+  }
+
+  .import-summary {
+    margin: 12px 0;
+
+    .import-tip {
+      color: var(--el-text-color-secondary);
+      font-size: 12px;
+    }
+
+    .text-danger {
+      color: var(--el-color-danger);
+    }
   }
 }
 </style>

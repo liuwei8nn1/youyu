@@ -262,8 +262,19 @@ public class AuthRedisService {
         return info != null ? info.getDeviceId() : null;
     }
 
-    // ==================== 登录防暴力破解 ====================
+    /**
+     * 清除用户在线状态（强制下线 / 踢掉最后一个设备时调用）
+     * <p>
+     * presence 是「按用户维度」的：踢掉某台设备后若该用户已无其他在线设备，
+     * 不清掉会留下「全部设备都下线了但仍显示在线」的假数据。
+     */
+    public void clearPresence(Long identityId, Integer userType) {
+        String key = AuthRedisKey.calcPresenceKey(identityId, userType);
+        RedisUtil.template().delete(key);
+        log.debug("清除在线状态: identityId={}, userType={}", identityId, userType);
+    }
 
+    // ==================== 登录防暴力破解 ====================
     /**
      * 登录失败计数 +1，返回累加后的失败次数。
      * <p>

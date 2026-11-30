@@ -58,6 +58,8 @@ public class LoginApplicationService {
     private LoginModeConfig loginModeConfig;
     @Resource
     private UserServiceAdapter userServiceAdapter;
+    @Resource
+    private LoginLogService loginLogService;
 
     private final LoginPolicyDomainService loginPolicyDomainService = new LoginPolicyDomainService();
 
@@ -95,19 +97,31 @@ public class LoginApplicationService {
         log.info("用户登录，loginType: {}, credential: {}, deviceUniqueId: {}",
                 request.getLoginType(), maskCredential(request.getCredential()), request.getDeviceUniqueId());
 
-        // 根据登录类型查询用户信息（调用 user ）
-        UserLoginInfo userInfo = queryUserByLoginType(request, ip);
-        String username = userInfo.getUsername();
-
         // 获取用户类型（从请求中获取，如果未提供则默认为普通用户）
         Integer userType = request.getUserType() != null ? request.getUserType() : 1; // 默认 user
+        // 日志里手机号 / 邮箱按脱敏值记录，只有用户名登录才落原文（它本身就是账号名）
+        String auditName = auditUsername(request);
+
+        // 根据登录类型查询用户信息（调用 user ）；null 表示账号不存在
+        UserLoginInfo userInfo = queryUserByLoginType(request, ip);
+        if (userInfo == null) {
+            // 用户不存在：与"密码错误"返回完全一致的文案，消除用户名枚举信号；
+            // 日志里也只记登录名与来源，便于排查撞库
+            recordFailure(null, null, auditName, userType, request, LoginLogService.REASON_USER_NOT_FOUND, ip, userAgent);
+            throw new RuntimeException("用户名或密码错误");
+        }
+        String username = userInfo.getUsername();
 
         // 查询用户身份：user 服务按用户名/手机号/邮箱查到的就是身份ID，直接按主键取
-        UserIdentity userIdentity = I18N.assertNotNull(
-                userIdentityRepository.findById(userInfo.getIdentityId())
-                        .filter(identity -> Objects.equals(identity.getUserType(), userType))
-                        .orElse(null),
-                BaseI18nKey.COMMON_NOT_FOUND);
+        UserIdentity userIdentity = userIdentityRepository.findById(userInfo.getIdentityId())
+                .filter(identity -> Objects.equals(identity.getUserType(), userType))
+                .orElse(null);
+        if (userIdentity == null) {
+            // 身份与 userType 不匹配（比如拿顾客账号走员工入口）
+            recordFailure(userInfo.getIdentityId(), null, auditName, userType, request,
+                    LoginLogService.REASON_USER_NOT_FOUND, ip, userAgent);
+            throw new RuntimeException(I18N.msg(BaseI18nKey.COMMON_NOT_FOUND));
+        }
 
         // 获取用户身份ID (sid) 与业务用户ID（员工=employeeId，顾客=身份ID自身）
         Long userIdentityId = userIdentity.getId();
@@ -115,11 +129,15 @@ public class LoginApplicationService {
 
         // 验证用户状态
         if (!userIdentity.isActive()) {
+            recordFailure(userIdentityId, userId, auditName, userType, request,
+                    LoginLogService.REASON_DISABLED, ip, userAgent);
             throw new RuntimeException("用户已被禁用");
         }
 
         // 防暴力破解：密码校验前先检查账号是否临时锁定
         if (authRedisService.isAccountLocked(userIdentityId, userType)) {
+            recordFailure(userIdentityId, userId, auditName, userType, request,
+                    LoginLogService.REASON_LOCKED, ip, userAgent);
             throw new RuntimeException("登录失败次数过多，账号已临时锁定，请稍后再试");
         }
 
@@ -128,6 +146,8 @@ public class LoginApplicationService {
             if (!userIdentity.verifyPassword(request.getPassword(), userIdentity.getPassword())) {
                 // 密码错误：失败计数 +1，达到阈值锁定账号
                 recordLoginFailure(userIdentityId, userType);
+                recordFailure(userIdentityId, userId, auditName, userType, request,
+                        LoginLogService.REASON_BAD_CREDENTIALS, ip, userAgent);
                 throw new RuntimeException("用户名或密码错误");
             }
         }
@@ -135,6 +155,8 @@ public class LoginApplicationService {
 
         // 检查用户是否被禁用（Redis），禁用标记按身份维度存
         if (authRedisService.isUserDisabled(userIdentityId, userType)) {
+            recordFailure(userIdentityId, userId, auditName, userType, request,
+                    LoginLogService.REASON_DISABLED, ip, userAgent);
             throw new RuntimeException("账号已被禁用：" + authRedisService.getDisableReason(userIdentityId, userType));
         }
 
@@ -161,11 +183,12 @@ public class LoginApplicationService {
         
         if (currDevice == null) {
             // 新设备，创建记录
-            currDevice = UserDevice.create(userIdentityId, request.getDeviceUniqueId(), ip, userAgent);
+            currDevice = UserDevice.create(userIdentityId, request.getDeviceUniqueId(),
+                    request.getClientType(), ip, userAgent);
             userDeviceRepository.save(currDevice);
         } else {
             // 已有设备，更新信息
-            currDevice.updateLoginInfo(ip, userAgent);
+            currDevice.updateLoginInfo(request.getClientType(), ip, userAgent);
             userDeviceRepository.update(currDevice);
         }
 
@@ -191,6 +214,8 @@ public class LoginApplicationService {
                 .deviceId(deviceId)
                 .merchantId(userInfo.getMerchantId())
                 .isOwner(Boolean.TRUE.equals(userInfo.getOwner()))
+                // 初始密码未改：标记进 Token，网关据此只放行改密相关接口
+                .mustChangePassword(userIdentity.isMustChangePassword())
                 .build();
         boolean rememberMe = Boolean.TRUE.equals(request.getRememberMe());
         String accessToken = jwtTokenProvider.generateAccessToken(tokenUserInfo);
@@ -204,6 +229,9 @@ public class LoginApplicationService {
                 userId, userType, userInfo.getMerchantId(), userInfo.getOwner(),
                 request.getDeviceUniqueId(), deviceId);
 
+        loginLogService.recordSuccess(userIdentityId, userId, username, userType,
+                request.getLoginType(), request.getClientType(), ip, userAgent, request.getDeviceUniqueId());
+
         // 返回登录响应
         return LoginResponse.builder()
                 .accessToken(accessToken)
@@ -213,6 +241,7 @@ public class LoginApplicationService {
                 .username(username)
                 .userType(userType)
                 .roles(roleList)
+                .mustChangePassword(userIdentity.isMustChangePassword())
                 .build();
     }
 
@@ -235,10 +264,10 @@ public class LoginApplicationService {
     /**
      * 根据登录类型查询用户信息
      * <p>
+     * 查不到返回 {@code null}（由调用方统一按「用户名或密码错误」响应并落日志），
      * 用户不存在时按 IP 记录失败计数（此时拿不到账号标识，只能依赖 IP 防高频探测）。
-     * 响应文案与"密码错误"完全一致，杜绝通过提示判断账号是否存在。
      */
-    private UserLoginInfo queryUserByLoginType(LoginRequest request, String ip) {
+    private @Nullable UserLoginInfo queryUserByLoginType(LoginRequest request, String ip) {
         String loginType = request.getLoginType();
         String credential = request.getCredential();
         Integer userType = request.getUserType() != null ? request.getUserType() : 1; // 默认 user
@@ -257,9 +286,27 @@ public class LoginApplicationService {
             if (!authRedisService.isIpLocked(ip)) {
                 recordLoginFailureByIp(ip);
             }
-            throw new RuntimeException("用户名或密码错误");
         }
         return userInfo;
+    }
+
+    /**
+     * 登录日志里记录的「登录名」：用户名直接落原文，手机号/邮箱脱敏，
+     * 避免日志表变成一份明文通讯录。
+     */
+    private String auditUsername(LoginRequest request) {
+        return "USERNAME".equals(request.getLoginType())
+                ? request.getCredential()
+                : maskCredential(request.getCredential());
+    }
+
+    /**
+     * 落一条失败日志（独立事务，不随登录事务回滚）
+     */
+    private void recordFailure(@Nullable Long identityId, @Nullable Long userId, String username, Integer userType,
+                               LoginRequest request, String failReason, String ip, String userAgent) {
+        loginLogService.recordFailure(identityId, userId, username, userType, request.getLoginType(),
+                request.getClientType(), failReason, ip, userAgent, request.getDeviceUniqueId());
     }
 
     /**
@@ -359,6 +406,8 @@ public class LoginApplicationService {
                 .deviceId(deviceId)
                 .merchantId(userInfo.getMerchantId())
                 .isOwner(userInfo.getIsOwner())
+                // 滚动刷新不改「必须先改密」状态：只有本人真正改密才会清掉
+                .mustChangePassword(userInfo.mustChangePassword())
                 .build();
         String newAccessToken = jwtTokenProvider.generateAccessToken(tokenUserInfo);
 

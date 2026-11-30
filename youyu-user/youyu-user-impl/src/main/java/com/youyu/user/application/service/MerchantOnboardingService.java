@@ -1,0 +1,255 @@
+package com.youyu.user.application.service;
+
+import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import com.youyu.auth.api.client.AuthAccountFeignClient;
+import com.youyu.auth.api.client.AuthRoleFeignClient;
+import com.youyu.auth.api.client.AuthUserRoleFeignClient;
+import com.youyu.auth.api.client.UserIdentityFeignClient;
+import com.youyu.auth.api.dto.CreateUserIdentityRequest;
+import com.youyu.auth.api.dto.CreateUserIdentityResponse;
+import com.youyu.auth.api.dto.ReplaceUserRolesRequest;
+import com.youyu.basics.api.operlog.dto.OperLogMessage;
+import com.youyu.basics.sdk.operlog.OperLogParams;
+import com.youyu.basics.sdk.operlog.OperLogPublisher;
+import com.youyu.common.context.UserType;
+import com.youyu.common.exception.PermissionException;
+import com.youyu.common.model.Result;
+import com.youyu.framework.context.UserContextHolder;
+import com.youyu.user.application.dto.CreateMerchantRequest;
+import com.youyu.user.domain.model.Dept;
+import com.youyu.user.domain.model.Employee;
+import com.youyu.user.domain.model.Merchant;
+import com.youyu.user.domain.model.Post;
+import com.youyu.user.domain.model.UserProfile;
+import com.youyu.user.domain.repository.DeptRepository;
+import com.youyu.user.domain.repository.EmployeeRepository;
+import com.youyu.user.domain.repository.MerchantRepository;
+import com.youyu.user.domain.repository.PostRepository;
+import com.youyu.user.domain.repository.UserProfileRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
+
+/**
+ * 商户开通编排
+ * <p>
+ * 一次调用完成 5 件事，任何一步失败都要回到「没有这个商户」的状态：
+ * <ol>
+ *   <li>{@code yy_merchant}：商户主数据</li>
+ *   <li>{@code yy_sys_dept}：商户根部门（parent_id=0）</li>
+ *   <li>{@code yy_sys_post}：默认岗位（商户管理员）</li>
+ *   <li>{@code yy_employee}：主账号员工档案（{@code owner=1}）</li>
+ *   <li>auth 侧：登录身份 + {@code MERCHANT_OWNER} 角色 + 用户资料</li>
+ * </ol>
+ * <b>跨库写怎么保证一致</b>：本地 4 张表在同一事务里，失败自动回滚；
+ * auth 侧的身份是远程已提交的，只能靠补偿删除（{@code deleteIdentityQuietly}）。
+ * 这也是项目里仅有的两处跨服务写之一，不引入分布式事务框架（见待办清单结论）。
+ * <p>
+ * <b>为什么默认部门 / 岗位是必须的</b>：员工建档要带 dept/post，
+ * 若开出来的是空商户，管理员登录后第一件事就是「没有部门可选」而卡住。
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class MerchantOnboardingService {
+
+    /** 主账号角色编码（唯一允许被「开通流程」直接分配的商户角色） */
+    public static final String ROLE_MERCHANT_OWNER = "MERCHANT_OWNER";
+
+    /** 默认根部门编码（同一商户内唯一即可，表上没有全局唯一索引） */
+    private static final String DEFAULT_DEPT_CODE = "ROOT";
+
+    /** 默认岗位编码 */
+    private static final String DEFAULT_POST_CODE = "MERCHANT_MANAGER";
+
+    private final MerchantRepository merchantRepository;
+    private final DeptRepository deptRepository;
+    private final PostRepository postRepository;
+    private final EmployeeRepository employeeRepository;
+    private final UserProfileRepository userProfileRepository;
+    private final UserIdentityFeignClient userIdentityFeignClient;
+    private final AuthUserRoleFeignClient authUserRoleFeignClient;
+    private final AuthRoleFeignClient authRoleFeignClient;
+    private final AuthAccountFeignClient authAccountFeignClient;
+    private final OperLogPublisher operLogPublisher;
+
+    /**
+     * 开通商户并初始化主账号
+     *
+     * @return merchantId / employeeId / identityId / deptId / postId
+     */
+    @Transactional
+    public Map<String, Long> createMerchant(CreateMerchantRequest request) {
+        if (!UserContextHolder.getUserInfo().isPlatformStaff()) {
+            throw new PermissionException("仅平台员工可开通商户");
+        }
+        if (merchantRepository.existsByCode(request.getMerchantCode())) {
+            throw new IllegalArgumentException("商户编码已存在: " + request.getMerchantCode());
+        }
+        if (employeeRepository.existsByUsername(request.getOwnerUsername())) {
+            throw new IllegalArgumentException("主账号用户名已存在: " + request.getOwnerUsername());
+        }
+        if (StringUtils.hasText(request.getOwnerPhone()) && employeeRepository.existsByPhone(request.getOwnerPhone())) {
+            throw new IllegalArgumentException("主账号手机号已被注册: " + request.getOwnerPhone());
+        }
+        if (StringUtils.hasText(request.getOwnerEmail()) && employeeRepository.existsByEmail(request.getOwnerEmail())) {
+            throw new IllegalArgumentException("主账号邮箱已被注册: " + request.getOwnerEmail());
+        }
+
+        // 1. 商户
+        Merchant merchant = Merchant.create(
+                request.getMerchantName(),
+                request.getMerchantCode(),
+                request.getDescription(),
+                request.getContactName(),
+                request.getContactPhone());
+        if (request.getLogo() != null) {
+            merchant.setLogo(request.getLogo());
+        }
+        if (request.getBanner() != null) {
+            merchant.setBanner(request.getBanner());
+        }
+        if (request.getStatus() != null) {
+            merchant.setStatus(request.getStatus());
+        }
+        Long merchantId = merchantRepository.save(merchant);
+        log.info("商户主数据创建成功，merchantId: {}, code: {}", merchantId, request.getMerchantCode());
+
+        // 2. 默认部门 / 默认岗位：平台员工写入时 fillMerchantId 不会覆盖显式指定的 merchantId
+        Dept rootDept = Dept.create(merchantId, 0L, request.getMerchantName() + "总部", DEFAULT_DEPT_CODE, 1);
+        Long deptId = deptRepository.save(rootDept);
+        Post defaultPost = Post.create(merchantId, DEFAULT_POST_CODE, "商户管理员", 1, "开通商户时自动创建");
+        Long postId = postRepository.save(defaultPost);
+
+        // 3. 主账号员工档案（先落库拿自增ID，再作为 auth 的 userId）
+        Employee owner = Employee.create(request.getOwnerUsername(),
+                blankToNull(request.getOwnerPhone()), blankToNull(request.getOwnerEmail()),
+                merchantId, Boolean.TRUE);
+        owner.setDeptId(deptId);
+        owner.setPostId(postId);
+        owner.setStatus(1);
+        owner.setHireDate(LocalDateTime.now());
+        Long employeeId = employeeRepository.save(owner);
+        log.info("主账号档案创建成功，employeeId: {}, merchantId: {}", employeeId, merchantId);
+
+        // 4. auth 侧：身份 + 资料 + 角色（失败要补偿删除已建身份）
+        Long identityId = null;
+        try {
+            identityId = createIdentity(employeeId, request);
+            owner.bindIdentityId(identityId);
+            employeeRepository.update(owner);
+            createProfile(identityId, request);
+            assignOwnerRole(identityId);
+        } catch (RuntimeException e) {
+            // 先摘角色再删身份：只删身份会留下指向不存在身份的 yy_user_role 脏行
+            clearRolesQuietly(identityId);
+            deleteIdentityQuietly(identityId);
+            throw new IllegalStateException("开通商户失败: " + e.getMessage(), e);
+        }
+
+        Map<String, Long> result = new LinkedHashMap<>();
+        result.put("merchantId", merchantId);
+        result.put("employeeId", employeeId);
+        result.put("identityId", identityId);
+        result.put("deptId", deptId);
+        result.put("postId", postId);
+
+        operLogPublisher.publish(OperLogMessage.builder()
+                .module("user")
+                .operation("开通商户")
+                .params(OperLogParams.of(result))
+                .build());
+        log.info("商户开通完成，merchantId: {}, ownerIdentityId: {}", merchantId, identityId);
+        return result;
+    }
+
+    private Long createIdentity(Long employeeId, CreateMerchantRequest request) {
+        CreateUserIdentityRequest authRequest = new CreateUserIdentityRequest();
+        authRequest.setUserId(employeeId);
+        authRequest.setUsername(request.getOwnerUsername());
+        authRequest.setPassword(request.getOwnerPassword());
+        authRequest.setPhone(request.getOwnerPhone());
+        authRequest.setUserType(UserType.STAFF.getValue());
+        authRequest.setEnabled(true);
+
+        Result<CreateUserIdentityResponse> result = userIdentityFeignClient.createUserIdentity(authRequest);
+        if (!result.isSuccess() || result.getData() == null) {
+            throw new IllegalStateException("创建主账号身份失败: " + result.getMessage());
+        }
+        return result.getData().getIdentityId();
+    }
+
+    /**
+     * 登录信息读 {@code yy_user_profile}，漏建会导致主账号登不进来
+     */
+    private void createProfile(Long identityId, CreateMerchantRequest request) {
+        UserProfile profile = UserProfile.create(identityId, request.getOwnerUsername(), null,
+                blankToNull(request.getOwnerPhone()));
+        profile.updateProfile(null, null, blankToNull(request.getOwnerEmail()),
+                blankToNull(request.getOwnerPhone()), null, null, null);
+        userProfileRepository.save(profile);
+    }
+
+    /**
+     * 分配 {@code MERCHANT_OWNER}：roleId 不能硬编码，按编码远程取
+     */
+    private void assignOwnerRole(Long identityId) {
+        Result<Long> roleResult = authRoleFeignClient.getRoleIdByCode(ROLE_MERCHANT_OWNER);
+        Long roleId = roleResult.isSuccess() ? roleResult.getData() : null;
+        if (roleId == null) {
+            throw new IllegalStateException("角色不存在: " + ROLE_MERCHANT_OWNER + "（检查 init-auth.sql 是否已初始化）");
+        }
+        Result<Void> result = authUserRoleFeignClient.replaceRoles(ReplaceUserRolesRequest.builder()
+                .identityId(identityId)
+                .roleIds(List.of(roleId))
+                .build());
+        if (!result.isSuccess()) {
+            throw new IllegalStateException("分配主账号角色失败: " + result.getMessage());
+        }
+    }
+
+    /**
+     * 补偿时先摘掉角色（不清会留下指向已删身份的脏行），失败只记日志
+     */
+    private void clearRolesQuietly(@Nullable Long identityId) {
+        if (identityId == null) {
+            return;
+        }
+        try {
+            authUserRoleFeignClient.replaceRoles(ReplaceUserRolesRequest.builder()
+                    .identityId(identityId)
+                    .roleIds(List.of())
+                    .build());
+        } catch (RuntimeException e) {
+            log.error("开通商户补偿清理角色异常，identityId: {}", identityId, e);
+        }
+    }
+
+    /**
+     * 补偿删除远程身份，失败不阻断（留给定时清理兜底），但要留 error 日志
+     */
+    private void deleteIdentityQuietly(@Nullable Long identityId) {
+        if (identityId == null) {
+            return;
+        }
+        try {
+            Result<Void> result = authAccountFeignClient.deleteIdentity(identityId);
+            if (!result.isSuccess()) {
+                log.error("开通商户补偿删除身份失败，identityId: {}, message: {}", identityId, result.getMessage());
+            }
+        } catch (RuntimeException e) {
+            log.error("开通商户补偿删除身份异常，identityId: {}", identityId, e);
+        }
+    }
+
+    private String blankToNull(String value) {
+        return StringUtils.hasText(value) ? value : null;
+    }
+}

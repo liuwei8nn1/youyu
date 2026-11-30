@@ -142,8 +142,12 @@ public class OperLogPublisher {
 
     private void doSend(OperLogMessage message) {
         if (client == null) {
-            log.warn("[oper-log] 未配置操作日志客户端，操作日志未写入: module={}, operation={}",
-                    message.getModule(), message.getOperation());
+            // 没有实现（没声明客户端 / 没配地址）时不静默丢弃：
+            // 把这次审计意图写进应用日志，至少事后能在日志里查到「谁在什么时候想做什么」
+            log.warn("[oper-log] 未落库（没有 OperLogServiceApi 实现），仅应用日志留痕: "
+                            + "module={}, operation={}, operator={}, params={}",
+                    message.getModule(), message.getOperation(),
+                    message.getOperatorName(), message.getParams());
             return;
         }
         try {

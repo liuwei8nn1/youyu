@@ -8,6 +8,8 @@ DROP TABLE IF EXISTS `yy_sys_menu`;
 DROP TABLE IF EXISTS `yy_sys_role_menu`;
 DROP TABLE IF EXISTS `yy_user_role`;
 DROP TABLE IF EXISTS `yy_user_device`;
+DROP TABLE IF EXISTS `yy_password_history`;
+DROP TABLE IF EXISTS `yy_login_log`;
 
 -- 1. 用户身份表(统一认证表,存储所有类型用户的登录凭证)
 CREATE TABLE IF NOT EXISTS `yy_user_identity` (
@@ -19,6 +21,9 @@ CREATE TABLE IF NOT EXISTS `yy_user_identity` (
     `phone` VARCHAR(20) DEFAULT NULL COMMENT '手机号',
     `user_type` TINYINT NOT NULL DEFAULT 1 COMMENT '用户类型: 1-顾客, 2-员工(平台员工与商户员工统一)',
     `enabled` TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否启用',
+    -- 管理员创建账号 / 重置密码后置 1，本人改密后清 0；标记会写进 JWT claim mustChangePwd，
+    -- 由网关 PermissionFilter 统一拦截（只放行改密 / 登出 / 刷新）
+    `must_change_password` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否必须先修改密码: 0-否, 1-是(首次登录/管理员重置后)',
     `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     `create_by` BIGINT DEFAULT NULL COMMENT '创建人',
@@ -118,8 +123,14 @@ CREATE TABLE IF NOT EXISTS `yy_user_device` (
     `id` BIGINT NOT NULL PRIMARY KEY AUTO_INCREMENT COMMENT '主键ID',
     `identity_id` BIGINT NOT NULL COMMENT '用户身份ID（关联 yy_user_identity.id）',
     `user_type` TINYINT NOT NULL DEFAULT 2 COMMENT '用户类型: 1-顾客, 2-员工',
-    `device_unique_id` VARCHAR(64) NOT NULL COMMENT '客户端唯一标识(前端生成)',
-    `device_name` VARCHAR(100) COMMENT '设备名称(用户自定义或自动获取)',
+    `device_unique_id` VARCHAR(64) NOT NULL COMMENT '客户端唯一标识(前端生成，端类型已拼进前缀)',
+    -- 端类型由客户端上报（只有端自己知道是 H5 / 小程序 / App，UA 判不出来）：
+    -- WEB_PC / WEB_H5 / APP_IOS / APP_ANDROID / MINI_WECHAT / MINI_ALIPAY / UNKNOWN
+    -- 存 code 不存序号：这类字典会持续新增，序号在库里没有含义
+    `client_type` VARCHAR(32) NOT NULL DEFAULT 'UNKNOWN' COMMENT '终端类型 code(见 TerminalType)',
+    -- device_name 留空是正常的：本意是给用户自己改的别名（我的 MacBook），
+    -- os / browser 由服务端解析 user_agent 得到，不依赖客户端上报
+    `device_name` VARCHAR(100) COMMENT '设备名称(用户自定义)',
     `os` VARCHAR(50) COMMENT '操作系统',
     `browser` VARCHAR(50) COMMENT '浏览器',
     `ip` VARCHAR(45) COMMENT '登录IP',
@@ -134,6 +145,39 @@ CREATE TABLE IF NOT EXISTS `yy_user_device` (
     INDEX idx_identity_id (`identity_id`),
     INDEX idx_user_type (`user_type`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用户设备表';
+
+-- 7. 密码历史表（最近 N 次密码禁止复用，只存密文）
+CREATE TABLE IF NOT EXISTS `yy_password_history` (
+    `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+    `identity_id` BIGINT NOT NULL COMMENT '关联 yy_user_identity.id',
+    `password` VARCHAR(200) NOT NULL COMMENT '历史密码(BCrypt密文)',
+    `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '记录时间',
+    PRIMARY KEY (`id`),
+    KEY `idx_identity_time` (`identity_id`, `create_time`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='密码历史表(防复用)';
+
+-- 8. 登录日志表（只增不改，成功与失败都记）
+--    写入用独立事务（REQUIRES_NEW）：登录失败会回滚外层事务，同事务写会把这条留痕一起滚掉
+CREATE TABLE IF NOT EXISTS `yy_login_log` (
+    `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+    `identity_id` BIGINT DEFAULT NULL COMMENT '用户身份ID(用户不存在时为空)',
+    `user_id` BIGINT DEFAULT NULL COMMENT '业务用户ID(员工=employeeId, 顾客=身份ID)',
+    `username` VARCHAR(100) DEFAULT NULL COMMENT '登录名(手机号/邮箱按脱敏记录)',
+    `user_type` TINYINT DEFAULT NULL COMMENT '用户类型: 1-顾客, 2-员工',
+    `login_type` VARCHAR(20) DEFAULT NULL COMMENT '登录方式: USERNAME/PHONE/EMAIL',
+    `client_type` VARCHAR(32) DEFAULT NULL COMMENT '终端类型 code(见 TerminalType)，客户端上报',
+    `success` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否成功: 0-失败, 1-成功',
+    `fail_reason` VARCHAR(200) DEFAULT NULL COMMENT '失败原因',
+    `ip` VARCHAR(64) DEFAULT NULL COMMENT '客户端IP',
+    `user_agent` VARCHAR(500) DEFAULT NULL COMMENT 'User-Agent',
+    `device_unique_id` VARCHAR(100) DEFAULT NULL COMMENT '设备唯一标识',
+    `login_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '登录时间',
+    PRIMARY KEY (`id`),
+    KEY `idx_login_time` (`login_time`),
+    KEY `idx_username` (`username`),
+    KEY `idx_ip` (`ip`),
+    KEY `idx_identity_id` (`identity_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='登录日志表';
 
 -- ============================================
 -- 初始化数据
@@ -174,12 +218,17 @@ INSERT INTO `yy_sys_menu` (`id`, `parent_id`, `name`, `path`, `component`, `icon
 (17, 13, '删除菜单', '', '', '', 'menu:delete', 3, 2, 1, 4),
 -- 下载中心：导出产物统一入口（异步导出完成后在这里下载），接口只要求登录，无需权限码
 (108, 1, '下载中心', '/system/download', 'system/download/index', 'Download', NULL, 2, 2, 1, 4),
+(109, 1, '登录日志', '/system/login-log', 'system/loginLog/index', 'Document', 'system:loginlog', 2, 2, 1, 5),
+(110, 1, '在线用户', '/system/online', 'system/online/index', 'Monitor', 'system:online', 2, 2, 1, 6),
+(111, 109, '查看登录日志', '', '', '', 'loginlog:view', 3, 2, 1, 1),
+(112, 110, '查看在线用户', '', '', '', 'online:view', 3, 2, 1, 1),
+(113, 110, '强制下线', '', '', '', 'online:kick', 3, 2, 1, 2),
 
 -- ============
 -- 平台管理（仅平台角色可见，商户后台不出现）
 -- ============
 (20, 0, '平台管理', '/platform', 'Layout', 'Platform', NULL, 1, 2, 1, 2),
-(21, 20, '商户管理', '/platform/merchant', 'platform/merchant/index', 'Shop', 'platform:merchant', 2, 2, 0, 1),
+(21, 20, '商户管理', '/platform/merchant', 'platform/merchant/index', 'Shop', 'platform:merchant', 2, 2, 1, 1),
 (22, 21, '查看商户', '', '', '', 'merchant:view', 3, 2, 1, 1),
 (23, 21, '创建商户', '', '', '', 'merchant:create', 3, 2, 1, 2),
 (24, 21, '修改商户', '', '', '', 'merchant:update', 3, 2, 1, 3),

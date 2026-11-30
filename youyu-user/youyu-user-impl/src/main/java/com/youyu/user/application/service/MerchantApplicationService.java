@@ -18,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * 商户管理应用服务
@@ -45,41 +46,20 @@ import java.util.List;
 public class MerchantApplicationService {
 
     private final MerchantRepository merchantRepository;
+    private final MerchantOnboardingService merchantOnboardingService;
 
     // ==================== 平台专属 ====================
 
     /**
      * 开通商户（仅平台）
+     * <p>
+     * 真正的编排在 {@link MerchantOnboardingService}：建商户 + 默认部门 + 默认岗位 +
+     * 主账号档案 + 登录身份 + {@code MERCHANT_OWNER} 角色，任一步失败整体回滚。
      */
     @Transactional
-    public Long createMerchant(CreateMerchantRequest request) {
+    public Map<String, Long> createMerchant(CreateMerchantRequest request) {
         requirePlatformStaff("开通商户");
-
-        if (merchantRepository.existsByCode(request.getMerchantCode())) {
-            throw new IllegalArgumentException("商户编码已存在: " + request.getMerchantCode());
-        }
-
-        Merchant merchant = Merchant.create(
-                request.getMerchantName(),
-                request.getMerchantCode(),
-                request.getDescription(),
-                request.getContactName(),
-                request.getContactPhone()
-        );
-        if (request.getLogo() != null) {
-            merchant.setLogo(request.getLogo());
-        }
-        if (request.getBanner() != null) {
-            merchant.setBanner(request.getBanner());
-        }
-        // 允许开户时不立即营业（比如等资质审核）
-        if (request.getStatus() != null) {
-            merchant.setStatus(request.getStatus());
-        }
-
-        Long merchantId = merchantRepository.save(merchant);
-        log.info("商户开通成功，merchantId: {}, code: {}", merchantId, request.getMerchantCode());
-        return merchantId;
+        return merchantOnboardingService.createMerchant(request);
     }
 
     /**

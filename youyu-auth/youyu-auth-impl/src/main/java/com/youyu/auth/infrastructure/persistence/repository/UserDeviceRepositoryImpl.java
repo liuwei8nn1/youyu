@@ -7,6 +7,7 @@ import java.util.stream.Collectors;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.youyu.auth.domain.model.UserDevice;
 import com.youyu.auth.domain.repository.UserDeviceRepository;
 import com.youyu.auth.infrastructure.persistence.converter.UserDeviceConverter;
@@ -86,8 +87,7 @@ public class UserDeviceRepositoryImpl implements UserDeviceRepository {
     }
 
     @Override
-    public void markOffline(Long identityId, Integer userType, Long deviceId) {
-        var updateWrapper = new UpdateWrapper<UserDeviceDO>()
+    public void markOffline(Long identityId, Integer userType, Long deviceId) {        var updateWrapper = new UpdateWrapper<UserDeviceDO>()
                 .set(UserDeviceDO.STATUS,0)
                 .set(UserDeviceDO.UPDATE_TIME, LocalDateTime.now())
                 .eq(UserDeviceDO.IDENTITY_ID,identityId)
@@ -95,5 +95,25 @@ public class UserDeviceRepositoryImpl implements UserDeviceRepository {
                 .eq(UserDeviceDO.ID,deviceId)
                 ;
         userDeviceMapper.update(updateWrapper);
+    }
+
+    @Override
+    public Page<UserDevice> findOnlinePage(Page<UserDeviceDO> page, List<Long> identityIds, Long identityId,
+                                           List<String> clientTypes) {
+        // identityIds 为空列表表示「按账号名筛选后无匹配」——直接短路返回空页，
+        // 不能退化成「不限身份」，否则筛选条件会被静默忽略
+        if (identityIds != null && identityIds.isEmpty()) {
+            return new Page<>(page.getCurrent(), page.getSize(), 0);
+        }
+        SmartQueryWrapper<UserDeviceDO> wrapper = new SmartQueryWrapper<UserDeviceDO>()
+                .eq(UserDeviceDO.STATUS, 1)
+                .eq(UserDeviceDO.IDENTITY_ID, identityId)
+                .in(identityIds != null, UserDeviceDO.IDENTITY_ID, identityIds)
+                .in(clientTypes != null, UserDeviceDO.CLIENT_TYPE, clientTypes)
+                .orderByDesc(UserDeviceDO.LOGIN_TIME);
+        Page<UserDeviceDO> doPage = userDeviceMapper.selectPage(page, wrapper);
+        Page<UserDevice> result = new Page<>(doPage.getCurrent(), doPage.getSize(), doPage.getTotal());
+        result.setRecords(CollectionUtil.toList(doPage.getRecords(), UserDeviceConverter::toDomain));
+        return result;
     }
 }

@@ -23,4 +23,6 @@ public class LoginResponse {
     private String username;
     private Integer userType;
     private List<String> roles;
+    /** 是否必须先修改密码（初始密码 / 管理员重置后为 true） */
+    private boolean mustChangePassword;
 }

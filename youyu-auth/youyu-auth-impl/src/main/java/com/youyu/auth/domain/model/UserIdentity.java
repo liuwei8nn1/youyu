@@ -39,6 +39,15 @@ public class UserIdentity extends BaseDO implements Serializable {
     @Getter
     private Boolean enabled;
 
+    /**
+     * 是否必须先修改密码
+     * <p>
+     * 管理员创建账号 / 管理员重置密码后置 true：初始密码由别人设定，必须先改掉才算「自己的账号」。
+     * 自助注册为 false（密码是自己设的）。改密成功后清 0。
+     */
+    @Getter
+    private Boolean mustChangePassword;
+
     // 包级私有构造函数，供MapStruct使用
     UserIdentity() {
     }
@@ -75,6 +84,8 @@ public class UserIdentity extends BaseDO implements Serializable {
         identity.password = encryptedPassword;
         identity.userType = userType.getValue();
         identity.enabled = true;
+        // 自助注册：密码由本人设置，不存在「初始密码」问题
+        identity.mustChangePassword = false;
         identity.initTime(LocalDateTime.now());
         return identity;
     }
@@ -98,7 +109,7 @@ public class UserIdentity extends BaseDO implements Serializable {
      * 从数据库恢复聚合根
      */
     public static UserIdentity restore(Long id, Long userId, String username, String password,
-                                       Integer userType, Boolean enabled,
+                                       Integer userType, Boolean enabled, Boolean mustChangePassword,
                                        LocalDateTime createTime, LocalDateTime updateTime) {
         UserIdentity identity = new UserIdentity();
         identity.setId(id);
@@ -107,6 +118,7 @@ public class UserIdentity extends BaseDO implements Serializable {
         identity.password = password;
         identity.userType = userType;
         identity.enabled = enabled != null ? enabled : true;
+        identity.mustChangePassword = Boolean.TRUE.equals(mustChangePassword);
         identity.setCreateTime(createTime);
         identity.setUpdateTime(updateTime);
         return identity;
@@ -140,6 +152,30 @@ public class UserIdentity extends BaseDO implements Serializable {
     }
 
     /**
+     * 管理员重置密码：改密后强制用户下次登录先改密码
+     * <p>
+     * 初始密码由管理员口头/IM 告知，等同于「别人知道你的密码」，必须强制换掉。
+     */
+    public void resetPasswordByAdmin(String newEncryptedPassword) {
+        changePassword(newEncryptedPassword);
+        this.mustChangePassword = true;
+    }
+
+    /**
+     * 标记必须修改密码（管理员创建账号时使用）
+     */
+    public void markMustChangePassword() {
+        this.mustChangePassword = true;
+    }
+
+    /**
+     * 是否需要强制修改密码
+     */
+    public boolean isMustChangePassword() {
+        return Boolean.TRUE.equals(this.mustChangePassword);
+    }
+
+    /**
      * 修改密码（包含原密码验证）
      *
      * @param oldRawPassword 原密码（明文）
@@ -159,6 +195,8 @@ public class UserIdentity extends BaseDO implements Serializable {
 
         // 3. 加密并更新
 	    this.password = encryptPassword(newRawPassword);
+        // 4. 改密成功 = 账号已「交接」给本人，强制改密标记清除
+        this.mustChangePassword = false;
     }
 
     /**

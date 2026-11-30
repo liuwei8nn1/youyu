@@ -207,6 +207,16 @@ service.interceptors.response.use(
       return Promise.reject(error)
     }
 
+    // 初始密码未改：网关只放行改密相关接口，其余请求统一返回 403003。
+    // 这里直接把人送到改密页，而不是弹一个「权限不足」让用户无从下手。
+    if (bizCode === '403003') {
+      ElMessage.warning((error.response?.data as ApiResponse).message || '请先修改初始密码')
+      if (router.currentRoute.value.path !== '/change-password') {
+        router.push({ path: '/change-password', query: { forced: '1' } })
+      }
+      return Promise.reject(error)
+    }
+
     const originalRequest = error.config as InternalAxiosRequestConfig & { _retry?: boolean }
     if (error.response?.status === 401 && originalRequest && !originalRequest._retry) {
       if (isRefreshing) {

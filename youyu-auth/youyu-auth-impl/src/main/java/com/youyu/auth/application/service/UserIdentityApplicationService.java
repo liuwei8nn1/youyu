@@ -19,6 +19,8 @@ public class UserIdentityApplicationService {
 
     @Resource
     private UserIdentityRepository userIdentityRepository;
+    @Resource
+    private PasswordHistoryService passwordHistoryService;
 
     /**
      * 创建用户身份
@@ -52,7 +54,10 @@ public class UserIdentityApplicationService {
             userIdentity.setEnabled(request.getEnabled());
         }
 
-        // 5. 保存
+        // 5. 初始密码由管理员设定 → 首次登录必须改掉（同时也进网关的拦截白名单）
+        userIdentity.markMustChangePassword();
+
+        // 6. 保存
         userIdentityRepository.save(userIdentity);
 
         log.info("用户身份创建成功，identityId: {}", userIdentity.getId());
@@ -64,7 +69,10 @@ public class UserIdentityApplicationService {
     }
 
     /**
-     * 修改密码
+     * 修改密码（本人操作，需要原密码）
+     * <p>
+     * 顺序：先校验新密码未被复用 → 再验证原密码并加密 → 最后把旧密文记进历史。
+     * 「记录旧密文」必须发生在改密码之前，否则拿到的已经是新密码。
      *
      * @param identityId 用户身份ID
      * @param oldPassword 原密码（明文）
@@ -83,10 +91,17 @@ public class UserIdentityApplicationService {
             throw new IllegalArgumentException("用户已被禁用");
         }
 
-        // 3. 修改密码（领域层处理业务逻辑）
+        // 3. 禁止复用当前密码 / 最近 N 次历史密码
+        String oldEncodedPassword = userIdentity.getPassword();
+        passwordHistoryService.assertNotReused(identityId, oldEncodedPassword, newPassword);
+
+        // 4. 修改密码（领域层处理原密码校验 + 强度校验 + 加密，并清除强制改密标记）
         userIdentity.changePasswordWithVerification(oldPassword, newPassword);
 
-        // 4. 保存
+        // 5. 旧密文入库，供后续复用判定
+        passwordHistoryService.recordReplaced(identityId, oldEncodedPassword);
+
+        // 6. 保存
         userIdentityRepository.update(userIdentity);
 
         log.info("密码修改成功，identityId: {}", identityId);

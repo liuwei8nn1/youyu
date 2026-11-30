@@ -9,11 +9,14 @@ import com.youyu.framework.context.web.resolver.ProxyRequest;
 import com.youyu.framework.export.annotation.Export;
 import com.youyu.framework.export.interceptor.ExportContextHolder;
 import com.youyu.user.application.dto.CreateEmployeeRequest;
+import com.youyu.user.application.dto.ImportEmployeesRequest;
+import com.youyu.user.application.dto.ImportEmployeesResult;
 import com.youyu.user.application.dto.ReplaceEmployeeRolesRequest;
 import com.youyu.user.application.dto.ResetEmployeePasswordRequest;
 import com.youyu.user.application.dto.UpdateEmployeeRequest;
 import com.youyu.user.application.dto.UpdateEmployeeStatusRequest;
 import com.youyu.user.application.service.EmployeeApplicationService;
+import com.youyu.user.application.service.EmployeeImportService;
 import com.youyu.user.infrastructure.persistence.entity.EmployeeDO;
 import com.youyu.user.interfaces.vo.EmployeeVO;
 import jakarta.servlet.http.HttpServletRequest;
@@ -55,6 +58,25 @@ public class EmployeeController {
     private static final String SCENE_ORG = "org";
 
     private final EmployeeApplicationService employeeApplicationService;
+    private final EmployeeImportService employeeImportService;
+
+    /**
+     * 批量导入员工（服务端只收 JSON，xls/xlsx 由前端解析成行）
+     * <p>
+     * 逐行独立事务：返回「成功数 + 失败行号 / 原因」，不因一行失败整批回滚。
+     * 权限与单个创建一致（按 {@code scene} 分流）。
+     */
+    @PostMapping("/import")
+    @Permission(value = "employee:create", userType = UserType.STAFF,
+            menus = {
+                    @Menu(name = "用户管理-批量导入", args = {PARAM_SCENE, SCENE_SYSTEM},
+                            value = "system:user:create"),
+                    @Menu(name = "员工管理-批量导入", args = {PARAM_SCENE, SCENE_ORG},
+                            value = "employee:create")
+            })
+    public Result<ImportEmployeesResult> importEmployees(@Valid @RequestBody ImportEmployeesRequest request) {
+        return Result.success(employeeImportService.importEmployees(request.getRows()));
+    }
 
     /**
      * 创建员工（同时创建登录账号）

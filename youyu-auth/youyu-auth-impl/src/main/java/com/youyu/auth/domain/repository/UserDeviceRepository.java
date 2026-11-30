@@ -1,6 +1,8 @@
 package com.youyu.auth.domain.repository;
 
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.youyu.auth.domain.model.UserDevice;
+import com.youyu.auth.infrastructure.persistence.entity.UserDeviceDO;
 
 import java.util.List;
 import java.util.Optional;
@@ -53,4 +55,15 @@ public interface UserDeviceRepository {
      * 标记设备为离线
      */
     void markOffline(Long identityId,Integer userType, Long deviceId);
+
+    /**
+     * 分页查询在线设备（管理端「在线用户」）
+     *
+     * @param page          分页参数
+     * @param identityIds   限定身份ID范围，为空表示不限（用于按账号名过滤后的二次筛选）
+     * @param identityId    精确限定某个身份，可为空
+     * @param clientTypes   限定终端细类 code，为空表示不限
+     */
+    Page<UserDevice> findOnlinePage(Page<UserDeviceDO> page, List<Long> identityIds, Long identityId,
+                                    List<String> clientTypes);
 }

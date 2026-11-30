@@ -45,6 +45,12 @@ public class Result<T> implements Serializable {
      * 权限不足
      */
     public static final String PERMISSION_DENIED = "403002";
+    /**
+     * 必须先修改密码（首次登录 / 管理员重置后）
+     * <p>
+     * 单独一个码是为了让前端能精确分支：只跳改密页，而不是笼统按 403 弹「权限不足」。
+     */
+    public static final String MUST_CHANGE_PASSWORD = "403003";
     /** 响应码 */
     private String code;
     /** 响应消息 */

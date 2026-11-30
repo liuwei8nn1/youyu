@@ -13,6 +13,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Map;
+
 /**
  * 商户管理控制器
  * <p>
@@ -39,11 +41,13 @@ public class MerchantController {
     // ==================== 平台专属 ====================
 
     /**
-     * 开通商户
+     * 开通商户（建商户 + 初始化主账号 / 默认部门 / 默认岗位 / MERCHANT_OWNER 角色）
+     *
+     * @return merchantId / employeeId / identityId / deptId / postId
      */
     @PostMapping("/create")
     @Permission("merchant:create")
-    public Result<Long> createMerchant(@Valid @RequestBody CreateMerchantRequest request) {
+    public Result<Map<String, Long>> createMerchant(@Valid @RequestBody CreateMerchantRequest request) {
         return Result.success(merchantApplicationService.createMerchant(request));
     }
 

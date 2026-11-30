@@ -88,6 +88,9 @@ public class BaseI18nKey {
     /** 权限不足 */
     public static final String AUTH_PERMISSION_DENIED = "auth.permission.denied";
 
+    /** 必须先修改密码（首次登录 / 管理员重置后） */
+    public static final String AUTH_PASSWORD_CHANGE_REQUIRED = "auth.password.change.required";
+
     /** 您的操作过于频繁，请稍后再试！ */
     public static final String REQUEST_TOO_FAST = "request.too.fast";
 

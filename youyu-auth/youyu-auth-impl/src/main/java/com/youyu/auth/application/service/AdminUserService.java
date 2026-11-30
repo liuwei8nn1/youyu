@@ -30,6 +30,8 @@ public class AdminUserService {
     private UserDeviceRepository userDeviceRepository;
     @Resource
     private UserIdentityRepository userIdentityRepository;
+    @Resource
+    private PasswordHistoryService passwordHistoryService;
 
     /**
      * 禁用账号：落库 enabled=false + 打禁用标记 + 踢掉全部在线设备
@@ -77,6 +79,11 @@ public class AdminUserService {
 
     /**
      * 重置密码（管理员操作，不校验原密码），并踢掉全部在线设备
+     * <p>
+     * 重置后强制用户下次登录先改密码（{@code must_change_password=true}）。
+     * 「不能复用最近 N 次密码」的策略<b>不适用于管理员重置</b>：
+     * 管理员很可能就是把密码恢复成统一初始值，硬拦会让重置流程走不通。
+     * 但被替换掉的旧密文仍会记入历史，本人后续改密时照样受复用策略约束。
      *
      * @param identityId  用户身份ID
      * @param newPassword 新密码（明文）
@@ -85,11 +92,13 @@ public class AdminUserService {
     public void resetPassword(Long identityId, String newPassword) {
         PasswordPolicy.validate(newPassword);
         UserIdentity identity = getIdentity(identityId);
-        identity.changePassword(UserIdentity.encryptPassword(newPassword));
+        String oldEncodedPassword = identity.getPassword();
+        identity.resetPasswordByAdmin(UserIdentity.encryptPassword(newPassword));
+        passwordHistoryService.recordReplaced(identityId, oldEncodedPassword);
         userIdentityRepository.update(identity);
         logoutAllDevices(identityId, identity.getUserType());
 
-        log.info("重置密码成功，identityId: {}", identityId);
+        log.info("重置密码成功，identityId: {}, 已置强制改密标记", identityId);
     }
 
     /**

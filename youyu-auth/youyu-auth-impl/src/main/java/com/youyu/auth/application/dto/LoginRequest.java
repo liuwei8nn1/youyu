@@ -1,6 +1,7 @@
 package com.youyu.auth.application.dto;
 
 import com.youyu.auth.constant.AuthI18nKey;
+import com.youyu.common.enums.TerminalType;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
 import com.youyu.common.i18n.I18N;
@@ -24,6 +25,18 @@ public class LoginRequest implements Form {
 
     /** 设备唯一id */
     private String deviceUniqueId;
+
+    /**
+     * 终端类型（客户端上报，见 {@link com.youyu.common.enums.TerminalType}）
+     * <p>
+     * <b>为什么必须由客户端给</b>：只有端自己知道它是电脑网页、手机网页还是小程序；
+     * UA 判不出来（小程序固定是微信 webview、iPad 会伪装成 Mac、F12 还能切设备模式）。
+     * <p>
+     * 服务端只做展示与统计，<b>不拿它做登录策略</b>；真要用于策略，需再用网关注入的
+     * {@code YY-Client-Scene} 交叉校验（当前未做）。取值 {@code WEB_PC} / {@code WEB_H5} /
+     * {@code APP_IOS} / {@code APP_ANDROID} / {@code MINI_WECHAT} / {@code MINI_ALIPAY}。
+     */
+    private String clientType;
 
     /** 登录类型：USERNAME / PHONE / EMAIL */
     private String loginType;
@@ -55,6 +68,8 @@ public class LoginRequest implements Form {
     @Override
     public void validate() {
         I18N.assertTrue(deviceUniqueId != null && !deviceUniqueId.isBlank(), AuthI18nKey.AUTH_LOGIN_DEVICE_UNIQUE_ID_REQUIRED);
+        I18N.assertTrue(clientType != null && !clientType.isBlank(), AuthI18nKey.AUTH_LOGIN_CLIENT_TYPE_REQUIRED);
+        I18N.assertTrue(TerminalType.of(clientType) != null, AuthI18nKey.AUTH_LOGIN_CLIENT_TYPE_INVALID, clientType);
         I18N.assertTrue(loginType != null && !loginType.isBlank(), AuthI18nKey.AUTH_LOGIN_LOGIN_TYPE_REQUIRED);
         I18N.assertTrue("USERNAME".equals(loginType) || "PHONE".equals(loginType) || "EMAIL".equals(loginType),
                 AuthI18nKey.AUTH_LOGIN_LOGIN_TYPE_INVALID, loginType);

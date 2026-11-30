@@ -2,6 +2,7 @@ package com.youyu.auth.domain.repository;
 
 import com.youyu.auth.domain.model.UserIdentity;
 
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -43,4 +44,14 @@ public interface UserIdentityRepository {
      * 根据用户名和用户类型查询
      */
     Optional<UserIdentity> findByUsernameAndType(String username, Integer userType);
+
+    /**
+     * 批量按ID查询（在线用户列表回填用户名，避免 N+1）
+     */
+    List<UserIdentity> findByIds(List<Long> ids);
+
+    /**
+     * 按用户名模糊查询ID（在线用户列表按账号过滤）
+     */
+    List<Long> findIdsByUsernameLike(String keyword);
 }

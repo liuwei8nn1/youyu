@@ -27,4 +27,10 @@ public class LoginVO {
     private String username;
     private Integer userType;
     private List<String> roles;
+    /**
+     * 是否必须先修改密码
+     * <p>
+     * true 时前端必须跳转到改密页，且服务端（网关）只放行改密相关接口。
+     */
+    private Boolean mustChangePassword;
 }

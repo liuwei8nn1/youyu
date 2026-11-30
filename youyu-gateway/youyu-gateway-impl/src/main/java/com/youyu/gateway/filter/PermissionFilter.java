@@ -95,7 +95,13 @@ public class PermissionFilter extends AbstractGatewayFilterFactory<PermissionFil
 			}
 
 			UserInfo userInfo = (UserInfo) userInfoObj;
-			
+
+			// 「必须先改密」的账号：除改密与登出等极少数入口外一律拦下。
+			// 判定依据是 Token 里的 claim，所以改密后需要重新登录换取新 Token（前端会引导）。
+			if (userInfo.mustChangePassword() && !isPasswordChangeAllowed(exchange)) {
+				return writeMustChangePasswordResponse(exchange);
+			}
+
 			// 检查用户权限（MERCHANT 级别需要 merchantId，故传整个 UserInfo）
 			boolean hasPermission = PermissionLevel.hasPermission(requiredLevels, userInfo);
 			
@@ -114,6 +120,33 @@ public class PermissionFilter extends AbstractGatewayFilterFactory<PermissionFil
 	 */
 	private Mono<Void> writeUnauthorizedResponse(ServerWebExchange exchange, String messageCode) {
 		return writeErrorResponse(exchange, HttpStatus.UNAUTHORIZED, Result.UNAUTHORIZED, messageCode);
+	}
+
+	/**
+	 * 「必须先改密」的放行白名单（外部路径，剥离前缀之前）
+	 * <p>
+	 * 只放行「改密码 / 登出 / 刷新 Token / 查询自己的会话」这几件事：
+	 * 它们是完成改密并退出所必需的，其余业务接口一律拦。
+	 */
+	private static final Set<String> PASSWORD_CHANGE_ALLOWED_PATHS = Set.of(
+			"/api/auth/user/changePassword",
+			"/api/auth/sso/logout",
+			"/api/auth/sso/logout-all",
+			"/api/auth/sso/refresh",
+			"/api/auth/sso/sessions"
+	);
+
+	private boolean isPasswordChangeAllowed(ServerWebExchange exchange) {
+		String path = exchange.getRequest().getPath().value();
+		return PASSWORD_CHANGE_ALLOWED_PATHS.contains(path);
+	}
+
+	/**
+	 * 写入「必须先修改密码」响应（403 + 独立业务码）
+	 */
+	private Mono<Void> writeMustChangePasswordResponse(ServerWebExchange exchange) {
+		return writeErrorResponse(exchange, HttpStatus.FORBIDDEN,
+				Result.MUST_CHANGE_PASSWORD, BaseI18nKey.AUTH_PASSWORD_CHANGE_REQUIRED);
 	}
 
 	/**

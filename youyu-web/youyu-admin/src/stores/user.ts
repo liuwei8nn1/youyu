@@ -43,7 +43,7 @@ export const useUserStore = defineStore('user', () => {
     try {
       const res = await loginApi(loginForm)
       // Web 端 refreshToken 在 HttpOnly Cookie 里，响应体不再返回，也不落盘
-      const { accessToken, userId, username, userType, roles: userRoles } = res.data
+      const { accessToken, userId, username, userType, roles: userRoles, mustChangePassword } = res.data
 
       saveTokens(accessToken)
       token.value = accessToken
@@ -54,7 +54,7 @@ export const useUserStore = defineStore('user', () => {
 
       roles.value = userRoles || []
 
-      return { success: true }
+      return { success: true, mustChangePassword: Boolean(mustChangePassword) }
     } catch (error: any) {
       console.error('Login error:', error)
       return { success: false, message: error.message || '登录失败' }

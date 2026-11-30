@@ -59,6 +59,13 @@ public class UserInfo implements Serializable {
     public static final String JWT_TOKEN_TYPE = "tokenType";
     /** 记住登录标记（仅 refresh token）：true=持久登录，false=会话级登录 */
     public static final String JWT_REMEMBER = "remember";
+    /**
+     * 是否强制修改密码（首次登录 / 管理员重置后为 true）
+     * <p>
+     * 该标记写进 Token 后由网关拦截：为 true 时只放行「改密码 / 登出 / 刷新」三个入口，
+     * 其余接口一律 403，避免初始密码在改密前被用来做别的操作。
+     */
+    public static final String JWT_MUST_CHANGE_PASSWORD = "mustChangePwd";
     /** 平台商户ID（平台自身是 0 号特殊商户） */
     public static final long PLATFORM_MERCHANT_ID = 0L;
 
@@ -112,6 +119,13 @@ public class UserInfo implements Serializable {
     /** 设备id */
     private final Long deviceId;
 
+    /**
+     * 是否必须先修改密码（首次登录 / 管理员重置后）
+     * <p>
+     * 来自 Token claim，不参与数据边界判断；为 {@code true} 时网关只放行改密相关入口。
+     */
+    private final Boolean mustChangePassword;
+
     /** 判断是否为空（userId 为 null 表示未登录）*/
     public boolean isEmpty() {
         return userId == null;
@@ -155,6 +169,11 @@ public class UserInfo implements Serializable {
     /** 判断是否商户主账号 */
     public boolean isOwnerAccount() {
         return Boolean.TRUE.equals(isOwner);
+    }
+
+    /** 是否处于「必须先修改密码」状态（首次登录 / 管理员重置后） */
+    public boolean mustChangePassword() {
+        return Boolean.TRUE.equals(mustChangePassword);
     }
 
     public boolean isCustomer() {

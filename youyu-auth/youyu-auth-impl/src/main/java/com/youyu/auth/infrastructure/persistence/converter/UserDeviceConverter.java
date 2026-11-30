@@ -19,6 +19,7 @@ public class UserDeviceConverter {
         entity.setId(device.getId());
         entity.setIdentityId(device.getIdentityId());
         entity.setDeviceUniqueId(device.getDeviceUniqueId()); // 使用 deviceUniqueId
+        entity.setClientType(device.getClientType());
         entity.setDeviceName(device.getDeviceName());
         entity.setOs(device.getOs());
         entity.setBrowser(device.getBrowser());
@@ -42,6 +43,7 @@ public class UserDeviceConverter {
                 entity.getId(),
                 entity.getIdentityId(),
                 entity.getDeviceUniqueId(), // 使用 deviceUniqueId
+                entity.getClientType(),
                 entity.getDeviceName(),
                 entity.getOs(),
                 entity.getBrowser(),

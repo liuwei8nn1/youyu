@@ -193,3 +193,21 @@ export function resetEmployeePassword(id: number, newPassword: string, scene: Em
     data: { id, newPassword }
   })
 }
+
+/**
+ * 批量导入员工
+ * <p>
+ * 服务端不解析 Excel：xls/xlsx 由前端解析成 JSON 行后提交，逐行独立事务处理，
+ * 返回「成功数 + 失败行号 / 原因」，一行失败不影响其他行。
+ *
+ * @param rows 行数据，字段与单个创建一致
+ * @param scene 入口（org=员工管理，system=用户管理），决定校验哪套权限码
+ */
+export function importEmployees(rows: CreateEmployeePayload[], scene: EmployeeScene) {
+  return request<import('@/types').ImportEmployeesResult>({
+    url: '/user/employee/import',
+    method: 'post',
+    params: { scene },
+    data: { rows }
+  })
+}

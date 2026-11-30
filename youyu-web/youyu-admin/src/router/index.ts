@@ -11,6 +11,14 @@ export const constantRoutes = [
     meta: { title: '登录', hidden: true }
   },
   {
+    // 强制改密页放在静态路由：此时网关只放行改密相关接口，
+    // 拉菜单 / 权限码必然 403，放进动态路由会让用户永远进不来
+    path: '/change-password',
+    name: 'ChangePassword',
+    component: () => import('@/views/change-password/index.vue'),
+    meta: { title: '修改密码', hidden: true }
+  },
+  {
     path: '/',
     component: () => import('@/layout/index.vue'),
     redirect: '/dashboard',
@@ -68,7 +76,10 @@ function generateRoutes(menus: MenuItem[]): any[] {
     'order/list/index': () => import('@/views/order/list/index.vue'),
     'enterprise/dept/index': () => import('@/views/enterprise/dept/index.vue'),
     'enterprise/employee/index': () => import('@/views/enterprise/employee/index.vue'),
-    'enterprise/post/index': () => import('@/views/enterprise/post/index.vue')
+    'enterprise/post/index': () => import('@/views/enterprise/post/index.vue'),
+    'platform/merchant/index': () => import('@/views/platform/merchant/index.vue'),
+    'system/loginLog/index': () => import('@/views/system/loginLog/index.vue'),
+    'system/online/index': () => import('@/views/system/online/index.vue')
   }
 
   menus.forEach(menu => {
@@ -138,6 +149,10 @@ router.beforeEach(async (to: RouteLocationNormalized) => {
     if (to.path === '/login') {
       // 已登录，跳转到首页
       return '/'
+    } else if (to.path === '/change-password') {
+      // 「必须先改密」的账号拿不到菜单与权限码（网关只放行改密相关接口），
+      // 所以这里直接放行，不能走下面的 fetchMenus / fetchPermissions
+      return true
     } else {
       // 检查是否已经添加过动态路由
       if (!hasAddedRoutes) {

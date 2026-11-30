@@ -62,6 +62,7 @@ import { useRouter, useRoute } from 'vue-router'
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
 import { useUserStore } from '@/stores/user'
 import { getDeviceUniqueId } from '@/utils/device'
+import { CLIENT_TYPE } from '@/constants/terminal'
 
 const router = useRouter()
 const route = useRoute()
@@ -76,7 +77,9 @@ const loginForm = reactive({
   loginType: 'USERNAME',
   // 管理端只服务 B 端员工（userType=2）
   userType: 2,
-  deviceUniqueId: getDeviceUniqueId(),
+  // 端类型由端自己上报：管理后台固定 WEB_PC（设备ID 的哈希种子里也带它）
+  clientType: CLIENT_TYPE,
+  deviceUniqueId: getDeviceUniqueId(CLIENT_TYPE),
   // 默认不记住登录：关闭浏览器后需要重新登录
   rememberMe: false
 })
@@ -97,6 +100,12 @@ const handleLogin = async () => {
   try {
     const result = await userStore.login(loginForm)
     if (result.success) {
+      if (result.mustChangePassword) {
+        // 初始密码 / 被重置过：先去改密，改完再重新登录
+        ElMessage.warning('首次登录请先修改初始密码')
+        router.push({ path: '/change-password', query: { forced: '1' } })
+        return
+      }
       ElMessage.success('登录成功')
       const redirect = (route.query.redirect as string) || '/'
       router.push(redirect)

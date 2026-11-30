@@ -31,6 +31,8 @@ export interface LoginRequest {
   loginType: string
   userType: number
   deviceUniqueId: string
+  /** 终端类型 code（与后端 TerminalType 对齐），只有端自己知道，服务端不用 UA 猜 */
+  clientType: string
   /** 是否记住登录：true 走长有效期，false 为会话级（关闭浏览器失效） */
   rememberMe?: boolean
 }
@@ -47,6 +49,8 @@ export interface LoginResponse {
   username: string
   userType: number
   roles?: string[]
+  /** 是否必须先修改密码（初始密码 / 管理员重置后为 true） */
+  mustChangePassword?: boolean
 }
 
 /**
@@ -166,3 +170,68 @@ export interface EnumOption {
  * 枚举元数据：类型名 -> 选项列表
  */
 export type EnumOptionMap = Record<string, EnumOption[]>
+
+/**
+ * 登录日志（对齐 LoginLogVO）
+ */
+export interface LoginLog {
+  id: string
+  identityId?: string | null
+  userId?: string | null
+  username?: string | null
+  userType?: number | null
+  loginType?: string | null
+  /** 终端类型 code（见 TerminalType） */
+  clientType?: string | null
+  success: boolean
+  failReason?: string | null
+  ip?: string | null
+  userAgent?: string | null
+  loginTime?: string
+}
+
+/**
+ * 在线用户（对齐 OnlineUserVO，一行 = 一个已登录设备）
+ */
+export interface OnlineUser {
+  identityId: string
+  userId?: string | null
+  username?: string | null
+  userType?: number | null
+  deviceId: string
+  deviceName?: string | null
+  /** 终端类型 code（见 TerminalType） */
+  clientType?: string | null
+  os?: string | null
+  browser?: string | null
+  ip?: string | null
+  userAgent?: string | null
+  loginTime?: string
+  lastActiveTime?: number | null
+  online?: boolean
+}
+
+/**
+ * 商户（对齐 MerchantVO）
+ */
+export interface Merchant {
+  id: string
+  merchantName: string
+  merchantCode: string
+  logo?: string | null
+  banner?: string | null
+  description?: string | null
+  contactName?: string | null
+  contactPhone?: string | null
+  status: number
+}
+
+/**
+ * 员工批量导入结果（对齐 ImportEmployeesResult）
+ */
+export interface ImportEmployeesResult {
+  total: number
+  successCount: number
+  failedCount: number
+  failures: Array<{ row: number; username?: string | null; reason: string }>
+}

@@ -26,7 +26,8 @@ import org.springframework.context.annotation.Bean;
  *       由 OpenFeign 生成代理实现（走 HTTP，回源 auth-service 的
  *       {@code /internal/auth/permission}）</li>
  *   <li><b>auth-service 自己</b>：不能声明成 Feign 客户端（那是「自己 HTTP 调自己」），
- *       由 auth-impl 的 {@code AuthLocalFeignClientConfig} 提供进程内实现</li>
+ *       由 auth-impl 的 {@code AuthPermissionInternalController} 提供进程内实现
+ *       （服务端 Controller 直接 {@code implements AuthFeignClient}，调它就是本地方法调用）</li>
  * </ul>
  * <p>
  * <b>为什么不用 {@code @ConditionalOnClass} 代替 {@code @ConditionalOnBean}</b>：

@@ -3,35 +3,27 @@ package com.youyu.basics.sdk.autoconfigure;
 import com.youyu.basics.api.operlog.OperLogFeignClient;
 import com.youyu.basics.api.operlog.OperLogServiceApi;
 import com.youyu.basics.sdk.operlog.OperLogPublisher;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
-import org.springframework.cloud.openfeign.FeignClientBuilder;
-import org.springframework.cloud.openfeign.FeignClientProperties;
-import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
-import org.springframework.core.env.Environment;
-
-import java.util.LinkedHashMap;
 
 /**
  * 操作日志 - basics 实现自动配置。
  * <p>
- * 引了 {@code youyu-basics-sdk} 的服务自动获得 {@link OperLogPublisher}：
- * 内部 Feign 调用 basics 的 {@code POST /internal/oper-logs} 落库 {@code yy_oper_log}。
+ * 只做一件事：把 {@link OperLogPublisher} 交给业务（审计是横切能力，每个服务都要用）。
  * <p>
- * <b>为什么用 {@link FeignClientBuilder} 而不是 {@code @EnableFeignClients}</b>：
- * 审计是横切能力，每个服务都要用，不应要求每个服务的启动类都改一行
- * （项目里 auth-sdk 为此专门写了「忘记声明」的启动校验）。
- * 编程式构建不依赖组件扫描时机，业务侧只引依赖即可。
+ * <b>发布器只认接口</b>：构造参数是 {@link OperLogServiceApi}，实现由引用方提供——
+ * 要么自己 {@code @EnableFeignClients} 声明 {@link OperLogFeignClient}（远程写 basics），
+ * 要么提供一个本地实现的 Bean（测试桩 / 本地落库 / 换 MQ）。
+ * 本自动配置<b>不注册任何客户端</b>：注册是服务自己的事，SDK 少一层隐式行为。
  * <p>
- * 业务若自行声明了 {@link OperLogFeignClient}，本自动配置让位。
+ * <b>取不到实现也不报错</b>：发布器降级为「只写应用日志」，启动照常。
+ * 审计是附加能力，不能把服务启动打断。
  */
 @AutoConfiguration
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
@@ -39,86 +31,32 @@ public class BasicsOperLogAutoConfiguration {
 
     private static final Logger log = LoggerFactory.getLogger(BasicsOperLogAutoConfiguration.class);
 
-    /** Feign 客户端 contextId，同时是 {@code spring.cloud.openfeign.client.config} 下的配置键 */
-    private static final String CLIENT_CONTEXT_ID = "operLogFeignClient";
-
     /**
-     * 审计写入的默认连接超时（毫秒）。
+     * 发布器始终注册。
      * <p>
-     * 发布器在事务 {@code afterCommit} 里同步调用，必须短超时：basics 抖动时
-     * 只能拖慢业务几秒，而不是 Feign 默认的 10s / 60s。
-     */
-    private static final int DEFAULT_CONNECT_TIMEOUT_MS = 1_000;
-
-    /** 审计写入的默认读超时（毫秒）。 */
-    private static final int DEFAULT_READ_TIMEOUT_MS = 3_000;
-
-    /**
-     * 发布器始终注册：客户端装配成功时走 Feign 写入，未装配时降级为只打 WARN，
-     * 避免业务服务因为注入了发布器而启动失败。
+     * {@code getIfAvailable} 在这里可能抛异常（比如声明了 Feign 客户端但没配
+     * {@code service.url.basics-service}，构造时找不到地址），此时同样降级，
+     * 不让一个附加能力拖垮启动。
      */
     @Bean
     @ConditionalOnMissingBean(OperLogPublisher.class)
-    public OperLogPublisher operLogPublisher(ObjectProvider<OperLogFeignClient> clientProvider) {
-        OperLogFeignClient client = clientProvider.getIfAvailable();
-        if (client == null) {
-            log.warn("[oper-log] 未装配 OperLogFeignClient，操作日志将不会写入；"
-                    + "检查类路径是否有 spring-cloud-starter-openfeign");
-        }
-        return new OperLogPublisher(client);
+    public OperLogPublisher operLogPublisher(ObjectProvider<OperLogServiceApi> apiProvider) {
+        return new OperLogPublisher(resolve(apiProvider));
     }
 
-    /**
-     * Feign 客户端装配（依赖 openfeign，缺失时仅跳过写入客户端，发布器仍降级可用）。
-     */
-    @Configuration(proxyBeanMethods = false)
-    @ConditionalOnClass(FeignClientBuilder.class)
-    static class OperLogFeignClientConfiguration {
-
-        @Bean
-        @ConditionalOnMissingBean(OperLogFeignClient.class)
-        public OperLogFeignClient operLogFeignClient(ApplicationContext applicationContext,
-                                                     Environment environment,
-                                                     ObjectProvider<FeignClientProperties> propertiesProvider) {
-            applyDefaultTimeouts(propertiesProvider.getIfAvailable());
-            return new FeignClientBuilder(applicationContext)
-                    // 第二个参数是服务名（FeignClientBuilder 会同时用作 name 与 contextId 的初值）
-                    .forType(OperLogFeignClient.class, OperLogFeignClient.SERVICE_NAME)
-                    .contextId(CLIENT_CONTEXT_ID)
-                    .url(environment.getProperty(OperLogFeignClient.SERVICE_URL_PROPERTY, ""))
-                    .path(OperLogServiceApi.PATH)
-                    .build();
-        }
-
-        /**
-         * 代码里落默认超时，业务侧零配置；需要调整时用标准 Feign 配置覆盖即可：
-         * <pre>
-         * spring:
-         *   cloud:
-         *     openfeign:
-         *       client:
-         *         config:
-         *           operLogFeignClient:
-         *             connect-timeout: 500
-         *             read-timeout: 1500
-         * </pre>
-         * 只在对应项为空时补，显式配置优先。
-         */
-        private void applyDefaultTimeouts(@Nullable FeignClientProperties properties) {
-            if (properties == null) {
-                return;
+    private OperLogServiceApi resolve(ObjectProvider<OperLogServiceApi> apiProvider) {
+        try {
+            OperLogServiceApi api = apiProvider.getIfAvailable();
+            if (api == null) {
+                log.warn("[oper-log] 未找到 OperLogServiceApi 实现，操作日志只写应用日志、不落库；"
+                                + "需要落库请在启动类 @EnableFeignClients 中加入 {} 并配置 {}",
+                        OperLogFeignClient.class.getSimpleName(),
+                        OperLogFeignClient.SERVICE_URL_PROPERTY);
             }
-            if (properties.getConfig() == null) {
-                properties.setConfig(new LinkedHashMap<>());
-            }
-            FeignClientProperties.FeignClientConfiguration clientConfig = properties.getConfig()
-                    .computeIfAbsent(CLIENT_CONTEXT_ID, key -> new FeignClientProperties.FeignClientConfiguration());
-            if (clientConfig.getConnectTimeout() == null) {
-                clientConfig.setConnectTimeout(DEFAULT_CONNECT_TIMEOUT_MS);
-            }
-            if (clientConfig.getReadTimeout() == null) {
-                clientConfig.setReadTimeout(DEFAULT_READ_TIMEOUT_MS);
-            }
+            return api;
+        } catch (BeansException e) {
+            log.warn("[oper-log] OperLogServiceApi 装配失败，操作日志只写应用日志、不落库：{}", e.getMessage());
+            return null;
         }
     }
 }

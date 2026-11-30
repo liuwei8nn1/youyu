@@ -60,7 +60,7 @@ public class AuthPermissionWiringVerifier implements SmartInitializingSingleton 
                         + "所有 @Permission 都不会生效（受保护接口将变为公开接口）。\n"
                         + "原因通常是：引入了 youyu-auth-sdk，却没有在 @EnableFeignClients 中声明 AuthFeignClient.class。\n"
                         + "请给启动类加上：@EnableFeignClients(clients = {..., AuthFeignClient.class})\n"
-                        + "（auth-service 自身例外：它由 auth-impl 的 AuthLocalFeignClientConfig 提供进程内实现）");
+                        + "（auth-service 自身例外：auth-impl 的 AuthPermissionInternalController 就是该接口的实现）");
     }
 
     /**

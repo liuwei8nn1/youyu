@@ -106,11 +106,14 @@ security:
 service:
   url:
     user-service: http://localhost:9005
-    # 这里<b>刻意不</b>配置 auth-service。auth-service 自己的 @Permission 鉴权改由
-    # auth-impl 的 AuthLocalFeignClientConfig 提供进程内实现（直接调领域服务），
-    # 见 AuthApplication 上的注释。以前这里写 http://localhost:9001，即「自己 HTTP 调自己」，
-    # 启动期端口未就绪必然失败，删掉后自调用问题一并消失。
-    # /internal/auth/permission 端点保留：那是给<b>其他</b>服务回源用的。
+    # 操作日志写入（OperLogFeignClient，已在 AuthApplication 的 @EnableFeignClients 中声明）。
+    # 不配这一项客户端构造不出来，发布器降级为「只写应用日志」——不阻断启动，但审计不落库。
+    basics-service: http://localhost:9000
+    # 这里刻意不配置 auth-service：auth 自己的权限回源不需要 HTTP。
+    # AuthPermissionInternalController 直接 implements AuthFeignClient，容器里该类型的 Bean 就是它，
+    # AuthServiceClient 调的是本地方法。以前这里写 http://localhost:9001，即「自己 HTTP 调自己」，
+    # 启动期端口未就绪必然失败。
+    # /internal/auth/permission 端点保留：那是给其他服务回源用的。
 
 # 日志配置（开发环境详细日志）
 logging:
