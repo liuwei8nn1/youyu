@@ -2,7 +2,7 @@ package com.youyu.basics.interfaces.operlog.internal;
 
 import com.youyu.basics.api.operlog.OperLogServiceApi;
 import com.youyu.basics.api.operlog.dto.OperLogMessage;
-import com.youyu.basics.application.operlog.OperLogApplicationService;
+import com.youyu.basics.application.operlog.service.OperLogApplicationService;
 import com.youyu.common.model.Result;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.PostMapping;

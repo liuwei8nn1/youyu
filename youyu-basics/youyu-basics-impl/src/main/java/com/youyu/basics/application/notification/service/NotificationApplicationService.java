@@ -1,4 +1,4 @@
-package com.youyu.basics.application.notification;
+package com.youyu.basics.application.notification.service;
 
 import com.youyu.basics.api.notification.dto.SendNotificationRequest;
 import com.youyu.basics.api.notification.dto.SendNotificationResponse;

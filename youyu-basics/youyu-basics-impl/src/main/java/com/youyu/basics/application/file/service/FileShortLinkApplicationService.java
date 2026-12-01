@@ -1,4 +1,4 @@
-package com.youyu.basics.application.file;
+package com.youyu.basics.application.file.service;
 
 import java.security.SecureRandom;
 import java.util.LinkedHashMap;
@@ -7,7 +7,7 @@ import java.util.Objects;
 
 import com.youyu.basics.api.file.dto.ShortLinkCreateRequest;
 import com.youyu.basics.api.file.dto.ShortLinkVO;
-import com.youyu.basics.application.operlog.OperLogRecorder;
+import com.youyu.basics.application.operlog.service.OperLogRecorder;
 import com.youyu.basics.domain.file.ShortLinkPolicy;
 import com.youyu.basics.domain.file.model.File;
 import com.youyu.basics.domain.file.model.FileShortLink;

@@ -3,7 +3,7 @@ package com.youyu.basics.interfaces.file;
 import com.youyu.auth.api.model.Permission;
 import com.youyu.basics.api.file.dto.DownloadRecordPageQuery;
 import com.youyu.basics.api.file.dto.DownloadRecordVO;
-import com.youyu.basics.application.file.DownloadRecordApplicationService;
+import com.youyu.basics.application.file.service.DownloadRecordApplicationService;
 import com.youyu.common.model.Result;
 import com.youyu.framework.context.UserContextHolder;
 import com.youyu.framework.context.web.resolver.ProxyRequest;

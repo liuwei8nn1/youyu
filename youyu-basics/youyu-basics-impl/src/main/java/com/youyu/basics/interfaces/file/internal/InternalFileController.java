@@ -8,7 +8,7 @@ import com.youyu.basics.api.file.dto.FileOwnershipRequest;
 import com.youyu.basics.api.file.dto.FileUploadResponse;
 import com.youyu.basics.api.file.dto.FileUrlBatchRequest;
 import com.youyu.basics.api.file.dto.FileUrlVO;
-import com.youyu.basics.application.file.FileApplicationService;
+import com.youyu.basics.application.file.service.FileApplicationService;
 import com.youyu.common.model.Result;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;

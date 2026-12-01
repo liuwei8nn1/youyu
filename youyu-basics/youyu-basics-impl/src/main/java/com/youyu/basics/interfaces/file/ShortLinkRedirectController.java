@@ -2,7 +2,7 @@ package com.youyu.basics.interfaces.file;
 
 import java.net.URI;
 
-import com.youyu.basics.application.file.FileShortLinkApplicationService;
+import com.youyu.basics.application.file.service.FileShortLinkApplicationService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;

@@ -1,4 +1,4 @@
-package com.youyu.basics.application.operlog;
+package com.youyu.basics.application.operlog.service;
 
 import com.alibaba.fastjson2.JSON;
 import com.youyu.basics.api.operlog.dto.OperLogMessage;

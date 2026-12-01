@@ -1,4 +1,4 @@
-package com.youyu.basics.application.file;
+package com.youyu.basics.application.file.service;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
@@ -9,7 +9,8 @@ import com.youyu.basics.api.file.dto.FilePresignVO;
 import com.youyu.basics.api.file.dto.FileUploadResponse;
 import com.youyu.basics.api.file.dto.FileUrlVO;
 import com.youyu.basics.application.file.converter.FileConverter;
-import com.youyu.basics.application.operlog.OperLogRecorder;
+import com.youyu.basics.application.file.dto.FileDownload;
+import com.youyu.basics.application.operlog.service.OperLogRecorder;
 import com.youyu.basics.domain.file.FileStorageGateway;
 import com.youyu.basics.domain.file.FileTokenCodec;
 import com.youyu.basics.domain.file.FileTypeDetector;

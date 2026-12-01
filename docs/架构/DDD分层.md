@@ -379,6 +379,17 @@ Controller  →  ApplicationService  →  DomainService / Aggregate
 
 判定规则：impl 内是否有 2+ 个独立业务域。**禁止单域平铺与按域分包混用**。若单域服务后期扩展为多域，需整体切换。
 
+**按域分包只加一级前缀，不省略职责子包**：`{层}/{域}/{职责}/`，职责子包仍是 `service` / `dto` / `converter`，不得把服务与 DTO 平铺在域包下。
+
+```
+application/file/
+├── service/     FileApplicationService、DownloadRecordApplicationService、FileShortLinkApplicationService、FileUrlService
+├── dto/         FileDownload（应用层输出对象，含流句柄；不带 @Serializable 语义，也不进 *-api）
+└── converter/   FileConverter、DownloadRecordConverter
+```
+
+> `*-api` 里的 `*Request` / `*VO` 是跨服务契约，与本目录的 `dto` 是两回事：后者只在 impl 内部流转。
+
 ### 落地建议
 
 1. **先建模后分层**：分层是骨架，领域模型才是血肉，别让层约束绑架了模型表达

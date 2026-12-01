@@ -1,4 +1,4 @@
-package com.youyu.basics.application.operlog;
+package com.youyu.basics.application.operlog.service;
 
 import com.youyu.basics.api.operlog.OperLogLimits;
 import com.youyu.basics.domain.operlog.model.OperLog;

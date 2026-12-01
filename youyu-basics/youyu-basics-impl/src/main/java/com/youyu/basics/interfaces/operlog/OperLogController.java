@@ -1,7 +1,7 @@
 package com.youyu.basics.interfaces.operlog;
 
 import com.youyu.auth.api.model.Permission;
-import com.youyu.basics.application.operlog.OperLogApplicationService;
+import com.youyu.basics.application.operlog.service.OperLogApplicationService;
 import com.youyu.basics.application.operlog.dto.OperLogPageQuery;
 import com.youyu.basics.domain.operlog.model.OperLog;
 import com.youyu.basics.interfaces.operlog.converter.OperLogConverter;

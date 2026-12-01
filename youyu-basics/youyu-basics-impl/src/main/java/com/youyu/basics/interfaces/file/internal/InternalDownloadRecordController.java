@@ -3,7 +3,7 @@ package com.youyu.basics.interfaces.file.internal;
 import com.youyu.basics.api.file.DownloadRecordServiceApi;
 import com.youyu.basics.api.file.dto.DownloadRecordMarkFailRequest;
 import com.youyu.basics.api.file.dto.DownloadRecordRequest;
-import com.youyu.basics.application.file.DownloadRecordApplicationService;
+import com.youyu.basics.application.file.service.DownloadRecordApplicationService;
 import com.youyu.common.model.Result;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.PostMapping;

@@ -1,4 +1,4 @@
-package com.youyu.basics.application.file;
+package com.youyu.basics.application.file.dto;
 
 import java.io.IOException;
 import java.io.InputStream;
