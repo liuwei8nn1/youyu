@@ -6,8 +6,57 @@
 ai:
   provider: dashscope  # dashscope(通义千问) 或 openai
 
-# Spring AI - 阿里云通义千问配置
 spring:
+  # ========================================
+  # 清空 Nacos 配置导入（必须在最前面，避免触发连接）
+  # ========================================
+  config:
+    import: ""
+
+  # ========================================
+  # 排除 RocketMQ 自动配置（dev 走 redis_stream，不连 Broker）
+  # ========================================
+  autoconfigure:
+    exclude:
+      - org.apache.rocketmq.spring.autoconfigure.RocketMQAutoConfiguration
+
+  # ========================================
+  # 禁用 Nacos（覆盖 application.yml 中的默认启用）
+  # ========================================
+  cloud:
+    nacos:
+      config:
+        enabled: false
+        server-addr: ""
+        namespace: ""
+        group: ""
+      discovery:
+        enabled: false
+        server-addr: ""
+        namespace: ""
+        register-enabled: false
+
+  # 数据源配置（本地 youyu_ai 库）
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://localhost:3306/youyu_ai?useUnicode=true&characterEncoding=utf-8&useSSL=true&serverTimezone=Asia/Shanghai
+    username: root
+    password: Xyz123456
+
+  # Redis 配置（框架限流/幂等依赖）
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      database: 0
+      timeout: 3000ms
+      lettuce:
+        pool:
+          max-active: 8
+          max-idle: 8
+          min-idle: 0
+
+  # Spring AI - 阿里云通义千问配置
   ai:
     dashscope:
       api-key: ${DASHSCOPE_API_KEY:your-api-key-here}

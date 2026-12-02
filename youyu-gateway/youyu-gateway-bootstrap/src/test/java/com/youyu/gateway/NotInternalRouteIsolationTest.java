@@ -58,7 +58,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class NotInternalRouteIsolationTest {
 
-    /** 复刻 nacos-config/youyu-gateway.yml 中 user-service 那条路由的关键部分 */
+    /** 复刻 nacos-config/gateway-service.yaml 中 user-service 那条路由的关键部分 */
     private static final String PATH_ARG = "/api/user/**";
 
     private AnnotationConfigApplicationContext context;

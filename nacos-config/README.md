@@ -1,127 +1,109 @@
 # Nacos 配置中心备份
 
-本目录包含 Nacos 配置中心的配置文件本地备份，用于参考和版本管理。
+本目录是 Nacos 配置的**本地备份**，用于参考和版本管理。
 
-## 📁 目录结构
+## 约定：文件名 = Data ID
 
-本目录是 Nacos 配置的**本地备份**，文件扩展名统一为 `.yml`。
+Nacos 的 Data ID 由各服务 `spring.config.import` 决定，统一是 `*.yaml`。
+本目录**文件名必须与 Data ID 完全一致**（含扩展名），这样看到文件名就知道它在 Nacos 上叫什么，
+排查时不需要再做一次「文件名 → Data ID」的换算。
 
 ```
 nacos-config/
-├── common-db.yml            # 数据库（数据源）
-├── common-redis.yml         # Redis
-├── common-rocketmq.yml      # RocketMQ
-├── common-sentinel.yml      # Sentinel 传输层 / 控制台地址
-├── common-xxl-job.yml       # xxl-job 调度（按需导入即启用）
-├── common-jwt.yml           # JWT 密钥与 Token 有效期
-├── common-i18n.yml          # 国际化 / Locale
-├── gateway-sentinel.yml     # 网关专属：Sentinel 网关数据源
-├── gateway-knife4j.yml      # 网关专属：Knife4j 文档聚合
-├── youyu-gateway.yml        # 网关专属：路由表
-├── youyu-ai.yml             # AI 服务专属
-└── youyu-app.yml            # 预留（当前为空）
+├── common-db.yaml            # 公共：数据源
+├── common-redis.yaml         # 公共：Redis
+├── common-rocketmq.yaml      # 公共：RocketMQ
+├── common-sentinel.yaml      # 公共：Sentinel 传输层 / 控制台地址
+├── common-xxl-job.yaml       # 公共：xxl-job 调度（按需导入即启用）
+├── common-jwt.yaml           # 公共：JWT 密钥与 Token 有效期（auth 签发 + gateway 校验）
+├── common-i18n.yaml          # 公共：国际化 / Locale（暂未接入，见下表）
+├── gateway-sentinel.yaml     # 网关专属：Sentinel 网关数据源
+├── gateway-knife4j.yaml      # 网关专属：Knife4j 文档聚合（暂未接入）
+├── ai-service.yaml           # ai 服务专属
+├── gateway-service.yaml      # gateway 服务专属：生产路由表
+├── order-service.yaml        # order 服务专属（占位）
+├── product-service.yaml      # product 服务专属（占位）
+└── youyu-seckill.yaml        # seckill 服务专属（占位）
 ```
 
-## ⚠️ Data ID 与文件名不一致
-
-Nacos 里配置的 Data ID **取决于各服务 `application.yml` 的 `spring.config.import`**，
-本目录的文件名只是本地备份名。两者目前**对不上**，排查配置问题时注意这点。
-
-只有 5 个公共配置的 Data ID 能对上（`.yml` ↔ `.yaml` 只是扩展名差异）：
-
-| Data ID（导入时用） | 本地备份 |
-|---------------------|---------|
-| `common-db.yaml` | `common-db.yml` |
-| `common-redis.yaml` | `common-redis.yml` |
-| `common-rocketmq.yaml` | `common-rocketmq.yml` |
-| `common-sentinel.yaml` | `common-sentinel.yml` |
-| `common-xxl-job.yaml` | `common-xxl-job.yml` |
-
-**对不上的部分**：
-
-| Data ID（导入时用） | 本地备份 | 说明 |
-|---------------------|---------|------|
-| `ai-service.yaml` | `youyu-ai.yml` | 文件名与 Data ID 不一致 |
-| `product-service.yaml` / `order-service.yaml` / `youyu-seckill.yaml` | **无** | 这 3 个服务确实 `import` 了各自的 Data ID，但本目录没有对应备份 |
-| — | `youyu-gateway.yml` | **当前是死文件**：`gateway` 的 `application.yml` 里既没有 `spring.cloud.nacos` 也没有 `spring.config.import`，网关路由只由本地 `application.yml` + `application-dev.yml` 提供 |
-| — | `common-jwt.yml`、`common-i18n.yml`、`gateway-sentinel.yml`、`gateway-knife4j.yml` | **没有被任何 `spring.config.import` 引用**，靠 Nacos 侧的继承/共享配置或人工放置生效 |
-
 > `youyu-seckill` 是 seckill 服务的 `spring.application.name`（不是 `seckill-service`），
-> 所以它的 Data ID 就是 `youyu-seckill.yaml`。
+> 所以它的 Data ID 就是 `youyu-seckill.yaml`，网关 `lb://` 目标也是这个名字。
 
-另有一处差异：`youyu-order` 的 import 全部带 `optional:` 前缀，
-其余服务不带。带 `optional:` 时 Nacos 拉不到配置不会阻止启动。
+## 谁导入了什么
 
-## 🔧 Nacos 配置信息
+各服务只在连 Nacos 的 profile 里导入配置；`dev` 全部不连 Nacos（见文末）。
+
+| 服务 | 导入位置 | 导入的 Data ID |
+|------|----------|----------------|
+| `auth-service` | `application-prod.yml` | `common-db`、`common-redis`、`common-sentinel`、`common-jwt`、`auth-service` |
+| `user-service` | `application-prod.yml` | `common-db`、`common-redis`、`common-sentinel`、`optional:common-xxl-job`、`user-service` |
+| `basics-service` | `application-prod.yml` | `common-db`、`common-redis`、`common-sentinel`、`optional:basics-service` |
+| `gateway-service` | `application-prod.yml` | `common-redis`、`common-jwt`、`gateway-sentinel`、`gateway-service` |
+| `order-service` | `application.yml`（全 profile 生效，dev 用开关屏蔽） | `optional:common-db`、`optional:common-redis`、`optional:common-rocketmq`、`optional:common-sentinel`、`optional:order-service` |
+| `product-service` | `application.yml` | `common-db`、`common-redis`、`common-sentinel`、`product-service` |
+| `youyu-seckill` | `application.yml` | `common-db`、`common-redis`、`common-rocketmq`、`common-sentinel`、`youyu-seckill` |
+| `ai-service` | `application.yml` | `common-db`、`common-redis`、`common-sentinel`、`ai-service` |
+
+没有 `optional:` 前缀的导入，Nacos 上缺这个 Data ID 时服务启动失败——这是有意的：
+`common-jwt`、`common-db` 这类配置缺失就应该起不来，而不是带着默认值跑。
+
+## 备份覆盖情况
+
+| Data ID | 本地备份 | 说明 |
+|---------|----------|------|
+| `common-db.yaml` / `common-redis.yaml` / `common-rocketmq.yaml` / `common-sentinel.yaml` / `common-xxl-job.yaml` / `common-jwt.yaml` | ✅ | 有备份 |
+| `gateway-sentinel.yaml` / `gateway-service.yaml` / `ai-service.yaml` / `order-service.yaml` / `product-service.yaml` / `youyu-seckill.yaml` | ✅ | 有备份（后三个当前只有占位注释，以 Nacos 为准） |
+| `auth-service.yaml` / `user-service.yaml` / `basics-service.yaml` | ❌ | 服务确实导入，但仓库里没有备份，需要从 Nacos 导出后补进来 |
+| `common-i18n.yaml` / `gateway-knife4j.yaml` | ⚠️ | 文件在，但**没有被任何服务 import**；接上之前改它们不会生效 |
+
+把备份补齐后，这张表应当没有 ❌；`⚠️` 两项要么接进 import，要么删掉，不要长期悬空。
+
+## Nacos 连接信息
 
 - **Server Address**: `127.0.0.1:8848`（环境变量 `NACOS_SERVER_ADDR`）
-- **Namespace**: `youyu-cloud_${spring.profiles.active}`（环境变量 `NACOS_NAMESPACE` 前缀，
-  例如本地 dev → `youyu-cloud_dev`）
+- **Namespace**: `youyu-cloud_${spring.profiles.active}`（环境变量 `NACOS_NAMESPACE` 作为前缀）
 - **Group**: `DEFAULT_GROUP`（环境变量 `NACOS_GROUP`）
-- **File Extension**: `yaml`（`file-extension: yaml`，所以 Data ID 带 `.yaml`）
+- **File Extension**: `yaml`
 
-> 只有 `ai` / `product` / `seckill` / `order` 四个服务的 `application.yml` 里配了
-> `spring.cloud.nacos`；`auth` / `user` / `basics` / `gateway` 的 `application.yml`
-> 里没有这段配置。本地开发全部走 `application-dev.yml`，不依赖 Nacos。
+## 配置优先级
 
-## 📋 配置优先级
+同一份配置在多个来源出现时，后导入的覆盖先导入的（`spring.config.import` 顺序即优先级）：
 
-配置加载优先级（从高到低）：
+1. `common-jwt.yaml` —— 例外：故意放在最后，保证 auth 与 gateway 的密钥、TTL 一定一致，
+   应用专属配置里的 `jwt.*` 不得覆盖它
+2. `${spring.application.name}.yaml` —— 应用专属
+3. `common-xxl-job.yaml` / `common-sentinel.yaml` / `common-rocketmq.yaml`
+4. `common-redis.yaml` / `common-db.yaml`
+5. `application-prod.yml` / `application.yml` 本地默认值（最低）
 
-1. `${spring.application.name}.yaml` - 应用专属配置
-2. `common-xxl-job.yaml` - 公共 xxl-job 配置（按需导入）
-3. `common-sentinel.yaml` - 公共 Sentinel 配置
-4. `common-rocketmq.yaml` - 公共 RocketMQ 配置
-5. `common-redis.yaml` - 公共 Redis 配置
-6. `common-db.yaml` - 公共数据库配置
-7. `application-dev.yml` - 开发环境本地配置（本地开发的主要来源）
-8. `application.yml` - 基础配置
+除 `common-jwt` 外，应用专属配置可以覆盖公共配置；反过来不成立。
 
-## 🚀 使用方式
+## 本地开发不需要 Nacos
 
-### 在 application.yml 中导入
+8 个服务的 `application-dev.yml` 都做了三件事，dev 启动不依赖 Nacos：
 
 ```yaml
 spring:
   config:
-    import:
-      - "nacos:common-db.yaml"
-      - "nacos:common-redis.yaml"
-      - "nacos:common-rocketmq.yaml"
-      - "nacos:common-sentinel.yaml"
-      # 需要跑批 / 定时任务的服务才导入，导入即启用；其他服务不加，保持关闭
-      - "optional:nacos:common-xxl-job.yaml"
-      - "nacos:${spring.application.name}.yaml"
+    import: ""            # 清空 application.yml 里的 Nacos 导入
+  cloud:
+    nacos:
+      config:
+        enabled: false
+      discovery:
+        enabled: false
+        register-enabled: false
 ```
 
-### 通过环境变量覆盖
+`order` 额外用 `spring.autoconfigure.exclude` 排除了 Nacos / RocketMQ 自动配置，
+属于双保险，不影响其他服务。
 
-```bash
-# 启动时指定 Nacos 地址
-NACOS_SERVER_ADDR=192.168.1.100:8848 \
-NACOS_NAMESPACE=prod \
-NACOS_GROUP=DEFAULT_GROUP \
-java -jar app.jar
-```
+## 注意事项
 
-## 📝 配置说明
-
-- **公共配置**（`common-*.yml`）：所有微服务共享
-- **应用专属配置**：各服务自己的 JWT、MQ Group、日志等
-- **网关配置**：`youyu-gateway.yml` 存生产路由表（`lb://` 服务发现），
-  dev 本地路由在 `youyu-gateway/youyu-gateway-bootstrap/src/main/resources/application-dev.yml`
-  （`localhost:900x` 直连）。**这两份必须保持一致**，
-  不一致时 `InternalRouteGuard` 会在网关启动时直接拦下
-
-## ⚠️ 注意事项
-
-1. **敏感信息**: 密码等敏感值应通过环境变量或 Nacos 加密功能管理。
-   本目录里的 `${DB_HOST:...}`、`${JWT_SECRET:...}` 等占位符即为此设计
-2. **配置同步**: 修改 Nacos 配置后，此目录的备份文件应手动同步更新
-3. **版本管理**: 建议将重要配置变更提交到版本控制系统
-4. **本地开发不需要 Nacos**: 8 个服务 `application.yml` 的
-   `spring.profiles.active` 全部是 `dev`，直接用各自的 `application-dev.yml` 即可启动
-
-## 🔄 同步 Nacos 配置
-
-当 Nacos 配置中心的配置发生变更时，请手动更新此目录的对应文件，保持同步。
+1. **敏感信息**：密码、`JWT_SECRET` 等通过环境变量注入，仓库里只留 `${VAR}` 占位。
+   `common-jwt.yaml` 的 `secret` 故意**不给默认值**，缺环境变量就启动失败。
+2. **配置同步**：改 Nacos 后手动同步本目录；改本目录不会自动推到 Nacos。
+3. **网关路由两份**：`gateway-service.yaml` 是 prod 路由表，
+   `youyu-gateway-bootstrap/src/main/resources/application-dev.yml` 是 dev 路由表，
+   增删路由时两份都要改，且 `lb://` 目标必须是 Nacos 实际注册名。
+4. **扩展名**：Data ID 一律 `.yaml`，不要新增 `.yml` 备份，否则又会出现「文件名与 Data ID 对不上」。

@@ -1,0 +1,8 @@
+# JWT 配置（auth 签发 / gateway 校验共用，两边必须同一密钥）
+jwt:
+  # 密钥不给默认值：环境变量缺失时启动即失败，避免用占位密钥上线
+  # dev 环境不导入本文件，用 application-dev.yml 里的本地测试密钥
+  secret: ${JWT_SECRET}
+  access-token-ttl: ${JWT_ACCESS_TOKEN_TTL:900}        # 15分钟（秒）
+  refresh-token-ttl: ${JWT_REFRESH_TOKEN_TTL:864000}   # 10天（秒），记住登录
+  refresh-token-ttl-session: ${JWT_REFRESH_TOKEN_TTL_SESSION:86400}   # 1天（秒），未记住登录

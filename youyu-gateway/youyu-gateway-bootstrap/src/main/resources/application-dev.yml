@@ -71,7 +71,7 @@ spring:
           #    缺少该谓词时 InternalRouteGuard 会直接阻止启动（不是告警）。
           # 3. 顺序即优先级：窄路径必须排在宽路径之前。
           # 4. 本文件是 dev 的本地覆盖（uri 走 localhost 直连），
-          #    与 nacos-config/youyu-gateway.yml 保持同构，改动要同步两处。
+          #    与 nacos-config/gateway-service.yaml 保持同构，改动要同步两处。
           # ======================================================================
           routes:
             - id: favicon

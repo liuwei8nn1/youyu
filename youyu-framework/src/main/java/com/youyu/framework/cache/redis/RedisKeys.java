@@ -4,8 +4,8 @@ package com.youyu.framework.cache.redis;
 public interface RedisKeys {
 
 	String SEPARATOR = ":";
-	String LOCK_PREFIX = "lock";
-	String RATE_LIMIT_PREFIX = "ratelimit";
+	String LOCK_PREFIX = "yy:lock";
+	String RATE_LIMIT_PREFIX = "yy:ratelimit";
 
 	/**
 	 * 流的 key，STREAM 类型 </br>
@@ -63,7 +63,7 @@ public interface RedisKeys {
 	 * 订单处理锁
 	 *
 	 * @param orderId 订单ID
-	 * @return lock:order:{orderId}
+	 * @return yy:lock:order:{orderId}
 	 */
 	static String calcLockOrderKey(Long orderId) {
 		return LOCK_PREFIX + SEPARATOR + "order" + SEPARATOR + orderId;
@@ -73,7 +73,7 @@ public interface RedisKeys {
 	 * 库存扣减锁
 	 *
 	 * @param productId 商品ID
-	 * @return lock:stock:{productId}
+	 * @return yy:lock:stock:{productId}
 	 */
 	static String calcLockStockKey(Long productId) {
 		return LOCK_PREFIX + SEPARATOR + "stock" + SEPARATOR + productId;
@@ -83,7 +83,7 @@ public interface RedisKeys {
 	 * 用户操作锁（防止重复提交）
 	 *
 	 * @param userId 用户ID
-	 * @return lock:user:{userId}
+	 * @return yy:lock:user:{userId}
 	 */
 	static String calcLockUserKey(Long userId) {
 		return LOCK_PREFIX + SEPARATOR + "user" + SEPARATOR + userId;
@@ -94,7 +94,7 @@ public interface RedisKeys {
 	 *
 	 * @param api    接口路径
 	 * @param userId 用户ID
-	 * @return ratelimit:{api}:{userId}
+	 * @return yy:ratelimit:{api}:{userId}
 	 */
 	static String calcRateLimitByApiAndUserKey(String api, Long userId) {
 		return RATE_LIMIT_PREFIX + SEPARATOR + api + SEPARATOR + userId;
@@ -104,7 +104,7 @@ public interface RedisKeys {
 	 * IP 限流 Key
 	 *
 	 * @param ip IP地址
-	 * @return ratelimit:ip:{ip}
+	 * @return yy:ratelimit:ip:{ip}
 	 */
 	static String calcRateLimitByIpKey(String ip) {
 		return RATE_LIMIT_PREFIX + SEPARATOR + "ip" + SEPARATOR + ip;

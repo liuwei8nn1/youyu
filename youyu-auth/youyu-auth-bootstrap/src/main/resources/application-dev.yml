@@ -21,6 +21,13 @@ spring:
   # ========================================
   config:
     import: ""
+
+  # ========================================
+  # 排除 RocketMQ 自动配置（dev 走 redis_stream，不连 Broker）
+  # ========================================
+  autoconfigure:
+    exclude:
+      - org.apache.rocketmq.spring.autoconfigure.RocketMQAutoConfiguration
   
   # ========================================
   # 禁用 Nacos（覆盖 application.yml 中的默认启用）

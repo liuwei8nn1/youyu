@@ -111,7 +111,7 @@ public class InternalRouteGuard implements ApplicationRunner {
     private String buildErrorMessage(final String stage, final List<String> missing) {
         return String.format(
                 "[%s] 网关路由缺少 %s 谓词，内部接口 /internal/** 会被外部请求经 StripPrefix 还原后访问。"
-                        + "请在 nacos-config/youyu-gateway.yml 的对应路由 predicates 下加一行 \"- %s=\"。违规路由: %s",
+                        + "请在 nacos-config/gateway-service.yaml 的对应路由 predicates 下加一行 \"- %s=\"。违规路由: %s",
                 stage,
                 NotInternalRoutePredicateFactory.PREDICATE_NAME,
                 NotInternalRoutePredicateFactory.PREDICATE_NAME,

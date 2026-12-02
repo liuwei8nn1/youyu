@@ -24,6 +24,8 @@ spring:
       - "nacos:common-redis.yaml"
       - "nacos:common-sentinel.yaml"
       - "nacos:${spring.application.name}.yaml"
+      # 放最后：JWT 密钥与 TTL 必须与 gateway 完全一致，不能被应用专属配置覆盖
+      - "nacos:common-jwt.yaml"
 
 # ========================================
 # API 文档（生产环境关闭）

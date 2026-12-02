@@ -35,6 +35,7 @@
         </div>
 
         <div class="header-right">
+          <MessageBell />
           <el-dropdown @command="handleCommand">
             <span class="user-info">
               <el-icon><User /></el-icon>
@@ -74,6 +75,7 @@ import { ref, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import SidebarItem from './components/SidebarItem.vue'
+import MessageBell from './components/MessageBell.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -165,6 +167,10 @@ const handleCommand = async (command: string | number | object) => {
   }
 
   .header-right {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+
     .user-info {
       display: flex;
       align-items: center;

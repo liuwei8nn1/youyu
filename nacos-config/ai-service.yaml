@@ -1,6 +1,8 @@
 # ========================================
-# AI 服务专属配置
+# AI 服务专属配置（Nacos Data ID: ai-service.yaml）
 # ========================================
+# 生效范围：prod（application-prod.yml 通过 spring.config.import 引入）
+# dev 不连 Nacos，配置见 youyu-ai-bootstrap 的 application-dev.yml
 
 # AI 提供商配置
 ai:

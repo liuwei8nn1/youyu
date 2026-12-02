@@ -24,3 +24,14 @@ export function getUserEnums(types?: string) {
     params: { types }
   })
 }
+
+/**
+ * 获取 basics 服务的枚举元数据（消息域 messageKind / messageStatus 等）
+ */
+export function getBasicsEnums(types?: string) {
+  return request<EnumOptionMap>({
+    url: '/basics/common/enums',
+    method: 'get',
+    params: { types }
+  })
+}

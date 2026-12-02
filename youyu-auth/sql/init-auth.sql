@@ -314,7 +314,15 @@ INSERT INTO `yy_sys_menu` (`id`, `parent_id`, `name`, `path`, `component`, `icon
 (104, 2,  '删除用户', '', '', '', 'system:user:delete',         3, 2, 1, 3),
 (105, 2,  '重置密码', '', '', '', 'system:user:reset_password', 3, 2, 1, 4),
 (106, 2,  '分配角色', '', '', '', 'system:user:assign_role',    3, 2, 1, 5),
-(107, 76, '重置密码', '', '', '', 'employee:reset_password',    3, 2, 1, 7);
+(107, 76, '重置密码', '', '', '', 'employee:reset_password',    3, 2, 1, 7),
+-- 消息管理：公告 + 站内信（一期仅平台运营管理；商户发本店顾客后续开放入口）
+(120, 1, '消息管理', '/system/message', 'system/message/index', 'Bell', 'system:message', 2, 2, 1, 9),
+(121, 120, '查看消息', '', '', '', 'message:view', 3, 2, 1, 1),
+(122, 120, '创建消息', '', '', '', 'message:create', 3, 2, 1, 2),
+(123, 120, '修改消息', '', '', '', 'message:update', 3, 2, 1, 3),
+(124, 120, '发布消息', '', '', '', 'message:publish', 3, 2, 1, 4),
+(125, 120, '撤回消息', '', '', '', 'message:withdraw', 3, 2, 1, 5),
+(126, 120, '删除消息', '', '', '', 'message:delete', 3, 2, 1, 6);
 
 -- 菜单归属（scope 默认 3-通用）：
 --   1-平台：仅平台角色可见（用户/角色/菜单管理、平台管理、登录日志、在线用户、服务监控）
@@ -325,7 +333,8 @@ WHERE `id` IN (2, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17,
                20, 21, 22, 23, 24, 25,
                100, 102, 103, 104, 105, 106,
                109, 110, 111, 112, 113,
-               117, 118, 119);
+               117, 118, 119,
+               120, 121, 122, 123, 124, 125, 126);
 UPDATE `yy_sys_menu` SET `scope` = 2
 WHERE `id` BETWEEN 40 AND 86 OR `id` IN (101, 107);
 
@@ -341,7 +350,7 @@ SELECT 3, id FROM `yy_sys_menu`
 WHERE target_user_type = 2
   AND (permission_code IS NULL OR permission_code NOT IN (
       'role:delete', 'menu:create', 'menu:update', 'menu:delete',
-      'merchant:delete', 'employee:delete', 'post:delete', 'system:user:delete'
+      'merchant:delete', 'employee:delete', 'post:delete', 'system:user:delete', 'message:delete'
   ));
 
 -- 商户主账号 (role_id=4) 与商户管理员 (role_id=5)：商户 + 通用菜单

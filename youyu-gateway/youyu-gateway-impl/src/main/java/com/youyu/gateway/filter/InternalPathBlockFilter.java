@@ -102,7 +102,7 @@ public class InternalPathBlockFilter implements GlobalFilter, Ordered {
     private Mono<Void> reject(final ServerWebExchange exchange, final String hitPath) {
         log.error("外部请求命中内部接口路径，已拒绝。downstreamPath={} rawPath={} route={} "
                         + "remoteAddr={} host={} —— 说明网关路由配置泄漏了 internal 路径，"
-                        + "请检查 nacos-config/youyu-gateway.yml 的 Path/StripPrefix",
+                        + "请检查 nacos-config/gateway-service.yaml 的 Path/StripPrefix",
                 hitPath, exchange.getRequest().getPath().value(),
                 exchange.getAttributeOrDefault(ServerWebExchangeUtils.GATEWAY_ROUTE_ATTR, null),
                 exchange.getRequest().getRemoteAddress(),

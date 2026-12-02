@@ -297,3 +297,57 @@ export interface ImportEmployeesResult {
   failedCount: number
   failures: Array<{ row: number; username?: string | null; reason: string }>
 }
+
+/**
+ * 消息（对齐 MessageVO，公告 + 站内信共用）
+ */
+export interface Message {
+  id: string
+  /** 1-公告 2-站内信 */
+  messageKind: number
+  /** 1-业务通知 2-系统通知 3-安全提醒 4-活动营销 9-其他 */
+  category: number
+  /** 1-运营发送 2-系统产生 */
+  sourceType: number
+  title: string
+  /** 1-顾客 2-员工 */
+  targetUserType: number
+  /** 发送方商户ID（0=平台） */
+  senderMerchantId?: string
+  senderId?: string
+  senderName?: string
+  /** 1-全体 2-指定角色 3-指定商户 4-指定人员 5-本店关注者 */
+  audienceType: number
+  /** 受众取值（角色 code / 商户 ID 列表） */
+  audienceValue?: string[] | null
+  /** 1-仅查看 2-跳转 3-需确认 */
+  actionType: number
+  linkUrl?: string
+  bizType?: string
+  bizId?: string
+  /** 0-草稿 1-已发布 2-已撤回 */
+  status: number
+  /** 1-置顶 0-不置顶 */
+  pinned: number
+  publishTime?: string
+  expireTime?: string
+  createTime?: string
+  /** 当前用户是否已读（用户端返回；管理端为 null） */
+  read?: boolean
+}
+
+/**
+ * 消息详情（比列表多正文）
+ */
+export interface MessageDetail extends Message {
+  content: string
+}
+
+/**
+ * 未读消息计数（顶栏铃铛）
+ */
+export interface UnreadCount {
+  total: number
+  notice: number
+  message: number
+}

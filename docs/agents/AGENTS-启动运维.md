@@ -74,8 +74,8 @@ GET /api/auth/role-permission/menusAll
 | 类别 | 变量 | 说明 |
 |------|------|------|
 | Nacos | `NACOS_SERVER_ADDR` / `NACOS_NAMESPACE` / `NACOS_GROUP` | 8 个服务都要，namespace 形如 `youyu-cloud_prod` |
-| 数据库 | `DB_HOST` / `DB_USERNAME` / `DB_PASSWORD` | 见 `nacos-config/common-db.yml` |
-| 缓存 | `REDIS_HOST` / `REDIS_PORT` / `REDIS_PASSWORD` | 见 `common-redis.yml` |
+| 数据库 | `DB_HOST` / `DB_USERNAME` / `DB_PASSWORD` | 见 `nacos-config/common-db.yaml` |
+| 缓存 | `REDIS_HOST` / `REDIS_PORT` / `REDIS_PASSWORD` | 见 `nacos-config/common-redis.yaml` |
 | 鉴权 | `JWT_SECRET` / `JWT_ACCESS_TOKEN_TTL` / `JWT_REFRESH_TOKEN_TTL` | `JWT_SECRET` 生产必须覆盖 |
 | 登录策略 | `LOGIN_MODE` | `MULTI` / `SINGLE` / `MAX:n` |
 | 验签 | `WEB_APP_SECRET` / `IOS_APP_SECRET` | 网关验签密钥；前端构建时注入同一值，业务服务无需配置 |
@@ -119,4 +119,4 @@ CONFIG_ENCRYPT_KEY='生产密钥' java -cp youyu-framework/target/classes \
 - `MerchantScopedRepositoryImpl` 的 `scope()` 已内建在查询方法里，业务侧再手动 `eq(merchant_id)` 属重复过滤
 - 类上写了 `@Permission` 不代表方法生效：只要类里有任一个方法级注解，类级就不再生效，必须逐方法显式标注
 - 角色变更后需清权限缓存，靠 `CacheSyncPublisher.publishCacheClean("auth","permission", userId+":"+userType)`，且必须在事务提交后发
-- 网关路由有两份：`application-dev.yml`（本地）与 `nacos-config/youyu-gateway.yml`（Nacos），改一处必须同步另一处
+- 网关路由有两份：`application-dev.yml`（本地）与 `nacos-config/gateway-service.yaml`（Nacos），改一处必须同步另一处

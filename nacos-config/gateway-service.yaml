@@ -7,14 +7,12 @@
 # 2. Nacos 配置信息：
 #    - Data ID: gateway-service.yaml
 #    - Group: DEFAULT_GROUP
-#    - Namespace: youyu-cloud
+#    - Namespace: youyu-cloud_{prod}
 #    - 配置格式: YAML
 #
-# ⚠️ 当前状态：本文件尚未被任何服务引用。
-#    youyu-gateway-bootstrap 的 application.yml 里既没有 spring.cloud.nacos
-#    也没有 spring.config.import，网关路由只来自本地 application.yml +
-#    application-dev.yml。要么给 gateway 接上 Nacos 并在这里维护路由，
-#    要么删掉本文件，避免出现「改了这里却不生效」的假象。
+# 3. 生效范围：prod。application-prod.yml 通过 spring.config.import 引入
+#    ${spring.application.name}.yaml（即 gateway-service.yaml）；
+#    dev 不连 Nacos，路由来自 youyu-gateway-bootstrap 的 application-dev.yml。
 # ========================================
 
 # ========================================

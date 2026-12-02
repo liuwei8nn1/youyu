@@ -1,0 +1,6 @@
+# ========================================
+# Order 服务专属配置（Nacos Data ID: order-service.yaml）
+# ========================================
+# 生效范围：prod（application-prod.yml 通过 spring.config.import 引入）
+# 说明：当前服务没有需要集中下发的专属配置，本文件作为 Data ID 占位。
+#       若 Nacos 上已有实际内容，请以 Nacos 为准回填到这里，不要长期留空。

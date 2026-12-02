@@ -81,7 +81,8 @@ function generateRoutes(menus: MenuItem[]): any[] {
     'system/loginLog/index': () => import('@/views/system/loginLog/index.vue'),
     'system/online/index': () => import('@/views/system/online/index.vue'),
     'system/operLog/index': () => import('@/views/system/operLog/index.vue'),
-    'system/mqCompensation/index': () => import('@/views/system/mqCompensation/index.vue')
+    'system/mqCompensation/index': () => import('@/views/system/mqCompensation/index.vue'),
+    'system/message/index': () => import('@/views/system/message/index.vue')
   }
 
   menus.forEach(menu => {

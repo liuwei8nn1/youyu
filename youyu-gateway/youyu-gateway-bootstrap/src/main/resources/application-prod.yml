@@ -34,6 +34,8 @@ spring:
       - "nacos:common-redis.yaml"                      # 公共 Redis 配置
       - "nacos:gateway-sentinel.yaml"                  # Gateway 专用 Sentinel 配置
       - "nacos:${spring.application.name}.yaml"       # 应用专属配置
+      # 放最后：JWT 密钥与 TTL 必须与 auth 完全一致，不能被应用专属配置覆盖
+      - "nacos:common-jwt.yaml"
 
 server:
   port: 8080

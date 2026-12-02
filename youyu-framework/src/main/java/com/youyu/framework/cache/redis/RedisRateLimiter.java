@@ -253,7 +253,7 @@ public class RedisRateLimiter {
 		 * @param <T> 返回值类型
 		 */
 		public <T> T fullSafeExec(String field, int max, @Nullable Predicate<? super T> successTester, Supplier<T> task, @Nullable Supplier<T> fallback) {
-			assertFreqValid("lock:freq:" + field);
+			assertFreqValid(RedisKeys.RATE_LIMIT_PREFIX + RedisKeys.SEPARATOR + "freq" + RedisKeys.SEPARATOR + field);
 			return safeExec(field, max, successTester, task, fallback);
 		}
 

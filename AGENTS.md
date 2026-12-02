@@ -45,6 +45,10 @@
 | 🧠 **了解项目全貌** | `docs/架构/项目知识库总览.md` |
 | 🏗️ **启动 / 运行项目** | `docs/agents/AGENTS-启动运维.md` |
 | ✍️ **编写 / 修改代码** | `docs/agents/AGENTS-编码速查.md` + `docs/规范/开发规范.md` |
+| 🧪 **写 / 改测试** | `docs/规范/测试规范.md`（默认不启动服务，先看改动分级） |
+| 🗄️ **建表 / 改表** | `docs/规范/数据库设计规范.md` |
+| ⚙️ **加配置 / 用 Redis** | `docs/规范/配置规范.md` + `docs/规范/Redis使用规范.md` |
+| 🧰 **查有哪些项目技能** | `node docs/agents/scripts/list-skills.mjs`（`--check` 校验，`--markdown` 出目录表） |
 | 🏛️ **理解 DDD 分层** | `docs/架构/DDD分层.md` |
 | 🧱 **理解模块职责** | `docs/架构/模块职责划分.md` |
 | 📦 **想用框架能力，但不知道有没有** | `docs/README.md` 的「框架组件」表（20 余篇，标注了「业务入口 / 技术实现」） |
@@ -63,7 +67,7 @@
 | 🧩 **新增服务 / 模块** | `docs/规范/新增模块检查清单.md` |
 | 🏢 **组织架构数据模型** | `docs/服务文档/用户服务/组织架构数据模型.md` |
 | 🖥️ **改管理后台前端** | `docs/前端文档/管理后台/管理后台说明.md`（`youyu-web/youyu-admin`） |
-| 🔍 **Code Review** | `docs/规范/开发规范.md` 检查清单 |
+| 🔍 **Code Review** | `docs/规范/代码审查.md`（判定口径、变更分级、证据要求、清单） |
 | 🐛 **排查问题** | `docs/最佳实践/最佳实践与常见问题.md` |
 | ⚡ **快速查代码片段** | `docs/速查/快速参考手册.md` |
 | 📋 **查看待办** | `docs/待办清单.md` |
@@ -83,7 +87,7 @@
 |----------|------|--------|
 | 项目约束 + 文档路由 | `AGENTS.md`（本文件） | 工具打开仓库即读，无需配置 |
 | MCP 定义 | `docs/agents/mcp.json.example` | `cp` 到仓库根 `.mcp.json` 后改路径；各工具读取位置不同，按该工具文档放 |
-| 项目级技能 | `docs/agents/skills/` | 目前为空；要用时放 `<name>/SKILL.md`，换工具整目录复制（离线可用） |
+| 项目级技能 | `docs/agents/skills/` | 放 `<name>/SKILL.md`；`node docs/agents/scripts/list-skills.mjs --check` 校验；换工具整目录复制（离线可用） |
 | 全部文档 | `docs/`，索引 `docs/README.md` | 随仓库走，不用搬 |
 
 > 根 `.mcp.json` 不入库（已 gitignore），本机值只写在那里。有凭据的 server 用 `${ENV_NAME}` 占位，
@@ -95,7 +99,8 @@
 - 新增 / 重命名 `docs/` 下的文档 → 必须在 `docs/README.md` 登记；
   如果是**框架能力或安全能力**，同时在本文件「按任务导航」补一行
 - 新增 MCP server → 改 `docs/agents/mcp.json.example`（本机路径只写根 `.mcp.json`，那个不进库）
-- 新增项目级技能 → 放 `docs/agents/skills/<name>/SKILL.md`，并在本文件提一句
+- 新增项目级技能 → 放 `docs/agents/skills/<name>/SKILL.md`，并在本文件提一句；
+  改完跑 `node docs/agents/scripts/list-skills.mjs --check`（frontmatter 的 `name` 必须等于目录名）
 - **只维护 `docs/` 一棵树**：规则进 `docs/规范/`、指南进 `docs/框架组件/`、agent 资产进 `docs/agents/`；
   不要再开 `.ai/` 之类的第二棵树，同内容两处必然有一处过期
 - 教训：曾有 11 篇框架组件文档（含配置加密、文件上传、接口签名）从未进过索引，
