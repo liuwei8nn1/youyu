@@ -56,6 +56,13 @@ public interface UserDeviceRepository {
     void markOffline(Long identityId,Integer userType, Long deviceId);
 
     /**
+     * 判断某设备记录是否仍是在线状态
+     * <p>
+     * refresh 定时校验用：只查主键 + identity + status，不加载整行。
+     */
+    boolean isOnlineDevice(Long identityId, Long deviceId);
+
+    /**
      * 分页查询在线设备（管理端「在线用户」）
      *
      * @param page          分页参数

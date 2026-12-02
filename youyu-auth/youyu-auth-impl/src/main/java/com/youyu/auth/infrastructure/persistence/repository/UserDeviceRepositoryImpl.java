@@ -99,6 +99,18 @@ public class UserDeviceRepositoryImpl implements UserDeviceRepository {
     }
 
     @Override
+    public boolean isOnlineDevice(Long identityId, Long deviceId) {
+        if (identityId == null || deviceId == null) {
+            return false;
+        }
+        SmartQueryWrapper<UserDeviceDO> wrapper = new SmartQueryWrapper<UserDeviceDO>()
+                .eq(UserDeviceDO.IDENTITY_ID, identityId)
+                .eq(UserDeviceDO.ID, deviceId)
+                .eq(UserDeviceDO.STATUS, 1);
+        return userDeviceMapper.selectCount(wrapper) > 0;
+    }
+
+    @Override
     public Page<UserDevice> findOnlinePage(Page<?> page, List<Long> identityIds, Long identityId,
                                            List<String> clientTypes) {
         // identityIds 为空列表表示「按账号名筛选后无匹配」——直接短路返回空页，

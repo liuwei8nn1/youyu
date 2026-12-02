@@ -69,6 +69,13 @@ public class UserInfo implements Serializable {
      * 硬拦会阻断 C 端浏览/下单；顾客侧如需约束由具体业务接口做软提示。
      */
     public static final String JWT_MUST_CHANGE_PASSWORD = "mustChangePwd";
+    /**
+     * 上次校验设备记录的时间（epoch 秒）
+     * <p>
+     * 仅用于刷新 Token 时按间隔回查 {@code yy_user_device}，避免每次 refresh 都打 DB；
+     * 登录时写入，校验通过后随滚动刷新继续携带。
+     */
+    public static final String JWT_LAST_VERIFIED_AT = "lastVerifiedAt";
     /** 平台商户ID（平台自身是 0 号特殊商户） */
     public static final long PLATFORM_MERCHANT_ID = 0L;
 
@@ -128,6 +135,13 @@ public class UserInfo implements Serializable {
      * 来自 Token claim，不参与数据边界判断；为 {@code true} 时网关只放行改密相关入口。
      */
     private final Boolean mustChangePassword;
+
+    /**
+     * 上次校验设备记录的时间（epoch 秒）
+     * <p>
+     * 值为 {@code null} 表示旧 Token 尚未携带该 claim，refresh 时需要先校验一次。
+     */
+    private final Long lastVerifiedAt;
 
     /** 判断是否为空（userId 为 null 表示未登录）*/
     public boolean isEmpty() {

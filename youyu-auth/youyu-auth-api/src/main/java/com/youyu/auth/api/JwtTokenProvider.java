@@ -119,6 +119,10 @@ public class JwtTokenProvider {
         if (userInfo.mustChangePassword()) {
             claims.put(UserInfo.JWT_MUST_CHANGE_PASSWORD, Boolean.TRUE);
         }
+        // 上次设备校验时间：登录写入，滚动刷新时原样/更新后继续携带
+        if (userInfo.getLastVerifiedAt() != null) {
+            claims.put(UserInfo.JWT_LAST_VERIFIED_AT, userInfo.getLastVerifiedAt());
+        }
 
         Date now = new Date();
         Date expiryDate = new Date(now.getTime() + ttlSeconds * 1000);
@@ -249,6 +253,7 @@ public class JwtTokenProvider {
                 .merchantId(claims.get(UserInfo.JWT_MERCHANTID, Long.class))
                 .isOwner(Boolean.TRUE.equals(claims.get(UserInfo.JWT_ISOWNER, Boolean.class)))
                 .mustChangePassword(Boolean.TRUE.equals(claims.get(UserInfo.JWT_MUST_CHANGE_PASSWORD, Boolean.class)))
+                .lastVerifiedAt(claims.get(UserInfo.JWT_LAST_VERIFIED_AT, Long.class))
                 .build();
     }
 

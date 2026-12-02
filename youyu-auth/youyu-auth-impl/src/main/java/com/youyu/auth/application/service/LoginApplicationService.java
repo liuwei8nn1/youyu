@@ -86,6 +86,15 @@ public class LoginApplicationService {
     private int ipAttemptsMultiplier;
 
     /**
+     * refresh 时设备记录校验间隔 = AccessToken TTL × 该倍数。
+     * <p>
+     * 默认 5：15 分钟 × 5 = 75 分钟最多回查一次 yy_user_device，
+     * 避免每次 refresh 都打 DB，同时让长期会话也能发现设备行被清掉。
+     */
+    @org.springframework.beans.factory.annotation.Value("${auth.device-check.interval-multiplier:5}")
+    private long deviceCheckIntervalMultiplier;
+
+    /**
      * 用户登录
      *
      * @param request 登录请求
@@ -236,6 +245,8 @@ public class LoginApplicationService {
                 .isOwner(Boolean.TRUE.equals(userInfo.getOwner()))
                 // 初始密码未改：标记进 Token，网关据此只放行改密相关接口
                 .mustChangePassword(userIdentity.isMustChangePassword())
+                // 登录即视为已完成一次设备校验
+                .lastVerifiedAt(nowEpochSeconds())
                 .build();
         boolean rememberMe = Boolean.TRUE.equals(request.getRememberMe());
         String accessToken = jwtTokenProvider.generateAccessToken(tokenUserInfo);
@@ -411,6 +422,21 @@ public class LoginApplicationService {
             throw new RuntimeException("设备未登录或已被踢下线");
         }
 
+        // 3.1 按间隔回查设备记录：默认 5 × AccessToken TTL = 75 分钟最多查一次。
+        // 负向 Redis 标记无法区分「正常在线」和「Redis/DB 被清过」，这里兜住长期会话；
+        // 旧 Token 没有 lastVerifiedAt 时先校验一次，校验通过后随新 Token 继续携带。
+        long now = nowEpochSeconds();
+        Long lastVerifiedAt = userInfo.getLastVerifiedAt();
+        long checkIntervalSeconds = jwtTokenProvider.getAccessTokenTtl()
+                * Math.max(1L, deviceCheckIntervalMultiplier);
+        if (lastVerifiedAt == null || now - lastVerifiedAt >= checkIntervalSeconds) {
+            if (!userDeviceRepository.isOnlineDevice(userIdentityId, deviceId)) {
+                throw new RuntimeException("设备未登录或已失效，请重新登录");
+            }
+            lastVerifiedAt = now;
+            log.info("刷新Token时完成设备校验，userId: {}, deviceId: {}", userId, deviceId);
+        }
+
         // 4. 角色直接从 Token 中带出，不额外查库（角色变更在 Token 过期后生效）
         List<String> roleList = userInfo.getRoleList();
 
@@ -427,6 +453,8 @@ public class LoginApplicationService {
                 .isOwner(userInfo.getIsOwner())
                 // 滚动刷新不改「必须先改密」状态：只有本人真正改密才会清掉
                 .mustChangePassword(userInfo.mustChangePassword())
+                // 本次校验过则更新，未到间隔则原样延续
+                .lastVerifiedAt(lastVerifiedAt)
                 .build();
         String newAccessToken = jwtTokenProvider.generateAccessToken(tokenUserInfo);
 
@@ -540,6 +568,13 @@ public class LoginApplicationService {
             long presenceTtl = jwtTokenProvider.getAccessTokenTtl() + 60; // TTL = AccessToken TTL + 缓冲时间
             redisOps.opsForValue().set(presenceKey, presenceValue, presenceTtl, TimeUnit.SECONDS);
         });
+    }
+
+    /**
+     * 当前 epoch 秒，用于 lastVerifiedAt claim。
+     */
+    private long nowEpochSeconds() {
+        return System.currentTimeMillis() / 1000;
     }
 
     /**

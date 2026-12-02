@@ -102,6 +102,13 @@ jwt:
   refresh-token-ttl: ${JWT_REFRESH_TOKEN_TTL:864000}   # 10天（秒），记住登录
   refresh-token-ttl-session: ${JWT_REFRESH_TOKEN_TTL_SESSION:86400}   # 1天（秒），未记住登录
 
+# 认证业务配置
+auth:
+  # refresh 时回查 yy_user_device 的间隔 = AccessToken TTL × 该倍数
+  # 默认 5：15 分钟 × 5 = 75 分钟最多查一次，避免每次刷新都打 DB
+  device-check:
+    interval-multiplier: ${AUTH_DEVICE_CHECK_INTERVAL_MULTIPLIER:5}
+
 # 安全配置
 security:
   login-mode:
