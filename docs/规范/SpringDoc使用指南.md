@@ -99,7 +99,6 @@ public enum UserType {
 }
 ```
 
-> 历史上曾有 `ENTERPRISE` / `PLATFORM` 两个值，已在「淘宝式平台模型」重构中删除。
 > 常见配套工具方法：`UserType.of(Integer)`（越界返回 `UNKNOWN`）、
 > `UserType.fromCode(String)`（无效 code 抛 `IllegalArgumentException`）。
 

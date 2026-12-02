@@ -11,14 +11,16 @@ import com.youyu.framework.cache.sync.core.CacheCleanHandler;
 import com.youyu.framework.cache.sync.core.CacheSyncPublisher;
 import com.youyu.framework.context.UserContextHolder;
 import com.youyu.framework.support.EmbedFiller;
+import com.youyu.user.application.converter.PostQueryConverter;
 import com.youyu.user.application.dto.CreatePostRequest;
+import com.youyu.user.application.dto.PostQueryRequest;
 import com.youyu.user.application.dto.UpdatePostRequest;
 import com.youyu.user.domain.model.Merchant;
+import com.youyu.user.domain.query.PostQuery;
 import com.youyu.user.domain.model.Post;
 import com.youyu.user.domain.repository.EmployeeRepository;
 import com.youyu.user.domain.repository.MerchantRepository;
 import com.youyu.user.domain.repository.PostRepository;
-import com.youyu.user.infrastructure.persistence.entity.PostDO;
 import com.youyu.user.interfaces.converter.PostConverter;
 import com.youyu.user.interfaces.vo.PostVO;
 import lombok.extern.slf4j.Slf4j;
@@ -130,13 +132,12 @@ public class PostApplicationService implements CacheCleanHandler {
      * <p>
      * 平台员工可按商户筛选；商户员工的可见范围已由仓储层锁定在本商户，筛选参数直接忽略。
      */
-    public Page<PostVO> listPosts(Page<PostDO> page, String keyword, Integer status,
-                                  Long merchantId, Boolean platformOnly) {
+    public Page<PostVO> listPosts(Page<?> page, PostQueryRequest request) {
+        PostQuery query = PostQueryConverter.INSTANCE.toQuery(request);
         if (UserContextHolder.isMerchantScoped()) {
-            merchantId = null;
-            platformOnly = null;
+            query = new PostQuery(query.keyword(), query.status(), null, null);
         }
-        Page<Post> postPage = postRepository.listPage(page, keyword, status, merchantId, platformOnly);
+        Page<Post> postPage = postRepository.listPage(page, query);
         Page<PostVO> result = new Page<>(postPage.getCurrent(), postPage.getSize(), postPage.getTotal());
         List<PostVO> records = PostConverter.INSTANCE.toVOList(postPage.getRecords());
         fillMerchantNames(records);

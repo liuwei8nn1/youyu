@@ -20,7 +20,6 @@ import com.youyu.basics.domain.file.model.File;
 import com.youyu.basics.domain.file.repository.FileRepository;
 import com.youyu.common.exception.DomainException;
 import com.youyu.common.model.SnowflakeIdGenerator;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -37,6 +36,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
+import jakarta.annotation.Resource;
 
 /**
  * 文件应用服务。
@@ -58,7 +58,6 @@ import java.util.regex.Pattern;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class FileApplicationService {
 
     /** 未指定业务类型时的兜底目录 */
@@ -80,15 +79,22 @@ public class FileApplicationService {
      */
     private static final Pattern BUSINESS_TYPE_PATTERN = Pattern.compile("^[a-z][a-z0-9_-]{0,31}$");
 
-    private final FileRepository fileRepository;
-    private final FileStorageGateway fileStorageGateway;
-    private final FileUploadPolicy fileUploadPolicy;
-    private final FileTokenCodec fileTokenCodec;
-    private final FileUrlService fileUrlService;
-    private final SnowflakeIdGenerator snowflakeIdGenerator;
-    private final DownloadRecordApplicationService downloadRecordApplicationService;
-    private final OperLogRecorder operLogRecorder;
-
+    @Resource
+    private FileRepository fileRepository;
+    @Resource
+    private FileStorageGateway fileStorageGateway;
+    @Resource
+    private FileUploadPolicy fileUploadPolicy;
+    @Resource
+    private FileTokenCodec fileTokenCodec;
+    @Resource
+    private FileUrlService fileUrlService;
+    @Resource
+    private SnowflakeIdGenerator snowflakeIdGenerator;
+    @Resource
+    private DownloadRecordApplicationService downloadRecordApplicationService;
+    @Resource
+    private OperLogRecorder operLogRecorder;
     // ==================== 对外三段式 ====================
 
     /**

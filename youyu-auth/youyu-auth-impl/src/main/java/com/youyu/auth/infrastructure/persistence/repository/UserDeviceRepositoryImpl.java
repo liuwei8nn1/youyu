@@ -14,6 +14,7 @@ import com.youyu.auth.infrastructure.persistence.converter.UserDeviceConverter;
 import com.youyu.auth.infrastructure.persistence.entity.UserDeviceDO;
 import com.youyu.auth.infrastructure.persistence.mapper.UserDeviceMapper;
 import com.youyu.common.util.CollectionUtil;
+import com.youyu.common.util.ObjUtil;
 import com.youyu.framework.datasource.mybatis.SmartQueryWrapper;
 import jakarta.annotation.Resource;
 import org.springframework.stereotype.Repository;
@@ -98,7 +99,7 @@ public class UserDeviceRepositoryImpl implements UserDeviceRepository {
     }
 
     @Override
-    public Page<UserDevice> findOnlinePage(Page<UserDeviceDO> page, List<Long> identityIds, Long identityId,
+    public Page<UserDevice> findOnlinePage(Page<?> page, List<Long> identityIds, Long identityId,
                                            List<String> clientTypes) {
         // identityIds 为空列表表示「按账号名筛选后无匹配」——直接短路返回空页，
         // 不能退化成「不限身份」，否则筛选条件会被静默忽略
@@ -111,7 +112,7 @@ public class UserDeviceRepositoryImpl implements UserDeviceRepository {
                 .in(identityIds != null, UserDeviceDO.IDENTITY_ID, identityIds)
                 .in(clientTypes != null, UserDeviceDO.CLIENT_TYPE, clientTypes)
                 .orderByDesc(UserDeviceDO.LOGIN_TIME);
-        Page<UserDeviceDO> doPage = userDeviceMapper.selectPage(page, wrapper);
+        Page<UserDeviceDO> doPage = userDeviceMapper.selectPage(ObjUtil.castType(page), wrapper);
         Page<UserDevice> result = new Page<>(doPage.getCurrent(), doPage.getSize(), doPage.getTotal());
         result.setRecords(CollectionUtil.toList(doPage.getRecords(), UserDeviceConverter::toDomain));
         return result;

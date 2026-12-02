@@ -45,11 +45,11 @@ public class OperLogRepositoryImpl
 
     private SmartQueryWrapper<OperLogDO> conditions(OperLogQuery query) {
         return new SmartQueryWrapper<OperLogDO>()
-                .eq(OperLogDO.MODULE, query.getModule())
-                .eq(OperLogDO.OPERATOR_ID, query.getOperatorId())
-                .eq(OperLogDO.OPERATOR_TYPE, query.getOperatorType())
-                .eq(OperLogDO.STATUS, query.getStatus())
-                .eq(OperLogDO.IP, query.getIp())
-                .between(OperLogDO.OPER_TIME, query.getStartTime(), query.getEndTime());
+                .eq(OperLogDO.MODULE, query.module())
+                .eq(OperLogDO.OPERATOR_ID, query.operatorId())
+                .eq(OperLogDO.OPERATOR_TYPE, query.operatorType())
+                .eq(OperLogDO.STATUS, query.status())
+                .eq(OperLogDO.IP, query.ip())
+                .between(OperLogDO.OPER_TIME, query.startTime(), query.endTime());
     }
 }

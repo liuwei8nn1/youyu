@@ -7,9 +7,9 @@ import com.youyu.framework.mq.core.annotation.MqConsumer;
 import com.youyu.framework.mq.core.annotation.MqHandler;
 import com.youyu.order.api.dto.SeckillOrderTimeoutMessage;
 import com.youyu.order.application.service.OrderApplicationService;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+import jakarta.annotation.Resource;
 
 /**
  * 订单超时未支付消费者（接口层）
@@ -21,11 +21,10 @@ import org.springframework.stereotype.Component;
 @Slf4j
 @Component
 @MqConsumer(group = "order-timeout-consumer-group", maxRetryAttempts = 2)
-@RequiredArgsConstructor
 public class OrderTimeoutConsumer {
 
-    private final OrderApplicationService orderApplicationService;
-
+    @Resource
+    private OrderApplicationService orderApplicationService;
     @MqHandler(topic = "order-timeout-topic", tag = "timeout")
     public void handle(String message) {
         log.info("收到订单超时未支付消息: {}", message);

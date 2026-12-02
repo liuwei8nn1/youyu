@@ -6,6 +6,7 @@ import com.youyu.common.i18n.I18N;
 import com.youyu.framework.context.UserContextHolder;
 import com.youyu.common.context.UserInfo;
 import com.youyu.order.api.dto.SeckillOrderTimeoutMessage;
+import com.youyu.order.domain.command.SeckillOrderCreateCmd;
 import com.youyu.order.domain.model.Order;
 import com.youyu.order.domain.model.ShippingAddress;
 import com.youyu.order.domain.repository.OrderRepository;
@@ -22,26 +23,32 @@ import com.youyu.product.api.dto.ProductDetailDTO;
 import java.math.BigDecimal;
 import java.util.Objects;
 
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import jakarta.annotation.Resource;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class OrderApplicationService {
 
     /** 「无权查看」和「不存在」必须同一句，否则能用返回值枚举出哪些订单真实存在 */
     private static final String ORDER_NOT_VISIBLE = "订单不存在或无权查看";
 
-    private final OrderDomainService orderDomainService;
-    private final OrderRepository orderRepository;
-    private final OrderTimeoutMessageProducer orderTimeoutMessageProducer;
-    private final NormalStockRollbackMessageProducer normalStockRollbackMessageProducer;
-    private final SeckillStockRollbackMessageProducer seckillStockRollbackMessageProducer;
-    private final UserRepository userRepository;      // ← 依赖领域层接口
-    private final ProductRepository productRepository; // ← 依赖领域层接口
+    @Resource
+    private OrderDomainService orderDomainService;
+    @Resource
+    private OrderRepository orderRepository;
+    @Resource
+    private OrderTimeoutMessageProducer orderTimeoutMessageProducer;
+    @Resource
+    private NormalStockRollbackMessageProducer normalStockRollbackMessageProducer;
+    @Resource
+    private SeckillStockRollbackMessageProducer seckillStockRollbackMessageProducer;
+    @Resource
+    private UserRepository userRepository;      // ← 依赖领域层接口
+    @Resource
+    private ProductRepository productRepository; // ← 依赖领域层接口
 
     /**
      * 创建普通订单（应用层编排）
@@ -111,23 +118,24 @@ public class OrderApplicationService {
      * @return 订单聚合根
      */
     @Transactional(rollbackFor = Exception.class)
-    public Order createSeckillOrder(Long userId, Long productId, Integer quantity,
-                                                                 BigDecimal amount, Long activityId) {
-        log.info("秒杀订单创建开始，userId: {}, productId: {}, activityId: {}", userId, productId, activityId);
+    public Order createSeckillOrder(SeckillOrderCreateCmd cmd) {
+        log.info("秒杀订单创建开始，userId: {}, productId: {}, activityId: {}",
+                cmd.userId(), cmd.productId(), cmd.activityId());
 
         // 1. 查询用户默认收货地址(通过仓储接口)
-        ShippingAddress shippingAddress = userRepository.findDefaultAddress(userId)
-            .orElseThrow(() -> new RuntimeException("未找到默认收货地址，userId: " + userId));
+        ShippingAddress shippingAddress = userRepository.findDefaultAddress(cmd.userId())
+            .orElseThrow(() -> new RuntimeException("未找到默认收货地址，userId: " + cmd.userId()));
 
         // 2. 查商品拿商户归属（价格已从 MQ 消息中拿到，商户归属拿不到，只能再查一次）
-        Long merchantId = productRepository.findById(productId)
+        Long merchantId = productRepository.findById(cmd.productId())
             .map(ProductDetailDTO::getMerchantId)
-            .orElseThrow(() -> new DomainException("商品不存在，productId: " + productId));
+            .orElseThrow(() -> new DomainException("商品不存在，productId: " + cmd.productId()));
 
         // 3. 调用领域服务创建订单
-        Order order = orderDomainService.createSeckillOrder(
-            userId, productId, merchantId, quantity, amount, activityId, shippingAddress
-        );
+        Order order = orderDomainService.createSeckillOrder(cmd.toBuilder()
+            .merchantId(merchantId)
+            .shippingAddress(shippingAddress)
+            .build());
 
         // 4. 保存订单到数据库
         orderRepository.save(order);
@@ -135,11 +143,11 @@ public class OrderApplicationService {
         // 5. 发送订单超时延时消息（5分钟后检查是否支付）
         orderTimeoutMessageProducer.sendOrderTimeoutMessage(
             order.getId(),
-            userId,
-            productId,
-            quantity,
+            cmd.userId(),
+            cmd.productId(),
+            cmd.quantity(),
             "SECKILL",
-            activityId
+            cmd.activityId()
         );
 
         log.info("秒杀订单创建成功，orderId: {}, orderNo: {}", order.getId(), order.getOrderNo());
@@ -213,13 +221,7 @@ public class OrderApplicationService {
             );
         } else if ("SECKILL".equals(timeoutMessage.getOrderType())) {
             // 秒杀订单：发送 MQ 消息给 seckill-service 回滚 Redis 库存
-            rollbackSeckillOrderStock(
-                timeoutMessage.getOrderId(),
-                timeoutMessage.getUserId(),
-                timeoutMessage.getProductId(),
-                timeoutMessage.getQuantity(),
-                timeoutMessage.getActivityId()
-            );
+            rollbackSeckillOrderStock(timeoutMessage);
         }
         
         log.info("订单超时处理完成，orderId: {}, orderType: {}", 
@@ -242,20 +244,19 @@ public class OrderApplicationService {
 
     /**
      * 回滚秒杀订单库存（发送 MQ 消息）
-     *
-     * @param orderId    订单ID
-     * @param userId     用户ID
-     * @param productId  商品ID
-     * @param quantity   回滚数量
-     * @param activityId 活动ID
      */
-    private void rollbackSeckillOrderStock(Long orderId, Long userId, Long productId, 
-                                            Integer quantity, Long activityId) {
-        log.info("发送秒杀订单库存回滚消息，orderId: {}, activityId: {}", orderId, activityId);
+    private void rollbackSeckillOrderStock(SeckillOrderTimeoutMessage timeoutMessage) {
+        log.info("发送秒杀订单库存回滚消息，orderId: {}, activityId: {}",
+                timeoutMessage.getOrderId(), timeoutMessage.getActivityId());
         seckillStockRollbackMessageProducer.sendSeckillStockRollbackMessage(
-            orderId, userId, productId, quantity, activityId
+            timeoutMessage.getOrderId(),
+            timeoutMessage.getUserId(),
+            timeoutMessage.getProductId(),
+            timeoutMessage.getQuantity(),
+            timeoutMessage.getActivityId()
         );
-        log.info("秒杀订单库存回滚消息发送成功，orderId: {}, activityId: {}", orderId, activityId);
+        log.info("秒杀订单库存回滚消息发送成功，orderId: {}, activityId: {}",
+                timeoutMessage.getOrderId(), timeoutMessage.getActivityId());
     }
 
     /**

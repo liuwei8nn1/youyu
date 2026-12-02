@@ -8,11 +8,11 @@ import com.youyu.user.application.dto.UpdateDeptRequest;
 import com.youyu.user.application.service.DeptApplicationService;
 import com.youyu.user.interfaces.vo.DeptVO;
 import jakarta.validation.Valid;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import jakarta.annotation.Resource;
 
 /**
  * 部门管理控制器
@@ -23,27 +23,17 @@ import java.util.List;
 @Slf4j
 @RestController
 @RequestMapping("/dept")
-@RequiredArgsConstructor
 public class DeptController {
 
-    private final DeptApplicationService deptApplicationService;
-
+    @Resource
+    private DeptApplicationService deptApplicationService;
     /**
      * 创建部门
      */
     @PostMapping("/create")
     @Permission(value = "dept:create", userType = UserType.STAFF)
     public Result<Long> createDept(@Valid @RequestBody CreateDeptRequest request) {
-        Long deptId = deptApplicationService.createDept(
-                request.getParentId(),
-                request.getDeptName(),
-                request.getDeptCode(),
-                request.getLeader(),
-                request.getPhone(),
-                request.getEmail(),
-                request.getSortOrder()
-        );
-        return Result.success(deptId);
+        return Result.success(deptApplicationService.createDept(request));
     }
 
     /**
@@ -52,16 +42,7 @@ public class DeptController {
     @PostMapping("/update")
     @Permission(value = "dept:update", userType = UserType.STAFF)
     public Result<Void> updateDept(@Valid @RequestBody UpdateDeptRequest request) {
-        deptApplicationService.updateDept(
-                request.getDeptId(),
-                request.getDeptName(),
-                request.getDeptCode(),
-                request.getLeader(),
-                request.getPhone(),
-                request.getEmail(),
-                request.getSortOrder(),
-                request.getStatus()
-        );
+        deptApplicationService.updateDept(request);
         return Result.success();
     }
 

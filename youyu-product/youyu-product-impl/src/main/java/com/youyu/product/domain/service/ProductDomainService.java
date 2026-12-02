@@ -9,17 +9,16 @@ import com.youyu.common.i18n.I18N;
 import com.youyu.product.domain.key.ProductRedisKey;
 import com.youyu.product.domain.model.Product;
 import com.youyu.product.domain.repository.ProductRepository;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import jakarta.annotation.Resource;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class ProductDomainService {
 
-    private final ProductRepository productRepository;
-
+    @Resource
+    private ProductRepository productRepository;
     private static final String DEDUCT_STOCK_LUA_SCRIPT = """
             local key = KEYS[1]
             local quantity = tonumber(ARGV[1])

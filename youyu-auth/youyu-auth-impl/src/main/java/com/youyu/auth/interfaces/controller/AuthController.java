@@ -5,10 +5,11 @@ import com.youyu.auth.api.JwtTokenProvider;
 import com.youyu.auth.api.model.Permission;
 import com.youyu.auth.application.service.DeviceManagementService;
 import com.youyu.auth.application.service.LoginApplicationService;
-import com.youyu.auth.infrastructure.persistence.redis.AuthRedisService;
+import com.youyu.auth.application.service.OnlineUserService;
 import com.youyu.auth.interfaces.converter.LoginConverter;
 import com.youyu.auth.interfaces.vo.DeviceInfoVO;
 import com.youyu.auth.interfaces.vo.LoginVO;
+import com.youyu.auth.interfaces.vo.PresenceVO;
 import com.youyu.auth.interfaces.vo.RefreshTokenVO;
 import com.youyu.auth.application.dto.LoginRequest;
 import com.youyu.auth.application.dto.LoginResponse;
@@ -40,7 +41,7 @@ public class AuthController {
     @Resource
     private DeviceManagementService deviceManagementService;
     @Resource
-    private AuthRedisService authRedisService;
+    private OnlineUserService onlineUserService;
     @Resource
     private JwtTokenProvider jwtTokenProvider;
 
@@ -132,7 +133,7 @@ public class AuthController {
     @Permission(Permission.STAFF)
     public Result<Boolean> checkPresence(@RequestParam(name = "userId") Long userId,
                                           @RequestParam(name = "userType") Integer userType) {
-        boolean online = authRedisService.isUserOnline(userId, userType);
+        boolean online = onlineUserService.isUserOnline(userId, userType);
         return Result.success(online);
     }
 
@@ -140,16 +141,14 @@ public class AuthController {
     @Permission(Permission.STAFF)
     public Result<Long> getLastActiveTime(@RequestParam(name = "userId") Long userId,
                                             @RequestParam(name = "userType") Integer userType) {
-        Long lastActiveTime = authRedisService.getLastActiveTime(userId, userType);
-        return Result.success(lastActiveTime);
+        return Result.success(onlineUserService.getLastActiveTime(userId, userType));
     }
 
     @GetMapping("getPresenceInfo")
     @Permission(Permission.STAFF)
-    public Result<AuthRedisService.PresenceInfo> getPresenceInfo(@RequestParam(name = "userId") Long userId,
-                                                                  @RequestParam(name = "userType") Integer userType) {
-        AuthRedisService.PresenceInfo info = authRedisService.getLastActiveInfo(userId, userType);
-        return Result.success(info);
+    public Result<PresenceVO> getPresenceInfo(@RequestParam(name = "userId") Long userId,
+                                              @RequestParam(name = "userType") Integer userType) {
+        return Result.success(onlineUserService.getPresenceInfo(userId, userType));
     }
 
     /**

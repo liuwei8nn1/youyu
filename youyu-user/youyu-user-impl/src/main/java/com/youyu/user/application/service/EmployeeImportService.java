@@ -10,10 +10,10 @@ import com.youyu.basics.sdk.operlog.OperLogPublisher;
 import com.youyu.user.application.dto.CreateEmployeeRequest;
 import com.youyu.user.application.dto.ImportEmployeesResult;
 import com.youyu.user.application.dto.ImportEmployeesResult.RowFailure;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import jakarta.annotation.Resource;
 
 /**
  * 员工批量导入
@@ -28,12 +28,12 @@ import org.springframework.stereotype.Service;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class EmployeeImportService {
 
-    private final EmployeeApplicationService employeeApplicationService;
-    private final OperLogPublisher operLogPublisher;
-
+    @Resource
+    private EmployeeApplicationService employeeApplicationService;
+    @Resource
+    private OperLogPublisher operLogPublisher;
     /** 单次导入行数上限：防止一次请求把整库连接占满（前端也会按这个值分批） */
     @Value("${user.employee.import.max-rows:200}")
     private int maxRows;

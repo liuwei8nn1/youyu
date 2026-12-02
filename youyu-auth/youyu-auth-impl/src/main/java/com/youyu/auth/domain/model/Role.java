@@ -1,5 +1,10 @@
 package com.youyu.auth.domain.model;
 
+import java.time.LocalDateTime;
+
+import com.youyu.auth.domain.command.CreateRoleCmd;
+import com.youyu.auth.domain.command.UpdateRoleCmd;
+import com.youyu.common.context.UserType;
 import com.youyu.framework.datasource.mybatis.BaseDO;
 import lombok.Getter;
 import lombok.Setter;
@@ -55,24 +60,35 @@ public class Role extends BaseDO {
     }
 
     /**
-     * 更新角色信息
+     * 创建角色
+     *
+     * @param cmd           创建参数
+     * @param resolvedScope 已解析的作用域（缺省值由应用层按调用者身份决定）
      */
-    public void updateInfo(String roleName, String description, Integer sortOrder) {
-        this.roleName = roleName;
-        this.description = description;
-        this.sortOrder = sortOrder;
+    public static Role create(CreateRoleCmd cmd, Integer resolvedScope) {
+        Role role = new Role();
+        role.roleCode = cmd.roleCode();
+        role.roleName = cmd.roleName();
+        role.description = cmd.description();
+        role.userType = cmd.userType() != null ? cmd.userType() : UserType.STAFF.getValue();
+        role.scope = resolvedScope;
+        role.status = 1;
+        role.sortOrder = cmd.sortOrder() != null ? cmd.sortOrder() : 0;
+        role.setCreateTime(LocalDateTime.now());
+        role.setUpdateTime(LocalDateTime.now());
+        return role;
     }
 
     /**
-     * 更新角色信息（包含userType）
+     * 更新角色信息
      */
-    public void updateInfo(String roleName, String description, Integer userType, Integer sortOrder) {
-        this.roleName = roleName;
-        this.description = description;
-        if (userType != null) {
-            this.userType = userType;
+    public void updateInfo(UpdateRoleCmd cmd) {
+        this.roleName = cmd.roleName();
+        this.description = cmd.description();
+        if (cmd.userType() != null) {
+            this.userType = cmd.userType();
         }
-        this.sortOrder = sortOrder;
+        this.sortOrder = cmd.sortOrder();
     }
 
     /**

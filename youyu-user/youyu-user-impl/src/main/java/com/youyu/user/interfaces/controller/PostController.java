@@ -6,12 +6,11 @@ import com.youyu.common.model.Result;
 import com.youyu.common.context.UserType;
 import com.youyu.framework.context.web.resolver.ProxyRequest;
 import com.youyu.user.application.dto.CreatePostRequest;
+import com.youyu.user.application.dto.PostQueryRequest;
 import com.youyu.user.application.dto.UpdatePostRequest;
 import com.youyu.user.application.service.PostApplicationService;
-import com.youyu.user.infrastructure.persistence.entity.PostDO;
 import com.youyu.user.interfaces.vo.PostVO;
 import jakarta.validation.Valid;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -21,6 +20,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import jakarta.annotation.Resource;
 
 /**
  * 岗位管理控制器
@@ -32,20 +32,15 @@ import java.util.List;
 @Slf4j
 @RestController
 @RequestMapping("/post")
-@RequiredArgsConstructor
 public class PostController {
 
-    private final PostApplicationService postApplicationService;
-
+    @Resource
+    private PostApplicationService postApplicationService;
     @GetMapping("/list")
     @Permission(value = "post:view", userType = UserType.STAFF)
-    public Result<Page<PostVO>> listPosts(ProxyRequest q,
-                                          @RequestParam(value = "keyword", required = false) String keyword,
-                                          @RequestParam(value = "status", required = false) Integer status,
-                                          @RequestParam(value = "merchantId", required = false) Long merchantId,
-                                          @RequestParam(value = "platformOnly", required = false) Boolean platformOnly) {
-        Page<PostDO> page = q.getPage();
-        return Result.success(postApplicationService.listPosts(page, keyword, status, merchantId, platformOnly));
+    public Result<Page<PostVO>> listPosts(ProxyRequest q, PostQueryRequest query) {
+        Page<?> page = q.getPage();
+        return Result.success(postApplicationService.listPosts(page, query));
     }
 
     @GetMapping("/all")

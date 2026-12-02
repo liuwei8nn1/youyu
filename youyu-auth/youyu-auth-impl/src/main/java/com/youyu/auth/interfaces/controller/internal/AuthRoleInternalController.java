@@ -1,8 +1,7 @@
 package com.youyu.auth.interfaces.controller.internal;
 
 import com.youyu.auth.api.client.AuthRoleFeignClient;
-import com.youyu.auth.domain.model.Role;
-import com.youyu.auth.domain.repository.RoleRepository;
+import com.youyu.auth.application.service.RoleApplicationService;
 import com.youyu.common.model.Result;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -25,14 +24,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthRoleInternalController implements AuthRoleFeignClient {
 
     @Resource
-    private RoleRepository roleRepository;
+    private RoleApplicationService roleApplicationService;
 
     @Override
     @GetMapping("/idByCode")
     public Result<Long> getRoleIdByCode(@RequestParam("roleCode") String roleCode) {
-        Long roleId = roleRepository.findByRoleCode(roleCode)
-                .map(Role::getId)
-                .orElse(null);
+        Long roleId = roleApplicationService.findRoleIdByCode(roleCode);
         if (roleId == null) {
             log.warn("内部查询角色ID未命中，roleCode: {}", roleCode);
         }

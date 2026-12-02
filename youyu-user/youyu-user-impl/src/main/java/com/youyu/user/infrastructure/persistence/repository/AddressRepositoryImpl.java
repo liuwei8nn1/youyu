@@ -6,19 +6,18 @@ import com.youyu.user.domain.model.Address;
 import com.youyu.user.domain.repository.AddressRepository;
 import com.youyu.user.infrastructure.persistence.entity.AddressDO;
 import com.youyu.user.infrastructure.persistence.mapper.AddressMapper;
-import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
+import jakarta.annotation.Resource;
 
 @Repository
-@RequiredArgsConstructor
 public class AddressRepositoryImpl implements AddressRepository {
 
-    private final AddressMapper addressMapper;
-
+    @Resource
+    private AddressMapper addressMapper;
     @Override
     public void save(Address address) {
         AddressDO po = convertToPO(address);

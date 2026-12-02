@@ -20,6 +20,8 @@ import com.youyu.common.exception.PermissionException;
 import com.youyu.common.model.Result;
 import com.youyu.framework.context.UserContextHolder;
 import com.youyu.user.application.dto.CreateMerchantRequest;
+import com.youyu.user.domain.command.CreateDeptCmd;
+import com.youyu.user.domain.command.UpdateProfileCmd;
 import com.youyu.user.domain.model.Dept;
 import com.youyu.user.domain.model.Employee;
 import com.youyu.user.domain.model.Merchant;
@@ -30,12 +32,12 @@ import com.youyu.user.domain.repository.EmployeeRepository;
 import com.youyu.user.domain.repository.MerchantRepository;
 import com.youyu.user.domain.repository.PostRepository;
 import com.youyu.user.domain.repository.UserProfileRepository;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
+import jakarta.annotation.Resource;
 
 /**
  * 商户开通编排
@@ -57,7 +59,6 @@ import org.springframework.util.StringUtils;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class MerchantOnboardingService {
 
     /** 主账号角色编码（唯一允许被「开通流程」直接分配的商户角色） */
@@ -69,17 +70,26 @@ public class MerchantOnboardingService {
     /** 默认岗位编码 */
     private static final String DEFAULT_POST_CODE = "MERCHANT_MANAGER";
 
-    private final MerchantRepository merchantRepository;
-    private final DeptRepository deptRepository;
-    private final PostRepository postRepository;
-    private final EmployeeRepository employeeRepository;
-    private final UserProfileRepository userProfileRepository;
-    private final UserIdentityFeignClient userIdentityFeignClient;
-    private final AuthUserRoleFeignClient authUserRoleFeignClient;
-    private final AuthRoleFeignClient authRoleFeignClient;
-    private final AuthAccountFeignClient authAccountFeignClient;
-    private final OperLogPublisher operLogPublisher;
-
+    @Resource
+    private MerchantRepository merchantRepository;
+    @Resource
+    private DeptRepository deptRepository;
+    @Resource
+    private PostRepository postRepository;
+    @Resource
+    private EmployeeRepository employeeRepository;
+    @Resource
+    private UserProfileRepository userProfileRepository;
+    @Resource
+    private UserIdentityFeignClient userIdentityFeignClient;
+    @Resource
+    private AuthUserRoleFeignClient authUserRoleFeignClient;
+    @Resource
+    private AuthRoleFeignClient authRoleFeignClient;
+    @Resource
+    private AuthAccountFeignClient authAccountFeignClient;
+    @Resource
+    private OperLogPublisher operLogPublisher;
     /**
      * 开通商户并初始化主账号
      *
@@ -123,7 +133,8 @@ public class MerchantOnboardingService {
         log.info("商户主数据创建成功，merchantId: {}, code: {}", merchantId, request.getMerchantCode());
 
         // 2. 默认部门 / 默认岗位：平台员工写入时 fillMerchantId 不会覆盖显式指定的 merchantId
-        Dept rootDept = Dept.create(merchantId, 0L, request.getMerchantName() + "总部", DEFAULT_DEPT_CODE, 1);
+        Dept rootDept = Dept.create(merchantId,
+                new CreateDeptCmd(0L, request.getMerchantName() + "总部", DEFAULT_DEPT_CODE, null, null, null, 1));
         Long deptId = deptRepository.save(rootDept);
         Post defaultPost = Post.create(merchantId, DEFAULT_POST_CODE, "商户管理员", 1, "开通商户时自动创建");
         Long postId = postRepository.save(defaultPost);
@@ -192,8 +203,10 @@ public class MerchantOnboardingService {
     private void createProfile(Long identityId, CreateMerchantRequest request) {
         UserProfile profile = UserProfile.create(identityId, request.getOwnerUsername(), null,
                 blankToNull(request.getOwnerPhone()));
-        profile.updateProfile(null, null, blankToNull(request.getOwnerEmail()),
-                blankToNull(request.getOwnerPhone()), null, null, null);
+        profile.updateProfile(UpdateProfileCmd.builder()
+                .email(blankToNull(request.getOwnerEmail()))
+                .phone(blankToNull(request.getOwnerPhone()))
+                .build());
         userProfileRepository.save(profile);
     }
 

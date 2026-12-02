@@ -2,6 +2,7 @@ package com.youyu.auth.domain.model;
 
 import java.time.LocalDateTime;
 
+import com.youyu.auth.domain.command.LoginLogRecordCmd;
 import lombok.Getter;
 
 /**
@@ -35,20 +36,18 @@ public class LoginLog {
     /**
      * 一条成功的登录记录
      */
-    public static LoginLog success(Long identityId, Long userId, String username, Integer userType,
-                                   String loginType, String clientType,
-                                   String ip, String userAgent, String deviceUniqueId) {
+    public static LoginLog success(LoginLogRecordCmd cmd) {
         LoginLog log = new LoginLog();
-        log.identityId = identityId;
-        log.userId = userId;
-        log.username = username;
-        log.userType = userType;
-        log.loginType = loginType;
-        log.clientType = clientType;
+        log.identityId = cmd.identityId();
+        log.userId = cmd.userId();
+        log.username = cmd.username();
+        log.userType = cmd.userType();
+        log.loginType = cmd.loginType();
+        log.clientType = cmd.clientType();
         log.success = true;
-        log.ip = ip;
-        log.userAgent = userAgent;
-        log.deviceUniqueId = deviceUniqueId;
+        log.ip = cmd.ip();
+        log.userAgent = cmd.userAgent();
+        log.deviceUniqueId = cmd.deviceUniqueId();
         log.loginTime = LocalDateTime.now();
         return log;
     }
@@ -58,21 +57,19 @@ public class LoginLog {
      * <p>
      * {@code identityId} 可为空：账号不存在时拿不到身份，只能记登录名与来源 IP。
      */
-    public static LoginLog failure(Long identityId, Long userId, String username, Integer userType,
-                                   String loginType, String clientType, String failReason,
-                                   String ip, String userAgent, String deviceUniqueId) {
+    public static LoginLog failure(LoginLogRecordCmd cmd) {
         LoginLog log = new LoginLog();
-        log.identityId = identityId;
-        log.userId = userId;
-        log.username = username;
-        log.userType = userType;
-        log.loginType = loginType;
-        log.clientType = clientType;
+        log.identityId = cmd.identityId();
+        log.userId = cmd.userId();
+        log.username = cmd.username();
+        log.userType = cmd.userType();
+        log.loginType = cmd.loginType();
+        log.clientType = cmd.clientType();
         log.success = false;
-        log.failReason = failReason;
-        log.ip = ip;
-        log.userAgent = userAgent;
-        log.deviceUniqueId = deviceUniqueId;
+        log.failReason = cmd.failReason();
+        log.ip = cmd.ip();
+        log.userAgent = cmd.userAgent();
+        log.deviceUniqueId = cmd.deviceUniqueId();
         log.loginTime = LocalDateTime.now();
         return log;
     }

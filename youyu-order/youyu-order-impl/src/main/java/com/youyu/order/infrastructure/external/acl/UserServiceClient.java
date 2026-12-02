@@ -3,12 +3,12 @@ package com.youyu.order.infrastructure.external.acl;
 import com.alibaba.fastjson2.JSON;
 import com.youyu.user.api.dto.AddressDTO;
 import lombok.Data;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestTemplate;
+import jakarta.annotation.Resource;
 
 /**
  * 用户服务 HTTP 客户端（防腐层 - ACL）
@@ -39,11 +39,10 @@ import org.springframework.web.client.RestTemplate;
  */
 @Slf4j
 @Component
-@RequiredArgsConstructor
 public class UserServiceClient {
 
-    private final RestTemplate restTemplate;
-
+    @Resource
+    private RestTemplate restTemplate;
     /**
      * 用户服务的基础 URL。
      * <p>

@@ -6,7 +6,6 @@ import com.youyu.framework.cache.redis.RedisUtil;
 import com.youyu.user.api.dto.UserSummaryVO;
 import com.youyu.user.domain.model.UserProfile;
 import com.youyu.user.domain.repository.UserProfileRepository;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
@@ -18,6 +17,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import jakarta.annotation.Resource;
 
 /**
  * 用户摘要查询（供其他服务列表页批量回填用户名 / 昵称 / 头像）。
@@ -28,7 +28,6 @@ import java.util.Set;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class UserSummaryApplicationService {
 
     /** 缓存 key 前缀，带版本号便于结构升级。 */
@@ -42,8 +41,8 @@ public class UserSummaryApplicationService {
     /** 单次 IN 查询上限，避免超长 SQL。 */
     private static final int DB_BATCH_SIZE = 500;
 
-    private final UserProfileRepository userProfileRepository;
-
+    @Resource
+    private UserProfileRepository userProfileRepository;
     /**
      * 批量查询用户摘要，按入参顺序返回命中的结果（查不到的 id 缺席）。
      */

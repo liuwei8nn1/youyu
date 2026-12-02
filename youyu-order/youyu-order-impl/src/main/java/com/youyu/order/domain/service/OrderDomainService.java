@@ -1,15 +1,16 @@
 package com.youyu.order.domain.service;
 
+import com.youyu.order.domain.command.SeckillOrderCreateCmd;
 import com.youyu.order.domain.model.Order;
 import com.youyu.order.domain.model.ShippingAddress;
 import com.youyu.common.util.CheckDigitUtil;
 import com.youyu.common.model.SnowflakeIdGenerator;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import jakarta.annotation.Resource;
 
 /**
  * 订单领域服务（领域层）
@@ -21,11 +22,10 @@ import java.time.LocalDateTime;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class OrderDomainService {
 
-    private final SnowflakeIdGenerator snowflakeIdGenerator;
-
+    @Resource
+    private SnowflakeIdGenerator snowflakeIdGenerator;
     /**
      * 创建普通订单
      *
@@ -68,18 +68,16 @@ public class OrderDomainService {
      * @param shippingAddress  收货地址快照
      * @return 订单聚合根
      */
-    public Order createSeckillOrder(Long userId, Long productId, Long merchantId, Integer quantity,
-                                                                 BigDecimal amount, Long activityId,
-                                                                 ShippingAddress shippingAddress) {
+    public Order createSeckillOrder(SeckillOrderCreateCmd cmd) {
         log.info("创建秒杀订单，userId: {}, productId: {}, merchantId: {}, activityId: {}",
-                userId, productId, merchantId, activityId);
+                cmd.userId(), cmd.productId(), cmd.merchantId(), cmd.activityId());
 
         Long orderId = snowflakeIdGenerator.nextId();
         String orderNo = CheckDigitUtil.addCheckDigit(orderId);
         LocalDateTime now = LocalDateTime.now();
         LocalDateTime payExpireTime = now.plusMinutes(Order.SECKILL_ORDER_PAY_TIMEOUT_MINUTES);
 
-        Order order = Order.createSeckillOrder(userId, productId, merchantId, quantity, amount, activityId, shippingAddress);
+        Order order = Order.createSeckillOrder(cmd);
         order.initialize(orderId, orderNo, payExpireTime);
         order.validate();
 

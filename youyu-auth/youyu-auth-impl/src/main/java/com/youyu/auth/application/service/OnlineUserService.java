@@ -9,9 +9,9 @@ import com.youyu.auth.domain.model.UserDevice;
 import com.youyu.auth.domain.model.UserIdentity;
 import com.youyu.auth.domain.repository.UserDeviceRepository;
 import com.youyu.auth.domain.repository.UserIdentityRepository;
-import com.youyu.auth.infrastructure.persistence.entity.UserDeviceDO;
 import com.youyu.auth.infrastructure.persistence.redis.AuthRedisService;
 import com.youyu.auth.interfaces.vo.OnlineUserVO;
+import com.youyu.auth.interfaces.vo.PresenceVO;
 import com.youyu.common.enums.TerminalType;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -48,7 +48,26 @@ public class OnlineUserService {
      * @param keyword    用户名模糊匹配，为空表示不过滤
      * @param clientType 终端筛选：细类 code（{@code WEB_PC}）或大类 code（{@code WEB}），为空不过滤
      */
-    public Page<OnlineUserVO> list(Page<UserDeviceDO> page, String keyword, String clientType) {
+    public boolean isUserOnline(Long userId, Integer userType) {
+        return authRedisService.isUserOnline(userId, userType);
+    }
+
+    public Long getLastActiveTime(Long userId, Integer userType) {
+        return authRedisService.getLastActiveTime(userId, userType);
+    }
+
+    public PresenceVO getPresenceInfo(Long userId, Integer userType) {
+        AuthRedisService.PresenceInfo info = authRedisService.getLastActiveInfo(userId, userType);
+        if (info == null) {
+            return null;
+        }
+        return PresenceVO.builder()
+                .deviceId(info.getDeviceId())
+                .timestamp(info.getTimestamp())
+                .build();
+    }
+
+    public Page<OnlineUserVO> list(Page<?> page, String keyword, String clientType) {
         List<Long> identityIds = null;
         if (keyword != null && !keyword.isBlank()) {
             identityIds = userIdentityRepository.findIdsByUsernameLike(keyword);

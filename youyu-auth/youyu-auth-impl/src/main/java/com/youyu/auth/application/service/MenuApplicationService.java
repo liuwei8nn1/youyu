@@ -2,7 +2,9 @@ package com.youyu.auth.application.service;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
-import com.youyu.auth.api.model.MenuType;
+import com.youyu.auth.application.converter.MenuRequestConverter;
+import com.youyu.auth.application.dto.CreateMenuRequest;
+import com.youyu.auth.application.dto.UpdateMenuRequest;
 import com.youyu.auth.domain.model.Menu;
 import com.youyu.auth.domain.model.UserRole;
 import com.youyu.auth.domain.repository.MenuRepository;
@@ -14,7 +16,6 @@ import com.youyu.basics.api.operlog.dto.OperLogMessage;
 import com.youyu.basics.sdk.operlog.OperLogParams;
 import com.youyu.basics.sdk.operlog.OperLogPublisher;
 import com.youyu.common.util.CollectionUtil;
-import com.youyu.common.enums.RoleScope;
 import com.youyu.framework.cache.sync.core.CacheSyncPublisher;
 import com.youyu.common.context.UserType;
 import jakarta.annotation.Resource;
@@ -24,7 +25,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
 
-import java.time.LocalDateTime;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
@@ -64,64 +64,24 @@ public class MenuApplicationService {
     // ==================== 菜单 CRUD ====================
 
     @Transactional
-    public Long createMenu(Long parentId, String name, String path, String component,
-                           String icon, String permissionCode, Integer type, Integer targetUserType,
-                           Integer scope, Integer visible, Integer sortOrder, String redirect) {
-        Menu menu = new Menu();
-        menu.setParentId(parentId != null ? parentId : 0L);
-        menu.setName(name);
-        menu.setPath(path);
-        menu.setComponent(component);
-        menu.setIcon(icon);
-        menu.setPermissionCode(permissionCode);
-        menu.setType(type != null ? type : MenuType.MENU.getValue());
-        menu.setTargetUserType(targetUserType != null ? targetUserType : UserType.CUSTOMER.getValue());
-        menu.setScope(scope != null ? scope : RoleScope.COMMON.getValue());
-        menu.setVisible(visible != null ? visible : 1);
-        menu.setStatus(1);
-        menu.setSortOrder(sortOrder != null ? sortOrder : 0);
-        menu.setRedirect(redirect);
-        menu.setCreateTime(LocalDateTime.now());
-        menu.setUpdateTime(LocalDateTime.now());
+    public Long createMenu(CreateMenuRequest request) {
+        Menu menu = Menu.create(MenuRequestConverter.INSTANCE.toCreateCmd(request));
         Long menuId = menuRepository.save(menu);
 
         // 菜单树是本地缓存，新增后必须失效，否则最长 10 分钟看不到新菜单
         menuTreeCache.invalidateAll();
         publishPermissionCacheCleanAll();
         publishAudit("创建菜单", Map.of("menuId", menuId,
-                "permissionCode", permissionCode == null ? "" : permissionCode));
+                "permissionCode", menu.getPermissionCode() == null ? "" : menu.getPermissionCode()));
         return menuId;
     }
 
     @Transactional
-    public void updateMenu(Long menuId, String name, String path, String component,
-                          String icon, String permissionCode, Integer targetUserType, Integer scope,
-                          Integer visible, Integer status, Integer sortOrder, String redirect) {
+    public void updateMenu(Long menuId, UpdateMenuRequest request) {
         Menu menu = menuRepository.findById(menuId)
                 .orElseThrow(() -> new IllegalArgumentException("菜单不存在: " + menuId));
 
-        menu.setName(name);
-        menu.setPath(path);
-        menu.setComponent(component);
-        menu.setIcon(icon);
-        menu.setPermissionCode(permissionCode);
-        if (targetUserType != null) {
-            menu.setTargetUserType(targetUserType);
-        }
-        if (scope != null) {
-            menu.setScope(scope);
-        }
-        if (visible != null) {
-            menu.setVisible(visible);
-        }
-        if (status != null) {
-            menu.setStatus(status);
-        }
-        if (sortOrder != null) {
-            menu.setSortOrder(sortOrder);
-        }
-        menu.setRedirect(redirect);
-
+        menu.updateInfo(MenuRequestConverter.INSTANCE.toUpdateCmd(request));
         menuRepository.update(menu);
 
         // 菜单树是本地缓存，改完不失效会拿旧的 path/status 继续服务
@@ -129,7 +89,7 @@ public class MenuApplicationService {
         // 菜单变更影响所有用户，全量清理各业务服务权限缓存
         publishPermissionCacheCleanAll();
         publishAudit("更新菜单", Map.of("menuId", menuId,
-                "permissionCode", permissionCode == null ? "" : permissionCode));
+                "permissionCode", menu.getPermissionCode() == null ? "" : menu.getPermissionCode()));
     }
 
     @Transactional

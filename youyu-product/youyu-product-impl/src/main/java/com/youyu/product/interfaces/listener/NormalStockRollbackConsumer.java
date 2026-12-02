@@ -5,10 +5,10 @@ import com.youyu.framework.context.MerchantContextHolder;
 import com.youyu.framework.mq.core.annotation.MqConsumer;
 import com.youyu.framework.mq.core.annotation.MqHandler;
 import com.youyu.order.api.dto.NormalStockRollbackMessage;
-import com.youyu.product.domain.repository.ProductRepository;
-import lombok.RequiredArgsConstructor;
+import com.youyu.product.application.service.ProductApplicationService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+import jakarta.annotation.Resource;
 
 /**
  * 普通订单库存回滚消费者（接口层）
@@ -21,11 +21,10 @@ import org.springframework.stereotype.Component;
 @Slf4j
 @Component
 @MqConsumer(group = "normal-stock-rollback-consumer-group")
-@RequiredArgsConstructor
 public class NormalStockRollbackConsumer {
 
-    private final ProductRepository productRepository;
-
+    @Resource
+    private ProductApplicationService productApplicationService;
     @MqHandler(topic = "normal-stock-rollback-topic", tag = "rollback")
     public void handle(String message) {
         log.info("收到普通订单库存回滚消息，message: {}", message);
@@ -45,8 +44,8 @@ public class NormalStockRollbackConsumer {
             rollbackMessage.getProductId(),
             rollbackMessage.getQuantity());
 
-        // 2. 调用仓储回滚库存
-        productRepository.rollbackStock(rollbackMessage.getProductId(), rollbackMessage.getQuantity());
+        // 2. 经应用服务回滚库存
+        productApplicationService.rollbackStock(rollbackMessage.getProductId(), rollbackMessage.getQuantity());
 
         log.info("普通订单库存回滚成功，orderId: {}, productId: {}, quantity: {}",
             rollbackMessage.getOrderId(),

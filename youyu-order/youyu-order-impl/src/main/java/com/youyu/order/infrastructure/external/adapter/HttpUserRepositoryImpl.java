@@ -3,12 +3,12 @@ package com.youyu.order.infrastructure.external.adapter;
 import com.youyu.order.domain.model.ShippingAddress;
 import com.youyu.order.domain.repository.UserRepository;
 import com.youyu.order.infrastructure.external.acl.UserServiceClient;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Repository;
 
 import java.util.Optional;
+import jakarta.annotation.Resource;
 
 /**
  * 用户仓储实现 - HTTP服务版本(基础设施层 - Adapter)
@@ -31,11 +31,10 @@ import java.util.Optional;
  */
 @Slf4j
 // @Repository // 不注入，该只是一个实例
-@RequiredArgsConstructor
 public class HttpUserRepositoryImpl implements UserRepository {
 
-    private final UserServiceClient userServiceClient;
-
+    @Resource
+    private UserServiceClient userServiceClient;
     @Override
     public Optional<ShippingAddress> findDefaultAddress(Long userId) {
         log.info("通过 HTTP 服务查询用户默认收货地址，userId: {}", userId);

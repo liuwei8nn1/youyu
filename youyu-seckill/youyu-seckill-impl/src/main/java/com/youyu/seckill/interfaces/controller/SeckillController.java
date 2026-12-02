@@ -12,11 +12,11 @@ import com.youyu.seckill.application.service.SeckillOrderApplicationService;
 import com.youyu.seckill.application.dto.SeckillActivityRequest;
 import com.youyu.seckill.interfaces.vo.SeckillActivityVO;
 import jakarta.validation.Valid;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import jakarta.annotation.Resource;
 
 /**
  * 秒杀接口（对外）
@@ -33,12 +33,12 @@ import java.util.List;
 @Slf4j
 @RestController
 @Permission(Permission.LOGIN)
-@RequiredArgsConstructor
 public class SeckillController {
 
-    private final SeckillActivityApplicationService activityApplicationService;
-    private final SeckillOrderApplicationService seckillOrderService;
-
+    @Resource
+    private SeckillActivityApplicationService activityApplicationService;
+    @Resource
+    private SeckillOrderApplicationService seckillOrderService;
     /**
      * 查询所有秒杀活动
      */

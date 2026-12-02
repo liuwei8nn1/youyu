@@ -1,11 +1,13 @@
 package com.youyu.user.infrastructure.persistence.repository;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.youyu.common.util.ObjUtil;
 import com.youyu.framework.datasource.mybatis.MerchantScoped;
 import com.youyu.framework.datasource.mybatis.MerchantScopedRepositoryImpl;
 import com.youyu.framework.datasource.mybatis.SmartQueryWrapper;
 import com.youyu.framework.web.util.PageUtil;
 import com.youyu.user.domain.model.Post;
+import com.youyu.user.domain.query.PostQuery;
 import com.youyu.user.domain.repository.PostRepository;
 import com.youyu.user.infrastructure.persistence.converter.PostConverter;
 import com.youyu.user.infrastructure.persistence.entity.PostDO;
@@ -59,25 +61,24 @@ public class PostRepositoryImpl extends MerchantScopedRepositoryImpl<PostDO, Pos
     }
 
     @Override
-    public Page<Post> listPage(Page<PostDO> page, String keyword, Integer status,
-                               Long merchantId, Boolean platformOnly) {
+    public Page<Post> listPage(Page<?> page, PostQuery query) {
         SmartQueryWrapper<PostDO> wrapper = new SmartQueryWrapper<PostDO>();
-        if (Boolean.TRUE.equals(platformOnly)) {
+        if (Boolean.TRUE.equals(query.platformOnly())) {
             wrapper.eq(MerchantScoped.MERCHANT_ID, MerchantScoped.PLATFORM_MERCHANT_ID);
-        } else if (merchantId != null) {
-            wrapper.eq(MerchantScoped.MERCHANT_ID, merchantId);
+        } else if (query.merchantId() != null) {
+            wrapper.eq(MerchantScoped.MERCHANT_ID, query.merchantId());
         }
-        if (StringUtils.hasText(keyword)) {
+        if (StringUtils.hasText(query.keyword())) {
             wrapper.and(w -> w
-                    .like(PostDO.POST_CODE, keyword)
-                    .or().like(PostDO.POST_NAME, keyword));
+                    .like(PostDO.POST_CODE, query.keyword())
+                    .or().like(PostDO.POST_NAME, query.keyword()));
         }
-        if (status != null) {
-            wrapper.eq(PostDO.STATUS, status);
+        if (query.status() != null) {
+            wrapper.eq(PostDO.STATUS, query.status());
         }
         wrapper.orderByAsc(PostDO.SORT_ORDER);
 
-        Page<PostDO> doPage = baseDao.selectPage(page, scope(wrapper));
+        Page<PostDO> doPage = baseDao.selectPage(ObjUtil.castType(page), scope(wrapper));
         return PageUtil.convert(doPage, PostConverter.INSTANCE::toDomain);
     }
 

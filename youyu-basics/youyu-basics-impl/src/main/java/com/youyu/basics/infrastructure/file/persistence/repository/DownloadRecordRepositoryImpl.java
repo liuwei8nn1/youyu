@@ -40,9 +40,9 @@ public class DownloadRecordRepositoryImpl
     @Override
     public Page<DownloadRecord> pageQuery(Page<?> page, DownloadRecordQuery query) {
         Page<DownloadRecordDO> listPage = this.selectPage(page, new SmartQueryWrapper<DownloadRecordDO>()
-                .eq(DownloadRecordDO.USER_ID, query.getUserId())
-                .eq(DownloadRecordDO.TYPE, query.getType())
-                .eq(DownloadRecordDO.SUB_TYPE, query.getSubType())
+                .eq(DownloadRecordDO.USER_ID, query.userId())
+                .eq(DownloadRecordDO.TYPE, query.type())
+                .eq(DownloadRecordDO.SUB_TYPE, query.subType())
                 .orderByDesc(DownloadRecordDO.ID));
         return listPage.transform(DownloadRecordDOConverter.INSTANCE::toModel);
     }

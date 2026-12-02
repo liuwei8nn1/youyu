@@ -5,7 +5,6 @@ import java.util.Optional;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.youyu.auth.domain.model.Role;
-import com.youyu.auth.infrastructure.persistence.entity.RoleDO;
 import com.youyu.common.context.UserType;
 
 /**
@@ -89,7 +88,7 @@ public interface RoleRepository {
      * @param userType 用户类型（可选）
      * @return 分页结果
      */
-    Page<Role> findPage(Page<RoleDO> page, Integer userType);
+    Page<Role> findPage(Page<?> page, Integer userType);
 
     /**
      * 检查角色是否被使用(有用户关联)

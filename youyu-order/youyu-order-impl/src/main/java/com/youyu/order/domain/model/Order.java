@@ -1,5 +1,6 @@
 package com.youyu.order.domain.model;
 
+import com.youyu.order.domain.command.SeckillOrderCreateCmd;
 import lombok.Getter;
 
 import java.io.Serial;
@@ -162,19 +163,17 @@ public class Order implements Serializable {
      * @param shippingAddress  收货地址快照
      * @return 订单聚合根
      */
-    public static Order createSeckillOrder(Long userId, Long productId, Long merchantId, Integer quantity,
-                                                                        BigDecimal amount, Long activityId,
-                                                                        ShippingAddress shippingAddress) {
+    public static Order createSeckillOrder(SeckillOrderCreateCmd cmd) {
         Order order = new Order();
-        order.userId = userId;
-        order.productId = productId;
-        order.merchantId = merchantId;
-        order.quantity = quantity;
-        order.amount = amount;
+        order.userId = cmd.userId();
+        order.productId = cmd.productId();
+        order.merchantId = cmd.merchantId();
+        order.quantity = cmd.quantity();
+        order.amount = cmd.amount();
         order.orderType = ORDER_TYPE_SECKILL;
-        order.activityId = activityId;
+        order.activityId = cmd.activityId();
         order.status = STATUS_PENDING;
-        order.shippingAddress = shippingAddress;
+        order.shippingAddress = cmd.shippingAddress();
         return order;
     }
 

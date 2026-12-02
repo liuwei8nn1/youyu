@@ -1,7 +1,6 @@
 package com.youyu.user.domain.repository;
 
 import com.youyu.user.domain.model.Merchant;
-import com.youyu.user.infrastructure.persistence.entity.MerchantDO;
 
 import java.util.List;
 import java.util.Optional;

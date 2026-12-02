@@ -6,10 +6,10 @@ import com.youyu.framework.mq.core.annotation.MqConsumer;
 import com.youyu.framework.mq.core.annotation.MqHandler;
 import com.youyu.seckill.api.dto.SeckillStockRollbackMessage;
 import com.youyu.seckill.application.service.SeckillStockRollbackApplicationService;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
+import jakarta.annotation.Resource;
 
 /**
  * 秒杀库存回滚消息消费者（接口层）
@@ -23,11 +23,10 @@ import org.springframework.stereotype.Component;
 @Component
 @MqConsumer(group = "seckill-stock-rollback-consumer-group")
 @Profile("!dev") // 关键：非 dev 环境才加载
-@RequiredArgsConstructor
 public class SeckillStockRollbackConsumer {
 
-    private final SeckillStockRollbackApplicationService stockRollbackService;
-
+    @Resource
+    private SeckillStockRollbackApplicationService stockRollbackService;
     @MqHandler(topic = "seckill-stock-rollback-topic", tag = "rollback")
     public void handle(String message) {
         log.info("收到秒杀库存回滚消息: {}", message);

@@ -1,6 +1,8 @@
 package com.youyu.user.domain.model;
 
 import com.youyu.framework.datasource.mybatis.BaseDO;
+import com.youyu.user.domain.command.CreateDeptCmd;
+import com.youyu.user.domain.command.UpdateDeptCmd;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -66,17 +68,20 @@ public class Dept extends BaseDO implements Serializable {
     private List<Dept> children = new ArrayList<>();
 
     /** 创建部门 */
-    public static Dept create(Long merchantId, Long parentId, String deptName, String deptCode, Integer sortOrder) {
-        if (deptName == null || deptName.trim().isEmpty()) {
+    public static Dept create(Long merchantId, CreateDeptCmd cmd) {
+        if (cmd.deptName() == null || cmd.deptName().trim().isEmpty()) {
             throw new IllegalArgumentException("部门名称不能为空");
         }
 
         Dept dept = new Dept();
         dept.merchantId = merchantId;
-        dept.parentId = parentId != null ? parentId : 0L;
-        dept.deptName = deptName;
-        dept.deptCode = deptCode;
-        dept.sortOrder = sortOrder != null ? sortOrder : 0;
+        dept.parentId = cmd.parentId() != null ? cmd.parentId() : 0L;
+        dept.deptName = cmd.deptName();
+        dept.deptCode = cmd.deptCode();
+        dept.leader = cmd.leader();
+        dept.phone = cmd.phone();
+        dept.email = cmd.email();
+        dept.sortOrder = cmd.sortOrder() != null ? cmd.sortOrder() : 0;
         dept.status = 1; // 默认启用
         dept.initTime(LocalDateTime.now());
         return dept;
@@ -102,22 +107,21 @@ public class Dept extends BaseDO implements Serializable {
     /**
      * 更新部门信息
      */
-    public void updateInfo(String deptName, String deptCode, String leader, String phone,
-                           String email, Integer sortOrder, Integer status) {
-        if (deptName != null && !deptName.trim().isEmpty()) {
-            this.deptName = deptName;
+    public void updateInfo(UpdateDeptCmd cmd) {
+        if (cmd.deptName() != null && !cmd.deptName().trim().isEmpty()) {
+            this.deptName = cmd.deptName();
         }
-        if (deptCode != null) {
-            this.deptCode = deptCode;
+        if (cmd.deptCode() != null) {
+            this.deptCode = cmd.deptCode();
         }
-        this.leader = leader;
-        this.phone = phone;
-        this.email = email;
-        if (sortOrder != null) {
-            this.sortOrder = sortOrder;
+        this.leader = cmd.leader();
+        this.phone = cmd.phone();
+        this.email = cmd.email();
+        if (cmd.sortOrder() != null) {
+            this.sortOrder = cmd.sortOrder();
         }
-        if (status != null) {
-            this.status = status;
+        if (cmd.status() != null) {
+            this.status = cmd.status();
         }
     }
 }

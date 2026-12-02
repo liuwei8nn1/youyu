@@ -11,7 +11,6 @@ import com.youyu.user.domain.repository.MerchantRepository;
 import com.youyu.user.interfaces.converter.MerchantConverter;
 import com.youyu.user.interfaces.vo.MerchantVO;
 import com.youyu.user.interfaces.vo.ShopVO;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,6 +18,7 @@ import org.springframework.util.StringUtils;
 
 import java.util.List;
 import java.util.Map;
+import jakarta.annotation.Resource;
 
 /**
  * 商户管理应用服务
@@ -42,12 +42,12 @@ import java.util.Map;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class MerchantApplicationService {
 
-    private final MerchantRepository merchantRepository;
-    private final MerchantOnboardingService merchantOnboardingService;
-
+    @Resource
+    private MerchantRepository merchantRepository;
+    @Resource
+    private MerchantOnboardingService merchantOnboardingService;
     // ==================== 平台专属 ====================
 
     /**

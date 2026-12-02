@@ -37,6 +37,8 @@ public class Order implements Serializable {
 }
 ```
 
+多字段参数对象按读写分家：写侧 `XxxCmd` 放 `domain/command/`，读侧 `XxxQuery` 放 `domain/query/`，都不放进 `domain/model/`。
+
 ### DO 核心约定
 
 ```java
@@ -104,6 +106,8 @@ remove(Wrappers.<FileDO>lambdaQuery().eq(FileDO::getFileId, fileId));
 
 ### 6. MapStruct：同名字段自动映射，不同名字段显式 @Mapping → 详见 `docs/规范/开发规范.md#对象转换规范`
 
+**≥3 个同名字段**的同构转换一律用 MapStruct 生成，禁止手写逐字段 getter/setter；生成的是普通 getter/setter 调用，无反射。
+
 ### 7. import：同包多类用通配符
 
 ```java
@@ -139,6 +143,16 @@ import com.youyu.basics.api.file.dto.*;
 好处：签名、参数注解、返回值由编译期对齐，防止「接口改了实现没改」的 400/404；
 IDE 一键跳到实现。放在 `interfaces/controller/internal/`，类名 `XxxInternalController`。
 详见 `docs/规范/开发规范.md`「内部接口」。
+
+### 12. 多字段参数：参数对象（阈值 ≥5）
+
+方法参数 ≥5 个，或含 ≥2 个同类型易混淆参数（如连续多个 `Integer`），必须封装参数对象：
+
+- 应用层入参用 `*Request`（`application/dto/`），Controller 一行转发给应用服务，不展开字段
+- 领域写方法用 `domain/command/` 下的 `XxxCmd`（`record`），读方法用 `domain/query/` 下的 `XxxQuery`（`record`），应用层用 MapStruct 转换（`application/converter/`）；两者都不能被 Controller 直接绑定，也不能放 `application/dto/` 或混进 `domain/model/`
+- 禁止把 `*Request` 传进领域层（依赖倒置），禁止 `Map<String, Object>` 传参
+
+详见 `docs/规范/开发规范.md#参数对象规范`。
 
 ## 文档索引
 

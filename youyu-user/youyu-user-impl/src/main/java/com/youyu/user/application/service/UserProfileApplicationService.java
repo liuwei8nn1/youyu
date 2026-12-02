@@ -5,10 +5,18 @@ import com.youyu.basics.api.file.dto.FileOwnershipRequest;
 import com.youyu.basics.api.file.dto.FileUrlBatchRequest;
 import com.youyu.basics.api.file.dto.FileUrlVO;
 import com.youyu.common.exception.DomainException;
+import com.youyu.framework.context.UserContextHolder;
 import com.youyu.common.model.Result;
 import com.youyu.framework.cache.redis.RedisUtil;
 import com.youyu.common.context.UserType;
 import com.youyu.user.api.dto.UserProfileCreateRequest;
+import com.youyu.user.application.converter.AddressRequestConverter;
+import com.youyu.user.application.converter.UserProfileRequestConverter;
+import com.youyu.user.application.dto.AddAddressRequest;
+import com.youyu.user.application.dto.SaveUserProfileRequest;
+import com.youyu.user.application.dto.UpdateAddressRequest;
+import com.youyu.user.domain.command.CreateAddressCmd;
+import com.youyu.user.domain.command.UpdateProfileCmd;
 import com.youyu.user.domain.model.UserProfile;
 import com.youyu.user.domain.model.Address;
 import com.youyu.user.domain.model.*;
@@ -21,7 +29,6 @@ import com.youyu.user.interfaces.vo.UserProfileVO;
 import com.youyu.user.domain.repository.CustomerRepository;
 import com.youyu.user.domain.repository.EmployeeRepository;
 import com.youyu.user.domain.repository.UserProfileRepository;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -29,16 +36,15 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.time.Duration;
-import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
+import jakarta.annotation.Resource;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class UserProfileApplicationService {
 
     /**
@@ -54,13 +60,18 @@ public class UserProfileApplicationService {
     private static final String FILE_URL_CACHE_PREFIX = "file:url:v1:";
     private static final Duration FILE_URL_CACHE_TTL = Duration.ofMinutes(25);
 
-    private final UserProfileRepository userProfileRepository;
-    private final AddressRepository addressRepository;
-    private final CustomerRepository customerRepository;
-    private final EmployeeRepository employeeRepository;
-    private final FileFeignClient fileFeignClient;
-    private final UserSummaryApplicationService userSummaryApplicationService;
-
+    @Resource
+    private UserProfileRepository userProfileRepository;
+    @Resource
+    private AddressRepository addressRepository;
+    @Resource
+    private CustomerRepository customerRepository;
+    @Resource
+    private EmployeeRepository employeeRepository;
+    @Resource
+    private FileFeignClient fileFeignClient;
+    @Resource
+    private UserSummaryApplicationService userSummaryApplicationService;
     /**
      * 允许的内置头像编码（逗号分隔），默认只有 {@code default}。
      * <p>
@@ -93,15 +104,12 @@ public class UserProfileApplicationService {
                 request.getNickname(),
                 request.getPhone()
         );
-        profile.updateProfile(
-                request.getNickname(),
-                null, // avatar
-                request.getEmail(),
-                request.getPhone(),
-                0, // gender
-                null, // birthday
-                null  // signature
-        );
+        profile.updateProfile(UpdateProfileCmd.builder()
+                .nickname(request.getNickname())
+                .email(request.getEmail())
+                .phone(request.getPhone())
+                .gender(0)
+                .build());
         userProfileRepository.save(profile);
 
         return request.getUserId();
@@ -223,20 +231,22 @@ public class UserProfileApplicationService {
      * @param userId 当前登录用户ID（与文件的 {@code owner_user_id} 同一口径，用于头像归属校验）
      */
     @Transactional
-    public void saveOrUpdateUserProfile(Long identityId, Long userId, String nickname, String avatar,
-                                       String email, String phone, Integer gender,
-                                       LocalDate birthday, String signature) {
-        String safeAvatar = normalizeAvatar(avatar, userId);
+    public void saveOrUpdateUserProfile(SaveUserProfileRequest request) {
+        Long identityId = UserContextHolder.requireSid();
+        Long userId = UserContextHolder.requireUserId();
+        String safeAvatar = normalizeAvatar(request.getAvatar(), userId);
+        UpdateProfileCmd cmd = UserProfileRequestConverter.INSTANCE.toUpdateCmd(request)
+                .toBuilder().avatar(safeAvatar).build();
         UserProfile existing = userProfileRepository.findByIdentityId(identityId);
 
         if (existing != null) {
-            existing.updateProfile(nickname, safeAvatar, email, phone, gender, birthday, signature);
+            existing.updateProfile(cmd);
             userProfileRepository.update(existing);
         } else {
             // TODO: username 应该从 auth-service 获取，这里暂时使用 identityId
             String username = "user" + identityId;
-            UserProfile profile = UserProfile.create(identityId, username, nickname, phone);
-            profile.updateProfile(nickname, safeAvatar, email, phone, gender, birthday, signature);
+            UserProfile profile = UserProfile.create(identityId, username, request.getNickname(), request.getPhone());
+            profile.updateProfile(cmd);
             userProfileRepository.save(profile);
         }
         // 摘要缓存（用户名/昵称/头像）随之失效
@@ -335,16 +345,15 @@ public class UserProfileApplicationService {
      * 添加收货地址
      */
     @Transactional
-    public Long addAddress(Long userId, String receiverName, String receiverPhone,
-                          String province, String city, String district,
-                          String detailAddress, String zipCode, Integer isDefault, String label) {
+    public Long addAddress(AddAddressRequest request) {
+        CreateAddressCmd cmd = AddressRequestConverter.INSTANCE.toCreateCmd(
+                request, UserContextHolder.requireUserId());
         // 如果设置为默认地址，先取消其他默认地址
-        if (isDefault != null && isDefault == 1) {
-            addressRepository.cancelAllDefaultByUserId(userId);
+        if (cmd.isDefault() != null && cmd.isDefault() == 1) {
+            addressRepository.cancelAllDefaultByUserId(cmd.userId());
         }
 
-        Address address = Address.create(userId, receiverName, receiverPhone,
-                province, city, district, detailAddress, isDefault, label);
+        Address address = Address.create(cmd);
         addressRepository.save(address);
         return address.getId();
     }
@@ -353,17 +362,16 @@ public class UserProfileApplicationService {
      * 更新收货地址
      */
     @Transactional
-    public void updateAddress(Long addressId, Long userId, String receiverName,
-                             String receiverPhone, String province, String city,
-                             String district, String detailAddress, String label) {
-        Address address = addressRepository.findById(addressId)
+    public void updateAddress(UpdateAddressRequest request) {
+        Long userId = UserContextHolder.requireUserId();
+        Address address = addressRepository.findById(request.getAddressId())
                 .orElseThrow(() -> new IllegalArgumentException("地址不存在"));
-        
+
         if (!address.getUserId().equals(userId)) {
             throw new IllegalArgumentException("无权操作此地址");
         }
 
-        address.updateInfo(receiverName, receiverPhone, province, city, district, detailAddress, label);
+        address.updateInfo(AddressRequestConverter.INSTANCE.toUpdateCmd(request));
         addressRepository.update(address);
     }
 

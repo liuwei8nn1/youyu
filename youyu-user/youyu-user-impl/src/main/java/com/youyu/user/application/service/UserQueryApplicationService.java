@@ -7,18 +7,19 @@ import com.youyu.common.context.UserType;
 import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.user.api.dto.AddressDTO;
 import com.youyu.user.api.dto.UserLoginInfo;
+import com.youyu.user.application.converter.UserQueryConverter;
+import com.youyu.user.application.dto.UserQueryRequest;
 import com.youyu.user.application.export.UserProfileExportProvider;
-import com.youyu.user.domain.query.UserQuery;
 import com.youyu.user.domain.model.Employee;
 import com.youyu.user.domain.model.UserProfile;
 import com.youyu.user.domain.model.Address;
 import com.youyu.user.domain.repository.AddressRepository;
 import com.youyu.user.domain.repository.EmployeeRepository;
 import com.youyu.user.domain.repository.UserProfileRepository;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
+import jakarta.annotation.Resource;
 
 /**
  * 用户查询应用服务
@@ -30,13 +31,14 @@ import org.springframework.stereotype.Service;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class UserQueryApplicationService {
 
-    private final UserProfileRepository userProfileRepository;
-    private final AddressRepository addressRepository;
-    private final EmployeeRepository employeeRepository;
-
+    @Resource
+    private UserProfileRepository userProfileRepository;
+    @Resource
+    private AddressRepository addressRepository;
+    @Resource
+    private EmployeeRepository employeeRepository;
     /**
      * 根据用户名查询用户登录信息，不存在返回 null
      *
@@ -137,15 +139,16 @@ public class UserQueryApplicationService {
         return dto;
     }
 
-	public Page<UserProfile> list(Page<Object> page, UserQuery userQuery) {
-		return userProfileRepository.list(page, userQuery);
+	public Page<UserProfile> list(Page<Object> page, UserQueryRequest request) {
+		return userProfileRepository.list(page, UserQueryConverter.INSTANCE.toQuery(request));
 	}
 
 	/**
 	 * 创建用户导出数据源（导出请求由框架代管分批取数）。
 	 */
-	public UserProfileExportProvider newExportProvider(UserQuery userQuery) {
-		return new UserProfileExportProvider(userQuery, userProfileRepository);
+	public UserProfileExportProvider newExportProvider(UserQueryRequest request) {
+		return new UserProfileExportProvider(
+				UserQueryConverter.INSTANCE.toQuery(request), userProfileRepository);
 	}
 
 }

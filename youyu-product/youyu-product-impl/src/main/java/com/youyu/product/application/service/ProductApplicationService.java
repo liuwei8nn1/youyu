@@ -13,23 +13,27 @@ import com.youyu.product.api.dto.ProductDetailDTO;
 import com.youyu.product.domain.model.*;
 import com.youyu.product.domain.repository.*;
 import com.youyu.product.domain.service.ProductDomainService;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import jakarta.annotation.Resource;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class ProductApplicationService {
 
-    private final ProductDomainService productDomainService;
-    private final ProductRepository productRepository;
-    private final CategoryRepository categoryRepository;
-    private final PriceHistoryRepository priceHistoryRepository;
-    private final StockFlowRepository stockFlowRepository;
-    private final OperLogPublisher operLogPublisher;
-
+    @Resource
+    private ProductDomainService productDomainService;
+    @Resource
+    private ProductRepository productRepository;
+    @Resource
+    private CategoryRepository categoryRepository;
+    @Resource
+    private PriceHistoryRepository priceHistoryRepository;
+    @Resource
+    private StockFlowRepository stockFlowRepository;
+    @Resource
+    private OperLogPublisher operLogPublisher;
     public Product getProduct(Long productId) {
         return productRepository.findById(productId)
             .orElseThrow(() -> new RuntimeException("商品不存在，productId: " + productId));
@@ -46,6 +50,13 @@ public class ProductApplicationService {
 
     public Long getProductStock(Long productId) {
         return productDomainService.getStock(productId);
+    }
+
+    /**
+     * 回滚数据库库存（普通订单超时取消补偿）
+     */
+    public void rollbackStock(Long productId, Integer quantity) {
+        productRepository.rollbackStock(productId, quantity);
     }
 
     @Transactional

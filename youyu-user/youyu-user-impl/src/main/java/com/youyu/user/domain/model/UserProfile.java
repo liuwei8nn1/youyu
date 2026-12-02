@@ -1,5 +1,6 @@
 package com.youyu.user.domain.model;
 
+import com.youyu.user.domain.command.UpdateProfileCmd;
 import lombok.Getter;
 
 import java.io.Serial;
@@ -87,28 +88,27 @@ public class UserProfile implements Serializable {
     /**
      * 更新用户资料
      */
-    public void updateProfile(String nickname, String avatar, String email, 
-                             String phone, Integer gender, LocalDate birthday, String signature) {
-        if (nickname != null && !nickname.trim().isEmpty()) {
-            this.nickname = nickname;
+    public void updateProfile(UpdateProfileCmd cmd) {
+        if (cmd.nickname() != null && !cmd.nickname().trim().isEmpty()) {
+            this.nickname = cmd.nickname();
         }
-        if (avatar != null) {
-            this.avatar = avatar;
+        if (cmd.avatar() != null) {
+            this.avatar = cmd.avatar();
         }
-        if (email != null) {
-            this.email = email;
+        if (cmd.email() != null) {
+            this.email = cmd.email();
         }
-        if (phone != null) {
-            this.phone = phone;
+        if (cmd.phone() != null) {
+            this.phone = cmd.phone();
         }
-        if (gender != null) {
-            this.gender = gender;
+        if (cmd.gender() != null) {
+            this.gender = cmd.gender();
         }
-        if (birthday != null) {
-            this.birthday = birthday;
+        if (cmd.birthday() != null) {
+            this.birthday = cmd.birthday();
         }
-        if (signature != null) {
-            this.signature = signature;
+        if (cmd.signature() != null) {
+            this.signature = cmd.signature();
         }
         this.updateTime = LocalDateTime.now();
         validate();

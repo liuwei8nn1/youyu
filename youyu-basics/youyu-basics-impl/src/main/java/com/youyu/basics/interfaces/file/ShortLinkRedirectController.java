@@ -3,13 +3,13 @@ package com.youyu.basics.interfaces.file;
 import java.net.URI;
 
 import com.youyu.basics.application.file.service.FileShortLinkApplicationService;
-import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import jakarta.annotation.Resource;
 
 /**
  * 短链跳转端点（对外公开）。
@@ -27,11 +27,10 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @RequestMapping("/f")
-@RequiredArgsConstructor
 public class ShortLinkRedirectController {
 
-    private final FileShortLinkApplicationService fileShortLinkApplicationService;
-
+    @Resource
+    private FileShortLinkApplicationService fileShortLinkApplicationService;
     /**
      * 跳转到文件的短期访问地址。
      *

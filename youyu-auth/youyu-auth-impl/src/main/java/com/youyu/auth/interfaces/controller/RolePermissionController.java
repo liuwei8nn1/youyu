@@ -40,27 +40,13 @@ public class RolePermissionController {
     @PostMapping("createRole")
     @Permission(value = "role:create", userType = UserType.STAFF)
     public Result<Long> createRole(@Valid @RequestBody CreateRoleRequest request) {
-        Long roleId = roleApplicationService.createRole(
-                request.getRoleCode(),
-                request.getRoleName(),
-                request.getDescription(),
-                request.getUserType(),
-                request.getScope(),
-                request.getSortOrder()
-        );
-        return Result.success(roleId);
+        return Result.success(roleApplicationService.createRole(request));
     }
 
     @PostMapping("updateRole")
     @Permission(value = "role:update", userType = UserType.STAFF)
     public Result<Void> updateRole(@Valid @RequestBody UpdateRoleRequest request) {
-        roleApplicationService.updateRole(
-                request.getRoleId(),
-                request.getRoleName(),
-                request.getDescription(),
-                request.getUserType(),
-                request.getSortOrder()
-        );
+        roleApplicationService.updateRole(request);
         return Result.success();
     }
 
@@ -142,40 +128,13 @@ public class RolePermissionController {
     @PostMapping("createMenu")
     @Permission(value = "menu:create", userType = UserType.STAFF)
     public Result<Long> createMenu(@Valid @RequestBody CreateMenuRequest request) {
-        Long menuId = menuApplicationService.createMenu(
-                request.getParentId(),
-                request.getName(),
-                request.getPath(),
-                request.getComponent(),
-                request.getIcon(),
-                request.getPermissionCode(),
-                request.getType(),
-                request.getTargetUserType(),
-                request.getScope(),
-                request.getVisible(),
-                request.getSortOrder(),
-                request.getRedirect()
-        );
-        return Result.success(menuId);
+        return Result.success(menuApplicationService.createMenu(request));
     }
 
     @PostMapping("updateMenu")
     @Permission(value = "menu:update", userType = UserType.STAFF)
     public Result<Void> updateMenu(@RequestParam(name = "menuId") Long menuId, @Valid @RequestBody UpdateMenuRequest request) {
-        menuApplicationService.updateMenu(
-                menuId,
-                request.getName(),
-                request.getPath(),
-                request.getComponent(),
-                request.getIcon(),
-                request.getPermissionCode(),
-                request.getTargetUserType(),
-                request.getScope(),
-                request.getVisible(),
-                request.getStatus(),
-                request.getSortOrder(),
-                request.getRedirect()
-        );
+        menuApplicationService.updateMenu(menuId, request);
         return Result.success();
     }
 

@@ -10,9 +10,9 @@ import com.youyu.framework.context.web.resolver.ProxyRequest;
 import com.youyu.common.model.Result;
 import com.youyu.product.api.dto.ProductDetailDTO;
 import com.youyu.product.application.service.ProductApplicationService;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
+import jakarta.annotation.Resource;
 
 /**
  * 商品接口（对外）
@@ -28,11 +28,10 @@ import org.springframework.web.bind.annotation.*;
  */
 @Slf4j
 @RestController
-@RequiredArgsConstructor
 public class ProductController {
 
-    private final ProductApplicationService productApplicationService;
-
+    @Resource
+    private ProductApplicationService productApplicationService;
     @Permission(Permission.STAFF)
     @PostMapping("/initStock")
     public Result<Void> initProductStock(@RequestParam Long productId, @RequestParam Long stock) {

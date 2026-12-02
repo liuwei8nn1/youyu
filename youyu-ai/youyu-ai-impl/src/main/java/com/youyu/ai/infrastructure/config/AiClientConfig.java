@@ -3,7 +3,6 @@ package com.youyu.ai.infrastructure.config;
 import com.alibaba.cloud.ai.dashscope.api.DashScopeApi;
 import com.alibaba.cloud.ai.dashscope.chat.DashScopeChatModel;
 import io.micrometer.observation.ObservationRegistry;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.model.tool.ToolCallingManager;
@@ -16,6 +15,7 @@ import org.springframework.retry.support.RetryTemplate;
 
 import java.util.HashMap;
 import java.util.Map;
+import jakarta.annotation.Resource;
 
 /**
  * AI 客户端配置 - 多模型支持
@@ -29,20 +29,19 @@ import java.util.Map;
  */
 @Slf4j
 @Configuration
-@RequiredArgsConstructor
 public class AiClientConfig {
     
-    private final AiProvidersConfig providersConfig;
-    
+    @Resource
+    private AiProvidersConfig providersConfig;
     /** 工具调用管理器（由 Spring AI 自动配置提供） */
-    private final ToolCallingManager toolCallingManager;
-    
+    @Resource
+    private ToolCallingManager toolCallingManager;
     /** 重试模板（由 Spring AI 自动配置提供） */
-    private final RetryTemplate retryTemplate;
-    
+    @Resource
+    private RetryTemplate retryTemplate;
     /** 监控注册表（由 Spring Boot Actuator 提供） */
-    private final ObservationRegistry observationRegistry;
-    
+    @Resource
+    private ObservationRegistry observationRegistry;
     /**
      * 创建所有 AI 提供商的 ChatClient
      * <p>

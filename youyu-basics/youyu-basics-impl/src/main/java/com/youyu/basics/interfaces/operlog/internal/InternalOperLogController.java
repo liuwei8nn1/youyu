@@ -4,11 +4,11 @@ import com.youyu.basics.api.operlog.OperLogServiceApi;
 import com.youyu.basics.api.operlog.dto.OperLogMessage;
 import com.youyu.basics.application.operlog.service.OperLogApplicationService;
 import com.youyu.common.model.Result;
-import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import jakarta.annotation.Resource;
 
 /**
  * 操作日志内部写入接口（Feign 服务间调用）。
@@ -20,11 +20,10 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @RequestMapping(OperLogServiceApi.PATH)
-@RequiredArgsConstructor
 public class InternalOperLogController implements OperLogServiceApi {
 
-    private final OperLogApplicationService operLogApplicationService;
-
+    @Resource
+    private OperLogApplicationService operLogApplicationService;
     @Override
     @PostMapping
     public Result<Boolean> record(@RequestBody OperLogMessage message) {

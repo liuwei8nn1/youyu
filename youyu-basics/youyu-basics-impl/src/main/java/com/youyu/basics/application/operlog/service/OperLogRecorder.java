@@ -7,10 +7,10 @@ import com.youyu.common.context.UserInfo;
 import com.youyu.framework.context.web.util.RequestContextUtil;
 import com.youyu.framework.context.web.util.TraceIdGenerator;
 import jakarta.servlet.http.HttpServletRequest;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
+import jakarta.annotation.Resource;
 
 /**
  * 本服务内的操作审计入口。
@@ -27,14 +27,13 @@ import org.springframework.util.StringUtils;
  */
 @Slf4j
 @Component
-@RequiredArgsConstructor
 public class OperLogRecorder {
 
     /** 文件相关的审计都归这个 module */
     public static final String MODULE_FILE = "file";
 
-    private final OperLogApplicationService operLogApplicationService;
-
+    @Resource
+    private OperLogApplicationService operLogApplicationService;
     /**
      * 记录一条操作审计。
      *

@@ -5,12 +5,13 @@ import com.youyu.order.api.client.OrderFeignClient;
 import com.youyu.order.api.dto.SeckillOrderCreateRequest;
 import com.youyu.order.application.service.OrderApplicationService;
 import com.youyu.order.domain.model.Order;
-import lombok.RequiredArgsConstructor;
+import com.youyu.order.interfaces.converter.SeckillOrderCreateConverter;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import jakarta.annotation.Resource;
 
 /**
  * 订单内部接口（Feign 服务间调用）
@@ -24,17 +25,15 @@ import org.springframework.web.bind.annotation.RestController;
 @Slf4j
 @RestController
 @RequestMapping("/internal/orders")
-@RequiredArgsConstructor
 public class InternalOrderController implements OrderFeignClient {
 
-    private final OrderApplicationService orderApplicationService;
-
+    @Resource
+    private OrderApplicationService orderApplicationService;
     @PostMapping("/createSeckill")
     public Result<Long> createSeckillOrder(@RequestBody SeckillOrderCreateRequest request) {
         log.info("收到秒杀订单创建请求，userId: {}, productId: {}", request.getUserId(), request.getProductId());
         Order order = orderApplicationService.createSeckillOrder(
-                request.getUserId(), request.getProductId(), request.getQuantity(),
-                request.getAmount(), request.getActivityId());
+                SeckillOrderCreateConverter.INSTANCE.toCmd(request));
         return Result.success(order.getId());
     }
 }

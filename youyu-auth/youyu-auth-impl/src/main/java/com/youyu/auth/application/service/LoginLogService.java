@@ -3,10 +3,13 @@ package com.youyu.auth.application.service;
 import java.time.LocalDateTime;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.youyu.auth.application.converter.LoginLogQueryConverter;
+import com.youyu.auth.application.dto.LoginLogQueryRequest;
+import com.youyu.auth.domain.command.LoginLogRecordCmd;
 import com.youyu.auth.domain.model.LoginLog;
 import com.youyu.auth.domain.repository.LoginLogRepository;
-import com.youyu.auth.infrastructure.persistence.entity.LoginLogDO;
 import com.youyu.framework.warn.core.MsgWarnChannel;
+import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
@@ -40,8 +43,10 @@ public class LoginLogService {
     /** 失败原因：失败次数过多被临时锁定 */
     public static final String REASON_LOCKED = "账号临时锁定";
 
-    private final LoginLogRepository loginLogRepository;
-    private final ObjectProvider<MsgWarnChannel> warnChannelProvider;
+    @Resource
+    private LoginLogRepository loginLogRepository;
+    @Resource
+    private ObjectProvider<MsgWarnChannel> warnChannelProvider;
 
     /** 告警阈值：窗口内失败次数达到该值时告警 */
     @Value("${auth.login-alert.failure-threshold:10}")
@@ -51,46 +56,33 @@ public class LoginLogService {
     @Value("${auth.login-alert.window-seconds:600}")
     private long alertWindowSeconds;
 
-    public LoginLogService(LoginLogRepository loginLogRepository,
-                           ObjectProvider<MsgWarnChannel> warnChannelProvider) {
-        this.loginLogRepository = loginLogRepository;
-        this.warnChannelProvider = warnChannelProvider;
-    }
-
     /**
      * 记录一次成功登录（独立事务）
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void recordSuccess(Long identityId, Long userId, String username, Integer userType,
-                              String loginType, String clientType,
-                              String ip, String userAgent, String deviceUniqueId) {
-        saveQuietly(LoginLog.success(identityId, userId, username, userType,
-                loginType, clientType, ip, userAgent, deviceUniqueId));
+    public void recordSuccess(LoginLogRecordCmd cmd) {
+        saveQuietly(LoginLog.success(cmd));
     }
 
     /**
      * 记录一次失败登录（独立事务），并在达到阈值时触发告警
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void recordFailure(@Nullable Long identityId, @Nullable Long userId, String username, Integer userType,
-                              String loginType, String clientType, String failReason,
-                              String ip, String userAgent, String deviceUniqueId) {
-        saveQuietly(LoginLog.failure(identityId, userId, username, userType,
-                loginType, clientType, failReason, ip, userAgent, deviceUniqueId));
+    public void recordFailure(LoginLogRecordCmd cmd) {
+        saveQuietly(LoginLog.failure(cmd));
         try {
-            maybeAlert(identityId, username, ip, userAgent);
+            maybeAlert(cmd.identityId(), cmd.username(), cmd.ip(), cmd.userAgent());
         } catch (RuntimeException e) {
             // 告警失败不能影响登录主流程
-            log.warn("异常登录告警发送失败，username: {}", username, e);
+            log.warn("异常登录告警发送失败，username: {}", cmd.username(), e);
         }
     }
 
     /**
      * 分页查询登录日志（管理端）
      */
-    public Page<LoginLog> findPage(Page<LoginLogDO> page, String username, String ip, Boolean success,
-                                   LocalDateTime startTime, LocalDateTime endTime) {
-        return loginLogRepository.findPage(page, username, ip, success, startTime, endTime);
+    public Page<LoginLog> findPage(Page<?> page, LoginLogQueryRequest request) {
+        return loginLogRepository.findPage(page, LoginLogQueryConverter.INSTANCE.toQuery(request));
     }
 
     /**

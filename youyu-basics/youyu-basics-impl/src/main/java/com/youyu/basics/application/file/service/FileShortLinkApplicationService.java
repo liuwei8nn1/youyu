@@ -14,10 +14,10 @@ import com.youyu.basics.domain.file.model.FileShortLink;
 import com.youyu.basics.domain.file.repository.FileRepository;
 import com.youyu.basics.domain.file.repository.FileShortLinkRepository;
 import com.youyu.common.exception.DomainException;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import jakarta.annotation.Resource;
 
 /**
  * 文件短链应用服务。
@@ -34,7 +34,6 @@ import org.springframework.stereotype.Service;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class FileShortLinkApplicationService {
 
     /** Base62 字符表：数字 + 大写 + 小写，URL 安全无需转义 */
@@ -49,12 +48,16 @@ public class FileShortLinkApplicationService {
 
     private static final SecureRandom RANDOM = new SecureRandom();
 
-    private final FileShortLinkRepository fileShortLinkRepository;
-    private final FileRepository fileRepository;
-    private final FileUrlService fileUrlService;
-    private final ShortLinkPolicy shortLinkPolicy;
-    private final OperLogRecorder operLogRecorder;
-
+    @Resource
+    private FileShortLinkRepository fileShortLinkRepository;
+    @Resource
+    private FileRepository fileRepository;
+    @Resource
+    private FileUrlService fileUrlService;
+    @Resource
+    private ShortLinkPolicy shortLinkPolicy;
+    @Resource
+    private OperLogRecorder operLogRecorder;
     /**
      * 创建短链。
      * <p>

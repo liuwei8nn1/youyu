@@ -6,9 +6,10 @@ import java.util.Objects;
 
 import com.youyu.basics.api.file.dto.*;
 import com.youyu.basics.application.file.converter.DownloadRecordConverter;
+import com.youyu.basics.application.file.converter.DownloadRecordQueryConverter;
+import com.youyu.basics.application.file.dto.DownloadRecordPageQuery;
 import com.youyu.basics.domain.file.model.DownloadRecord;
 import com.youyu.basics.domain.file.model.File;
-import com.youyu.basics.domain.file.query.DownloadRecordQuery;
 import com.youyu.basics.domain.file.repository.DownloadRecordRepository;
 import com.youyu.basics.domain.file.repository.FileRepository;
 import com.youyu.common.model.Result;
@@ -80,11 +81,8 @@ public class DownloadRecordApplicationService {
      * 域名变更、网关地址调整、存储迁移都只改文件服务配置，历史记录地址自动跟随。
      */
     public Result<Page<DownloadRecordVO>> pageQuery(Page<?> page, DownloadRecordPageQuery request) {
-        DownloadRecordQuery query = new DownloadRecordQuery();
-        query.setUserId(request.getUserId());
-        query.setType(request.getType());
-        query.setSubType(request.getSubType());
-        Page<DownloadRecord> listPage = downloadRecordRepository.pageQuery(page, query);
+        Page<DownloadRecord> listPage = downloadRecordRepository.pageQuery(
+                page, DownloadRecordQueryConverter.INSTANCE.toQuery(request));
 
         // 批量查文件表，换取访问地址（带下载令牌，实时签发）
         // 记录里 fileId 存的是字符串（跨端统一），查 file 表前转成雪花 Long，非法值直接跳过

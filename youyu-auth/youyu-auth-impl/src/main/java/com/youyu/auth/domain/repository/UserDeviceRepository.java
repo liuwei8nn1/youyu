@@ -2,7 +2,6 @@ package com.youyu.auth.domain.repository;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.youyu.auth.domain.model.UserDevice;
-import com.youyu.auth.infrastructure.persistence.entity.UserDeviceDO;
 
 import java.util.List;
 import java.util.Optional;
@@ -64,6 +63,6 @@ public interface UserDeviceRepository {
      * @param identityId    精确限定某个身份，可为空
      * @param clientTypes   限定终端细类 code，为空表示不限
      */
-    Page<UserDevice> findOnlinePage(Page<UserDeviceDO> page, List<Long> identityIds, Long identityId,
+    Page<UserDevice> findOnlinePage(Page<?> page, List<Long> identityIds, Long identityId,
                                     List<String> clientTypes);
 }

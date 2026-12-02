@@ -1,8 +1,8 @@
 package com.youyu.ai.domain.service;
 
 import com.youyu.ai.domain.model.AiTextResult;
-import com.youyu.ai.domain.model.TextGenerateCommand;
-import com.youyu.ai.domain.model.TextPolishCommand;
+import com.youyu.ai.domain.command.TextGenerateCommand;
+import com.youyu.ai.domain.command.TextPolishCommand;
 
 /**
  * AI 文本服务端口（领域层定义）

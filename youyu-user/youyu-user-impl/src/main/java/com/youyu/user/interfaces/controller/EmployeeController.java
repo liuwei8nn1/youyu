@@ -9,6 +9,7 @@ import com.youyu.framework.context.web.resolver.ProxyRequest;
 import com.youyu.framework.export.annotation.Export;
 import com.youyu.framework.export.interceptor.ExportContextHolder;
 import com.youyu.user.application.dto.CreateEmployeeRequest;
+import com.youyu.user.application.dto.EmployeeQueryRequest;
 import com.youyu.user.application.dto.ImportEmployeesRequest;
 import com.youyu.user.application.dto.ImportEmployeesResult;
 import com.youyu.user.application.dto.ReplaceEmployeeRolesRequest;
@@ -17,11 +18,9 @@ import com.youyu.user.application.dto.UpdateEmployeeRequest;
 import com.youyu.user.application.dto.UpdateEmployeeStatusRequest;
 import com.youyu.user.application.service.EmployeeApplicationService;
 import com.youyu.user.application.service.EmployeeImportService;
-import com.youyu.user.infrastructure.persistence.entity.EmployeeDO;
 import com.youyu.user.interfaces.vo.EmployeeVO;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -33,6 +32,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 import java.util.Map;
+import jakarta.annotation.Resource;
 
 /**
  * 员工管理控制器
@@ -44,7 +44,6 @@ import java.util.Map;
 @Slf4j
 @RestController
 @RequestMapping("/employee")
-@RequiredArgsConstructor
 public class EmployeeController {
 
     /**
@@ -57,9 +56,10 @@ public class EmployeeController {
     private static final String SCENE_SYSTEM = "system";
     private static final String SCENE_ORG = "org";
 
-    private final EmployeeApplicationService employeeApplicationService;
-    private final EmployeeImportService employeeImportService;
-
+    @Resource
+    private EmployeeApplicationService employeeApplicationService;
+    @Resource
+    private EmployeeImportService employeeImportService;
     /**
      * 批量导入员工（服务端只收 JSON，xls/xlsx 由前端解析成行）
      * <p>
@@ -186,11 +186,8 @@ public class EmployeeController {
             filename = "员工列表", type = "user", subType = "employee_export")
     public Result<Page<EmployeeVO>> listEmployees(HttpServletRequest request,
                                                   ProxyRequest q,
-                                                  @RequestParam(value = "keyword", required = false) String keyword,
-                                                  @RequestParam(value = "deptId", required = false) Long deptId,
-                                                  @RequestParam(value = "postId", required = false) Long postId,
-                                                  @RequestParam(value = "status", required = false) Integer status) {
-        return listOrExport(request, q, keyword, deptId, postId, status);
+                                                  EmployeeQueryRequest query) {
+        return listOrExport(request, q, query);
     }
 
     /**
@@ -208,11 +205,8 @@ public class EmployeeController {
             filename = "用户列表", type = "user", subType = "system_user_export")
     public Result<Page<EmployeeVO>> listSystemUsers(HttpServletRequest request,
                                                     ProxyRequest q,
-                                                    @RequestParam(value = "keyword", required = false) String keyword,
-                                                    @RequestParam(value = "deptId", required = false) Long deptId,
-                                                    @RequestParam(value = "postId", required = false) Long postId,
-                                                    @RequestParam(value = "status", required = false) Integer status) {
-        return listOrExport(request, q, keyword, deptId, postId, status);
+                                                    EmployeeQueryRequest query) {
+        return listOrExport(request, q, query);
     }
 
     /**
@@ -220,18 +214,15 @@ public class EmployeeController {
      */
     private Result<Page<EmployeeVO>> listOrExport(HttpServletRequest request,
                                                   ProxyRequest q,
-                                                  String keyword,
-                                                  Long deptId,
-                                                  Long postId,
-                                                  Integer status) {
+                                                  EmployeeQueryRequest query) {
         if (ExportContextHolder.isExportRequest(request)) {
             // 数据由 provider 分批取数，返回体只是占位
             ExportContextHolder.setProvider(request,
-                    employeeApplicationService.newExportProvider(keyword, deptId, postId, status));
+                    employeeApplicationService.newExportProvider(query));
             return Result.<Page<EmployeeVO>>success(null);
         }
-        Page<EmployeeDO> page = q.getPage();
-        return Result.success(employeeApplicationService.listEmployees(page, keyword, deptId, postId, status));
+        Page<?> page = q.getPage();
+        return Result.success(employeeApplicationService.listEmployees(page, query));
     }
 
     /**

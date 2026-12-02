@@ -6,11 +6,11 @@ import com.youyu.order.domain.model.ShippingAddress;
 import com.youyu.order.domain.repository.UserRepository;
 import com.youyu.user.api.client.UserFeignClient;
 import com.youyu.user.api.dto.AddressDTO;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Repository;
 
 import java.util.Optional;
+import jakarta.annotation.Resource;
 
 /**
  * 用户仓储实现(基础设施层 - Adapter)
@@ -46,11 +46,10 @@ import java.util.Optional;
  */
 @Slf4j
 @Repository
-@RequiredArgsConstructor
 public class UserRepositoryImpl implements UserRepository {
 
-    private final UserFeignClient userFeignClient;
-
+    @Resource
+    private UserFeignClient userFeignClient;
     /**
      * 查询用户默认收货地址
      * <p>

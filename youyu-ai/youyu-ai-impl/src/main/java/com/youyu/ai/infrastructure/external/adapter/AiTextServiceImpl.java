@@ -1,15 +1,15 @@
 package com.youyu.ai.infrastructure.external.adapter;
 
 import com.youyu.ai.domain.model.AiTextResult;
-import com.youyu.ai.domain.model.TextGenerateCommand;
-import com.youyu.ai.domain.model.TextPolishCommand;
+import com.youyu.ai.domain.command.TextGenerateCommand;
+import com.youyu.ai.domain.command.TextPolishCommand;
 import com.youyu.ai.domain.service.AiTextService;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.stereotype.Service;
 
 import java.util.Map;
+import jakarta.annotation.Resource;
 
 /**
  * AI 文本服务实现 - 多模型支持
@@ -25,7 +25,6 @@ import java.util.Map;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class AiTextServiceImpl implements AiTextService {
 
     /**
@@ -33,8 +32,8 @@ public class AiTextServiceImpl implements AiTextService {
      * key: 提供商名称（如 siliconflow, zhipu, deepseek）
      * value: 对应的 ChatClient 实例
      */
-    private final Map<String, ChatClient> chatClients;
-
+    @Resource
+    private Map<String, ChatClient> chatClients;
     /** 获取默认的 ChatClient（使用第一个可用的提供商） */
     private ChatClient getDefaultChatClient() {
         if (chatClients.isEmpty()) {

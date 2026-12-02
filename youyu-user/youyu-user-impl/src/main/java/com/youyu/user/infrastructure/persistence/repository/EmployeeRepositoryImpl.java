@@ -4,10 +4,12 @@ import java.util.List;
 import java.util.Optional;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.youyu.common.util.ObjUtil;
 import com.youyu.framework.datasource.mybatis.MerchantScopedRepositoryImpl;
 import com.youyu.framework.datasource.mybatis.SmartQueryWrapper;
 import com.youyu.framework.web.util.PageUtil;
 import com.youyu.user.domain.model.Employee;
+import com.youyu.user.domain.query.EmployeeQuery;
 import com.youyu.user.domain.repository.EmployeeRepository;
 import com.youyu.user.infrastructure.persistence.converter.EmployeeConverter;
 import com.youyu.user.infrastructure.persistence.entity.EmployeeDO;
@@ -104,12 +106,13 @@ public class EmployeeRepositoryImpl extends MerchantScopedRepositoryImpl<Employe
     }
 
     @Override
-    public Page<Employee> listPage(Page<EmployeeDO> page, String keyword, Long deptId, Long postId, Integer status) {
-        log.debug("查询员工列表 - page: {}, size: {}, keyword: {}, deptId: {}, postId: {}, status: {}",
-                page.getCurrent(), page.getSize(), keyword, deptId, postId, status);
+    public Page<Employee> listPage(Page<?> page, EmployeeQuery query) {
+        log.debug("查询员工列表 - page: {}, size: {}, query: {}",
+                page.getCurrent(), page.getSize(), query);
 
         // 复用基类的 scope() 追加商户边界（baseDao 收到的是已加条件的 wrapper）
-        Page<EmployeeDO> doPage = baseDao.selectPage(page, scope(buildListWrapper(keyword, deptId, postId, status)));
+        Page<EmployeeDO> doPage = baseDao.selectPage(
+                ObjUtil.castType(page), scope(buildListWrapper(query)));
 
         log.debug("查询结果 - total: {}, records count: {}", doPage.getTotal(),
                 doPage.getRecords() != null ? doPage.getRecords().size() : 0);
@@ -119,31 +122,31 @@ public class EmployeeRepositoryImpl extends MerchantScopedRepositoryImpl<Employe
     }
 
     @Override
-    public long count(String keyword, Long deptId, Long postId, Integer status) {
-        return super.count(buildListWrapper(keyword, deptId, postId, status));
+    public long count(EmployeeQuery query) {
+        return super.count(buildListWrapper(query));
     }
 
     /**
      * 列表与计数共用的查询条件，保证「导出行数上限」判定与实际导出范围一致
      */
-    private SmartQueryWrapper<EmployeeDO> buildListWrapper(String keyword, Long deptId, Long postId, Integer status) {
+    private SmartQueryWrapper<EmployeeDO> buildListWrapper(EmployeeQuery query) {
         SmartQueryWrapper<EmployeeDO> wrapper = new SmartQueryWrapper<EmployeeDO>();
 
-        if (StringUtils.hasText(keyword)) {
+        if (StringUtils.hasText(query.keyword())) {
             wrapper.and(w -> w
-                    .like(EmployeeDO.USERNAME, keyword)
-                    .or().like(EmployeeDO.PHONE, keyword)
-                    .or().like(EmployeeDO.EMAIL, keyword)
+                    .like(EmployeeDO.USERNAME, query.keyword())
+                    .or().like(EmployeeDO.PHONE, query.keyword())
+                    .or().like(EmployeeDO.EMAIL, query.keyword())
             );
         }
-        if (deptId != null) {
-            wrapper.eq(EmployeeDO.DEPT_ID, deptId);
+        if (query.deptId() != null) {
+            wrapper.eq(EmployeeDO.DEPT_ID, query.deptId());
         }
-        if (postId != null) {
-            wrapper.eq(EmployeeDO.POST_ID, postId);
+        if (query.postId() != null) {
+            wrapper.eq(EmployeeDO.POST_ID, query.postId());
         }
-        if (status != null) {
-            wrapper.eq(EmployeeDO.STATUS, status);
+        if (query.status() != null) {
+            wrapper.eq(EmployeeDO.STATUS, query.status());
         }
         return wrapper;
     }

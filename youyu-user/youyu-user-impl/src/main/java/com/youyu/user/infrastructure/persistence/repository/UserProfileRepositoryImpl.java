@@ -94,7 +94,7 @@ public class UserProfileRepositoryImpl extends BaseRepositoryImpl<UserProfileDO,
 
     private SmartQueryWrapper<UserProfileDO> buildQueryWrapper(UserQuery userQuery) {
         return smartQueryWrapper()
-                .eq(UserProfileDO.USERNAME, userQuery.getUsername());
+                .eq(UserProfileDO.USERNAME, userQuery.username());
     }
 
     @Override

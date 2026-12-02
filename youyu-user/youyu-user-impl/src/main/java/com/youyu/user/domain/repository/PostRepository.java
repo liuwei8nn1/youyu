@@ -2,7 +2,7 @@ package com.youyu.user.domain.repository;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.youyu.user.domain.model.Post;
-import com.youyu.user.infrastructure.persistence.entity.PostDO;
+import com.youyu.user.domain.query.PostQuery;
 
 import java.util.List;
 import java.util.Optional;
@@ -37,12 +37,8 @@ public interface PostRepository {
 
     /**
      * 分页查询
-     *
-     * @param merchantId   按商户筛选；null 表示不限制（仅平台员工有效）
-     * @param platformOnly 只看平台岗位（merchant_id IS NULL，仅平台员工有效）
      */
-    Page<Post> listPage(Page<PostDO> page, String keyword, Integer status,
-                        Long merchantId, Boolean platformOnly);
+    Page<Post> listPage(Page<?> page, PostQuery query);
 
     /**
      * 检查岗位编码是否已存在（同一商户内唯一）

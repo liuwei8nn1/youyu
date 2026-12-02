@@ -7,14 +7,14 @@ import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.framework.export.annotation.Export;
 import com.youyu.framework.export.annotation.ExportFormat;
 import com.youyu.framework.export.interceptor.ExportContextHolder;
+import com.youyu.user.application.dto.UserQueryRequest;
 import com.youyu.user.application.service.UserQueryApplicationService;
 import com.youyu.user.domain.model.UserProfile;
-import com.youyu.user.domain.query.UserQuery;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import jakarta.annotation.Resource;
 
 /**
  * 用户列表查询控制器（对外）
@@ -36,11 +36,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/user")
 @Permission(Permission.STAFF)
-@RequiredArgsConstructor
 public class UserQueryController {
 
-    private final UserQueryApplicationService userQueryApplicationService;
-
+    @Resource
+    private UserQueryApplicationService userQueryApplicationService;
     /**
      * 用户列表查询
      * <a href="http://localhost:9005/user/list?export=1&async=1">export async</a>
@@ -54,14 +53,14 @@ public class UserQueryController {
     @Export(i18nPrefix = "export.userProfile.", filename = "用户资料", type = "user",
             value = "username,nickname,phone,email,gender,birthday",
             format = ExportFormat.CSV)
-    public Result<Page<UserProfile>> list(ProxyRequest q, UserQuery userQuery) {
+    public Result<Page<UserProfile>> list(ProxyRequest q, UserQueryRequest request) {
         // 导出请求：登记数据源，框架 count 上限检查 + 分批取数（此处不真正查询）
         if (ExportContextHolder.isExportRequest(q.getRequest())) {
             ExportContextHolder.setProvider(q.getRequest(),
-                    userQueryApplicationService.newExportProvider(userQuery));
+                    userQueryApplicationService.newExportProvider(request));
             return Result.success();
         }
         // 普通请求：原样分页
-        return Result.success(userQueryApplicationService.list(q.getPage(), userQuery));
+        return Result.success(userQueryApplicationService.list(q.getPage(), request));
     }
 }

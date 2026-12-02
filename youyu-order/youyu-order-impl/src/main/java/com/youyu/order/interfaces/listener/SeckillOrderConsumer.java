@@ -7,9 +7,10 @@ import com.youyu.framework.mq.core.annotation.MqConsumer;
 import com.youyu.framework.mq.core.annotation.MqHandler;
 import com.youyu.order.api.dto.SeckillOrderMessage;
 import com.youyu.order.application.service.OrderApplicationService;
-import lombok.RequiredArgsConstructor;
+import com.youyu.order.domain.command.SeckillOrderCreateCmd;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+import jakarta.annotation.Resource;
 
 /**
  * 秒杀订单消息消费者（接口层）
@@ -22,11 +23,10 @@ import org.springframework.stereotype.Component;
 @Slf4j
 @Component
 @MqConsumer(group = "seckill-order-consumer-group", maxRetryAttempts = 2)
-@RequiredArgsConstructor
 public class SeckillOrderConsumer {
 
-    private final OrderApplicationService orderApplicationService;
-
+    @Resource
+    private OrderApplicationService orderApplicationService;
     @MqHandler(topic = "seckill-order-topic", tag = "create-order")
     public void handle(String message) {
         log.info("收到秒杀订单消息: {}", message);
@@ -48,13 +48,13 @@ public class SeckillOrderConsumer {
         SeckillOrderMessage seckillMessage = JSON.parseObject(message, SeckillOrderMessage.class);
 
         // 创建订单
-        orderApplicationService.createSeckillOrder(
-            seckillMessage.getUserId(),
-            seckillMessage.getProductId(),
-            seckillMessage.getQuantity(),
-            seckillMessage.getAmount(),
-            seckillMessage.getActivityId()
-        );
+        orderApplicationService.createSeckillOrder(SeckillOrderCreateCmd.builder()
+            .userId(seckillMessage.getUserId())
+            .productId(seckillMessage.getProductId())
+            .quantity(seckillMessage.getQuantity())
+            .amount(seckillMessage.getAmount())
+            .activityId(seckillMessage.getActivityId())
+            .build());
 
         log.info("秒杀订单创建成功，orderId: {}", seckillMessage.getOrderId());
     }

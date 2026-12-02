@@ -24,7 +24,6 @@ import com.youyu.common.model.Result;
 import com.youyu.framework.context.UserContextHolder;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import lombok.RequiredArgsConstructor;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -37,6 +36,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import jakarta.annotation.Resource;
 
 /**
  * 文件上传/下载 REST 接口。
@@ -55,12 +55,12 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @RequestMapping("/file")
-@RequiredArgsConstructor
 public class FileController {
 
-    private final FileApplicationService fileApplicationService;
-    private final FileShortLinkApplicationService fileShortLinkApplicationService;
-
+    @Resource
+    private FileApplicationService fileApplicationService;
+    @Resource
+    private FileShortLinkApplicationService fileShortLinkApplicationService;
     /**
      * 申请上传地址与上传令牌。
      */

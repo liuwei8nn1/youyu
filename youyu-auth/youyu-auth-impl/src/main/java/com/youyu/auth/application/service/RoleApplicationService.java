@@ -1,6 +1,10 @@
 package com.youyu.auth.application.service;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.youyu.auth.application.converter.RoleRequestConverter;
+import com.youyu.auth.application.dto.CreateRoleRequest;
+import com.youyu.auth.application.dto.UpdateRoleRequest;
+import com.youyu.auth.domain.command.CreateRoleCmd;
 import com.youyu.auth.domain.model.Menu;
 import com.youyu.auth.domain.model.Role;
 import com.youyu.auth.domain.model.UserRole;
@@ -8,7 +12,6 @@ import com.youyu.auth.domain.repository.MenuRepository;
 import com.youyu.auth.domain.repository.RoleMenuRepository;
 import com.youyu.auth.domain.repository.RoleRepository;
 import com.youyu.auth.domain.repository.UserRoleRepository;
-import com.youyu.auth.infrastructure.persistence.entity.RoleDO;
 import com.youyu.auth.interfaces.converter.RoleConverter;
 import com.youyu.auth.interfaces.vo.RoleVO;
 import com.youyu.basics.api.operlog.dto.OperLogMessage;
@@ -25,7 +28,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
 
-import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -71,47 +73,46 @@ public class RoleApplicationService {
     // ==================== 角色 CRUD ====================
 
     @Transactional
-    public Long createRole(String roleCode, String roleName, String description,
-                           Integer userType, Integer scope, Integer sortOrder) {
-        if (roleRepository.existsByRoleCode(roleCode)) {
-            throw new IllegalArgumentException("角色编码已存在: " + roleCode);
+    public Long createRole(CreateRoleRequest request) {
+        CreateRoleCmd cmd = RoleRequestConverter.INSTANCE.toCreateCmd(request);
+        if (roleRepository.existsByRoleCode(cmd.roleCode())) {
+            throw new IllegalArgumentException("角色编码已存在: " + cmd.roleCode());
         }
 
         // 先解析默认作用域，再做越权校验：商户不传 scope 时按商户角色处理，
         // 若默认成 PLATFORM 再校验会把正常请求误杀（也堵住了传 null 绕过校验建平台角色的口子）
         boolean merchantStaff = UserContextHolder.isMerchantScoped();
-        Integer resolvedScope = scope != null ? scope
+        Integer resolvedScope = cmd.scope() != null ? cmd.scope()
                 : (merchantStaff ? RoleScope.MERCHANT.getValue() : RoleScope.PLATFORM.getValue());
         if (merchantStaff && RoleScope.PLATFORM.getValue().equals(resolvedScope)) {
             throw new IllegalArgumentException("商户不能创建平台角色");
         }
 
-        Role role = new Role();
-        role.setRoleCode(roleCode);
-        role.setRoleName(roleName);
-        role.setDescription(description);
-        role.setUserType(userType != null ? userType : UserType.STAFF.getValue());
-        role.setScope(resolvedScope);
-        role.setStatus(1);
-        role.setSortOrder(sortOrder != null ? sortOrder : 0);
-        role.setCreateTime(LocalDateTime.now());
-        role.setUpdateTime(LocalDateTime.now());
+        Role role = Role.create(cmd, resolvedScope);
         Long roleId = roleRepository.save(role);
 
         Map<String, Object> auditParams = new LinkedHashMap<>();
         auditParams.put("roleId", roleId);
-        auditParams.put("roleCode", roleCode);
+        auditParams.put("roleCode", cmd.roleCode());
         auditParams.put("scope", resolvedScope);
         publishAudit("创建角色", auditParams);
         return roleId;
     }
 
+    /**
+     * 按角色编码查询角色ID（服务间内部调用）
+     */
+    public Long findRoleIdByCode(String roleCode) {
+        return roleRepository.findByRoleCode(roleCode).map(Role::getId).orElse(null);
+    }
+
     @Transactional
-    public void updateRole(Long roleId, String roleName, String description, Integer userType, Integer sortOrder) {
+    public void updateRole(UpdateRoleRequest request) {
+        Long roleId = request.getRoleId();
         Role role = roleRepository.findById(roleId)
                 .orElseThrow(() -> new IllegalArgumentException("角色不存在: " + roleId));
         assertOperable(role);
-        role.updateInfo(roleName, description, userType, sortOrder);
+        role.updateInfo(RoleRequestConverter.INSTANCE.toUpdateCmd(request));
         roleRepository.update(role);
 
         publishAudit("更新角色", Map.of("roleId", roleId, "roleCode", role.getRoleCode()));
@@ -261,7 +262,7 @@ public class RoleApplicationService {
                 .collect(Collectors.toList());
     }
 
-    public Page<RoleVO> getRolesPage(Page<RoleDO> page, Integer userType) {
+    public Page<RoleVO> getRolesPage(Page<?> page, Integer userType) {
         Page<Role> rolePage = roleRepository.findPage(page, userType);
         Page<RoleVO> result = new Page<>(rolePage.getCurrent(), rolePage.getSize(), rolePage.getTotal());
         result.setRecords(rolePage.getRecords().stream().map(RoleConverter.INSTANCE::toVO).collect(Collectors.toList()));

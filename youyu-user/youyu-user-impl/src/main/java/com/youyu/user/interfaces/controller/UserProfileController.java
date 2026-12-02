@@ -10,10 +10,10 @@ import com.youyu.user.application.service.UserProfileApplicationService;
 import com.youyu.user.interfaces.vo.AddressVO;
 import com.youyu.user.interfaces.vo.UserProfileVO;
 import jakarta.validation.Valid;
-import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import jakarta.annotation.Resource;
 
 /**
  * 用户资料与收货地址（对外）
@@ -33,11 +33,10 @@ import java.util.List;
 @RestController
 @RequestMapping("/profile")
 @Permission(Permission.LOGIN)
-@RequiredArgsConstructor
 public class UserProfileController {
 
-    private final UserProfileApplicationService userProfileApplicationService;
-
+    @Resource
+    private UserProfileApplicationService userProfileApplicationService;
     /**
      * 获取当前登录用户的资料
      */
@@ -52,11 +51,7 @@ public class UserProfileController {
      */
     @PostMapping
     public Result<Void> saveOrUpdateUserProfile(@Valid @RequestBody SaveUserProfileRequest request) {
-        userProfileApplicationService.saveOrUpdateUserProfile(
-                UserContextHolder.requireSid(), UserContextHolder.requireUserId(),
-                request.getNickname(), request.getAvatar(),
-                request.getEmail(), request.getPhone(), request.getGender(),
-                request.getBirthday(), request.getSignature());
+        userProfileApplicationService.saveOrUpdateUserProfile(request);
         return Result.success();
     }
 
@@ -74,10 +69,7 @@ public class UserProfileController {
      */
     @PostMapping("/address")
     public Result<String> addAddress(@Valid @RequestBody AddAddressRequest request) {
-        Long addressId = userProfileApplicationService.addAddress(
-                UserContextHolder.requireUserId(), request.getReceiverName(), request.getReceiverPhone(),
-                request.getProvince(), request.getCity(), request.getDistrict(),
-                request.getDetailAddress(), request.getZipCode(), request.getIsDefault(), request.getLabel());
+        Long addressId = userProfileApplicationService.addAddress(request);
         return Result.success(String.valueOf(addressId));
     }
 
@@ -86,10 +78,7 @@ public class UserProfileController {
      */
     @PutMapping("updateAddress")
     public Result<Void> updateAddress(@Valid @RequestBody UpdateAddressRequest request) {
-        userProfileApplicationService.updateAddress(
-                request.getAddressId(), UserContextHolder.requireUserId(), request.getReceiverName(),
-                request.getReceiverPhone(), request.getProvince(), request.getCity(),
-                request.getDistrict(), request.getDetailAddress(), request.getLabel());
+        userProfileApplicationService.updateAddress(request);
         return Result.success();
     }
 

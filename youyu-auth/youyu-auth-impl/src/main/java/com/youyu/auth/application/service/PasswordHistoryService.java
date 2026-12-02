@@ -3,6 +3,7 @@ package com.youyu.auth.application.service;
 import com.youyu.auth.domain.repository.PasswordHistoryRepository;
 import com.youyu.common.util.PasswordUtil;
 import com.youyu.common.validator.ValidateException;
+import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -19,16 +20,12 @@ import org.springframework.stereotype.Service;
 @Service
 public class PasswordHistoryService {
 
-    private final PasswordHistoryRepository passwordHistoryRepository;
+    @Resource
+    private PasswordHistoryRepository passwordHistoryRepository;
 
     /** 保留并比对的最近密码条数，默认 5；设为 0 关闭复用校验 */
-    private final int historySize;
-
-    public PasswordHistoryService(PasswordHistoryRepository passwordHistoryRepository,
-                                  @Value("${auth.password-history.size:5}") int historySize) {
-        this.passwordHistoryRepository = passwordHistoryRepository;
-        this.historySize = historySize;
-    }
+    @Value("${auth.password-history.size:5}")
+    private int historySize;
 
     /**
      * 校验新密码未被复用

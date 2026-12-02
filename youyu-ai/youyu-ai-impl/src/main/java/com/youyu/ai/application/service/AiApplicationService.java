@@ -2,12 +2,12 @@ package com.youyu.ai.application.service;
 
 import com.youyu.ai.api.dto.*;
 import com.youyu.ai.domain.model.AiTextResult;
-import com.youyu.ai.domain.model.TextGenerateCommand;
-import com.youyu.ai.domain.model.TextPolishCommand;
+import com.youyu.ai.domain.command.TextGenerateCommand;
+import com.youyu.ai.domain.command.TextPolishCommand;
 import com.youyu.ai.domain.service.AiTextService;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import jakarta.annotation.Resource;
 
 /**
  * AI 应用服务
@@ -17,11 +17,10 @@ import org.springframework.stereotype.Service;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class AiApplicationService {
 
-    private final AiTextService aiTextService;
-
+    @Resource
+    private AiTextService aiTextService;
     public AiPolishResponse polishText(AiPolishRequest request) {
         log.debug("执行文本润色: originalText length={}",
             request.getOriginalText() != null ? request.getOriginalText().length() : 0);

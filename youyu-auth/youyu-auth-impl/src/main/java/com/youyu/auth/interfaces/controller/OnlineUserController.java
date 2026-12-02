@@ -4,7 +4,6 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.youyu.auth.api.model.Permission;
 import com.youyu.auth.application.dto.KickOnlineUserRequest;
 import com.youyu.auth.application.service.OnlineUserService;
-import com.youyu.auth.infrastructure.persistence.entity.UserDeviceDO;
 import com.youyu.auth.interfaces.vo.OnlineUserVO;
 import com.youyu.common.context.UserInfo;
 import com.youyu.common.context.UserType;
@@ -47,7 +46,7 @@ public class OnlineUserController {
                                            @RequestParam(value = "keyword", required = false) String keyword,
                                            @RequestParam(value = "clientType", required = false) String clientType) {
         assertPlatformStaff(q.getUserInfo());
-        Page<UserDeviceDO> page = q.getPage();
+        Page<?> page = q.getPage();
         return Result.success(onlineUserService.list(page, keyword, clientType));
     }
 

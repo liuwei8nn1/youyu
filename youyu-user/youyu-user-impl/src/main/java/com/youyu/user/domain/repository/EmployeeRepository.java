@@ -2,7 +2,7 @@ package com.youyu.user.domain.repository;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.youyu.user.domain.model.Employee;
-import com.youyu.user.infrastructure.persistence.entity.EmployeeDO;
+import com.youyu.user.domain.query.EmployeeQuery;
 
 import java.util.List;
 import java.util.Optional;
@@ -74,12 +74,12 @@ public interface EmployeeRepository {
     /**
      * 分页查询员工列表
      */
-    Page<Employee> listPage(Page<EmployeeDO> page, String keyword, Long deptId, Long postId, Integer status);
+    Page<Employee> listPage(Page<?> page, EmployeeQuery query);
 
     /**
      * 按查询条件统计员工总数（导出的上限判断用，不取数据）
      */
-    long count(String keyword, Long deptId, Long postId, Integer status);
+    long count(EmployeeQuery query);
 
     /**
      * 根据ID删除（逻辑删除）

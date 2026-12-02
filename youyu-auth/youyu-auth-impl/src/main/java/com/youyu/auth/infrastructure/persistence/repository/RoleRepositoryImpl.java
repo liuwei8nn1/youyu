@@ -8,6 +8,7 @@ import com.youyu.auth.infrastructure.persistence.converter.RoleConverter;
 import com.youyu.auth.infrastructure.persistence.entity.RoleDO;
 import com.youyu.auth.infrastructure.persistence.mapper.RoleMapper;
 import com.youyu.common.util.CollectionUtil;
+import com.youyu.common.util.ObjUtil;
 import com.youyu.framework.datasource.mybatis.BaseRepositoryImpl;
 import com.youyu.framework.datasource.mybatis.SmartQueryWrapper;
 import jakarta.annotation.Resource;
@@ -129,7 +130,7 @@ public class RoleRepositoryImpl extends BaseRepositoryImpl<RoleDO, RoleMapper, L
     }
 
     @Override
-    public Page<Role> findPage(Page<RoleDO> page, Integer userType) {
+    public Page<Role> findPage(Page<?> page, Integer userType) {
         SmartQueryWrapper<RoleDO> wrapper = new SmartQueryWrapper<RoleDO>()
                 .orderByAsc(RoleDO.SORT_ORDER);
         
@@ -138,7 +139,7 @@ public class RoleRepositoryImpl extends BaseRepositoryImpl<RoleDO, RoleMapper, L
         }
         
         // 使用 MyBatis-Plus 的分页查询
-        Page<RoleDO> roleDOPage = baseDao.selectPage(page, wrapper);
+        Page<RoleDO> roleDOPage = baseDao.selectPage(ObjUtil.castType(page), wrapper);
         
         // 转换为领域对象分页
         Page<Role> rolePage = new Page<>(roleDOPage.getCurrent(), roleDOPage.getSize(), roleDOPage.getTotal());

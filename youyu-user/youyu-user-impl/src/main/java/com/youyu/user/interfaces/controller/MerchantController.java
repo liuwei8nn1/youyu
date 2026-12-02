@@ -9,11 +9,11 @@ import com.youyu.user.application.service.MerchantApplicationService;
 import com.youyu.user.interfaces.vo.MerchantVO;
 import com.youyu.user.interfaces.vo.ShopVO;
 import jakarta.validation.Valid;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
+import jakarta.annotation.Resource;
 
 /**
  * 商户管理控制器
@@ -33,11 +33,10 @@ import java.util.Map;
 @Slf4j
 @RestController
 @RequestMapping("/merchant")
-@RequiredArgsConstructor
 public class MerchantController {
 
-    private final MerchantApplicationService merchantApplicationService;
-
+    @Resource
+    private MerchantApplicationService merchantApplicationService;
     // ==================== 平台专属 ====================
 
     /**

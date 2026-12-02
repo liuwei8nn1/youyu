@@ -4,11 +4,11 @@ import com.alibaba.fastjson2.JSON;
 import com.youyu.common.model.SnowflakeIdGenerator;
 import com.youyu.framework.mq.core.YouYuMqTemplate;
 import com.youyu.order.api.dto.SeckillOrderMessage;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
+import jakarta.annotation.Resource;
 
 /**
  * 秒杀订单消息生产者（基础设施层）
@@ -20,17 +20,16 @@ import java.math.BigDecimal;
  */
 @Slf4j
 @Component
-@RequiredArgsConstructor
 public class SeckillOrderMessageProducer {
 
-    private final SnowflakeIdGenerator snowflakeIdGenerator;
-    
+    @Resource
+    private SnowflakeIdGenerator snowflakeIdGenerator;
     /**
      * 框架层提供的 MQ 模板
      * 自动处理消息发送失败时的补偿逻辑
      */
-    private final YouYuMqTemplate youYuMqTemplate;
-
+    @Resource
+    private YouYuMqTemplate youYuMqTemplate;
     /**
      * Topic：秒杀订单主题
      */

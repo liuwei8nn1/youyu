@@ -2,14 +2,15 @@ package com.youyu.user.application.service;
 
 import com.youyu.common.context.UserType;
 import com.youyu.user.api.dto.CreateUserRequest;
+import com.youyu.user.domain.command.UpdateProfileCmd;
 import com.youyu.user.domain.model.Customer;
 import com.youyu.user.domain.model.UserProfile;
 import com.youyu.user.domain.repository.CustomerRepository;
 import com.youyu.user.domain.repository.UserProfileRepository;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import jakarta.annotation.Resource;
 
 /**
  * 用户创建应用服务
@@ -19,12 +20,12 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class UserCreateApplicationService {
 
-    private final CustomerRepository customerRepository;
-    private final UserProfileRepository userProfileRepository;
-
+    @Resource
+    private CustomerRepository customerRepository;
+    @Resource
+    private UserProfileRepository userProfileRepository;
     /**
      * 创建用户（根据userType创建对应的资料表和user_profile）
      *
@@ -52,15 +53,12 @@ public class UserCreateApplicationService {
                 request.getNickname(),
                 request.getPhone()
         );
-        profile.updateProfile(
-                request.getNickname(),
-                null, // avatar
-                request.getEmail(),
-                request.getPhone(),
-                0, // gender
-                null, // birthday
-                null  // signature
-        );
+        profile.updateProfile(UpdateProfileCmd.builder()
+                .nickname(request.getNickname())
+                .email(request.getEmail())
+                .phone(request.getPhone())
+                .gender(0)
+                .build());
         userProfileRepository.save(profile);
         log.info("UserProfile创建成功，userId: {}", request.getUserId());
 

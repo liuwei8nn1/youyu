@@ -1,5 +1,6 @@
 package com.youyu.auth.application.service;
 
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -20,10 +21,27 @@ public class PasswordHistoryServiceTest {
 
     private static final String CURRENT_RAW = "Current@123";
 
+    private static PasswordHistoryService newService(PasswordHistoryRepository repo, int historySize) {
+        try {
+            PasswordHistoryService service = new PasswordHistoryService();
+            setField(service, "passwordHistoryRepository", repo);
+            setField(service, "historySize", historySize);
+            return service;
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static void setField(Object target, String name, Object value) throws ReflectiveOperationException {
+        Field field = target.getClass().getDeclaredField(name);
+        field.setAccessible(true);
+        field.set(target, value);
+    }
+
     @Test
     public void 新密码等于当前密码时拒绝() {
         FakeRepo repo = new FakeRepo();
-        PasswordHistoryService service = new PasswordHistoryService(repo, 5);
+        PasswordHistoryService service = newService(repo, 5);
 
         try {
             service.assertNotReused(1L, PasswordUtil.encode(CURRENT_RAW), CURRENT_RAW);
@@ -37,7 +55,7 @@ public class PasswordHistoryServiceTest {
     public void 新密码命中历史时拒绝() {
         FakeRepo repo = new FakeRepo();
         repo.recent.add(PasswordUtil.encode("Old@12345"));
-        PasswordHistoryService service = new PasswordHistoryService(repo, 5);
+        PasswordHistoryService service = newService(repo, 5);
 
         try {
             service.assertNotReused(1L, PasswordUtil.encode(CURRENT_RAW), "Old@12345");
@@ -51,7 +69,7 @@ public class PasswordHistoryServiceTest {
     public void 全新密码通过() {
         FakeRepo repo = new FakeRepo();
         repo.recent.add(PasswordUtil.encode("Old@12345"));
-        PasswordHistoryService service = new PasswordHistoryService(repo, 5);
+        PasswordHistoryService service = newService(repo, 5);
 
         service.assertNotReused(1L, PasswordUtil.encode(CURRENT_RAW), "BrandNew@2026");
     }
@@ -60,7 +78,7 @@ public class PasswordHistoryServiceTest {
     public void 关闭历史校验时仍挡当前密码() {
         FakeRepo repo = new FakeRepo();
         repo.recent.add(PasswordUtil.encode("Old@12345"));
-        PasswordHistoryService service = new PasswordHistoryService(repo, 0);
+        PasswordHistoryService service = newService(repo, 0);
 
         // size=0：历史不参与，旧密码可以复用
         service.assertNotReused(1L, PasswordUtil.encode(CURRENT_RAW), "Old@12345");
@@ -76,7 +94,7 @@ public class PasswordHistoryServiceTest {
     @Test
     public void 记录旧密码并裁剪到上限() {
         FakeRepo repo = new FakeRepo();
-        PasswordHistoryService service = new PasswordHistoryService(repo, 5);
+        PasswordHistoryService service = newService(repo, 5);
 
         service.recordReplaced(1L, "old-hash");
 
@@ -89,7 +107,7 @@ public class PasswordHistoryServiceTest {
     @Test
     public void 关闭历史校验时不记录() {
         FakeRepo repo = new FakeRepo();
-        PasswordHistoryService service = new PasswordHistoryService(repo, 0);
+        PasswordHistoryService service = newService(repo, 0);
 
         service.recordReplaced(1L, "old-hash");
 

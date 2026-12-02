@@ -13,11 +13,11 @@ import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.framework.export.annotation.Export;
 import com.youyu.framework.export.interceptor.ExportContextHolder;
 import jakarta.servlet.http.HttpServletRequest;
-import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import jakarta.annotation.Resource;
 
 /**
  * 操作日志 REST 接口（管理端查询 / 导出）。
@@ -28,11 +28,10 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @RequestMapping("/oper-logs")
-@RequiredArgsConstructor
 public class OperLogController {
 
-    private final OperLogApplicationService operLogApplicationService;
-
+    @Resource
+    private OperLogApplicationService operLogApplicationService;
     /**
      * 操作日志分页查询 / 导出（CSV）。
      * <p>

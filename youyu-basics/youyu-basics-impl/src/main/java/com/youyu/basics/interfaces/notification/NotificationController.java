@@ -3,7 +3,6 @@ package com.youyu.basics.interfaces.notification;
 import com.youyu.basics.api.notification.NotificationServiceApi;
 import com.youyu.basics.api.notification.dto.SendNotificationRequest;
 import com.youyu.basics.api.notification.dto.SendNotificationResponse;
-import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -16,7 +15,6 @@ import java.util.List;
  */
 @RestController
 @RequestMapping("/internal/notifications")
-@RequiredArgsConstructor
 public class NotificationController implements NotificationServiceApi {
     
     @Override

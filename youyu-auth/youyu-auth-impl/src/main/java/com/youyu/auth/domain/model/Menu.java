@@ -1,10 +1,14 @@
 package com.youyu.auth.domain.model;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
 import com.youyu.auth.api.model.MenuType;
+import com.youyu.auth.domain.command.CreateMenuCmd;
+import com.youyu.auth.domain.command.UpdateMenuCmd;
 import com.youyu.common.context.UserType;
+import com.youyu.common.enums.RoleScope;
 import com.youyu.framework.datasource.mybatis.BaseDO;
 import lombok.*;
 import lombok.experimental.Accessors;
@@ -73,6 +77,61 @@ public class Menu extends BaseDO {
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)
     private List<Menu> children = new ArrayList<>();
+
+    /**
+     * 创建菜单（未落库）
+     * <p>
+     * 默认值属于业务规则，统一收敛在领域层：无父级挂根节点、默认页面菜单、
+     * 面向客户端、通用作用域、显示且启用、排序 0。
+     */
+    public static Menu create(CreateMenuCmd cmd) {
+        Menu menu = new Menu();
+        menu.setParentId(cmd.parentId() != null ? cmd.parentId() : 0L);
+        menu.setName(cmd.name());
+        menu.setPath(cmd.path());
+        menu.setComponent(cmd.component());
+        menu.setIcon(cmd.icon());
+        menu.setPermissionCode(cmd.permissionCode());
+        menu.setType(cmd.type() != null ? cmd.type() : MenuType.MENU.getValue());
+        menu.setTargetUserType(cmd.targetUserType() != null
+                ? cmd.targetUserType() : UserType.CUSTOMER.getValue());
+        menu.setScope(cmd.scope() != null ? cmd.scope() : RoleScope.COMMON.getValue());
+        menu.setVisible(cmd.visible() != null ? cmd.visible() : 1);
+        menu.setStatus(1);
+        menu.setSortOrder(cmd.sortOrder() != null ? cmd.sortOrder() : 0);
+        menu.setRedirect(cmd.redirect());
+        menu.initTime(LocalDateTime.now());
+        return menu;
+    }
+
+    /**
+     * 更新菜单信息
+     * <p>
+     * 基础字段始终覆盖（允许被清空）；归属、可见性、状态、排序为空时保留原值。
+     */
+    public void updateInfo(UpdateMenuCmd cmd) {
+        this.name = cmd.name();
+        this.path = cmd.path();
+        this.component = cmd.component();
+        this.icon = cmd.icon();
+        this.permissionCode = cmd.permissionCode();
+        if (cmd.targetUserType() != null) {
+            this.targetUserType = cmd.targetUserType();
+        }
+        if (cmd.scope() != null) {
+            this.scope = cmd.scope();
+        }
+        if (cmd.visible() != null) {
+            this.visible = cmd.visible();
+        }
+        if (cmd.status() != null) {
+            this.status = cmd.status();
+        }
+        if (cmd.sortOrder() != null) {
+            this.sortOrder = cmd.sortOrder();
+        }
+        this.redirect = cmd.redirect();
+    }
 
     /**
      * 是否为菜单类型

@@ -5,9 +5,9 @@ import com.youyu.common.model.Result;
 import com.youyu.framework.context.UserContextHolder;
 import com.youyu.order.application.service.OrderApplicationService;
 import com.youyu.order.interfaces.vo.OrderVO;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
+import jakarta.annotation.Resource;
 
 /**
  * 订单接口（对外）
@@ -27,11 +27,10 @@ import org.springframework.web.bind.annotation.*;
 @Slf4j
 @RestController
 @Permission(Permission.LOGIN)
-@RequiredArgsConstructor
 public class OrderController {
 
-    private final OrderApplicationService orderApplicationService;
-
+    @Resource
+    private OrderApplicationService orderApplicationService;
     /**
      * 创建普通订单
      *

@@ -2,6 +2,7 @@ package com.youyu.auth.application.service;
 
 import com.youyu.auth.api.model.AuthRedisKey;
 import com.youyu.auth.application.dto.*;
+import com.youyu.auth.domain.command.LoginLogRecordCmd;
 import com.youyu.auth.domain.model.Role;
 import com.youyu.auth.domain.model.UserDevice;
 import com.youyu.auth.domain.model.UserIdentity;
@@ -101,13 +102,22 @@ public class LoginApplicationService {
         Integer userType = request.getUserType() != null ? request.getUserType() : 1; // 默认 user
         // 日志里手机号 / 邮箱按脱敏值记录，只有用户名登录才落原文（它本身就是账号名）
         String auditName = auditUsername(request);
+        LoginLogRecordCmd logBase = LoginLogRecordCmd.builder()
+                .username(auditName)
+                .userType(userType)
+                .loginType(request.getLoginType())
+                .clientType(request.getClientType())
+                .ip(ip)
+                .userAgent(userAgent)
+                .deviceUniqueId(request.getDeviceUniqueId())
+                .build();
 
         // 根据登录类型查询用户信息（调用 user ）；null 表示账号不存在
         UserLoginInfo userInfo = queryUserByLoginType(request, ip);
         if (userInfo == null) {
             // 用户不存在：与"密码错误"返回完全一致的文案，消除用户名枚举信号；
             // 日志里也只记登录名与来源，便于排查撞库
-            recordFailure(null, null, auditName, userType, request, LoginLogService.REASON_USER_NOT_FOUND, ip, userAgent);
+            recordFailure(logBase.toBuilder().failReason(LoginLogService.REASON_USER_NOT_FOUND).build());
             throw new RuntimeException("用户名或密码错误");
         }
         String username = userInfo.getUsername();
@@ -118,8 +128,10 @@ public class LoginApplicationService {
                 .orElse(null);
         if (userIdentity == null) {
             // 身份与 userType 不匹配（比如拿顾客账号走员工入口）
-            recordFailure(userInfo.getIdentityId(), null, auditName, userType, request,
-                    LoginLogService.REASON_USER_NOT_FOUND, ip, userAgent);
+            recordFailure(logBase.toBuilder()
+                    .identityId(userInfo.getIdentityId())
+                    .failReason(LoginLogService.REASON_USER_NOT_FOUND)
+                    .build());
             throw new RuntimeException(I18N.msg(BaseI18nKey.COMMON_NOT_FOUND));
         }
 
@@ -129,15 +141,19 @@ public class LoginApplicationService {
 
         // 验证用户状态
         if (!userIdentity.isActive()) {
-            recordFailure(userIdentityId, userId, auditName, userType, request,
-                    LoginLogService.REASON_DISABLED, ip, userAgent);
+            recordFailure(logBase.toBuilder()
+                    .identityId(userIdentityId).userId(userId)
+                    .failReason(LoginLogService.REASON_DISABLED)
+                    .build());
             throw new RuntimeException("用户已被禁用");
         }
 
         // 防暴力破解：密码校验前先检查账号是否临时锁定
         if (authRedisService.isAccountLocked(userIdentityId, userType)) {
-            recordFailure(userIdentityId, userId, auditName, userType, request,
-                    LoginLogService.REASON_LOCKED, ip, userAgent);
+            recordFailure(logBase.toBuilder()
+                    .identityId(userIdentityId).userId(userId)
+                    .failReason(LoginLogService.REASON_LOCKED)
+                    .build());
             throw new RuntimeException("登录失败次数过多，账号已临时锁定，请稍后再试");
         }
 
@@ -146,8 +162,10 @@ public class LoginApplicationService {
             if (!userIdentity.verifyPassword(request.getPassword(), userIdentity.getPassword())) {
                 // 密码错误：失败计数 +1，达到阈值锁定账号
                 recordLoginFailure(userIdentityId, userType);
-                recordFailure(userIdentityId, userId, auditName, userType, request,
-                        LoginLogService.REASON_BAD_CREDENTIALS, ip, userAgent);
+                recordFailure(logBase.toBuilder()
+                        .identityId(userIdentityId).userId(userId)
+                        .failReason(LoginLogService.REASON_BAD_CREDENTIALS)
+                        .build());
                 throw new RuntimeException("用户名或密码错误");
             }
         }
@@ -155,8 +173,10 @@ public class LoginApplicationService {
 
         // 检查用户是否被禁用（Redis），禁用标记按身份维度存
         if (authRedisService.isUserDisabled(userIdentityId, userType)) {
-            recordFailure(userIdentityId, userId, auditName, userType, request,
-                    LoginLogService.REASON_DISABLED, ip, userAgent);
+            recordFailure(logBase.toBuilder()
+                    .identityId(userIdentityId).userId(userId)
+                    .failReason(LoginLogService.REASON_DISABLED)
+                    .build());
             throw new RuntimeException("账号已被禁用：" + authRedisService.getDisableReason(userIdentityId, userType));
         }
 
@@ -229,8 +249,9 @@ public class LoginApplicationService {
                 userId, userType, userInfo.getMerchantId(), userInfo.getOwner(),
                 request.getDeviceUniqueId(), deviceId);
 
-        loginLogService.recordSuccess(userIdentityId, userId, username, userType,
-                request.getLoginType(), request.getClientType(), ip, userAgent, request.getDeviceUniqueId());
+        loginLogService.recordSuccess(logBase.toBuilder()
+                .identityId(userIdentityId).userId(userId).username(username)
+                .build());
 
         // 返回登录响应
         return LoginResponse.builder()
@@ -303,10 +324,8 @@ public class LoginApplicationService {
     /**
      * 落一条失败日志（独立事务，不随登录事务回滚）
      */
-    private void recordFailure(@Nullable Long identityId, @Nullable Long userId, String username, Integer userType,
-                               LoginRequest request, String failReason, String ip, String userAgent) {
-        loginLogService.recordFailure(identityId, userId, username, userType, request.getLoginType(),
-                request.getClientType(), failReason, ip, userAgent, request.getDeviceUniqueId());
+    private void recordFailure(LoginLogRecordCmd cmd) {
+        loginLogService.recordFailure(cmd);
     }
 
     /**

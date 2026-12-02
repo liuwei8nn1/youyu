@@ -1,4 +1,4 @@
-package com.youyu.basics.api.file.dto;
+package com.youyu.basics.application.file.dto;
 
 import lombok.Data;
 

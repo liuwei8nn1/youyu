@@ -16,22 +16,23 @@ import com.youyu.common.model.Result;
 import com.youyu.framework.context.UserContextHolder;
 import com.youyu.common.context.UserType;
 import com.youyu.framework.export.provider.ExportDataProvider;
+import com.youyu.user.application.converter.EmployeeQueryConverter;
 import com.youyu.user.application.dto.CreateEmployeeRequest;
+import com.youyu.user.application.dto.EmployeeQueryRequest;
 import com.youyu.user.application.dto.ResetEmployeePasswordRequest;
 import com.youyu.user.application.dto.UpdateEmployeeRequest;
 import com.youyu.user.application.dto.UpdateEmployeeStatusRequest;
 import com.youyu.user.application.export.EmployeeExportProvider;
 import com.youyu.user.application.export.EmployeeExportRow;
+import com.youyu.user.domain.command.UpdateProfileCmd;
 import com.youyu.user.domain.model.Employee;
 import com.youyu.user.domain.model.UserProfile;
 import com.youyu.user.domain.repository.DeptRepository;
 import com.youyu.user.domain.repository.EmployeeRepository;
 import com.youyu.user.domain.repository.PostRepository;
 import com.youyu.user.domain.repository.UserProfileRepository;
-import com.youyu.user.infrastructure.persistence.entity.EmployeeDO;
 import com.youyu.user.interfaces.converter.EmployeeConverter;
 import com.youyu.user.interfaces.vo.EmployeeVO;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,6 +43,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import jakarta.annotation.Resource;
 
 /**
  * 员工管理应用服务
@@ -52,18 +54,24 @@ import java.util.stream.Collectors;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class EmployeeApplicationService {
 
-    private final EmployeeRepository employeeRepository;
-    private final DeptRepository deptRepository;
-    private final PostRepository postRepository;
-    private final UserProfileRepository userProfileRepository;
-    private final UserIdentityFeignClient userIdentityFeignClient;
-    private final AuthAccountFeignClient authAccountFeignClient;
-    private final AuthUserRoleFeignClient authUserRoleFeignClient;
-    private final OperLogPublisher operLogPublisher;
-
+    @Resource
+    private EmployeeRepository employeeRepository;
+    @Resource
+    private DeptRepository deptRepository;
+    @Resource
+    private PostRepository postRepository;
+    @Resource
+    private UserProfileRepository userProfileRepository;
+    @Resource
+    private UserIdentityFeignClient userIdentityFeignClient;
+    @Resource
+    private AuthAccountFeignClient authAccountFeignClient;
+    @Resource
+    private AuthUserRoleFeignClient authUserRoleFeignClient;
+    @Resource
+    private OperLogPublisher operLogPublisher;
     /**
      * 创建员工（先落员工拿自增主键，再用它作为业务用户ID创建登录身份）
      * <p>
@@ -268,8 +276,9 @@ public class EmployeeApplicationService {
     /**
      * 分页查询员工列表
      */
-    public Page<EmployeeVO> listEmployees(Page<EmployeeDO> page, String keyword, Long deptId, Long postId, Integer status) {
-        Page<Employee> employeePage = employeeRepository.listPage(page, keyword, deptId, postId, status);
+    public Page<EmployeeVO> listEmployees(Page<?> page, EmployeeQueryRequest request) {
+        Page<Employee> employeePage = employeeRepository.listPage(
+                page, EmployeeQueryConverter.INSTANCE.toQuery(request));
         Page<EmployeeVO> result = new Page<>(employeePage.getCurrent(), employeePage.getSize(), employeePage.getTotal());
         result.setRecords(employeePage.getRecords().stream()
                 .map(EmployeeConverter.INSTANCE::toVO)
@@ -283,9 +292,8 @@ public class EmployeeApplicationService {
      * 与列表共用同一套查询条件与商户边界，导出结果与页面所见一致。
      * 部门/岗位名称在此一次性加载，供导出行翻译 ID 用。
      */
-    public ExportDataProvider<EmployeeExportRow> newExportProvider(String keyword, Long deptId,
-                                                                   Long postId, Integer status) {
-        return new EmployeeExportProvider(keyword, deptId, postId, status, employeeRepository,
+    public ExportDataProvider<EmployeeExportRow> newExportProvider(EmployeeQueryRequest request) {
+        return new EmployeeExportProvider(EmployeeQueryConverter.INSTANCE.toQuery(request), employeeRepository,
                 deptRepository.listAll(), postRepository.listAll());
     }
 
@@ -379,7 +387,7 @@ public class EmployeeApplicationService {
         // 空串同样要转 null，与 syncProfile 保持一致
         String email = StringUtils.hasText(request.getEmail()) ? request.getEmail() : null;
         String phone = StringUtils.hasText(request.getPhone()) ? request.getPhone() : null;
-        profile.updateProfile(null, null, email, phone, null, null, null);
+        profile.updateProfile(UpdateProfileCmd.builder().email(email).phone(phone).build());
         userProfileRepository.save(profile);
     }
 
@@ -397,7 +405,7 @@ public class EmployeeApplicationService {
         String phone = StringUtils.hasText(employee.getPhone()) ? employee.getPhone() : null;
         UserProfile profile = userProfileRepository.findByIdentityId(employee.getIdentityId());
         if (profile != null) {
-            profile.updateProfile(null, null, email, phone, null, null, null);
+            profile.updateProfile(UpdateProfileCmd.builder().email(email).phone(phone).build());
             userProfileRepository.update(profile);
         }
     }

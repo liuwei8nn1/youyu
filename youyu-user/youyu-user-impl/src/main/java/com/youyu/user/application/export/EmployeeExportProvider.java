@@ -6,8 +6,8 @@ import com.youyu.framework.export.provider.ExportDataProvider;
 import com.youyu.user.domain.model.Dept;
 import com.youyu.user.domain.model.Employee;
 import com.youyu.user.domain.model.Post;
+import com.youyu.user.domain.query.EmployeeQuery;
 import com.youyu.user.domain.repository.EmployeeRepository;
-import com.youyu.user.infrastructure.persistence.entity.EmployeeDO;
 
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -28,21 +28,15 @@ public class EmployeeExportProvider implements ExportDataProvider<EmployeeExport
 
     private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
-    private final String keyword;
-    private final Long deptId;
-    private final Long postId;
-    private final Integer status;
+    private final EmployeeQuery query;
     private final EmployeeRepository employeeRepository;
     private final Map<Long, String> deptNameMap;
     private final Map<Long, String> postNameMap;
 
-    public EmployeeExportProvider(String keyword, Long deptId, Long postId, Integer status,
+    public EmployeeExportProvider(EmployeeQuery query,
                                   EmployeeRepository employeeRepository,
                                   List<Dept> depts, List<Post> posts) {
-        this.keyword = keyword;
-        this.deptId = deptId;
-        this.postId = postId;
-        this.status = status;
+        this.query = query;
         this.employeeRepository = employeeRepository;
         this.deptNameMap = new HashMap<>();
         for (Dept dept : depts) {
@@ -56,15 +50,15 @@ public class EmployeeExportProvider implements ExportDataProvider<EmployeeExport
 
     @Override
     public long count() {
-        return employeeRepository.count(keyword, deptId, postId, status);
+        return employeeRepository.count(query);
     }
 
     @Override
     public Page<EmployeeExportRow> fetchNextBatch(long pageNum, int pageSize, EmployeeExportRow lastRow) {
-        com.baomidou.mybatisplus.extension.plugins.pagination.Page<EmployeeDO> queryPage =
+        com.baomidou.mybatisplus.extension.plugins.pagination.Page<Object> queryPage =
                 new com.baomidou.mybatisplus.extension.plugins.pagination.Page<>(pageNum, pageSize);
         com.baomidou.mybatisplus.extension.plugins.pagination.Page<Employee> employeePage =
-                employeeRepository.listPage(queryPage, keyword, deptId, postId, status);
+                employeeRepository.listPage(queryPage, query);
 
         List<EmployeeExportRow> rows = employeePage.getRecords().stream()
                 .map(this::toRow)

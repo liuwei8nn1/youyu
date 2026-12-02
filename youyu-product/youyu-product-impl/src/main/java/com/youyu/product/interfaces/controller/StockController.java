@@ -3,9 +3,9 @@ package com.youyu.product.interfaces.controller;
 import com.youyu.auth.api.model.Permission;
 import com.youyu.common.model.Result;
 import com.youyu.product.application.service.ProductApplicationService;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
+import jakarta.annotation.Resource;
 
 /**
  * 库存接口（对外）
@@ -21,11 +21,10 @@ import org.springframework.web.bind.annotation.*;
 @Slf4j
 @RestController
 @RequestMapping("/stock")
-@RequiredArgsConstructor
 public class StockController {
 
-    private final ProductApplicationService productApplicationService;
-
+    @Resource
+    private ProductApplicationService productApplicationService;
     @Permission(Permission.STAFF)
     @PostMapping("/init")
     public Result<Void> initStock(@RequestParam Long productId, @RequestParam Long stock) {

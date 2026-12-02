@@ -1,15 +1,15 @@
 package com.youyu.basics.interfaces.file;
 
 import com.youyu.auth.api.model.Permission;
-import com.youyu.basics.api.file.dto.DownloadRecordPageQuery;
+import com.youyu.basics.application.file.dto.DownloadRecordPageQuery;
 import com.youyu.basics.api.file.dto.DownloadRecordVO;
 import com.youyu.basics.application.file.service.DownloadRecordApplicationService;
 import com.youyu.common.model.Result;
 import com.youyu.framework.context.UserContextHolder;
 import com.youyu.framework.context.web.resolver.ProxyRequest;
 import com.youyu.framework.datasource.mybatis.Page;
-import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
+import jakarta.annotation.Resource;
 
 /**
  * 下载中心记录 REST 接口（对外）
@@ -19,11 +19,10 @@ import org.springframework.web.bind.annotation.*;
  */
 @RestController
 @RequestMapping("/download-records")
-@RequiredArgsConstructor
 public class DownloadRecordController {
 
-    private final DownloadRecordApplicationService downloadRecordApplicationService;
-
+    @Resource
+    private DownloadRecordApplicationService downloadRecordApplicationService;
     /**
      * 下载中心分页查询。
      * <p>

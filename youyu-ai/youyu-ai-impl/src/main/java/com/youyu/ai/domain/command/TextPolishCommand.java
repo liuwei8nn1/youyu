@@ -1,10 +1,9 @@
-package com.youyu.ai.domain.model;
+package com.youyu.ai.domain.command;
 
 import lombok.Getter;
 
 /**
- * 文本润色指令（领域值对象）
- *
+ * 文本润色指令（领域参数对象）
  */
 @Getter
 public class TextPolishCommand {
@@ -12,10 +11,10 @@ public class TextPolishCommand {
     /** 待润色的原始文本 */
     private final String originalText;
 
-    /** 润色风格：professional / casual / marketing / concise */
+    /** 润色风格 */
     private final String style;
 
-    /** 目标语言（默认中文） */
+    /** 目标语言 */
     private final String targetLanguage;
 
     /** 最大长度限制 */

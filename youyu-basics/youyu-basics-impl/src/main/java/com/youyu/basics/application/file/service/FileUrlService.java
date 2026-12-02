@@ -8,12 +8,12 @@ import com.youyu.basics.domain.file.FileTokenCodec;
 import com.youyu.basics.domain.file.FileUploadPolicy;
 import com.youyu.basics.domain.file.model.File;
 import com.youyu.common.exception.DomainException;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.List;
+import jakarta.annotation.Resource;
 
 /**
  * 文件访问地址服务：签发/解析带有效期的下载令牌。
@@ -32,16 +32,17 @@ import java.util.List;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class FileUrlService {
 
     /** 令牌类型：下载 */
     private static final String TOKEN_KIND_DOWNLOAD = "d";
 
-    private final FileStorageGateway fileStorageGateway;
-    private final FileTokenCodec fileTokenCodec;
-    private final FileUploadPolicy fileUploadPolicy;
-
+    @Resource
+    private FileStorageGateway fileStorageGateway;
+    @Resource
+    private FileTokenCodec fileTokenCodec;
+    @Resource
+    private FileUploadPolicy fileUploadPolicy;
     /**
      * 生成带令牌的访问地址（不含过期时间，内部用；使用配置默认有效期）。
      */

@@ -8,6 +8,11 @@ import com.youyu.basics.sdk.operlog.OperLogPublisher;
 import com.youyu.framework.cache.sync.core.CacheCleanHandler;
 import com.youyu.framework.cache.sync.core.CacheSyncPublisher;
 import com.youyu.framework.context.UserContextHolder;
+import com.youyu.user.application.converter.DeptRequestConverter;
+import com.youyu.user.application.dto.CreateDeptRequest;
+import com.youyu.user.application.dto.UpdateDeptRequest;
+import com.youyu.user.domain.command.CreateDeptCmd;
+import com.youyu.user.domain.command.UpdateDeptCmd;
 import com.youyu.user.domain.model.Dept;
 import com.youyu.user.domain.repository.DeptRepository;
 import com.youyu.user.domain.repository.EmployeeRepository;
@@ -67,31 +72,28 @@ public class DeptApplicationService implements CacheCleanHandler {
      * 创建部门
      */
     @Transactional
-    public Long createDept(Long parentId, String deptName, String deptCode, String leader,
-                           String phone, String email, Integer sortOrder) {
+    public Long createDept(CreateDeptRequest request) {
+        CreateDeptCmd cmd = DeptRequestConverter.INSTANCE.toCreateCmd(request);
         // 检查父部门是否存在（parentId=0表示根部门，不需要检查）
-        if (parentId != null && parentId != 0) {
-            deptRepository.findById(parentId)
-                    .orElseThrow(() -> new IllegalArgumentException("父部门不存在: " + parentId));
+        if (cmd.parentId() != null && cmd.parentId() != 0) {
+            deptRepository.findById(cmd.parentId())
+                    .orElseThrow(() -> new IllegalArgumentException("父部门不存在: " + cmd.parentId()));
         }
 
         // 检查部门编码唯一性
-        if (deptCode != null && !deptCode.isEmpty()) {
-            if (deptRepository.existsByDeptCode(deptCode)) {
-                throw new IllegalArgumentException("部门编码已存在: " + deptCode);
+        if (cmd.deptCode() != null && !cmd.deptCode().isEmpty()) {
+            if (deptRepository.existsByDeptCode(cmd.deptCode())) {
+                throw new IllegalArgumentException("部门编码已存在: " + cmd.deptCode());
             }
         }
 
         // 商户归属由当前登录者决定：商户员工的部门树在本商户内自成体系
-        Dept dept = Dept.create(UserContextHolder.getMerchantId(), parentId, deptName, deptCode, sortOrder);
-        dept.setLeader(leader);
-        dept.setPhone(phone);
-        dept.setEmail(email);
+        Dept dept = Dept.create(UserContextHolder.getMerchantId(), cmd);
 
         Long deptId = deptRepository.save(dept);
         evictDeptCache(dept.getMerchantId());
         publishAudit("创建部门", Map.of("deptId", deptId,
-                "deptName", deptName == null ? "" : deptName));
+                "deptName", cmd.deptName() == null ? "" : cmd.deptName()));
         return deptId;
     }
 
@@ -99,16 +101,16 @@ public class DeptApplicationService implements CacheCleanHandler {
      * 更新部门
      */
     @Transactional
-    public void updateDept(Long deptId, String deptName, String deptCode, String leader,
-                           String phone, String email, Integer sortOrder, Integer status) {
-        Dept dept = deptRepository.findById(deptId)
-                .orElseThrow(() -> new IllegalArgumentException("部门不存在: " + deptId));
+    public void updateDept(UpdateDeptRequest request) {
+        UpdateDeptCmd cmd = DeptRequestConverter.INSTANCE.toUpdateCmd(request);
+        Dept dept = deptRepository.findById(cmd.deptId())
+                .orElseThrow(() -> new IllegalArgumentException("部门不存在: " + cmd.deptId()));
 
-        dept.updateInfo(deptName, deptCode, leader, phone, email, sortOrder, status);
+        dept.updateInfo(cmd);
         deptRepository.update(dept);
         evictDeptCache(dept.getMerchantId());
-        publishAudit("更新部门", Map.of("deptId", deptId,
-                "deptName", deptName == null ? "" : deptName));
+        publishAudit("更新部门", Map.of("deptId", cmd.deptId(),
+                "deptName", cmd.deptName() == null ? "" : cmd.deptName()));
     }
 
     /**

@@ -7,9 +7,9 @@ import com.youyu.ai.api.dto.AiPolishRequest;
 import com.youyu.ai.api.dto.AiPolishResponse;
 import com.youyu.ai.application.service.AiApplicationService;
 import com.youyu.common.model.Result;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
+import jakarta.annotation.Resource;
 
 /**
  * AI 服务 Controller
@@ -21,11 +21,10 @@ import org.springframework.web.bind.annotation.*;
 @Slf4j
 @RestController
 @RequestMapping("/internal/ai")
-@RequiredArgsConstructor
 public class InternalAiController implements AiFeignClient {
 
-    private final AiApplicationService aiApplicationService;
-
+    @Resource
+    private AiApplicationService aiApplicationService;
     /**
      * 文本润色
      *

@@ -1,5 +1,7 @@
 package com.youyu.user.domain.model;
 
+import com.youyu.user.domain.command.CreateAddressCmd;
+import com.youyu.user.domain.command.UpdateAddressCmd;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -37,41 +39,39 @@ public class Address implements Serializable {
     /**
      * 创建收货地址
      */
-    public static Address create(Long userId, String receiverName, String receiverPhone,
-                                String province, String city, String district,
-                                String detailAddress, Integer isDefault, String label) {
-        if (userId == null || userId <= 0) {
+    public static Address create(CreateAddressCmd cmd) {
+        if (cmd.userId() == null || cmd.userId() <= 0) {
             throw new IllegalArgumentException("用户ID必须大于0");
         }
-        if (receiverName == null || receiverName.trim().isEmpty()) {
+        if (cmd.receiverName() == null || cmd.receiverName().trim().isEmpty()) {
             throw new IllegalArgumentException("收货人姓名不能为空");
         }
-        if (receiverPhone == null || !receiverPhone.matches("^1[3-9]\\d{9}$")) {
+        if (cmd.receiverPhone() == null || !cmd.receiverPhone().matches("^1[3-9]\\d{9}$")) {
             throw new IllegalArgumentException("收货人手机号格式不正确");
         }
-        if (province == null || province.trim().isEmpty()) {
+        if (cmd.province() == null || cmd.province().trim().isEmpty()) {
             throw new IllegalArgumentException("省份不能为空");
         }
-        if (city == null || city.trim().isEmpty()) {
+        if (cmd.city() == null || cmd.city().trim().isEmpty()) {
             throw new IllegalArgumentException("城市不能为空");
         }
-        if (district == null || district.trim().isEmpty()) {
+        if (cmd.district() == null || cmd.district().trim().isEmpty()) {
             throw new IllegalArgumentException("区县不能为空");
         }
-        if (detailAddress == null || detailAddress.trim().isEmpty()) {
+        if (cmd.detailAddress() == null || cmd.detailAddress().trim().isEmpty()) {
             throw new IllegalArgumentException("详细地址不能为空");
         }
 
         Address address = new Address();
-        address.userId = userId;
-        address.receiverName = receiverName;
-        address.receiverPhone = receiverPhone;
-        address.province = province;
-        address.city = city;
-        address.district = district;
-        address.detailAddress = detailAddress;
-        address.isDefault = isDefault != null ? isDefault : 0;
-        address.label = label;
+        address.userId = cmd.userId();
+        address.receiverName = cmd.receiverName();
+        address.receiverPhone = cmd.receiverPhone();
+        address.province = cmd.province();
+        address.city = cmd.city();
+        address.district = cmd.district();
+        address.detailAddress = cmd.detailAddress();
+        address.isDefault = cmd.isDefault() != null ? cmd.isDefault() : 0;
+        address.label = cmd.label();
         return address;
     }
 
@@ -121,28 +121,27 @@ public class Address implements Serializable {
     /**
      * 更新地址信息
      */
-    public void updateInfo(String receiverName, String receiverPhone, String province,
-                          String city, String district, String detailAddress, String label) {
-        if (receiverName != null && !receiverName.trim().isEmpty()) {
-            this.receiverName = receiverName;
+    public void updateInfo(UpdateAddressCmd cmd) {
+        if (cmd.receiverName() != null && !cmd.receiverName().trim().isEmpty()) {
+            this.receiverName = cmd.receiverName();
         }
-        if (receiverPhone != null) {
-            this.receiverPhone = receiverPhone;
+        if (cmd.receiverPhone() != null) {
+            this.receiverPhone = cmd.receiverPhone();
         }
-        if (province != null && !province.trim().isEmpty()) {
-            this.province = province;
+        if (cmd.province() != null && !cmd.province().trim().isEmpty()) {
+            this.province = cmd.province();
         }
-        if (city != null && !city.trim().isEmpty()) {
-            this.city = city;
+        if (cmd.city() != null && !cmd.city().trim().isEmpty()) {
+            this.city = cmd.city();
         }
-        if (district != null && !district.trim().isEmpty()) {
-            this.district = district;
+        if (cmd.district() != null && !cmd.district().trim().isEmpty()) {
+            this.district = cmd.district();
         }
-        if (detailAddress != null && !detailAddress.trim().isEmpty()) {
-            this.detailAddress = detailAddress;
+        if (cmd.detailAddress() != null && !cmd.detailAddress().trim().isEmpty()) {
+            this.detailAddress = cmd.detailAddress();
         }
-        if (label != null) {
-            this.label = label;
+        if (cmd.label() != null) {
+            this.label = cmd.label();
         }
         validate();
     }

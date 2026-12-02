@@ -11,9 +11,9 @@ import com.youyu.framework.cache.redis.RedisUtil;
 import com.youyu.seckill.domain.key.SeckillRedisKey;
 import com.youyu.seckill.domain.model.SeckillActivity;
 import com.youyu.seckill.domain.repository.SeckillActivityRepository;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import jakarta.annotation.Resource;
 
 /**
  * 秒杀库存领域服务（领域层）
@@ -25,11 +25,10 @@ import org.springframework.stereotype.Service;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class SeckillStockDomainService {
 
-    private final SeckillActivityRepository activityRepository;
-
+    @Resource
+    private SeckillActivityRepository activityRepository;
     /**
      * 本地缓存，用于缓存秒杀活动信息
      * 过期时间：10分钟

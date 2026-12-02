@@ -4,9 +4,9 @@ import com.alibaba.fastjson2.JSON;
 import com.youyu.framework.mq.core.MqDelayLevelConverter;
 import com.youyu.framework.mq.core.YouYuMqTemplate;
 import com.youyu.order.api.dto.SeckillOrderTimeoutMessage;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+import jakarta.annotation.Resource;
 
 /**
  * 订单超时延时消息生产者（基础设施层）
@@ -17,12 +17,11 @@ import org.springframework.stereotype.Component;
  */
 @Slf4j
 @Component
-@RequiredArgsConstructor
 public class OrderTimeoutMessageProducer {
 
     /** 框架层提供的 MQ 模板，自动处理发送失败补偿 */
-    private final YouYuMqTemplate youYuMqTemplate;
-
+    @Resource
+    private YouYuMqTemplate youYuMqTemplate;
     /** Topic：订单超时主题 */
     private static final String ORDER_TIMEOUT_TOPIC = "order-timeout-topic";
     /** Tag：消息标签 */

@@ -13,7 +13,6 @@ import com.youyu.user.application.service.UserCreateApplicationService;
 import com.youyu.user.application.service.UserProfileApplicationService;
 import com.youyu.user.application.service.UserQueryApplicationService;
 import com.youyu.user.application.service.UserSummaryApplicationService;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -23,6 +22,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import jakarta.annotation.Resource;
 
 /**
  * 用户服务内部接口（服务间调用专用）
@@ -56,14 +56,16 @@ import java.util.List;
 @Slf4j
 @RestController
 @RequestMapping("/internal/user")
-@RequiredArgsConstructor
 public class UserInternalController implements UserFeignClient {
 
-    private final UserQueryApplicationService userQueryApplicationService;
-    private final UserProfileApplicationService userProfileApplicationService;
-    private final UserCreateApplicationService userCreateApplicationService;
-    private final UserSummaryApplicationService userSummaryApplicationService;
-
+    @Resource
+    private UserQueryApplicationService userQueryApplicationService;
+    @Resource
+    private UserProfileApplicationService userProfileApplicationService;
+    @Resource
+    private UserCreateApplicationService userCreateApplicationService;
+    @Resource
+    private UserSummaryApplicationService userSummaryApplicationService;
     /**
      * 根据用户名查询用户登录信息（供 auth-service 登录时调用）
      */

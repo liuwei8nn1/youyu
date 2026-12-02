@@ -4,11 +4,11 @@ import com.youyu.common.model.Result;
 import com.youyu.order.domain.repository.ProductRepository;
 import com.youyu.product.api.client.ProductFeignClient;
 import com.youyu.product.api.dto.ProductDetailDTO;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Repository;
 
 import java.util.Optional;
+import jakarta.annotation.Resource;
 
 /**
  * 商品仓储实现(基础设施层 - Adapter)
@@ -25,11 +25,10 @@ import java.util.Optional;
  */
 @Slf4j
 @Repository
-@RequiredArgsConstructor
 public class ProductRepositoryImpl implements ProductRepository {
 
-    private final ProductFeignClient productFeignClient;
-
+    @Resource
+    private ProductFeignClient productFeignClient;
     @Override
     public Optional<ProductDetailDTO> findById(Long productId) {
         log.info("查询商品详情，productId: {}", productId);

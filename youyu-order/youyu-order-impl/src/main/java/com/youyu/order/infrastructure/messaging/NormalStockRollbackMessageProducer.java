@@ -3,9 +3,9 @@ package com.youyu.order.infrastructure.messaging;
 import com.alibaba.fastjson2.JSON;
 import com.youyu.framework.mq.core.YouYuMqTemplate;
 import com.youyu.order.api.dto.NormalStockRollbackMessage;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+import jakarta.annotation.Resource;
 
 /**
  * 普通订单库存回滚消息生产者（基础设施层）
@@ -16,15 +16,14 @@ import org.springframework.stereotype.Component;
  */
 @Slf4j
 @Component
-@RequiredArgsConstructor
 public class NormalStockRollbackMessageProducer {
 
     /**
      * 框架层提供的 MQ 模板
      * 自动处理消息发送失败时的补偿逻辑
      */
-    private final YouYuMqTemplate youYuMqTemplate;
-
+    @Resource
+    private YouYuMqTemplate youYuMqTemplate;
     /**
      * Topic：普通订单库存回滚主题
      */

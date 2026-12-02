@@ -5,11 +5,11 @@ import com.youyu.basics.api.file.dto.DownloadRecordMarkFailRequest;
 import com.youyu.basics.api.file.dto.DownloadRecordRequest;
 import com.youyu.basics.application.file.service.DownloadRecordApplicationService;
 import com.youyu.common.model.Result;
-import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import jakarta.annotation.Resource;
 
 /**
  * 下载中心记录内部接口（Feign 服务间调用）
@@ -22,11 +22,10 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @RequestMapping("/internal/download-records")
-@RequiredArgsConstructor
 public class InternalDownloadRecordController implements DownloadRecordServiceApi {
 
-    private final DownloadRecordApplicationService downloadRecordApplicationService;
-
+    @Resource
+    private DownloadRecordApplicationService downloadRecordApplicationService;
     @Override
     @PostMapping
     public Result<String> create(@RequestBody DownloadRecordRequest request) {
