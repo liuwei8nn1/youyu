@@ -6,7 +6,7 @@ import lombok.Getter;
  * 文本生成指令（领域参数对象）
  */
 @Getter
-public class TextGenerateCommand {
+public class TextGenerateCmd {
 
     /** 生成提示词 */
     private final String prompt;
@@ -23,7 +23,7 @@ public class TextGenerateCommand {
     /** 最大 Token 数 */
     private final Integer maxTokens;
 
-    private TextGenerateCommand(String prompt, String topic, String length, Double temperature, Integer maxTokens) {
+    private TextGenerateCmd(String prompt, String topic, String length, Double temperature, Integer maxTokens) {
         this.prompt = prompt;
         this.topic = topic;
         this.length = length;
@@ -31,7 +31,7 @@ public class TextGenerateCommand {
         this.maxTokens = maxTokens;
     }
 
-    public static TextGenerateCommand create(String prompt, String topic, String length, Double temperature, Integer maxTokens) {
-        return new TextGenerateCommand(prompt, topic, length, temperature, maxTokens);
+    public static TextGenerateCmd create(String prompt, String topic, String length, Double temperature, Integer maxTokens) {
+        return new TextGenerateCmd(prompt, topic, length, temperature, maxTokens);
     }
 }

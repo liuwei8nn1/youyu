@@ -1,8 +1,8 @@
 package com.youyu.ai.infrastructure.external.adapter;
 
 import com.youyu.ai.domain.model.AiTextResult;
-import com.youyu.ai.domain.command.TextGenerateCommand;
-import com.youyu.ai.domain.command.TextPolishCommand;
+import com.youyu.ai.domain.command.TextGenerateCmd;
+import com.youyu.ai.domain.command.TextPolishCmd;
 import com.youyu.ai.domain.service.AiTextService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
@@ -44,7 +44,7 @@ public class AiTextServiceImpl implements AiTextService {
     }
 
     @Override
-    public AiTextResult polishText(TextPolishCommand command) {
+    public AiTextResult polishText(TextPolishCmd command) {
         long startTime = System.currentTimeMillis();
 
         // 构建润色提示词
@@ -69,7 +69,7 @@ public class AiTextServiceImpl implements AiTextService {
     }
 
     @Override
-    public AiTextResult generateText(TextGenerateCommand command) {
+    public AiTextResult generateText(TextGenerateCmd command) {
         long startTime = System.currentTimeMillis();
 
         // 构建生成提示词
@@ -115,7 +115,7 @@ public class AiTextServiceImpl implements AiTextService {
     /**
      * 构建润色提示词
      */
-    private String buildPolishPrompt(TextPolishCommand command) {
+    private String buildPolishPrompt(TextPolishCmd command) {
         StringBuilder prompt = new StringBuilder();
 
         prompt.append("请对以下文本进行润色优化。\n\n");
@@ -141,7 +141,7 @@ public class AiTextServiceImpl implements AiTextService {
     /**
      * 构建生成提示词
      */
-    private String buildGeneratePrompt(TextGenerateCommand command) {
+    private String buildGeneratePrompt(TextGenerateCmd command) {
         StringBuilder prompt = new StringBuilder();
 
         prompt.append(command.getPrompt());

@@ -6,7 +6,7 @@ import lombok.Getter;
  * 文本润色指令（领域参数对象）
  */
 @Getter
-public class TextPolishCommand {
+public class TextPolishCmd {
 
     /** 待润色的原始文本 */
     private final String originalText;
@@ -20,14 +20,14 @@ public class TextPolishCommand {
     /** 最大长度限制 */
     private final Integer maxLength;
 
-    private TextPolishCommand(String originalText, String style, String targetLanguage, Integer maxLength) {
+    private TextPolishCmd(String originalText, String style, String targetLanguage, Integer maxLength) {
         this.originalText = originalText;
         this.style = style;
         this.targetLanguage = targetLanguage;
         this.maxLength = maxLength;
     }
 
-    public static TextPolishCommand create(String originalText, String style, String targetLanguage, Integer maxLength) {
-        return new TextPolishCommand(originalText, style, targetLanguage, maxLength);
+    public static TextPolishCmd create(String originalText, String style, String targetLanguage, Integer maxLength) {
+        return new TextPolishCmd(originalText, style, targetLanguage, maxLength);
     }
 }

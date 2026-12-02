@@ -2,8 +2,8 @@ package com.youyu.ai.application.service;
 
 import com.youyu.ai.api.dto.*;
 import com.youyu.ai.domain.model.AiTextResult;
-import com.youyu.ai.domain.command.TextGenerateCommand;
-import com.youyu.ai.domain.command.TextPolishCommand;
+import com.youyu.ai.domain.command.TextGenerateCmd;
+import com.youyu.ai.domain.command.TextPolishCmd;
 import com.youyu.ai.domain.service.AiTextService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -25,7 +25,7 @@ public class AiApplicationService {
         log.debug("执行文本润色: originalText length={}",
             request.getOriginalText() != null ? request.getOriginalText().length() : 0);
 
-        TextPolishCommand command = TextPolishCommand.create(
+        TextPolishCmd command = TextPolishCmd.create(
             request.getOriginalText(), request.getStyle(),
             request.getTargetLanguage(), request.getMaxLength());
         AiTextResult result = aiTextService.polishText(command);
@@ -42,7 +42,7 @@ public class AiApplicationService {
         log.debug("执行文本生成: prompt length={}",
             request.getPrompt() != null ? request.getPrompt().length() : 0);
 
-        TextGenerateCommand command = TextGenerateCommand.create(
+        TextGenerateCmd command = TextGenerateCmd.create(
             request.getPrompt(), request.getTopic(),
             request.getLength(), request.getTemperature(), request.getMaxTokens());
         AiTextResult result = aiTextService.generateText(command);
