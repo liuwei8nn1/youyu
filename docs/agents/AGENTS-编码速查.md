@@ -92,6 +92,9 @@ List<String> fileIds = records.stream().map(...).filter(...).distinct().toList()
 // 结果转换用 page.transform(r -> ...)，禁止手动 set total/pageNum/pageSize
 ```
 
+后端 `Page` 的 JSON 字段是 **`list`**（`records` 被 `@JsonIgnore`）；前端 `PageResponse` 只读 `list`，
+不要写 `records`。踩坑记录见 `docs/最佳实践/最佳实践与常见问题.md`「分页接口有数据但表格 No Data」。
+
 详见 `docs/框架组件/ProxyRequest统一请求封装.md`
 
 ### 5. MyBatis-Plus 查询：SmartQueryWrapper + DO 常量
@@ -161,6 +164,7 @@ IDE 一键跳到实现。放在 `interfaces/controller/internal/`，类名 `XxxI
 | DDD 完整分层规范 | `docs/架构/DDD分层.md` |
 | 开发规范 | `docs/规范/开发规范.md` |
 | 代码审查（口径 / 分级 / 证据 / 清单） | `docs/规范/代码审查.md` |
+| Git 提交（type/scope / 粒度 / 提交前检查） | `docs/规范/Git提交规范.md` |
 | 测试（写不写、怎么跑、不启动服务） | `docs/规范/测试规范.md` |
 | 建表 / 改表 | `docs/规范/数据库设计规范.md` |
 | 配置项 / 热更 | `docs/规范/配置规范.md` |
