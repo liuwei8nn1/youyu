@@ -17,6 +17,7 @@
 CREATE TABLE IF NOT EXISTS `yy_mq_message_compensation` (
     `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
     `message_id` VARCHAR(100) NOT NULL COMMENT '消息ID（业务唯一标识）',
+    `service_name` VARCHAR(64) NOT NULL DEFAULT '' COMMENT '生产者服务名(spring.application.name)，多服务共用一张表时用于隔离',
     `topic` VARCHAR(100) NOT NULL COMMENT 'MQ Topic（纯 topic，不要拼 tag）',
     `tag` VARCHAR(50) DEFAULT NULL COMMENT 'MQ Tag（消息子分类，RocketMQ 原生支持，其他底层走 headers）',
     `message_key` VARCHAR(100) DEFAULT NULL COMMENT 'MQ Key（业务唯一标识 / 分区键 / 局部有序）',
@@ -33,7 +34,8 @@ CREATE TABLE IF NOT EXISTS `yy_mq_message_compensation` (
     KEY `idx_status_next_retry_time` (`status`, `next_retry_time`),
     KEY `idx_status_update_time` (`status`, `update_time`),
     KEY `idx_message_id` (`message_id`),
-    KEY `idx_status_create_time` (`status`, `create_time`)
+    KEY `idx_status_create_time` (`status`, `create_time`),
+    KEY `idx_service_status_create` (`service_name`, `status`, `create_time`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='MQ消息补偿表';
 
 -- 迁移旧表（如果之前建过旧版）：
@@ -41,6 +43,12 @@ CREATE TABLE IF NOT EXISTS `yy_mq_message_compensation` (
 --   CHANGE COLUMN `topic` `topic` VARCHAR(100) NOT NULL COMMENT 'MQ Topic（纯 topic，不要拼 tag）',
 --   CHANGE COLUMN `delay_level` `delay_millis` BIGINT NOT NULL DEFAULT 0 COMMENT '原始延时毫秒数',
 --   ADD COLUMN `message_key` VARCHAR(100) DEFAULT NULL COMMENT 'MQ Key（业务唯一标识 / 分区键 / 局部有序）' AFTER `tag`;
+--
+-- 新增服务名（多服务共用一个库/表时必须执行，否则运维页面区分不出记录属于哪个服务）：
+-- ALTER TABLE yy_mq_message_compensation
+--   ADD COLUMN `service_name` VARCHAR(64) NOT NULL DEFAULT '' COMMENT '生产者服务名(spring.application.name)' AFTER `message_id`;
+-- ALTER TABLE yy_mq_message_compensation
+--   ADD KEY `idx_service_status_create` (`service_name`, `status`, `create_time`);
 
 -- --------------------------------------------
 -- 【可选】防止同一条业务消息重复落补偿记录

@@ -43,6 +43,19 @@ public interface YouYuMqTemplate {
     /** 完整参数发送 */
     void send(SendRequest request);
 
+    /**
+     * 发送失败时<b>直接抛异常且不写补偿表</b>，供补偿任务重发使用。
+     * <p>
+     * 为什么补偿重发不能用 {@link #send(SendRequest)}：普通发送失败会自动落一条新的补偿记录并正常返回，
+     * 补偿任务会误以为重发成功、把原记录标记为成功，同时不断产生新记录。
+     * <p>
+     * 默认实现退回 {@link #send(SendRequest)} 以兼容自定义实现；自定义实现的 send 若会吞异常，
+     * 必须覆写本方法才能真正让补偿任务感知失败。
+     */
+    default void sendWithoutCompensation(SendRequest request) {
+        send(request);
+    }
+
     /** 异步发送（CompletableFuture，异常不吞） */
     CompletableFuture<Void> sendAsync(SendRequest request);
 }

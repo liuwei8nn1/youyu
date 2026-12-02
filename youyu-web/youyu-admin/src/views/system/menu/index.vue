@@ -35,6 +35,9 @@
         <el-table-column label="目标用户" width="100">
           <template #default="{ row }">{{ userTypeLabel(row.targetUserType) }}</template>
         </el-table-column>
+        <el-table-column label="归属" width="100">
+          <template #default="{ row }">{{ scopeLabel(row.scope) }}</template>
+        </el-table-column>
         <el-table-column prop="sortOrder" label="排序" width="80" />
         <el-table-column label="可见" width="80">
           <template #default="{ row }">
@@ -123,6 +126,20 @@
             </el-form-item>
           </el-col>
           <el-col :span="12">
+            <el-form-item label="归属" prop="scope">
+              <el-select v-model="form.scope" placeholder="请选择" style="width: 100%">
+                <el-option
+                  v-for="item in menuScopeOptions"
+                  :key="item.value"
+                  :label="item.label"
+                  :value="Number(item.value)"
+                />
+              </el-select>
+            </el-form-item>
+          </el-col>
+        </el-row>
+        <el-row :gutter="16">
+          <el-col :span="12">
             <el-form-item label="排序" prop="sortOrder">
               <el-input-number v-model="form.sortOrder" :min="0" :max="999" style="width: 100%" />
             </el-form-item>
@@ -172,6 +189,13 @@ const { options: menuTypeOptions } = useEnumOptions('menuType')
 const { options: userTypeOptions } = useEnumOptions('userType')
 const { options: statusOptions } = useEnumOptions('enableStatus')
 
+/** 菜单归属：与 RoleScope 取值一致，但标签按菜单语境展示 */
+const menuScopeOptions = [
+  { label: '平台', value: 1 },
+  { label: '商户', value: 2 },
+  { label: '通用', value: 3 }
+]
+
 const allMenus = ref<MenuItem[]>([])
 const loading = ref(false)
 
@@ -186,6 +210,8 @@ const parentOptions = computed<MenuItem[]>(() => [
 const typeLabel = (type?: number) => menuTypeOptions.value.find((item) => Number(item.value) === type)?.label || '-'
 const userTypeLabel = (userType?: number) =>
   userTypeOptions.value.find((item) => Number(item.value) === userType)?.label || '-'
+const scopeLabel = (scope?: number) =>
+  menuScopeOptions.find((item) => item.value === scope)?.label || '-'
 const typeTagType = (type?: number) => (type === 1 ? 'warning' : type === 2 ? 'success' : 'info')
 
 const loadMenus = async () => {
@@ -216,6 +242,7 @@ const createEmptyForm = () => ({
   permissionCode: '',
   icon: '',
   targetUserType: 2,
+  scope: 3,
   visible: 1,
   status: 1,
   sortOrder: 0,
@@ -241,8 +268,9 @@ const handleAdd = (parent?: MenuItem) => {
   resetForm()
   if (parent) {
     form.parentId = parent.id
-    // 父节点下新增时沿用父节点的目标用户，避免菜单树上下不一致
+    // 父节点下新增时沿用父节点的目标用户与归属，避免菜单树上下不一致
     form.targetUserType = parent.targetUserType
+    form.scope = parent.scope ?? 3
   }
   dialogVisible.value = true
 }
@@ -260,6 +288,7 @@ const handleEdit = (row: MenuItem) => {
     permissionCode: row.permissionCode || '',
     icon: row.icon || '',
     targetUserType: row.targetUserType,
+    scope: row.scope ?? 3,
     visible: row.visible,
     status: row.status,
     sortOrder: row.sortOrder ?? 0,
@@ -282,6 +311,7 @@ const handleSubmit = async () => {
         icon: form.icon,
         permissionCode: form.permissionCode,
         targetUserType: form.targetUserType,
+        scope: form.scope,
         visible: form.visible,
         status: form.status,
         sortOrder: form.sortOrder,
@@ -298,6 +328,7 @@ const handleSubmit = async () => {
         permissionCode: form.permissionCode,
         type: form.type,
         targetUserType: form.targetUserType,
+        scope: form.scope,
         visible: form.visible,
         sortOrder: form.sortOrder,
         redirect: form.redirect

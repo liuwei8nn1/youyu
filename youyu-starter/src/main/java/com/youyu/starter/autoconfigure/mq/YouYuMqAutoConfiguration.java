@@ -17,6 +17,7 @@ import org.springframework.boot.autoconfigure.condition.*;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 import org.springframework.data.redis.core.StringRedisTemplate;
 
 import java.util.HashMap;
@@ -138,8 +139,11 @@ public class YouYuMqAutoConfiguration {
     public DefaultYouYuMqTemplate defaultYouYuMqTemplate(MqProducerAdapter adapter,
                                                           MessageConverter converter,
                                                           ObjectProvider<DelayMessageDispatcher> delayDispatcherProvider,
-                                                          ObjectProvider<com.youyu.framework.mq.compensation.domain.repository.MessageCompensationRepository> compensationRepoProvider) {
-        return new DefaultYouYuMqTemplate(adapter, converter, delayDispatcherProvider, compensationRepoProvider);
+                                                          ObjectProvider<com.youyu.framework.mq.compensation.domain.repository.MessageCompensationRepository> compensationRepoProvider,
+                                                          Environment environment) {
+        return new DefaultYouYuMqTemplate(adapter, converter, delayDispatcherProvider, compensationRepoProvider,
+                environment.getProperty("spring.application.name", "unknown"),
+                environment.getProperty("mq.compensation.max-retry-count", Integer.class, 3));
     }
 
     // ==================== 消费者扫描器 ====================

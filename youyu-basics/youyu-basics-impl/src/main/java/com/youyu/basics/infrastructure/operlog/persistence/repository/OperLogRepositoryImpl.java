@@ -31,15 +31,25 @@ public class OperLogRepositoryImpl
 
     @Override
     public Page<OperLog> pageQuery(Page<?> page, OperLogQuery query) {
-        Page<OperLogDO> doPage = this.selectPage(page, new SmartQueryWrapper<OperLogDO>()
+        Page<OperLogDO> doPage = this.selectPage(page, conditions(query)
+                .orderByDesc(OperLogDO.OPER_TIME)
+                .orderByDesc(OperLogDO.ID));
+        return doPage.transform(OperLogDOConverter.INSTANCE::toModel);
+    }
+
+    @Override
+    public long count(OperLogQuery query) {
+        Long total = super.count(conditions(query));
+        return total == null ? 0L : total;
+    }
+
+    private SmartQueryWrapper<OperLogDO> conditions(OperLogQuery query) {
+        return new SmartQueryWrapper<OperLogDO>()
                 .eq(OperLogDO.MODULE, query.getModule())
                 .eq(OperLogDO.OPERATOR_ID, query.getOperatorId())
                 .eq(OperLogDO.OPERATOR_TYPE, query.getOperatorType())
                 .eq(OperLogDO.STATUS, query.getStatus())
                 .eq(OperLogDO.IP, query.getIp())
-                .between(OperLogDO.OPER_TIME, query.getStartTime(), query.getEndTime())
-                .orderByDesc(OperLogDO.OPER_TIME)
-                .orderByDesc(OperLogDO.ID));
-        return doPage.transform(OperLogDOConverter.INSTANCE::toModel);
+                .between(OperLogDO.OPER_TIME, query.getStartTime(), query.getEndTime());
     }
 }

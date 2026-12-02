@@ -49,15 +49,23 @@ public class DefaultYouYuMqTemplate implements YouYuMqTemplate {
     private final MessageConverter converter;
     private final ObjectProvider<DelayMessageDispatcher> delayDispatcherProvider;
     private final ObjectProvider<MessageCompensationRepository> compensationRepoProvider;
+    /** 生产者服务名，落补偿记录时用于区分多服务共用一张表的情况 */
+    private final String serviceName;
+    /** 落补偿记录时的最大重试次数（来自 mq.compensation.max-retry-count） */
+    private final int maxCompensationRetryCount;
 
     public DefaultYouYuMqTemplate(MqProducerAdapter adapter,
                                    MessageConverter converter,
                                    ObjectProvider<DelayMessageDispatcher> delayDispatcherProvider,
-                                   ObjectProvider<MessageCompensationRepository> compensationRepoProvider) {
+                                   ObjectProvider<MessageCompensationRepository> compensationRepoProvider,
+                                   String serviceName,
+                                   int maxCompensationRetryCount) {
         this.adapter = adapter;
         this.converter = converter;
         this.delayDispatcherProvider = delayDispatcherProvider;
         this.compensationRepoProvider = compensationRepoProvider;
+        this.serviceName = serviceName;
+        this.maxCompensationRetryCount = maxCompensationRetryCount;
     }
 
     // ==================== 便捷方法 ====================
@@ -91,6 +99,15 @@ public class DefaultYouYuMqTemplate implements YouYuMqTemplate {
 
     @Override
     public void send(SendRequest request) {
+        doSend(request, true);
+    }
+
+    @Override
+    public void sendWithoutCompensation(SendRequest request) {
+        doSend(request, false);
+    }
+
+    private void doSend(SendRequest request, boolean compensateOnFailure) {
         Map<String, String> headers = MqTraceSupport.injectTraceId(request.headers());
         // tag / key 也塞进 headers —— 非 RocketMQ 底层（Kafka、Redis Stream）靠这里做应用层路由
         Map<String, String> enrichedHeaders = new HashMap<>(headers);
@@ -112,8 +129,19 @@ public class DefaultYouYuMqTemplate implements YouYuMqTemplate {
                 details.put("payload", payloadJson);
                 details.put("__message_id__", messageId);
                 details.putAll(enrichedHeaders); // headers 里已经包含 tag / key / TraceId
-                dispatcher.dispatch(adapter.backend(), request.topic(), details, request.delayMillis());
-                return;
+                try {
+                    dispatcher.dispatch(adapter.backend(), request.topic(), details, request.delayMillis());
+                    return;
+                } catch (Exception e) {
+                    // Redis 不可用等也要走补偿，否则延时消息会直接丢
+                    if (!compensateOnFailure) {
+                        throw new MqSendException("MQ补偿重发失败（延时）：topic=" + request.topic(), e);
+                    }
+                    handleSendFailure(new YouYuMqMessage.StringPayload(
+                            messageId, request.topic(), enrichedHeaders, payloadJson),
+                            request.tag(), request.key(), request.delayMillis(), e);
+                    return;
+                }
             }
             // 降级：没有 DelayMessageDispatcher（LogOnly 模式）→ 立即发送 + 打 WARN
             log.warn("DelayMessageDispatcher 未装配（可能是 LogOnly 模式），延时 {}ms 被忽略，立即发送",
@@ -125,6 +153,10 @@ public class DefaultYouYuMqTemplate implements YouYuMqTemplate {
         try {
             adapter.doSend(message, request.tag(), request.key());
         } catch (Exception e) {
+            if (!compensateOnFailure) {
+                // 补偿重发：失败必须抛出，让补偿任务按重试/退避推进原记录，而不是再落一条新记录
+                throw new MqSendException("MQ补偿重发失败：topic=" + request.topic(), e);
+            }
             handleSendFailure(message, request.tag(), request.key(), request.delayMillis(), e);
         }
     }
@@ -150,10 +182,12 @@ public class DefaultYouYuMqTemplate implements YouYuMqTemplate {
             try {
                 String body = message instanceof YouYuMqMessage.StringPayload sp ? sp.payload() : "";
                 MessageCompensationRecord record = MessageCompensationRecord.create(
-                        message.messageId(), message.topic(), tag, key, body, 3, delayMillis);
+                        message.messageId(), message.topic(), tag, key, body,
+                        maxCompensationRetryCount, delayMillis);
+                record.setServiceName(serviceName);
                 repo.save(record);
-                log.warn("MQ发送失败，已落补偿表：topic={}, tag={}, key={}, msgId={}, delayMillis={}",
-                        message.topic(), tag, key, message.messageId(), delayMillis);
+                log.warn("MQ发送失败，已落补偿表：service={}, topic={}, tag={}, key={}, msgId={}, delayMillis={}",
+                        serviceName, message.topic(), tag, key, message.messageId(), delayMillis);
                 return;
             } catch (Exception re) {
                 log.error("补偿表写入也失败", re);

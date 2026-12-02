@@ -64,6 +64,9 @@ public class UserInfo implements Serializable {
      * <p>
      * 该标记写进 Token 后由网关拦截：为 true 时只放行「改密码 / 登出 / 刷新」三个入口，
      * 其余接口一律 403，避免初始密码在改密前被用来做别的操作。
+     * <p>
+     * <b>仅员工（{@link UserType#STAFF}）硬拦截</b>：顾客密码由本人设置，
+     * 硬拦会阻断 C 端浏览/下单；顾客侧如需约束由具体业务接口做软提示。
      */
     public static final String JWT_MUST_CHANGE_PASSWORD = "mustChangePwd";
     /** 平台商户ID（平台自身是 0 号特殊商户） */

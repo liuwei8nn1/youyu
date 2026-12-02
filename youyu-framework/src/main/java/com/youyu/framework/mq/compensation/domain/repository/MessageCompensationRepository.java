@@ -67,6 +67,18 @@ public interface MessageCompensationRepository {
     }
 
     /**
+     * 按服务名查询需要重试的补偿记录（多服务共用一张表时必须使用）。
+     * <p>
+     * 默认实现忽略 serviceName、委派给 {@link #findPendingCompensations(int, Duration)}，
+     * 以便业务自定义 Repository 无需修改即可编译；但共用一张表时，
+     * <b>必须覆写本方法</b>，否则每个服务的补偿任务都会捞到其他服务的消息。
+     */
+    default List<MessageCompensationRecord> findPendingCompensations(String serviceName, int limit,
+                                                                     Duration processingTimeout) {
+        return findPendingCompensations(limit, processingTimeout);
+    }
+
+    /**
      * 根据消息ID查询补偿记录
      *
      * @param messageId 消息ID

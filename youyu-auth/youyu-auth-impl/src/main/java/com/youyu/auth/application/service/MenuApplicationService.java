@@ -14,6 +14,7 @@ import com.youyu.basics.api.operlog.dto.OperLogMessage;
 import com.youyu.basics.sdk.operlog.OperLogParams;
 import com.youyu.basics.sdk.operlog.OperLogPublisher;
 import com.youyu.common.util.CollectionUtil;
+import com.youyu.common.enums.RoleScope;
 import com.youyu.framework.cache.sync.core.CacheSyncPublisher;
 import com.youyu.common.context.UserType;
 import jakarta.annotation.Resource;
@@ -65,7 +66,7 @@ public class MenuApplicationService {
     @Transactional
     public Long createMenu(Long parentId, String name, String path, String component,
                            String icon, String permissionCode, Integer type, Integer targetUserType,
-                           Integer visible, Integer sortOrder, String redirect) {
+                           Integer scope, Integer visible, Integer sortOrder, String redirect) {
         Menu menu = new Menu();
         menu.setParentId(parentId != null ? parentId : 0L);
         menu.setName(name);
@@ -75,6 +76,7 @@ public class MenuApplicationService {
         menu.setPermissionCode(permissionCode);
         menu.setType(type != null ? type : MenuType.MENU.getValue());
         menu.setTargetUserType(targetUserType != null ? targetUserType : UserType.CUSTOMER.getValue());
+        menu.setScope(scope != null ? scope : RoleScope.COMMON.getValue());
         menu.setVisible(visible != null ? visible : 1);
         menu.setStatus(1);
         menu.setSortOrder(sortOrder != null ? sortOrder : 0);
@@ -93,7 +95,7 @@ public class MenuApplicationService {
 
     @Transactional
     public void updateMenu(Long menuId, String name, String path, String component,
-                          String icon, String permissionCode, Integer targetUserType,
+                          String icon, String permissionCode, Integer targetUserType, Integer scope,
                           Integer visible, Integer status, Integer sortOrder, String redirect) {
         Menu menu = menuRepository.findById(menuId)
                 .orElseThrow(() -> new IllegalArgumentException("菜单不存在: " + menuId));
@@ -105,6 +107,9 @@ public class MenuApplicationService {
         menu.setPermissionCode(permissionCode);
         if (targetUserType != null) {
             menu.setTargetUserType(targetUserType);
+        }
+        if (scope != null) {
+            menu.setScope(scope);
         }
         if (visible != null) {
             menu.setVisible(visible);

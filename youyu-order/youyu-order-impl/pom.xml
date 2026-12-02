@@ -19,6 +19,11 @@ xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/x
 		<groupId>com.youyu</groupId>
 		<artifactId>youyu-auth-sdk</artifactId>
 	</dependency>
+	<!-- Basics SDK（操作日志发布器 OperLogPublisher） -->
+	<dependency>
+		<groupId>com.youyu</groupId>
+		<artifactId>youyu-basics-sdk</artifactId>
+	</dependency>
 	<!-- Order Service API -->
 	<dependency>
 		<groupId>com.youyu</groupId>

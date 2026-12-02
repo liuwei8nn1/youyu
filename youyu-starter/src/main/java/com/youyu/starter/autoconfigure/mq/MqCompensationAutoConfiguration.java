@@ -1,8 +1,10 @@
 package com.youyu.starter.autoconfigure.mq;
 
 import com.youyu.framework.cache.lock.DistributedLock;
+import com.youyu.framework.mq.compensation.admin.MqCompensationAdminService;
 import com.youyu.framework.mq.compensation.application.service.MessageCompensationService;
 import com.youyu.framework.mq.compensation.config.MqCompensationProperties;
+import com.youyu.framework.mq.compensation.domain.repository.MessageCompensationAdminRepository;
 import com.youyu.framework.mq.compensation.domain.repository.MessageCompensationRepository;
 import com.youyu.framework.mq.compensation.infrastructure.persistence.repository.JdbcMessageCompensationRepository;
 import com.youyu.framework.mq.compensation.infrastructure.task.MqCompensationTask;
@@ -75,6 +77,26 @@ public class MqCompensationAutoConfiguration {
     }
 
     /**
+     * 补偿运维服务（按 {@code spring.application.name} 隔离）。
+     * <p>
+     * 只有仓储同时实现运维扩展接口时才装配；业务服务写 Controller 直接注入本 Bean 即可，
+     * 不需要自己拼 serviceName，也不会误查到别的服务。
+     */
+    @Bean
+    @ConditionalOnMissingBean(MqCompensationAdminService.class)
+    public MqCompensationAdminService mqCompensationAdminService(
+            ObjectProvider<MessageCompensationAdminRepository> adminRepositoryProvider,
+            Environment environment) {
+        MessageCompensationAdminRepository adminRepository = adminRepositoryProvider.getIfAvailable();
+        if (adminRepository == null) {
+            log.debug("未找到 MessageCompensationAdminRepository，MQ 补偿运维服务不装配");
+            return null;
+        }
+        return new MqCompensationAdminService(adminRepository,
+                environment.getProperty("spring.application.name", "unknown"));
+    }
+
+    /**
      * 自动配置补偿服务
      * <p>
      * 注意：需要 RocketMQTemplate 存在时才创建
@@ -85,8 +107,10 @@ public class MqCompensationAutoConfiguration {
     public MessageCompensationService messageCompensationService(
             MessageCompensationRepository repository,
             YouYuMqTemplate youYuMqTemplate,
-            MqCompensationProperties properties) {
-        return new MessageCompensationService(repository, youYuMqTemplate, properties);
+            MqCompensationProperties properties,
+            Environment environment) {
+        return new MessageCompensationService(repository, youYuMqTemplate, properties,
+                environment.getProperty("spring.application.name", "unknown"));
     }
 
     /**

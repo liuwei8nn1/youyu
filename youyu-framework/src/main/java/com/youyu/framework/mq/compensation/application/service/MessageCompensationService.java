@@ -6,7 +6,6 @@ import com.youyu.framework.mq.compensation.domain.model.MessageCompensationRecor
 import com.youyu.framework.mq.compensation.domain.repository.MessageCompensationRepository;
 import com.youyu.framework.mq.core.SendRequest;
 import com.youyu.framework.mq.core.YouYuMqTemplate;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 import java.time.Duration;
@@ -28,12 +27,34 @@ import java.util.List;
  * 框架不内置 HTTP 入口，需要管理页面时由业务自己写 Controller 包一层。
  */
 @Slf4j
-@RequiredArgsConstructor
 public class MessageCompensationService {
 
     private final MessageCompensationRepository compensationRepository;
     private final YouYuMqTemplate youYuMqTemplate;
     private final MqCompensationProperties properties;
+    /**
+     * 当前服务名（spring.application.name）。
+     * <p>
+     * 多服务共用一张补偿表时，扫描必须带上它，否则会把其他服务的消息也捞过来重发。
+     * 为 null 表示不隔离（仅用于单服务独占表或单元测试）。
+     */
+    private final String serviceName;
+
+    public MessageCompensationService(MessageCompensationRepository compensationRepository,
+                                      YouYuMqTemplate youYuMqTemplate,
+                                      MqCompensationProperties properties) {
+        this(compensationRepository, youYuMqTemplate, properties, null);
+    }
+
+    public MessageCompensationService(MessageCompensationRepository compensationRepository,
+                                      YouYuMqTemplate youYuMqTemplate,
+                                      MqCompensationProperties properties,
+                                      String serviceName) {
+        this.compensationRepository = compensationRepository;
+        this.youYuMqTemplate = youYuMqTemplate;
+        this.properties = properties;
+        this.serviceName = serviceName;
+    }
 
     /**
      * 一轮补偿的执行结果
@@ -80,7 +101,7 @@ public class MessageCompensationService {
 
         Duration processingTimeout = Duration.ofSeconds(properties.getProcessingTimeoutSeconds());
         List<MessageCompensationRecord> compensations =
-            compensationRepository.findPendingCompensations(properties.getBatchSize(), processingTimeout);
+            compensationRepository.findPendingCompensations(serviceName, properties.getBatchSize(), processingTimeout);
 
         if (CollectionUtil.isEmpty(compensations)) {
             log.debug("没有需要补偿的消息");
@@ -115,7 +136,9 @@ public class MessageCompensationService {
                         record.getMessageKey(),
                         record.getMessageBody(),
                         delayMillis);
-                youYuMqTemplate.send(request);
+                // 不能调普通 send：它会吞掉失败并再落一条新补偿记录，
+                // 导致原记录被误标成功、新记录不断堆积
+                youYuMqTemplate.sendWithoutCompensation(request);
 
                 // 标记为成功
                 record.markAsSuccess();

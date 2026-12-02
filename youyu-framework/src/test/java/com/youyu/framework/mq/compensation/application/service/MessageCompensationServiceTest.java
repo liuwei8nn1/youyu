@@ -79,11 +79,12 @@ class MessageCompensationServiceTest {
     }
 
     private void stubScan(List<MessageCompensationRecord> records) {
-        when(repository.findPendingCompensations(anyInt(), any(Duration.class))).thenReturn(records);
+        when(repository.findPendingCompensations(org.mockito.ArgumentMatchers.isNull(),
+                anyInt(), any(Duration.class))).thenReturn(records);
     }
 
     private void stubSendFailure(String reason) {
-        doThrow(new RuntimeException(reason)).when(mqTemplate).send(any(SendRequest.class));
+        doThrow(new RuntimeException(reason)).when(mqTemplate).sendWithoutCompensation(any(SendRequest.class));
     }
 
     // ==================== 空扫描 ====================
@@ -97,7 +98,7 @@ class MessageCompensationServiceTest {
 
         assertEquals(0, result.scanned());
         assertEquals(0, result.success());
-        verify(mqTemplate, never()).send(any(SendRequest.class));
+        verify(mqTemplate, never()).sendWithoutCompensation(any(SendRequest.class));
     }
 
     /** 场景：扫描时必须把"处理中"超时时间传给仓储，否则崩溃回收逻辑形同虚设 */
@@ -107,7 +108,20 @@ class MessageCompensationServiceTest {
 
         service.execute();
 
-        verify(repository).findPendingCompensations(100, Duration.ofSeconds(300));
+        verify(repository).findPendingCompensations(null, 100, Duration.ofSeconds(300));
+    }
+
+    /** 场景：装配了服务名时，扫描必须按服务隔离，避免共用一张表时捞到别的服务 */
+    @Test
+    void execute_withServiceName_shouldScanOnlyOwnRecords() {
+        MessageCompensationService scoped = new MessageCompensationService(
+                repository, mqTemplate, properties, "order-service");
+        when(repository.findPendingCompensations("order-service", 100, Duration.ofSeconds(300)))
+                .thenReturn(List.of());
+
+        scoped.execute();
+
+        verify(repository).findPendingCompensations("order-service", 100, Duration.ofSeconds(300));
     }
 
     // ==================== 重发成功 ====================
@@ -125,7 +139,7 @@ class MessageCompensationServiceTest {
         assertEquals(0, result.retryScheduled());
 
         // ✅ 验证 SendRequest 构造：topic/tag/key/delay 独立传递
-        verify(mqTemplate).send(org.mockito.ArgumentMatchers.argThat(req ->
+        verify(mqTemplate).sendWithoutCompensation(org.mockito.ArgumentMatchers.argThat(req ->
                 "order-topic".equals(req.topic())
                         && "timeout".equals(req.tag())
                         && "order-123".equals(req.key())
@@ -144,7 +158,7 @@ class MessageCompensationServiceTest {
 
         MessageCompensationService.CompensationResult result = service.execute();
 
-        verify(mqTemplate, never()).send(any(SendRequest.class));
+        verify(mqTemplate, never()).sendWithoutCompensation(any(SendRequest.class));
         verify(repository, never()).update(any());
         assertEquals(0, result.success());
         assertEquals(0, result.retryScheduled());
@@ -222,7 +236,7 @@ class MessageCompensationServiceTest {
 
         assertEquals(2, result.scanned());
         assertEquals(1, result.success(), "第二条应补偿成功");
-        verify(mqTemplate, times(1)).send(any(SendRequest.class));
+        verify(mqTemplate, times(1)).sendWithoutCompensation(any(SendRequest.class));
     }
 
     // ==================== 领域模型状态方法 ====================
@@ -252,7 +266,7 @@ class MessageCompensationServiceTest {
 
         service.execute();
 
-        verify(mqTemplate).send(org.mockito.ArgumentMatchers.argThat(req ->
+        verify(mqTemplate).sendWithoutCompensation(org.mockito.ArgumentMatchers.argThat(req ->
                 req.delayMillis() == 0L
         ));
         assertEquals(MessageCompensationRecord.STATUS_SUCCESS, record.getStatus());

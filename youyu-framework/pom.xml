@@ -16,6 +16,16 @@
 			<groupId>com.youyu</groupId>
 			<artifactId>youyu-common</artifactId>
 		</dependency>
+		<!--
+			@Permission 注解（仅编译期需要）。用 provided 不传递，
+			避免把 auth-api 的 openfeign / jjwt 依赖传染给每个引用 framework 的模块；
+			运行时由使用 AbstractMqCompensationController 的服务经 auth-sdk 提供。
+		-->
+		<dependency>
+			<groupId>com.youyu</groupId>
+			<artifactId>youyu-auth-api</artifactId>
+			<scope>provided</scope>
+		</dependency>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-web</artifactId>

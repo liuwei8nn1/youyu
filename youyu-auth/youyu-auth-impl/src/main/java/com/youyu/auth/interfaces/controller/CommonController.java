@@ -7,6 +7,7 @@ import java.util.Map;
 import com.youyu.auth.api.model.MenuType;
 import com.youyu.auth.api.model.Permission;
 import com.youyu.common.enums.EnableStatus;
+import com.youyu.common.enums.MqCompensationService;
 import com.youyu.common.enums.RoleScope;
 import com.youyu.common.enums.TerminalCategory;
 import com.youyu.common.enums.TerminalType;
@@ -51,6 +52,7 @@ public class CommonController {
             builder.register(locale, "roleScope", RoleScope.CACHE);
             builder.register(locale, "terminalCategory", TerminalCategory.CACHE);
             builder.register(locale, "terminalType", TerminalType.CACHE);
+            builder.register(locale, "mqCompensationService", MqCompensationService.CACHE);
         }
         return builder.build();
     }

@@ -5,6 +5,7 @@ import com.youyu.common.util.StringUtil;
 import com.youyu.common.constant.BaseI18nKey;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.context.UserInfo;
+import com.youyu.common.context.UserType;
 import com.youyu.common.model.Result;
 import tools.jackson.core.JacksonException;
 import com.youyu.common.util.JacksonJsonUtil;
@@ -96,9 +97,13 @@ public class PermissionFilter extends AbstractGatewayFilterFactory<PermissionFil
 
 			UserInfo userInfo = (UserInfo) userInfoObj;
 
-			// 「必须先改密」的账号：除改密与登出等极少数入口外一律拦下。
+			// 「必须先改密」只对员工硬拦截：初始密码由管理员设定（等同已泄露），
+			// 改密前不能放开任何业务接口。顾客密码由本人设置，硬拦会连商品浏览/下单一起
+			// 403，C 端如需约束由具体业务做软提示，不在网关一刀切。
 			// 判定依据是 Token 里的 claim，所以改密后需要重新登录换取新 Token（前端会引导）。
-			if (userInfo.mustChangePassword() && !isPasswordChangeAllowed(exchange)) {
+			boolean staffMustChangePassword = userInfo.mustChangePassword()
+					&& UserType.STAFF.getValue().equals(userInfo.getUserType());
+			if (staffMustChangePassword && !isPasswordChangeAllowed(exchange)) {
 				return writeMustChangePasswordResponse(exchange);
 			}
 

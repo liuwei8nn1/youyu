@@ -3,11 +3,13 @@ package com.youyu.basics.application.operlog.service;
 import com.youyu.basics.api.operlog.dto.OperLogMessage;
 import com.youyu.basics.application.operlog.converter.OperLogMessageConverter;
 import com.youyu.basics.application.operlog.dto.OperLogPageQuery;
+import com.youyu.basics.application.operlog.export.OperLogExportProvider;
 import com.youyu.basics.domain.operlog.model.OperLog;
 import com.youyu.basics.domain.operlog.query.OperLogQuery;
 import com.youyu.basics.domain.operlog.repository.OperLogRepository;
 import com.youyu.framework.context.MerchantContextHolder;
 import com.youyu.framework.datasource.mybatis.Page;
+import com.youyu.framework.export.provider.ExportDataProvider;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -56,6 +58,17 @@ public class OperLogApplicationService {
      * 分页查询操作日志（返回领域模型，由 interfaces 层转 VO）。
      */
     public Page<OperLog> pageQuery(Page<?> page, OperLogPageQuery request) {
+        return operLogRepository.pageQuery(page, toQuery(request));
+    }
+
+    /**
+     * 导出数据源（与分页查询共用同一套筛选条件）。
+     */
+    public ExportDataProvider<?> newExportProvider(OperLogPageQuery request) {
+        return new OperLogExportProvider(toQuery(request), operLogRepository);
+    }
+
+    private OperLogQuery toQuery(OperLogPageQuery request) {
         OperLogQuery query = new OperLogQuery();
         query.setModule(request.getModule());
         query.setOperatorId(request.getOperatorId());
@@ -64,7 +77,7 @@ public class OperLogApplicationService {
         query.setIp(request.getIp());
         query.setStartTime(request.getStartTime());
         query.setEndTime(request.getEndTime());
-        return operLogRepository.pageQuery(page, query);
+        return query;
     }
 
     /**

@@ -151,6 +151,7 @@ public class RolePermissionController {
                 request.getPermissionCode(),
                 request.getType(),
                 request.getTargetUserType(),
+                request.getScope(),
                 request.getVisible(),
                 request.getSortOrder(),
                 request.getRedirect()
@@ -169,6 +170,7 @@ public class RolePermissionController {
                 request.getIcon(),
                 request.getPermissionCode(),
                 request.getTargetUserType(),
+                request.getScope(),
                 request.getVisible(),
                 request.getStatus(),
                 request.getSortOrder(),

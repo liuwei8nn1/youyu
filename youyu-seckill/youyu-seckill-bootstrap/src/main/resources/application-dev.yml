@@ -86,6 +86,7 @@ rocketmq:
 service:
   url:
     auth-service: http://localhost:9001
+    basics-service: http://localhost:9000    # 操作日志写入（OperLogFeignClient）
 
 # 日志配置（开发环境详细日志）
 logging:

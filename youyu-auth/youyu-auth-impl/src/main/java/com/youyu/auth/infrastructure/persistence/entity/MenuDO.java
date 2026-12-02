@@ -30,6 +30,11 @@ public class MenuDO extends LogicDeleteBaseDO {
      * @see com.youyu.common.context.UserType
      */
     private Integer targetUserType;
+    /**
+     * 归属作用域: 1-平台, 2-商户, 3-通用
+     * @see com.youyu.common.enums.RoleScope
+     */
+    private Integer scope;
     private Integer visible;
     private Integer status;
     private Integer sortOrder;
@@ -44,6 +49,7 @@ public class MenuDO extends LogicDeleteBaseDO {
     public static final String PERMISSION_CODE = "permission_code";
     public static final String TYPE = "type";
     public static final String TARGET_USER_TYPE = "target_user_type";
+    public static final String SCOPE = "scope";
     public static final String VISIBLE = "visible";
     public static final String STATUS = "status";
     public static final String SORT_ORDER = "sort_order";

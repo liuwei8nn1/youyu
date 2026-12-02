@@ -25,4 +25,9 @@ public interface OperLogRepository {
      * @return 日志列表
      */
     Page<OperLog> pageQuery(Page<?> page, OperLogQuery query);
+
+    /**
+     * 统计符合条件的日志条数（导出前做上限判断，商户边界同样由仓储层强制追加）。
+     */
+    long count(OperLogQuery query);
 }

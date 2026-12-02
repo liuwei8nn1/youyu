@@ -47,6 +47,16 @@ public class Menu extends BaseDO {
      */
     private Integer targetUserType;
 
+    /**
+     * 归属作用域: 1-平台, 2-商户, 3-通用
+     * <p>
+     * 仅用于「种子数据授权」与后台展示：新菜单按作用域落库后，
+     * 商户角色可以直接按 {@code scope IN (2,3)} 授权，不必再维护 ID 区间。
+     * 运行时可见性仍由 {@code yy_sys_role_menu} 关联关系决定。
+     * @see com.youyu.common.enums.RoleScope
+     */
+    private Integer scope;
+
     /** 是否可见: 0-隐藏, 1-显示 */
     private Integer visible;
 
@@ -140,6 +150,7 @@ public class Menu extends BaseDO {
         copy.setPermissionCode(this.getPermissionCode());
         copy.setType(this.getType());
         copy.setTargetUserType(this.getTargetUserType());
+        copy.setScope(this.getScope());
         copy.setVisible(this.getVisible());
         copy.setStatus(this.getStatus());
         copy.setSortOrder(this.getSortOrder());

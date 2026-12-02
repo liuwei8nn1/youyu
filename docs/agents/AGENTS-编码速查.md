@@ -110,9 +110,9 @@ remove(Wrappers.<FileDO>lambdaQuery().eq(FileDO::getFileId, fileId));
 import com.youyu.basics.api.file.dto.*;
 ```
 
-### 8. MQ 发送：统一用 ReliableMessageProducer
+### 8. MQ 发送：统一用 YouYuMqTemplate
 
-框架层 `ReliableMessageProducer`（youyu-framework），禁止直接使用 RocketMQTemplate。
+框架层 `YouYuMqTemplate`（youyu-framework），禁止直接使用 RocketMQTemplate。
 
 详见 `docs/框架组件/MQ消息补偿.md`
 

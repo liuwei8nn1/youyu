@@ -434,7 +434,7 @@ youYuMqTemplate.send(request);
 
 之前的 Bug 是 `destination = topic + ":" + tag; send(destination, body)`——完全没传 key，topic/tag 拼了违反三概念分离。已修复。
 
-详见旧版 [MQ消息补偿.md](./MQ消息补偿.md)（状态机逻辑没过期，只是入口类名 `ReliableMessageProducer` 演进到 `YouYuMqTemplate`）。
+详见 [MQ消息补偿.md](./MQ消息补偿.md)。
 
 ---
 

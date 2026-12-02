@@ -30,6 +30,7 @@ public interface MenuConverter {
         menu.setPermissionCode(menuDO.getPermissionCode());
         menu.setType(menuDO.getType());
         menu.setTargetUserType(menuDO.getTargetUserType());
+        menu.setScope(menuDO.getScope());
         menu.setVisible(menuDO.getVisible());
         menu.setStatus(menuDO.getStatus());
         menu.setSortOrder(menuDO.getSortOrder());
@@ -56,6 +57,7 @@ public interface MenuConverter {
         menuDO.setPermissionCode(menu.getPermissionCode());
         menuDO.setType(menu.getType());
         menuDO.setTargetUserType(menu.getTargetUserType());
+        menuDO.setScope(menu.getScope());
         menuDO.setVisible(menu.getVisible());
         menuDO.setStatus(menu.getStatus());
         menuDO.setSortOrder(menu.getSortOrder());

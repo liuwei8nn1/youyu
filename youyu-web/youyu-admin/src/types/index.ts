@@ -85,6 +85,7 @@ export interface MenuItem {
   permissionCode?: string
   type: number // 1:目录 2:菜单 3:按钮
   targetUserType: number
+  scope?: number // 1:平台 2:商户 3:通用
   visible: number // 0:隐藏 1:显示
   status: number
   sortOrder: number
@@ -191,6 +192,34 @@ export interface LoginLog {
 }
 
 /**
+ * 操作日志（对齐 OperLogVO）
+ */
+export interface OperLog {
+  id: string
+  module?: string | null
+  operation?: string | null
+  method?: string | null
+  requestMethod?: string | null
+  requestUri?: string | null
+  operatorId?: string | null
+  /** 操作人类型：1-顾客 2-员工 */
+  operatorType?: number | null
+  operatorName?: string | null
+  /** 所属商户ID（平台员工为 0，顾客为空） */
+  merchantId?: string | null
+  params?: string | null
+  traceId?: string | null
+  ip?: string | null
+  /** 操作发生时间（非落库时间） */
+  operTime?: string
+  /** 1-成功 0-失败 */
+  status?: number | null
+  errorMsg?: string | null
+  costTime?: number | null
+  createTime?: string
+}
+
+/**
  * 在线用户（对齐 OnlineUserVO，一行 = 一个已登录设备）
  */
 export interface OnlineUser {
@@ -209,6 +238,39 @@ export interface OnlineUser {
   loginTime?: string
   lastActiveTime?: number | null
   online?: boolean
+}
+
+/**
+ * MQ 补偿统计（对齐 CompensationStats）
+ */
+export interface CompensationStats {
+  pending: number
+  processing: number
+  success: number
+  failed: number
+}
+
+/**
+ * MQ 补偿记录（对齐 CompensationRecordView；列表不返回 messageBody）
+ */
+export interface CompensationRecord {
+  id: number
+  serviceName?: string | null
+  messageId: string
+  topic: string
+  tag?: string | null
+  messageKey?: string | null
+  retryCount: number
+  maxRetryCount: number
+  /** 0-待处理 1-处理中 2-成功 3-失败(需人工介入) */
+  status: number
+  delayMillis?: number | null
+  errorMessage?: string | null
+  nextRetryTime?: string | null
+  createTime?: string | null
+  updateTime?: string | null
+  /** 仅详情接口返回 */
+  messageBody?: string | null
 }
 
 /**

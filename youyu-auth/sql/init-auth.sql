@@ -61,7 +61,8 @@ CREATE TABLE IF NOT EXISTS `yy_sys_role` (
 
 -- 3. 菜单表（包含权限信息）
 --    target_user_type 只区分 C 端(1) 与 B 端(2)
---    平台菜单与商户菜单的区分由 yy_sys_role_menu 关联关系决定，不靠菜单字段
+--    scope 只用于种子授权的组织方式（1-平台 / 2-商户 / 3-通用）；
+--    运行时可见性仍由 yy_sys_role_menu 关联关系决定
 CREATE TABLE IF NOT EXISTS `yy_sys_menu` (
     `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '菜单ID',
     `parent_id` BIGINT NOT NULL DEFAULT 0 COMMENT '父菜单ID',
@@ -72,6 +73,9 @@ CREATE TABLE IF NOT EXISTS `yy_sys_menu` (
     `permission_code` VARCHAR(100) DEFAULT NULL COMMENT '权限编码(DIRECTORY类型可为空)',
     `type` TINYINT NOT NULL DEFAULT 2 COMMENT '菜单类型: 1-目录, 2-菜单, 3-按钮',
     `target_user_type` TINYINT NOT NULL DEFAULT 2 COMMENT '目标用户类型: 1-顾客(C端), 2-员工(B端)',
+    -- 归属作用域：只用于种子授权的组织方式（商户角色按 scope IN (2,3) 授权），
+    -- 运行时可见性仍由 yy_sys_role_menu 决定。取值对齐 RoleScope 枚举
+    `scope` TINYINT NOT NULL DEFAULT 3 COMMENT '归属作用域: 1-平台, 2-商户, 3-通用',
     `visible` TINYINT NOT NULL DEFAULT 1 COMMENT '是否可见: 0-隐藏, 1-显示',
     `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态: 0-禁用, 1-启用',
     `sort_order` INT NOT NULL DEFAULT 0 COMMENT '排序号',
@@ -84,7 +88,8 @@ CREATE TABLE IF NOT EXISTS `yy_sys_menu` (
     PRIMARY KEY (`id`),
     KEY `idx_parent_id` (`parent_id`),
     KEY `idx_permission_code` (`permission_code`),
-    KEY `idx_target_user_type` (`target_user_type`)
+    KEY `idx_target_user_type` (`target_user_type`),
+    KEY `idx_scope` (`scope`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='菜单表';
 
 -- 4. 角色-菜单关联表
@@ -197,7 +202,7 @@ INSERT INTO `yy_sys_role` (`id`, `role_code`, `role_name`, `description`, `user_
 (6, 'MERCHANT_STAFF', '商户员工', '商户内的普通员工', 2, 2, 4, 1, 3);
 
 -- 初始化菜单（target_user_type: 1-顾客C端, 2-员工B端）
--- 平台菜单与商户菜单同属 B 端，靠角色关联区分
+-- 平台菜单与商户菜单同属 B 端；scope 决定种子授权范围，运行时仍靠角色关联
 -- icon 必须是 Element Plus 的组件名（PascalCase），前端用 <component :is="icon"> 直出
 INSERT INTO `yy_sys_menu` (`id`, `parent_id`, `name`, `path`, `component`, `icon`, `permission_code`, `type`, `target_user_type`, `visible`, `sort_order`) VALUES
 -- ============
@@ -223,6 +228,14 @@ INSERT INTO `yy_sys_menu` (`id`, `parent_id`, `name`, `path`, `component`, `icon
 (111, 109, '查看登录日志', '', '', '', 'loginlog:view', 3, 2, 1, 1),
 (112, 110, '查看在线用户', '', '', '', 'online:view', 3, 2, 1, 1),
 (113, 110, '强制下线', '', '', '', 'online:kick', 3, 2, 1, 2),
+-- 操作日志：平台员工看全平台，商户员工只看本商户（仓储层强制 merchant_id）
+(114, 1, '操作日志', '/system/oper-log', 'system/operLog/index', 'Tickets', 'system:operlog', 2, 2, 1, 7),
+(115, 114, '查看操作日志', '', '', '', 'operlog:view', 3, 2, 1, 1),
+(116, 114, '导出操作日志', '', '', '', 'operlog:view:export', 3, 2, 1, 2),
+-- MQ 补偿：按服务下拉查看/重放，仅平台员工（补偿表没有商户维度）
+(117, 1, 'MQ 补偿', '/system/mq-compensation', 'system/mqCompensation/index', 'Refresh', 'system:mqcomp', 2, 2, 1, 8),
+(118, 117, '查看补偿记录', '', '', '', 'mqcomp:view', 3, 2, 1, 1),
+(119, 117, '重放补偿消息', '', '', '', 'mqcomp:retry', 3, 2, 1, 2),
 
 -- ============
 -- 平台管理（仅平台角色可见，商户后台不出现）
@@ -303,6 +316,19 @@ INSERT INTO `yy_sys_menu` (`id`, `parent_id`, `name`, `path`, `component`, `icon
 (106, 2,  '分配角色', '', '', '', 'system:user:assign_role',    3, 2, 1, 5),
 (107, 76, '重置密码', '', '', '', 'employee:reset_password',    3, 2, 1, 7);
 
+-- 菜单归属（scope 默认 3-通用）：
+--   1-平台：仅平台角色可见（用户/角色/菜单管理、平台管理、登录日志、在线用户、服务监控）
+--   2-商户：商户后台业务菜单（商品/交易/组织架构）
+--   3-通用：平台与商户都可授予（系统管理目录、下载中心、操作日志、C 端商城）
+UPDATE `yy_sys_menu` SET `scope` = 1
+WHERE `id` IN (2, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17,
+               20, 21, 22, 23, 24, 25,
+               100, 102, 103, 104, 105, 106,
+               109, 110, 111, 112, 113,
+               117, 118, 119);
+UPDATE `yy_sys_menu` SET `scope` = 2
+WHERE `id` BETWEEN 40 AND 86 OR `id` IN (101, 107);
+
 -- 初始化角色-菜单关联关系
 
 -- 平台超管 (role_id=2) 拥有所有 B 端菜单
@@ -318,26 +344,19 @@ WHERE target_user_type = 2
       'merchant:delete', 'employee:delete', 'post:delete', 'system:user:delete'
   ));
 
--- 商户主账号 (role_id=4) 与商户管理员 (role_id=5) 拥有商户后台全部菜单
+-- 商户主账号 (role_id=4) 与商户管理员 (role_id=5)：商户 + 通用菜单
+-- 按 scope 授权而不是 ID 区间，新增菜单只要标对 scope 就自动纳入，不必再改这里
 INSERT INTO `yy_sys_role_menu` (`role_id`, `menu_id`)
-SELECT 4, id FROM `yy_sys_menu` WHERE id BETWEEN 40 AND 86;
+SELECT 4, id FROM `yy_sys_menu` WHERE target_user_type = 2 AND scope IN (2, 3);
 INSERT INTO `yy_sys_role_menu` (`role_id`, `menu_id`)
-SELECT 5, id FROM `yy_sys_menu` WHERE id BETWEEN 40 AND 86;
+SELECT 5, id FROM `yy_sys_menu` WHERE target_user_type = 2 AND scope IN (2, 3);
 
 -- 商户员工 (role_id=6) 只有查看权限
 -- 菜单节点(type 1/2)全给，按钮只给引用查看；否则父菜单缺失，前端菜单树断裂
 INSERT INTO `yy_sys_role_menu` (`role_id`, `menu_id`)
 SELECT 6, id FROM `yy_sys_menu`
-WHERE id BETWEEN 40 AND 86
+WHERE target_user_type = 2 AND scope IN (2, 3)
   AND (type IN (1, 2) OR permission_code LIKE '%:view');
-
--- 商户主账号 / 商户管理员 额外拥有员工管理的导出（101）与重置密码（107）
--- 不授予 100/102-106：那些按钮属于平台的「用户管理」入口，商户角色看不到该页面
-INSERT INTO `yy_sys_role_menu` (`role_id`, `menu_id`) VALUES
-(4, 101),
-(5, 101),
-(4, 107),
-(5, 107);
 
 -- 顾客 (role_id=1) 拥有 C 端全部菜单
 INSERT INTO `yy_sys_role_menu` (`role_id`, `menu_id`)

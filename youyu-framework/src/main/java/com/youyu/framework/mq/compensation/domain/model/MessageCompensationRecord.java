@@ -32,6 +32,14 @@ public class MessageCompensationRecord {
     /** 消息ID（业务唯一标识） */
     private String messageId;
 
+    /**
+     * 生产者服务名（{@code spring.application.name}）
+     * <p>
+     * 多个服务共用一个库/表时，运维页面据此区分「这条补偿属于哪个服务」；
+     * 写入方由 {@code DefaultYouYuMqTemplate} 自动填充，业务无需处理。
+     */
+    private String serviceName;
+
     /** Topic（纯 topic，不要拼 tag） */
     private String topic;
 

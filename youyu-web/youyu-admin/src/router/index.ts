@@ -79,7 +79,9 @@ function generateRoutes(menus: MenuItem[]): any[] {
     'enterprise/post/index': () => import('@/views/enterprise/post/index.vue'),
     'platform/merchant/index': () => import('@/views/platform/merchant/index.vue'),
     'system/loginLog/index': () => import('@/views/system/loginLog/index.vue'),
-    'system/online/index': () => import('@/views/system/online/index.vue')
+    'system/online/index': () => import('@/views/system/online/index.vue'),
+    'system/operLog/index': () => import('@/views/system/operLog/index.vue'),
+    'system/mqCompensation/index': () => import('@/views/system/mqCompensation/index.vue')
   }
 
   menus.forEach(menu => {
