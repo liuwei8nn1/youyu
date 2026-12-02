@@ -171,7 +171,7 @@ const load = async () => {
   loading.value = true
   try {
     const res = await getOperLogs({ page: query.page, pageSize: query.pageSize, ...buildFilters() })
-    records.value = res.data.records
+    records.value = res.data.list
     total.value = res.data.total
   } catch (error) {
     console.error('加载操作日志失败:', error)

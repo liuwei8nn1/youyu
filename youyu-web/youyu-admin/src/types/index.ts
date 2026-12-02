@@ -65,7 +65,8 @@ export interface PageRequest {
  * 分页响应数据
  */
 export interface PageResponse<T> {
-  records: T[]
+  /** 后端 framework Page 统一序列化为 list（records 被 @JsonIgnore） */
+  list: T[]
   total: number
   size: number
   current: number

@@ -162,7 +162,7 @@ const loadPosts = async () => {
       platformOnly: merchantScope === 'platform' ? true : undefined,
       merchantId: merchantScope && merchantScope !== 'platform' ? Number(merchantScope) : undefined
     })
-    posts.value = res.data.records
+    posts.value = res.data.list
     total.value = res.data.total
   } catch (error) {
     console.error('加载岗位列表失败:', error)
@@ -287,7 +287,7 @@ const loadMerchantOptions = async () => {
   if (!canViewMerchants.value) return
   try {
     const res = await getMerchantOptions()
-    merchantOptions.value = res.data.records || []
+    merchantOptions.value = res.data.list || []
   } catch (error) {
     console.error('加载商户下拉失败:', error)
   }

@@ -332,7 +332,7 @@ const load = async () => {
       targetUserType: query.targetUserType,
       title: query.title || undefined
     })
-    records.value = res.data.records
+    records.value = res.data.list
     total.value = res.data.total
   } catch (error) {
     console.error('加载消息列表失败:', error)
@@ -571,7 +571,7 @@ const loadOptions = async () => {
   try {
     const [roles, merchants] = await Promise.all([getRoleList(), getMerchantOptions()])
     roleOptions.value = roles.data || []
-    merchantOptions.value = merchants.data.records || []
+    merchantOptions.value = merchants.data.list || []
   } catch (error) {
     console.error('加载角色/商户下拉失败:', error)
   }

@@ -123,7 +123,7 @@ const loadMessages = async (reset = true) => {
       messageKind: tabToKind(activeTab.value)
     })
     if (seq !== loadSeq) return
-    const records = res.data.records ?? []
+    const records = res.data.list ?? []
     messages.value = reset ? records : [...messages.value, ...records]
     hasMore.value = messages.value.length < Number(res.data.total ?? 0)
   } catch (error) {

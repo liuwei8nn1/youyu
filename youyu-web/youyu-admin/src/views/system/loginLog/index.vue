@@ -147,7 +147,7 @@ const load = async () => {
       startTime: timeRange.value?.[0],
       endTime: timeRange.value?.[1]
     })
-    records.value = res.data.records
+    records.value = res.data.list
     total.value = res.data.total
   } catch (error) {
     console.error('加载登录日志失败:', error)

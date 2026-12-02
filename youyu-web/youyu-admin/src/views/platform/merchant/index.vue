@@ -244,7 +244,7 @@ const load = async () => {
       keyword: query.keyword || undefined,
       status: query.status
     })
-    records.value = res.data.records
+    records.value = res.data.list
     total.value = res.data.total
   } catch (error) {
     console.error('加载商户列表失败:', error)

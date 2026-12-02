@@ -171,7 +171,7 @@ const load = async () => {
       // 细类优先，其次大类；都为空则不筛选
       clientType: query.clientType || query.category || undefined
     })
-    records.value = res.data.records
+    records.value = res.data.list
     total.value = res.data.total
   } catch (error) {
     console.error('加载在线用户失败:', error)

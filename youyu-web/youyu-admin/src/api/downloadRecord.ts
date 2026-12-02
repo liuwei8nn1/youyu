@@ -1,5 +1,5 @@
 import request from '@/utils/request'
-import type { PageRequest } from '@/types'
+import type { PageRequest, PageResponse } from '@/types'
 
 /**
  * 下载中心
@@ -42,16 +42,10 @@ export interface DownloadRecordQuery extends PageRequest {
 /**
  * 下载中心分页结果。
  * <p>
- * 注意字段是 `list` 而非 `records`：该接口返回框架的 `Page`，
- * 它把 `getRecords()` 隐藏、改由 `getList()` 序列化为 `list`。
+ * 直接复用统一的 `PageResponse<DownloadRecord>`：后端 framework `Page`
+ * 把 `getRecords()` 隐藏、改由 `getList()` 序列化为 `list`。
  */
-export interface DownloadRecordPage {
-  list: DownloadRecord[]
-  total: number
-  current: number
-  size: number
-  pages: number
-}
+export type DownloadRecordPage = PageResponse<DownloadRecord>
 
 /**
  * 分页查询「我的下载」。

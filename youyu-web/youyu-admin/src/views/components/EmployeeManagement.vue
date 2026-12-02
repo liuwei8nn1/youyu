@@ -441,7 +441,7 @@ const loadEmployees = async () => {
       postId: query.postId,
       status: query.status
     })
-    employees.value = res.data.records
+    employees.value = res.data.list
     total.value = res.data.total
   } catch (error) {
     console.error('加载员工列表失败:', error)
