@@ -1,6 +1,7 @@
 package com.youyu.ai;
 
 import com.youyu.auth.api.client.AuthFeignClient;
+import com.youyu.basics.api.operlog.OperLogFeignClient;
 import com.youyu.framework.BaseApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.cloud.client.discovery.EnableDiscoveryClient;
@@ -15,7 +16,7 @@ import org.springframework.cloud.openfeign.EnableFeignClients;
  */
 @SpringBootApplication
 @EnableDiscoveryClient
-@EnableFeignClients(clients = AuthFeignClient.class)
+@EnableFeignClients(clients = { AuthFeignClient.class, OperLogFeignClient.class })
 public class AiApplication extends BaseApplication {
 
     public static void main(String[] args) {

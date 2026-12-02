@@ -88,8 +88,11 @@ public abstract class AbstractMqCompensationController {
 
     /**
      * 重放成功有影响行数时回调，由子类写入操作日志。
+     * <p>
+     * 默认空实现：未接入 basics 的服务（如 basics 自身，避免 Feign 自调用）仍可暴露入口。
      */
-    protected abstract void publishAudit(String operation, Map<String, Object> params);
+    protected void publishAudit(String operation, Map<String, Object> params) {
+    }
 
     private MqCompensationAdminService service() {
         MqCompensationAdminService service = adminServiceProvider.getIfAvailable();

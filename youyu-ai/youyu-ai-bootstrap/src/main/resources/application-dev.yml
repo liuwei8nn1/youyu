@@ -32,6 +32,7 @@ spring:
 service:
   url:
     auth-service: http://localhost:9001
+    basics-service: http://localhost:9000    # 操作日志写入（OperLogFeignClient）
 
 # Knife4j 配置（仅 dev；prod 已在 application-prod.yml 关闭）
 knife4j:

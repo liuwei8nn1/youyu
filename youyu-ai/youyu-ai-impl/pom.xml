@@ -21,6 +21,11 @@
             <groupId>com.youyu</groupId>
             <artifactId>youyu-auth-sdk</artifactId>
         </dependency>
+        <!-- Basics SDK（操作日志发布器 OperLogPublisher） -->
+        <dependency>
+            <groupId>com.youyu</groupId>
+            <artifactId>youyu-basics-sdk</artifactId>
+        </dependency>
         <!-- AI Service API -->
         <dependency>
             <groupId>com.youyu</groupId>

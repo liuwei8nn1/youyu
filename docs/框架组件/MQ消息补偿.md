@@ -243,11 +243,11 @@ public class MqCompensationJob {
 | `POST /requeue?id=` | `mqcomp:retry` | 单条重放（仅 status=3） |
 | `POST /requeue-failed?limit=` | `mqcomp:retry` | 批量重放失败记录，limit 上限 500 |
 
-`{svc}` 是**网关路由前缀**（`orders` / `seckill`），不是 Nacos 的 `spring.application.name`；
+`{svc}` 是**网关路由前缀**（`auth` / `user` / `product` / `orders` / `seckill` / `ai` / `basics`），不是 Nacos 的 `spring.application.name`；
 管理端下拉的服务清单走 `GET /api/auth/common/enums?types=mqCompensationService`。
 
 路由、鉴权、平台员工校验都在基类 `AbstractMqCompensationController` 里，业务侧只留一个子类
-（order / seckill 各一份），并按服务名把重放动作写入操作日志：
+（所有业务服务各一份），并按服务名把重放动作写入操作日志：
 
 ```java
 @RestController
@@ -275,6 +275,7 @@ public class MqCompensationController extends AbstractMqCompensationController {
 
 新服务接入前提：`youyu-basics-sdk` 依赖 + 启动类 `@EnableFeignClients` 声明 `OperLogFeignClient`
 （dev 配 `service.url.basics-service`）；不接 basics 时不影响查询/重放，只是审计只留应用日志。
+basics 自身是审计落库方，`publishAudit` 用默认空实现，避免 Feign 自调用。
 
 管理端为一个页面（`系统管理 > MQ 补偿`，菜单 scope=1 仅平台），顶部**必选**服务下拉，
 选中后按 `{svc}` 路由到对应服务查询/重放。为什么不给每个服务开一个菜单：

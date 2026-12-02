@@ -9,17 +9,33 @@ import lombok.Getter;
  * 不是 Nacos 的 {@code spring.application.name}；后者由各服务在落库/查询时自动使用，
  * 不通过参数传递。
  * <p>
- * 只登记真正使用 MQ 的服务；新增服务接入补偿功能时，在这里加一项即可，
- * 前端下拉通过 {@code /api/auth/common/enums?types=mqCompensationService} 获取。
+ * 登记所有暴露补偿运维入口的业务服务；没有 MQ 发送的服务统计恒为 0，
+ * 但保持下拉与各服务入口一致。前端下拉通过
+ * {@code /api/auth/common/enums?types=mqCompensationService} 获取。
  */
 @Getter
 public enum MqCompensationService implements ValueEnum<MqCompensationService, String> {
+
+    /** 认证服务（网关前缀 /api/auth） */
+    AUTH("auth", "认证服务"),
+
+    /** 用户服务（网关前缀 /api/user） */
+    USER("user", "用户服务"),
+
+    /** 商品服务（网关前缀 /api/product） */
+    PRODUCT("product", "商品服务"),
 
     /** 订单服务（网关前缀 /api/orders） */
     ORDERS("orders", "订单服务"),
 
     /** 秒杀服务（网关前缀 /api/seckill） */
-    SECKILL("seckill", "秒杀服务");
+    SECKILL("seckill", "秒杀服务"),
+
+    /** AI 服务（网关前缀 /api/ai） */
+    AI("ai", "AI 服务"),
+
+    /** 基础服务（网关前缀 /api/basics） */
+    BASICS("basics", "基础服务");
 
     private final String value;
     private final String description;
