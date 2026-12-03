@@ -35,7 +35,8 @@ public class EmployeeAccountCreateListener {
                 message.employeeId(),
                 message.username(),
                 message.passwordHash(),
-                message.enabled());
+                message.enabled(),
+                message.merchantId());
 
         // 回执必须「发不出去就抛」：普通 send 会把失败吞掉、写补偿表后正常返回，
         // 消费端于是 ACK 掉这条消息，员工那边永远等不到 identity_id。

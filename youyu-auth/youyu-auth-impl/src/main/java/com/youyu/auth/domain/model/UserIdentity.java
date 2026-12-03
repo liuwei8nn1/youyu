@@ -36,6 +36,17 @@ public class UserIdentity extends BaseDO implements Serializable {
      */
     @Getter
     private Integer userType;
+
+    /**
+     * 所属商户ID：{@code 0} = 平台员工，正整数 = 该商户员工，{@code null} = C 端顾客
+     * <p>
+     * 与 {@code yy_employee.merchant_id} 保持一致（员工档案是唯一真相，
+     * 建号时由 user 服务显式传入）。冗余到这里是为了让角色归属校验
+     * 在 auth 内部闭环，不必回查 user 服务。
+     */
+    @Getter
+    private Long merchantId;
+
     @Getter
     private Boolean enabled;
 
@@ -54,7 +65,20 @@ public class UserIdentity extends BaseDO implements Serializable {
 
     public static final String USER_ID = "user_id";
     public static final String USER_TYPE = "user_type";
+    public static final String MERCHANT_ID = "merchant_id";
 
+
+    /**
+     * 创建新用户身份（无商户归属，C 端顾客场景）
+     *
+     * @param userId            业务用户ID，可为 null
+     * @param username          用户名
+     * @param encryptedPassword 已加密的密码
+     * @param userType          用户类型
+     */
+    public static UserIdentity create(Long userId, String username, String encryptedPassword, UserType userType) {
+        return create(userId, username, encryptedPassword, userType, null);
+    }
 
     /**
      * 创建新用户身份
@@ -66,8 +90,10 @@ public class UserIdentity extends BaseDO implements Serializable {
      * @param username          用户名
      * @param encryptedPassword 已加密的密码
      * @param userType          用户类型
+     * @param merchantId        所属商户ID；平台员工为 0，商户员工为正整数，顾客为 null
      */
-    public static UserIdentity create(Long userId, String username, String encryptedPassword, UserType userType) {
+    public static UserIdentity create(Long userId, String username, String encryptedPassword,
+                                      UserType userType, Long merchantId) {
         if (username == null || username.trim().isEmpty()) {
             throw new IllegalArgumentException("用户名不能为空");
         }
@@ -83,6 +109,7 @@ public class UserIdentity extends BaseDO implements Serializable {
         identity.username = username;
         identity.password = encryptedPassword;
         identity.userType = userType.getValue();
+        identity.merchantId = merchantId;
         identity.enabled = true;
         // 自助注册：密码由本人设置，不存在「初始密码」问题
         identity.mustChangePassword = false;
@@ -109,7 +136,8 @@ public class UserIdentity extends BaseDO implements Serializable {
      * 从数据库恢复聚合根
      */
     public static UserIdentity restore(Long id, Long userId, String username, String password,
-                                       Integer userType, Boolean enabled, Boolean mustChangePassword,
+                                       Integer userType, Long merchantId, Boolean enabled,
+                                       Boolean mustChangePassword,
                                        LocalDateTime createTime, LocalDateTime updateTime) {
         UserIdentity identity = new UserIdentity();
         identity.setId(id);
@@ -117,6 +145,7 @@ public class UserIdentity extends BaseDO implements Serializable {
         identity.username = username;
         identity.password = password;
         identity.userType = userType;
+        identity.merchantId = merchantId;
         identity.enabled = enabled != null ? enabled : true;
         identity.mustChangePassword = Boolean.TRUE.equals(mustChangePassword);
         identity.setCreateTime(createTime);

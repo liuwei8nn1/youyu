@@ -56,9 +56,13 @@ GET /api/user/dept/tree
 GET /api/auth/role-permission/rolesPage?page=1&pageSize=10
 GET /api/auth/role-permission/assignable
 GET /api/auth/role-permission/menusAll
+
+# 平台配置商户功能权限（仅平台员工）
+GET /api/auth/merchant-menu/menus?merchantId=1
+GET /api/auth/merchant-menu/configurable
 ```
 
-网关分级：`/api/auth/role-permission/**`、`/api/auth/user-role/**` 要求 STAFF 身份；其余 `/api/auth/**` 与 `/api/user/**` 只需登录，写权限由方法级 `@Permission` 校验。
+网关分级：`/api/auth/role-permission/**`、`/api/auth/user-role/**`、`/api/auth/merchant-menu/**` 要求 STAFF 身份；其余 `/api/auth/**` 与 `/api/user/**` 只需登录，写权限由方法级 `@Permission` 校验。
 
 ## 配置与日志
 

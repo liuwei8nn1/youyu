@@ -25,6 +25,13 @@ public class CreateUserIdentityRequest implements Form {
     /** 用户类型: 1-顾客, 2-员工（平台员工与商户员工统一） */
     private Integer userType;
 
+    /**
+     * 所属商户ID：0-平台员工，正整数-商户员工，null-C 端顾客
+     * <p>
+     * 员工场景必传，与 {@code yy_employee.merchant_id} 一致；auth 侧据此校验角色归属。
+     */
+    private Long merchantId;
+
     /** 是否启用 */
     private Boolean enabled;
 

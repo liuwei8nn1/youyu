@@ -51,10 +51,19 @@
         <el-table-column label="开通时间" width="170">
           <template #default="{ row }">{{ formatDateTime(row.createTime) }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="240" fixed="right">
+        <el-table-column label="操作" width="320" fixed="right">
           <template #default="{ row }">
             <el-button v-permission="'merchant:update'" type="primary" link :icon="Edit" @click="handleEdit(row)">
               编辑
+            </el-button>
+            <el-button
+              v-permission="'platform:merchant:menu'"
+              type="primary"
+              link
+              :icon="Setting"
+              @click="handleOpenMenus(row)"
+            >
+              功能权限
             </el-button>
             <el-button
               v-permission="'merchant:update'"
@@ -88,6 +97,32 @@
         @current-change="load"
       />
     </el-card>
+
+    <!-- 功能权限：平台配置「这家店能用哪些菜单」，是商户角色的上限 -->
+    <el-dialog v-model="menuVisible" :title="`功能权限 · ${menuMerchantName}`" width="560px" destroy-on-close>
+      <el-alert
+        type="info"
+        :closable="false"
+        show-icon
+        title="勾选 = 该商户可用。取消勾选会立即对所有角色生效，但不会改动商户自己配的角色"
+        description="恢复功能时把勾加回来即可，商户的角色配置还在。至少保留一个菜单。"
+        style="margin-bottom: 12px"
+      />
+      <el-tree
+        ref="menuTreeRef"
+        :data="menuTree"
+        :props="{ label: 'name', children: 'children' }"
+        node-key="id"
+        show-checkbox
+        check-strictly
+        default-expand-all
+        empty-text="暂无可配置菜单"
+      />
+      <template #footer>
+        <el-button @click="menuVisible = false">取消</el-button>
+        <el-button type="primary" :loading="menuSaving" @click="handleMenuSave">保存</el-button>
+      </template>
+    </el-dialog>
 
     <!-- 开通商户 -->
     <el-dialog v-model="createVisible" title="开通商户" width="680px" destroy-on-close>
@@ -207,9 +242,9 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
-import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
-import { Plus, Edit, Delete } from '@element-plus/icons-vue'
+import { nextTick, onMounted, reactive, ref } from 'vue'
+import { ElMessage, ElMessageBox, ElTree, type FormInstance, type FormRules } from 'element-plus'
+import { Plus, Edit, Delete, Setting } from '@element-plus/icons-vue'
 import {
   getMerchantList,
   createMerchant,
@@ -219,7 +254,9 @@ import {
   type CreateMerchantPayload,
   type UpdateMerchantPayload
 } from '@/api/merchant'
-import type { Merchant } from '@/types'
+import { getMerchantMenus, getConfigurableMenus, saveMerchantMenus } from '@/api/merchantMenu'
+import { buildTree } from '@/utils/tree'
+import type { MenuItem, Merchant } from '@/types'
 
 const records = ref<Merchant[]>([])
 const total = ref(0)
@@ -234,6 +271,48 @@ const query = reactive({
 })
 
 const formatDateTime = (value?: string) => (value ? value.replace('T', ' ').slice(0, 19) : '-')
+
+// ==================== 功能权限（平台配置商户可用菜单） ====================
+
+const menuVisible = ref(false)
+const menuSaving = ref(false)
+const menuMerchantId = ref<string>('')
+const menuMerchantName = ref('')
+const menuTree = ref<MenuItem[]>([])
+const menuTreeRef = ref<InstanceType<typeof ElTree>>()
+
+const handleOpenMenus = async (row: Merchant) => {
+  menuMerchantId.value = row.id
+  menuMerchantName.value = row.merchantName
+  menuVisible.value = true
+  try {
+    const [allRes, checkedRes] = await Promise.all([getConfigurableMenus(), getMerchantMenus(row.id)])
+    menuTree.value = buildTree(allRes.data || [])
+    // 等树渲染完再回填勾选，否则 ref 还是空的
+    await nextTick()
+    menuTreeRef.value?.setCheckedKeys(checkedRes.data || [], false)
+  } catch (error) {
+    console.error('加载商户功能权限失败:', error)
+  }
+}
+
+const handleMenuSave = async () => {
+  const checkedKeys = (menuTreeRef.value?.getCheckedKeys() ?? []) as number[]
+  if (!checkedKeys.length) {
+    ElMessage.warning('至少保留一个菜单，否则该商户登录后没有任何功能')
+    return
+  }
+  menuSaving.value = true
+  try {
+    await saveMerchantMenus(menuMerchantId.value, checkedKeys)
+    ElMessage.success('已保存，该商户的权限缓存已刷新')
+    menuVisible.value = false
+  } catch (error) {
+    console.error('保存商户功能权限失败:', error)
+  } finally {
+    menuSaving.value = false
+  }
+}
 
 const load = async () => {
   loading.value = true

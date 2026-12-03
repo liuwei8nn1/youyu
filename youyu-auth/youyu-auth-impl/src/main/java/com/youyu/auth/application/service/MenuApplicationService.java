@@ -6,9 +6,14 @@ import com.youyu.auth.application.converter.MenuRequestConverter;
 import com.youyu.auth.application.dto.CreateMenuRequest;
 import com.youyu.auth.application.dto.UpdateMenuRequest;
 import com.youyu.auth.domain.model.Menu;
+import com.youyu.auth.domain.model.Role;
+import com.youyu.auth.domain.model.UserIdentity;
 import com.youyu.auth.domain.model.UserRole;
 import com.youyu.auth.domain.repository.MenuRepository;
+import com.youyu.auth.domain.repository.MerchantMenuRepository;
 import com.youyu.auth.domain.repository.RoleMenuRepository;
+import com.youyu.auth.domain.repository.RoleRepository;
+import com.youyu.auth.domain.repository.UserIdentityRepository;
 import com.youyu.auth.domain.repository.UserRoleRepository;
 import com.youyu.auth.interfaces.converter.MenuConverter;
 import com.youyu.auth.interfaces.vo.MenuVO;
@@ -17,6 +22,7 @@ import com.youyu.basics.sdk.operlog.OperLogParams;
 import com.youyu.basics.sdk.operlog.OperLogPublisher;
 import com.youyu.common.util.CollectionUtil;
 import com.youyu.framework.cache.sync.core.CacheSyncPublisher;
+import com.youyu.framework.context.UserContextHolder;
 import com.youyu.common.context.UserType;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -47,6 +53,12 @@ public class MenuApplicationService {
     private RoleMenuRepository roleMenuRepository;
     @Resource
     private UserRoleRepository userRoleRepository;
+    @Resource
+    private MerchantMenuRepository merchantMenuRepository;
+    @Resource
+    private RoleRepository roleRepository;
+    @Resource
+    private UserIdentityRepository userIdentityRepository;
     @Resource
     private OperLogPublisher operLogPublisher;
     // @Lazy 断环：本服务被 AuthPermissionInternalController（进程内 AuthFeignClient）反向依赖，
@@ -103,6 +115,12 @@ public class MenuApplicationService {
 
         menuRepository.removeById(menuId);
 
+        // 关联行没有外键，必须手动摘：角色菜单决定谁能看到它，商户上限决定哪家店能用它。
+        // 不清就会留下指向已删菜单的悬空行，查询侧看不见但会一直攒着
+        int roleLinks = roleMenuRepository.deleteByMenuId(menuId);
+        int merchantLinks = merchantMenuRepository.deleteByMenuId(menuId);
+        log.info("删除菜单及其关联，menuId: {}, 角色关联 {} 行, 商户上限 {} 行", menuId, roleLinks, merchantLinks);
+
         menuTreeCache.invalidateAll();
         publishPermissionCacheCleanAll();
         publishAudit("删除菜单", Map.of("menuId", menuId));
@@ -123,6 +141,14 @@ public class MenuApplicationService {
      * 下次保存又会把这些权限覆盖没。
      */
     public List<MenuVO> getRoleMenus(Long roleId) {
+        // 归属校验：角色是按 ID 直接传进来的，不校验就能读别家商户的角色配置
+        Role role = roleRepository.findById(roleId)
+                .orElseThrow(() -> new IllegalArgumentException("角色不存在: " + roleId));
+        Long currentMerchantId = UserContextHolder.getMerchantId();
+        if (currentMerchantId != null && !role.belongsTo(currentMerchantId)) {
+            throw new IllegalArgumentException("无权查看其他商户的角色: " + role.getRoleCode());
+        }
+
         List<Long> menuIds = roleMenuRepository.findMenuIdsByRoleId(roleId);
 
         if (CollectionUtils.isEmpty(menuIds)) {
@@ -135,8 +161,24 @@ public class MenuApplicationService {
                 .collect(Collectors.toList());
     }
 
+    /**
+     * 角色分配弹窗用的菜单全集
+     * <p>
+     * 商户视角只返回「本商户可用菜单」：平台给这家店减了功能之后，
+     * 商户在角色编辑页不应该还能看见并勾回那些菜单。
+     * 平台视角（{@code merchantId == 0}）返回全量，菜单管理页也复用本接口。
+     */
     public List<MenuVO> getAllMenusForAssignment() {
-        return menuRepository.listAll().stream()
+        List<Menu> menus = menuRepository.listAll();
+        Long merchantId = UserContextHolder.getMerchantId();
+        if (merchantId != null && merchantId != 0L) {
+            Set<Long> cap = new HashSet<>(merchantMenuRepository.findMenuIdsByMerchantId(merchantId));
+            // 连带祖先目录：平台在「功能权限」里取消目录后，上限里可能只剩子菜单，
+            // 不补父节点的话这些子菜单会在线性列表里变成根节点，树形结构错乱
+            Set<Long> visible = withAncestors(cap, menus);
+            menus = menus.stream().filter(menu -> visible.contains(menu.getId())).toList();
+        }
+        return menus.stream()
                 .map(MenuConverter.INSTANCE::toVOFlat)
                 .collect(Collectors.toList());
     }
@@ -161,8 +203,14 @@ public class MenuApplicationService {
             return Collections.emptyList();
         }
 
+        // 商户功能上限：角色菜单 ∩ 本商户可用菜单（平台员工 / 顾客不参与）
+        Set<Long> menuIdSet = merchantCappedMenuIds(userId, userType, menuIds);
+        if (menuIdSet.isEmpty()) {
+            log.info("用户 {} 的菜单全部超出商户可用范围，返回空菜单列表", userId);
+            return Collections.emptyList();
+        }
+
         List<Menu> allMenusTree = getAllMenusByUserType(userType);
-        Set<Long> menuIdSet = new HashSet<>(menuIds);
         List<Menu> filtered = filterMenuTree(allMenusTree, menuIdSet);
         return filtered.stream().map(MenuConverter.INSTANCE::toVO).collect(Collectors.toList());
     }
@@ -195,7 +243,8 @@ public class MenuApplicationService {
             return Collections.emptyList();
         }
 
-        Set<Long> grantedMenuIds = new HashSet<>(menuIds);
+        // 商户功能上限：角色菜单 ∩ 本商户可用菜单（平台员工 / 顾客不参与）
+        Set<Long> grantedMenuIds = merchantCappedMenuIds(userId, userType, menuIds);
         Set<String> permissions = new LinkedHashSet<>();
         for (Menu menu : menuRepository.listAll()) {
             if (!grantedMenuIds.contains(menu.getId())) {
@@ -218,6 +267,39 @@ public class MenuApplicationService {
 
     // ==================== 内部方法 ====================
 
+    /**
+     * 商户功能上限：角色菜单与「本商户可用菜单」取交集
+     * <p>
+     * 平台员工（{@code merchantId == 0}）与 C 端顾客（{@code merchantId == null}）不参与限制。
+     * 商户员工一律 fail closed：上限表没有记录就等于没有任何菜单，
+     * 不能因为配置缺失而退化成「全开放」。
+     *
+     * @param userId      业务用户ID（员工=employeeId）
+     * @param userType    用户类型
+     * @param roleMenuIds 角色关联的菜单ID
+     * @return 实际生效的菜单ID集合
+     */
+    private Set<Long> merchantCappedMenuIds(Long userId, Integer userType, List<Long> roleMenuIds) {
+        Set<Long> granted = new HashSet<>(roleMenuIds);
+        if (!UserType.STAFF.getValue().equals(userType)) {
+            return granted;
+        }
+        // 员工一定有一条带 merchant_id 的身份：0=平台，正整数=商户。
+        // 查不到身份或 merchant_id 为空说明上下文与库不一致，宁可返回空也不放行，
+        // 否则「配置缺失」会退化成「不受上限限制」。
+        UserIdentity identity = userIdentityRepository.findByUserIdAndType(userId, userType).orElse(null);
+        if (identity == null || identity.getMerchantId() == null) {
+            log.warn("员工身份或商户归属缺失，按无菜单处理，userId: {}, userType: {}", userId, userType);
+            return Collections.emptySet();
+        }
+        if (identity.getMerchantId() == 0L) {
+            return granted;
+        }
+        granted.retainAll(new HashSet<>(
+                merchantMenuRepository.findMenuIdsByMerchantId(identity.getMerchantId())));
+        return granted;
+    }
+
     List<Menu> getAllMenusByUserType(Integer userType) {
         List<Menu> cachedMenus = menuTreeCache.getIfPresent(userType);
         if (cachedMenus != null) {
@@ -231,6 +313,27 @@ public class MenuApplicationService {
 
         menuTreeCache.put(userType, menuTree);
         return menuTree;
+    }
+
+    /**
+     * 菜单ID集合 + 它们的全部祖先目录
+     * <p>
+     * 只用于「商户可见菜单」的呈现：目录本身没有权限码，补上父节点不会多给任何能力，
+     * 但少了它，子菜单在平铺列表里就没有父节点可挂。
+     */
+    private Set<Long> withAncestors(Set<Long> menuIds, List<Menu> allMenus) {
+        Map<Long, Long> parentOf = new HashMap<>();
+        for (Menu menu : allMenus) {
+            parentOf.put(menu.getId(), menu.getParentId() == null ? 0L : menu.getParentId());
+        }
+        Set<Long> result = new HashSet<>(menuIds);
+        for (Long menuId : menuIds) {
+            Long parentId = parentOf.get(menuId);
+            while (parentId != null && parentId != 0L && result.add(parentId)) {
+                parentId = parentOf.get(parentId);
+            }
+        }
+        return result;
     }
 
     private void publishPermissionCacheCleanAll() {

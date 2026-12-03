@@ -106,6 +106,7 @@ public class JwtTokenProvider {
         claims.put(UserInfo.JWT_USERNAME, userInfo.getUsername());
         claims.put(UserInfo.JWT_USERTYPE, userInfo.getUserType());
         claims.put(UserInfo.JWT_ROLES, userInfo.getRoles());
+        claims.put(UserInfo.JWT_ROLE_IDS, userInfo.getRoleIds());
         claims.put(UserInfo.JWT_DEVICEID, userInfo.getDeviceId());
         // 商户维度：0 表示平台，正整数表示具体商户，都会写入 claim；
         // null 表示无商户归属（顾客/系统线程），不写入，下游解析为 null。
@@ -248,6 +249,7 @@ public class JwtTokenProvider {
                 .userId(claims.get(UserInfo.JWT_USERID, Long.class))
                 .userType(claims.get(UserInfo.JWT_USERTYPE, Integer.class))
                 .roles(claims.get(UserInfo.JWT_ROLES, String.class))
+                .roleIds(claims.get(UserInfo.JWT_ROLE_IDS, String.class))
                 .username(claims.get(UserInfo.JWT_USERNAME, String.class))
                 .deviceId(claims.get(UserInfo.JWT_DEVICEID, Long.class))
                 .merchantId(claims.get(UserInfo.JWT_MERCHANTID, Long.class))

@@ -73,6 +73,19 @@ export function getRoleMenus(roleId: number) {
 }
 
 /**
+ * 角色分配弹窗的菜单候选集
+ * <p>
+ * 与菜单管理页的 `getAllMenus` 是同一份数据但权限码不同：这个只要「分配菜单」权限，
+ * 商户侧也能用（且已按本店功能上限裁剪）；菜单管理页用 `menu:view`。
+ */
+export function getAssignableMenus() {
+  return request<MenuItem[]>({
+    url: '/auth/role-permission/assignableMenus',
+    method: 'get'
+  })
+}
+
+/**
  * 给角色分配菜单
  */
 export function assignRoleMenus(roleId: number, menuIds: number[]) {

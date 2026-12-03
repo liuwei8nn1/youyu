@@ -302,6 +302,12 @@ public class MessageApplicationService {
             if (CollectionUtil.isEmpty(audienceValue)) {
                 throw new DomainException("请选择接收角色");
             }
+            // 存的是角色 ID：编码在商户内唯一、跨商户会重名，按编码匹配会误伤别家店
+            for (String value : audienceValue) {
+                if (value == null || !value.trim().matches("\\d+")) {
+                    throw new DomainException("指定角色的受众取值必须是角色ID: " + value);
+                }
+            }
         }
         if (type == AudienceType.MERCHANT) {
             if (!UserType.STAFF.getValue().equals(targetUserType)) {

@@ -54,4 +54,12 @@ public interface UserIdentityRepository {
      * 按用户名模糊查询ID（在线用户列表按账号过滤）
      */
     List<Long> findIdsByUsernameLike(String keyword);
+
+    /**
+     * 查询某商户下的全部员工身份（改商户功能上限后批量失效权限缓存用）
+     *
+     * @param merchantId 商户ID（正整数）
+     * @param userType   用户类型，通常传员工
+     */
+    List<UserIdentity> findByMerchantId(Long merchantId, Integer userType);
 }

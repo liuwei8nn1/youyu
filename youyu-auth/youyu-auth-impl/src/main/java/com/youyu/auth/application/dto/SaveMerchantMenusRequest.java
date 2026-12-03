@@ -1,0 +1,29 @@
+package com.youyu.auth.application.dto;
+
+import com.youyu.common.validator.CheckForm;
+import com.youyu.common.validator.Form;
+import com.youyu.common.validator.ValidateException;
+import lombok.Data;
+
+import java.util.List;
+
+/**
+ * 保存商户可用菜单入参（平台侧）
+ */
+@Data
+@CheckForm(label = "配置商户功能权限")
+public class SaveMerchantMenusRequest implements Form {
+
+    /** 目标商户ID（正整数） */
+    private Long merchantId;
+
+    /** 目标菜单ID列表，全量替换语义 */
+    private List<Long> menuIds;
+
+    @Override
+    public void validate() {
+        if (merchantId == null || merchantId <= 0) {
+            throw new ValidateException("商户ID不能为空");
+        }
+    }
+}

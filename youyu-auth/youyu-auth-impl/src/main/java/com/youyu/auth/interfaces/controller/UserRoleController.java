@@ -33,7 +33,7 @@ public class UserRoleController {
     @GetMapping("rolesByIdentity")
     @Permission(value = "employee:view", userType = UserType.STAFF)
     public Result<List<Long>> getUserRolesByIdentity(@RequestParam(name = "userIdentityId") Long userIdentityId) {
-        return Result.success(userRoleApplicationService.getUserRoleIds(userIdentityId));
+        return Result.success(userRoleApplicationService.getUserRoleIdsChecked(userIdentityId));
     }
 
     @GetMapping("usersByRole")

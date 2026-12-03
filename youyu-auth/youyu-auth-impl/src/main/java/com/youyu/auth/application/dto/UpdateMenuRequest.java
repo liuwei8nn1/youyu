@@ -4,6 +4,7 @@ import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
 import com.youyu.common.validator.ValidateException;
 import com.youyu.common.context.UserType;
+import com.youyu.common.enums.RoleScope;
 import lombok.Data;
 
 @Data
@@ -15,7 +16,7 @@ public class UpdateMenuRequest implements Form {
     private String icon;
     private String permissionCode;
     private Integer targetUserType;
-    /** 归属作用域: 1-平台, 2-商户, 3-通用 */
+    /** 归属作用域: 1-仅平台, 2-平台与商户（只有两态，不传保留原值） */
     private Integer scope;
     private Integer visible;
     private Integer status;
@@ -26,6 +27,9 @@ public class UpdateMenuRequest implements Form {
     public void validate() {
         if (name == null || name.isBlank()) {
             throw new ValidateException("菜单名称不能为空");
+        }
+        if (scope != null && RoleScope.of(scope) == null) {
+            throw new ValidateException("菜单归属只能是 1-仅平台 或 2-平台与商户: " + scope);
         }
     }
 }

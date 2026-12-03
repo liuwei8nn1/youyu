@@ -5,7 +5,7 @@ package com.youyu.basics.infrastructure.message.persistence.mapper;
  * <p>
  * 分页、详情、未读数、全部已读四处必须共用同一份判定，避免各写一套后逐渐走偏。
  * 片段以 {@code m} 作为 {@code yy_message} 的别名，入参为扁平的 {@code @Param}：
- * {@code userType}、{@code merchantId}、{@code roles}、{@code sid} 是当前用户身份，
+ * {@code userType}、{@code merchantId}、{@code roleIds}、{@code sid} 是当前用户身份，
  * {@code messageKind}、{@code category} 为可选过滤，null 时不生效。
  * 时间窗口统一以数据库 {@code NOW()} 为准，不依赖应用服务器时钟。
  */
@@ -34,10 +34,10 @@ final class MessageSql {
             </if>
             AND (
                 m.audience_type = 1
-                <if test="userType == 2 and roles != null and roles.size() > 0">
+                <if test="userType == 2 and roleIds != null and roleIds.size() > 0">
                     OR (m.audience_type = 2 AND (
-                        <foreach collection="roles" item="role" separator=" OR ">
-                            JSON_CONTAINS(m.audience_value, JSON_QUOTE(#{role}))
+                        <foreach collection="roleIds" item="roleId" separator=" OR ">
+                            JSON_CONTAINS(m.audience_value, JSON_QUOTE(CAST(#{roleId} AS CHAR)))
                         </foreach>
                     ))
                 </if>

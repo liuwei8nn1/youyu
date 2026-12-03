@@ -28,6 +28,7 @@ public class UserIdentityConverter {
                 userIdentityDO.getUsername(),
                 userIdentityDO.getPassword(),
                 userIdentityDO.getUserType(),
+                userIdentityDO.getMerchantId(),
                 userIdentityDO.getEnabled(),
                 userIdentityDO.getMustChangePassword(),
                 userIdentityDO.getCreateTime(),
@@ -49,6 +50,7 @@ public class UserIdentityConverter {
         userIdentityDO.setUsername(userIdentity.getUsername());
         userIdentityDO.setPassword(userIdentity.getPassword());
         userIdentityDO.setUserType(userIdentity.getUserType());
+        userIdentityDO.setMerchantId(userIdentity.getMerchantId());
         userIdentityDO.setEnabled(userIdentity.getEnabled());
         userIdentityDO.setMustChangePassword(userIdentity.getMustChangePassword());
         userIdentityDO.setCreateTime(userIdentity.getCreateTime());

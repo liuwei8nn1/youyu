@@ -16,7 +16,7 @@ public class MenuVO {
     private String permissionCode;
     private Integer type;
     private Integer targetUserType;
-    /** 归属作用域: 1-平台, 2-商户, 3-通用 */
+    /** 归属作用域: 1-仅平台, 2-平台与商户（只有两态，无「通用」） */
     private Integer scope;
     private Integer visible;
     private Integer status;

@@ -25,7 +25,9 @@ import com.youyu.user.application.dto.UpdateEmployeeStatusRequest;
 import com.youyu.user.application.export.EmployeeExportProvider;
 import com.youyu.user.application.export.EmployeeExportRow;
 import com.youyu.user.domain.command.UpdateProfileCmd;
+import com.youyu.user.domain.model.Dept;
 import com.youyu.user.domain.model.Employee;
+import com.youyu.user.domain.model.Post;
 import com.youyu.user.domain.model.UserProfile;
 import com.youyu.user.domain.repository.DeptRepository;
 import com.youyu.user.domain.repository.EmployeeRepository;
@@ -116,7 +118,8 @@ public class EmployeeApplicationService {
                 request.getUsername(),
                 PasswordUtil.encode(request.getPassword()),
                 !Integer.valueOf(0).equals(request.getStatus()),
-                request.getRoleIds()));
+                request.getRoleIds(),
+                employee.getMerchantId()));
 
         Map<String, Long> result = new LinkedHashMap<>();
         result.put("employeeId", employeeId);
@@ -350,21 +353,28 @@ public class EmployeeApplicationService {
 
     /**
      * 取员工并校验商户归属；越权访问直接落空，不泄露记录是否存在
+     * <p>
+     * {@code findById} 在平台视角下不带 {@code merchant_id} 条件（基类把平台当"不受限"），
+     * 所以必须在这里补一次归属判断：平台员工只能操作平台员工，商户员工只能操作本店员工。
+     * 不补的话，平台用户管理页可以改任意商户员工的部门/岗位/状态。
      */
     private Employee getEmployeeOrThrow(Long employeeId) {
         if (employeeId == null) {
             throw new IllegalArgumentException("员工ID不能为空");
         }
-        return employeeRepository.findById(employeeId)
+        Employee employee = employeeRepository.findById(employeeId)
                 .orElseThrow(() -> new IllegalArgumentException("员工不存在或不属于当前商户"));
+        assertOwnedByCurrentMerchant(employee.getMerchantId());
+        return employee;
     }
 
     private void assertPostExists(Long postId) {
         if (postId == null) {
             return;
         }
-        postRepository.findById(postId)
+        Post post = postRepository.findById(postId)
                 .orElseThrow(() -> new IllegalArgumentException("岗位不存在或不属于当前商户"));
+        assertOwnedByCurrentMerchant(post.getMerchantId());
     }
 
     /**
@@ -374,8 +384,25 @@ public class EmployeeApplicationService {
         if (deptId == null) {
             return;
         }
-        deptRepository.findById(deptId)
+        Dept dept = deptRepository.findById(deptId)
                 .orElseThrow(() -> new IllegalArgumentException("部门不存在或不属于当前商户"));
+        assertOwnedByCurrentMerchant(dept.getMerchantId());
+    }
+
+    /**
+     * 目标记录的商户归属必须与当前登录者一致
+     * <p>
+     * 员工、部门、岗位三张表在平台视角下都查得到全量数据（仓储层把平台当"不受限"），
+     * 只靠 {@code findById} 不足以防住跨商户读写，所以统一在这里对比归属。
+     *
+     * @param recordMerchantId 目标记录的 {@code merchant_id}，null 视为平台
+     */
+    private void assertOwnedByCurrentMerchant(Long recordMerchantId) {
+        Long current = UserContextHolder.getMerchantId();
+        long target = recordMerchantId == null ? 0L : recordMerchantId;
+        if (current == null || current != target) {
+            throw new IllegalArgumentException("记录不存在或不属于当前商户");
+        }
     }
 
     /**

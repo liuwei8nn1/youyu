@@ -8,6 +8,7 @@ import com.youyu.auth.domain.repository.UserIdentityRepository;
 import com.youyu.auth.domain.repository.UserRoleRepository;
 import com.youyu.framework.cache.sync.core.CacheSyncPublisher;
 import com.youyu.framework.context.UserContextHolder;
+import com.youyu.framework.datasource.mybatis.MerchantScoped;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Lazy;
@@ -66,10 +67,11 @@ public class UserRoleApplicationService {
                 : roleIds.stream().filter(Objects::nonNull).distinct().collect(Collectors.toList());
 
         // 1. 校验目标角色都在可分配范围内（防越权）
+        //    判据是「角色归属 == 目标身份归属」，平台管理员也绕不过去
         for (Long roleId : targetRoleIds) {
             Role role = roleRepository.findById(roleId)
                     .orElseThrow(() -> new IllegalArgumentException("角色不存在: " + roleId));
-            roleApplicationService.assertAssignable(role);
+            roleApplicationService.assertAssignable(role, identity.getMerchantId());
         }
 
         // 2. 计算差集
@@ -101,53 +103,8 @@ public class UserRoleApplicationService {
         cleanPermissionCache(identity.getUserId(), identity.getUserType());
     }
 
-    /**
-     * 为用户分配单个角色
-     */
-    @Transactional
-    public void assignRoleToUser(Long userIdentityId, Long roleId) {
-        Role role = roleRepository.findById(roleId)
-                .orElseThrow(() -> new IllegalArgumentException("角色不存在: " + roleId));
-        roleApplicationService.assertAssignable(role);
-
-        if (userRoleRepository.existsByUserIdentityIdAndRoleId(userIdentityId, roleId)) {
-            log.warn("用户 {} 已经拥有角色 {}", userIdentityId, roleId);
-            return;
-        }
-
-        UserIdentity identity = getIdentity(userIdentityId);
-        assertStaffIdentity(identity);
-        assertNotSelf(identity);
-        userRoleRepository.save(UserRole.create(
-                userIdentityId, identity.getUserId(), identity.getUserType(), roleId));
-
-        log.info("为用户 {} 分配角色 {} 成功", userIdentityId, roleId);
-        cleanPermissionCache(identity.getUserId(), identity.getUserType());
-    }
-
-    /**
-     * 撤销用户的单个角色
-     */
-    @Transactional
-    public void revokeRoleFromUser(Long userIdentityId, Long roleId) {
-        UserIdentity identity = getIdentity(userIdentityId);
-        userRoleRepository.deleteByUserIdentityIdAndRoleId(userIdentityId, roleId);
-
-        log.info("撤销用户 {} 的角色 {} 成功", userIdentityId, roleId);
-        cleanPermissionCache(identity.getUserId(), identity.getUserType());
-    }
-
-    /**
-     * 撤销用户的所有角色
-     */
-    @Transactional
-    public void revokeAllRolesFromUser(Long userIdentityId) {
-        UserIdentity identity = getIdentity(userIdentityId);
-        userRoleRepository.deleteByUserIdentityId(userIdentityId);
-
-        log.info("撤销用户 {} 的所有角色成功", userIdentityId);
-        cleanPermissionCache(identity.getUserId(), identity.getUserType());
-    }
+    // 单条分配 / 撤销的方法已删除：全仓库没有调用点，且它们没有「调用者是否有权操作目标用户」的校验，
+    // 留着就是一条随时会被接上的越权后门。需要单条操作时统一走 replaceRoles（它校验角色归属）。
 
     // ==================== 查询 ====================
 
@@ -161,6 +118,30 @@ public class UserRoleApplicationService {
         return userRoleRepository.findByUserIdentityId(userIdentityId).stream()
                 .map(UserRole::getRoleId)
                 .collect(Collectors.toList());
+    }
+
+    /**
+     * 查询用户角色ID列表（对外接口用）
+     * <p>
+     * 与 {@link #getUserRoleIds(Long)} 的区别是校验身份归属：对外接口的 {@code userIdentityId}
+     * 由调用方传入，不校验就能读到别家商户员工的角色。
+     * <p>
+     * 服务间调用走 {@link #getUserRoleIds(Long)}：Feign 侧没有登录上下文，
+     * 且 user 服务已经校验过员工归属。
+     */
+    public List<Long> getUserRoleIdsChecked(Long userIdentityId) {
+        UserIdentity identity = getIdentity(userIdentityId);
+        Long currentMerchantId = UserContextHolder.getMerchantId();
+        // 平台（0）可读全量：平台「用户管理」列表本来就能看到商户员工，只读不构成越权；
+        // 商户只能读本店用户，否则传个 identityId 就能拿到别家的角色配置
+        if (currentMerchantId != null && currentMerchantId != MerchantScoped.PLATFORM_MERCHANT_ID) {
+            Long targetMerchantId = identity.getMerchantId() == null
+                    ? MerchantScoped.PLATFORM_MERCHANT_ID : identity.getMerchantId();
+            if (!Objects.equals(targetMerchantId, currentMerchantId)) {
+                throw new IllegalArgumentException("无权查看其他商户用户的角色: " + userIdentityId);
+            }
+        }
+        return getUserRoleIds(userIdentityId);
     }
 
     /**
@@ -183,6 +164,7 @@ public class UserRoleApplicationService {
      * @return 用户身份ID列表
      */
     public List<Long> getUsersByRoleId(Long roleId) {
+        assertRoleVisible(roleId);
         return userRoleRepository.findByRoleId(roleId).stream()
                 .map(UserRole::getUserIdentityId)
                 .collect(Collectors.toList());
@@ -192,6 +174,7 @@ public class UserRoleApplicationService {
      * 统计角色的用户数量
      */
     public int countUsersByRoleId(Long roleId) {
+        assertRoleVisible(roleId);
         return userRoleRepository.countByRoleId(roleId);
     }
 
@@ -199,7 +182,25 @@ public class UserRoleApplicationService {
      * 检查用户是否拥有指定角色
      */
     public boolean hasRole(Long userIdentityId, Long roleId) {
+        assertRoleVisible(roleId);
         return userRoleRepository.existsByUserIdentityIdAndRoleId(userIdentityId, roleId);
+    }
+
+    /**
+     * 角色可见性：商户只能看本店角色的成员，平台可看平台角色
+     * <p>
+     * 「按 roleId 直接查」的读接口都要过这一道，否则传别家 roleId 就能数出对方的账号数量。
+     */
+    private void assertRoleVisible(Long roleId) {
+        Long currentMerchantId = UserContextHolder.getMerchantId();
+        if (currentMerchantId == null) {
+            return;
+        }
+        Role role = roleRepository.findById(roleId)
+                .orElseThrow(() -> new IllegalArgumentException("角色不存在: " + roleId));
+        if (!role.belongsTo(currentMerchantId)) {
+            throw new IllegalArgumentException("无权查看其他商户的角色: " + role.getRoleCode());
+        }
     }
 
     // ==================== 内部方法 ====================

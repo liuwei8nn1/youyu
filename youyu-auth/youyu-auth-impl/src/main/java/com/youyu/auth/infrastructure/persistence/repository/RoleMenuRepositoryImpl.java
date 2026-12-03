@@ -58,6 +58,16 @@ public class RoleMenuRepositoryImpl extends BaseRepositoryImpl<RoleMenuDO, RoleM
 
     @Override
     @Transactional
+    public int deleteByMenuId(Long menuId) {
+        SmartQueryWrapper<RoleMenuDO> wrapper = new SmartQueryWrapper<RoleMenuDO>()
+                .eq("menu_id", menuId);
+        int deleted = baseDao.delete(wrapper);
+        log.info("删除菜单的角色关联，menuId: {}, 行数: {}", menuId, deleted);
+        return deleted;
+    }
+
+    @Override
+    @Transactional
     public void batchInsert(Long roleId, List<Long> menuIds) {
         if (menuIds == null || menuIds.isEmpty()) {
             return;

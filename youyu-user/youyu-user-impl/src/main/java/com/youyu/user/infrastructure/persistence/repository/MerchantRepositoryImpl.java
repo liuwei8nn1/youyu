@@ -75,7 +75,10 @@ public class MerchantRepositoryImpl extends BaseRepositoryImpl<MerchantDO, Merch
 
     @Override
     public Page<Merchant> listPage(Page<?> page, String keyword, Integer status) {
-        SmartQueryWrapper<MerchantDO> wrapper = new SmartQueryWrapper<MerchantDO>();
+        SmartQueryWrapper<MerchantDO> wrapper = new SmartQueryWrapper<MerchantDO>()
+                // id=0 是「平台」这一特殊行（部门/岗位的 merchant_id=0 挂在它下面），
+                // 不是一家可管理的商户：列表、下拉、功能权限配置都不该出现它
+                .gt(MerchantDO.ID, 0);
         if (StringUtils.hasText(keyword)) {
             wrapper.like(MerchantDO.MERCHANT_NAME, keyword);
         }

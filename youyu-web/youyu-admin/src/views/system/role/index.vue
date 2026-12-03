@@ -13,9 +13,10 @@
       <el-table v-loading="loading" :data="roles" border stripe>
         <el-table-column prop="roleCode" label="角色编码" width="180" />
         <el-table-column prop="roleName" label="角色名称" width="160" />
-        <el-table-column label="作用域" width="110">
+        <el-table-column label="类型" width="110">
           <template #default="{ row }">
-            <el-tag :type="scopeTagType(row.scope)">{{ scopeLabel(row.scope) }}</el-tag>
+            <el-tag v-if="row.builtin === 1" type="warning">系统内置</el-tag>
+            <el-tag v-else type="info">自定义</el-tag>
           </template>
         </el-table-column>
         <el-table-column label="用户类型" width="110">
@@ -33,10 +34,24 @@
             <el-button v-permission="'role:update'" type="primary" link :icon="Edit" @click="handleEdit(row)">
               编辑
             </el-button>
-            <el-button v-permission="'role:assign_menu'" type="primary" link :icon="Key" @click="handleAssignMenus(row)">
+            <el-button
+              v-permission="'role:assign_menu'"
+              type="primary"
+              link
+              :icon="Key"
+              :disabled="row.builtin === 1"
+              @click="handleAssignMenus(row)"
+            >
               分配菜单
             </el-button>
-            <el-button v-permission="'role:delete'" type="danger" link :icon="Delete" @click="handleDelete(row)">
+            <el-button
+              v-permission="'role:delete'"
+              type="danger"
+              link
+              :icon="Delete"
+              :disabled="row.builtin === 1"
+              @click="handleDelete(row)"
+            >
               删除
             </el-button>
           </template>
@@ -54,7 +69,12 @@
           <el-input v-model="form.roleName" placeholder="请输入角色名称" />
         </el-form-item>
         <el-form-item label="用户类型" prop="userType">
-          <el-select v-model="form.userType" placeholder="请选择用户类型" style="width: 100%">
+          <el-select
+            v-model="form.userType"
+            placeholder="请选择用户类型"
+            style="width: 100%"
+            :disabled="isEdit || !isPlatformStaff"
+          >
             <el-option
               v-for="item in userTypeOptions"
               :key="item.value"
@@ -62,16 +82,8 @@
               :value="Number(item.value)"
             />
           </el-select>
-        </el-form-item>
-        <el-form-item v-if="!isEdit" label="作用域" prop="scope">
-          <el-select v-model="form.scope" placeholder="请选择作用域" style="width: 100%">
-            <el-option
-              v-for="item in scopeOptions"
-              :key="item.value"
-              :label="item.label"
-              :value="Number(item.value)"
-            />
-          </el-select>
+          <div v-if="isEdit" class="form-hint">用户类型创建后不可修改</div>
+          <div v-else-if="!isPlatformStaff" class="form-hint">商户只能创建员工角色</div>
         </el-form-item>
         <el-form-item label="描述" prop="description">
           <el-input v-model="form.description" type="textarea" :rows="3" placeholder="请输入描述" />
@@ -114,26 +126,29 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted, nextTick } from 'vue'
+import { ref, reactive, computed, onMounted, nextTick } from 'vue'
 import { ElMessage, ElMessageBox, ElTree, type FormInstance, type FormRules } from 'element-plus'
 import { Plus, Edit, Delete, Key } from '@element-plus/icons-vue'
-import { getRoleList, createRole, updateRole, deleteRole, getRoleMenus, assignRoleMenus } from '@/api/role'
-import { getAllMenus } from '@/api/menu'
+import { getRoleList, createRole, updateRole, deleteRole, getRoleMenus, getAssignableMenus, assignRoleMenus } from '@/api/role'
 import { useEnumOptions } from '@/composables/useEnumOptions'
+import { useUserStore } from '@/stores/user'
 import { buildTree, collectTreeIds } from '@/utils/tree'
 import type { MenuItem, Role } from '@/types'
 
-const { options: scopeOptions } = useEnumOptions('roleScope')
 const { options: userTypeOptions } = useEnumOptions('userType')
+
+const userStore = useUserStore()
+/**
+ * 平台视角 = 平台员工（`merchantId === '0'`），登录响应里直接带。
+ * 不要用「有没有 menu:view」之类的权限码反推：权限码按角色授予，平台角色也可能没配菜单管理。
+ */
+const isPlatformStaff = computed(() => userStore.userInfo?.merchantId === '0')
 
 const roles = ref<Role[]>([])
 const loading = ref(false)
 
-const scopeLabel = (scope?: number) =>
-  scopeOptions.value.find((item) => Number(item.value) === scope)?.label || '-'
 const userTypeLabel = (userType?: number) =>
   userTypeOptions.value.find((item) => Number(item.value) === userType)?.label || '-'
-const scopeTagType = (scope?: number) => (scope === 1 ? 'danger' : scope === 2 ? 'warning' : 'success')
 
 const loadRoles = async () => {
   loading.value = true
@@ -159,7 +174,6 @@ const createEmptyForm = () => ({
   roleName: '',
   description: '',
   userType: 2,
-  scope: 2,
   sortOrder: 0
 })
 
@@ -168,8 +182,7 @@ const form = reactive(createEmptyForm())
 const formRules: FormRules = {
   roleCode: [{ required: true, message: '请输入角色编码', trigger: 'blur' }],
   roleName: [{ required: true, message: '请输入角色名称', trigger: 'blur' }],
-  userType: [{ required: true, message: '请选择用户类型', trigger: 'change' }],
-  scope: [{ required: true, message: '请选择作用域', trigger: 'change' }]
+  userType: [{ required: true, message: '请选择用户类型', trigger: 'change' }]
 }
 
 const resetForm = () => {
@@ -194,7 +207,6 @@ const handleEdit = (row: Role) => {
     roleName: row.roleName,
     description: row.description || '',
     userType: row.userType,
-    scope: row.scope,
     sortOrder: row.sortOrder ?? 0
   })
   dialogVisible.value = true
@@ -207,7 +219,7 @@ const handleSubmit = async () => {
   submitLoading.value = true
   try {
     if (isEdit.value && currentEditId.value) {
-      // 作用域创建后不可改，后端更新接口也不接收
+      // 编码与归属创建后不可改，后端更新接口也不接收
       await updateRole(currentEditId.value, {
         roleName: form.roleName,
         description: form.description,
@@ -221,7 +233,6 @@ const handleSubmit = async () => {
         roleName: form.roleName,
         description: form.description,
         userType: form.userType,
-        scope: form.scope,
         sortOrder: form.sortOrder
       })
       ElMessage.success('创建成功')
@@ -259,12 +270,22 @@ const menuTreeRef = ref<InstanceType<typeof ElTree>>()
 const currentRoleId = ref<number | null>(null)
 
 const handleAssignMenus = async (row: Role) => {
+  if (row.builtin === 1) {
+    ElMessage.warning('系统内置角色的菜单权限不可修改')
+    return
+  }
   currentRoleId.value = row.id
   menuDialogVisible.value = true
   try {
-    const [allRes, roleMenuRes] = await Promise.all([getAllMenus(), getRoleMenus(row.id)])
-    // 只展示与角色用户类型匹配的菜单，避免把 C 端菜单分配给员工角色
-    const matched = (allRes.data || []).filter((menu) => menu.targetUserType === row.userType)
+    const [allRes, roleMenuRes] = await Promise.all([getAssignableMenus(), getRoleMenus(row.id)])
+    // 两重过滤：用户类型对齐（避免把 C 端菜单给员工角色），作用域对齐
+    // （平台角色可授 仅平台/平台与商户，商户角色只能授 平台与商户）
+    const allowedScopes = (row.merchantId ?? 0) === 0 ? [1, 2] : [2]
+    const matched = (allRes.data || []).filter(
+      (menu) =>
+        menu.targetUserType === row.userType &&
+        (menu.scope == null || allowedScopes.includes(menu.scope))
+    )
     menuTree.value = buildTree(matched)
     await nextTick()
     menuTreeRef.value?.setCheckedKeys(collectTreeIds(roleMenuRes.data || []), false)
@@ -298,6 +319,13 @@ onMounted(loadRoles)
     display: flex;
     justify-content: space-between;
     align-items: center;
+  }
+
+  .form-hint {
+    margin-top: 4px;
+    font-size: 12px;
+    line-height: 1.4;
+    color: var(--el-text-color-secondary);
   }
 }
 </style>

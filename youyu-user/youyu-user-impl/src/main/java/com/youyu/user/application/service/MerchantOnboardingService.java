@@ -11,6 +11,7 @@ import com.youyu.auth.api.client.AuthUserRoleFeignClient;
 import com.youyu.auth.api.client.UserIdentityFeignClient;
 import com.youyu.auth.api.dto.CreateUserIdentityRequest;
 import com.youyu.auth.api.dto.CreateUserIdentityResponse;
+import com.youyu.auth.api.dto.InitializeMerchantRolesRequest;
 import com.youyu.auth.api.dto.ReplaceUserRolesRequest;
 import com.youyu.basics.api.operlog.dto.OperLogMessage;
 import com.youyu.basics.sdk.operlog.OperLogParams;
@@ -48,21 +49,21 @@ import jakarta.annotation.Resource;
  *   <li>{@code yy_sys_dept}：商户根部门（parent_id=0）</li>
  *   <li>{@code yy_sys_post}：默认岗位（商户管理员）</li>
  *   <li>{@code yy_employee}：主账号员工档案（{@code owner=1}）</li>
- *   <li>auth 侧：登录身份 + {@code MERCHANT_OWNER} 角色 + 用户资料</li>
+ *   <li>auth 侧：登录身份 + 用户资料 + 三个内置角色（主账号 / 管理员 / 普通员工）</li>
  * </ol>
  * <b>跨库写怎么保证一致</b>：本地 4 张表在同一事务里，失败自动回滚；
- * auth 侧的身份是远程已提交的，只能靠补偿删除（{@code deleteIdentityQuietly}）。
- * 这也是项目里仅有的两处跨服务写之一，不引入分布式事务框架（见待办清单结论）。
+ * auth 侧的身份与角色是远程已提交的，只能靠补偿删除（{@code deleteIdentityQuietly} /
+ * {@code deleteMerchantRolesQuietly}）。这也是项目里仅有的两处跨服务写之一，
+ * 不引入分布式事务框架（见待办清单结论）。
  * <p>
  * <b>为什么默认部门 / 岗位是必须的</b>：员工建档要带 dept/post，
  * 若开出来的是空商户，管理员登录后第一件事就是「没有部门可选」而卡住。
+ * <b>为什么默认角色是必须的</b>：主账号必须先拿到 {@code MERCHANT_OWNER} 才能进后台配自己的人员，
+ * 不预置的话新商户是一片空白且无从配置（先有鸡还是先有蛋）。
  */
 @Slf4j
 @Service
 public class MerchantOnboardingService {
-
-    /** 主账号角色编码（唯一允许被「开通流程」直接分配的商户角色） */
-    public static final String ROLE_MERCHANT_OWNER = "MERCHANT_OWNER";
 
     /** 默认根部门编码（同商户内唯一，由 uk_merchant_dept_code_delete_time 保证） */
     private static final String DEFAULT_DEPT_CODE = "ROOT";
@@ -150,17 +151,19 @@ public class MerchantOnboardingService {
         Long employeeId = employeeRepository.save(owner);
         log.info("主账号档案创建成功，employeeId: {}, merchantId: {}", employeeId, merchantId);
 
-        // 4. auth 侧：身份 + 资料 + 角色（失败要补偿删除已建身份）
+        // 4. auth 侧：身份 + 资料 + 角色模板（失败要补偿删除已建身份与角色）
         Long identityId = null;
         try {
-            identityId = createIdentity(employeeId, request);
+            identityId = createIdentity(employeeId, merchantId, request);
             owner.bindIdentityId(identityId);
             employeeRepository.update(owner);
             createProfile(identityId, request);
-            assignOwnerRole(identityId);
+            initializeMerchantRoles(merchantId, identityId);
         } catch (RuntimeException e) {
-            // 先摘角色再删身份：只删身份会留下指向不存在身份的 yy_user_role 脏行
+            // 顺序：先摘 user_role 行，再删角色，最后删身份。
+            // 只删身份会留下指向不存在身份的 yy_user_role 脏行；只删角色会留下指向空角色的绑定行
             clearRolesQuietly(identityId);
+            deleteMerchantRolesQuietly(merchantId);
             deleteIdentityQuietly(identityId);
             throw new IllegalStateException("开通商户失败: " + e.getMessage(), e);
         }
@@ -181,13 +184,15 @@ public class MerchantOnboardingService {
         return result;
     }
 
-    private Long createIdentity(Long employeeId, CreateMerchantRequest request) {
+    private Long createIdentity(Long employeeId, Long merchantId, CreateMerchantRequest request) {
         CreateUserIdentityRequest authRequest = new CreateUserIdentityRequest();
         authRequest.setUserId(employeeId);
         authRequest.setUsername(request.getOwnerUsername());
         authRequest.setPassword(request.getOwnerPassword());
         authRequest.setPhone(request.getOwnerPhone());
         authRequest.setUserType(UserType.STAFF.getValue());
+        // 身份也要带商户归属：auth 侧校验角色归属时只看得到身份表
+        authRequest.setMerchantId(merchantId);
         authRequest.setEnabled(true);
 
         Result<CreateUserIdentityResponse> result = userIdentityFeignClient.createUserIdentity(authRequest);
@@ -211,20 +216,19 @@ public class MerchantOnboardingService {
     }
 
     /**
-     * 分配 {@code MERCHANT_OWNER}：roleId 不能硬编码，按编码远程取
+     * 初始化本商户的三个内置角色（主账号 / 管理员 / 普通员工），并把主账号绑到 {@code MERCHANT_OWNER}
+     * <p>
+     * 角色是租户私有数据，必须每家一条：不能像以前那样按编码取全局唯一的那条，
+     * 否则第二个商户的主账号会和第一个共用同一条角色。
      */
-    private void assignOwnerRole(Long identityId) {
-        Result<Long> roleResult = authRoleFeignClient.getRoleIdByCode(ROLE_MERCHANT_OWNER);
-        Long roleId = roleResult.isSuccess() ? roleResult.getData() : null;
-        if (roleId == null) {
-            throw new IllegalStateException("角色不存在: " + ROLE_MERCHANT_OWNER + "（检查 init-auth.sql 是否已初始化）");
-        }
-        Result<Void> result = authUserRoleFeignClient.replaceRoles(ReplaceUserRolesRequest.builder()
-                .identityId(identityId)
-                .roleIds(List.of(roleId))
-                .build());
+    private void initializeMerchantRoles(Long merchantId, Long identityId) {
+        Result<Long> result = authRoleFeignClient.initializeMerchantRoles(
+                InitializeMerchantRolesRequest.builder()
+                        .merchantId(merchantId)
+                        .ownerIdentityId(identityId)
+                        .build());
         if (!result.isSuccess()) {
-            throw new IllegalStateException("分配主账号角色失败: " + result.getMessage());
+            throw new IllegalStateException("初始化商户角色失败: " + result.getMessage());
         }
     }
 
@@ -242,6 +246,23 @@ public class MerchantOnboardingService {
                     .build());
         } catch (RuntimeException e) {
             log.error("开通商户补偿清理角色异常，identityId: {}", identityId, e);
+        }
+    }
+
+    /**
+     * 补偿删除本商户的角色，失败只记日志（留给人工清理兜底）
+     */
+    private void deleteMerchantRolesQuietly(Long merchantId) {
+        if (merchantId == null) {
+            return;
+        }
+        try {
+            Result<Void> result = authRoleFeignClient.deleteMerchantRoles(merchantId);
+            if (!result.isSuccess()) {
+                log.error("开通商户补偿删除角色失败，merchantId: {}, message: {}", merchantId, result.getMessage());
+            }
+        } catch (RuntimeException e) {
+            log.error("开通商户补偿删除角色异常，merchantId: {}", merchantId, e);
         }
     }
 

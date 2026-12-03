@@ -16,7 +16,7 @@ public enum AudienceType implements ValueEnum<AudienceType, Integer> {
     /** 范围内全体：目标用户类型下的所有用户 */
     ALL(1, "全体"),
 
-    /** 指定角色：audience_value 存角色 code 列表 */
+    /** 指定角色：audience_value 存角色 <b>ID</b> 列表（role_code 只在商户内唯一，按编码会跨店命中） */
     ROLE(2, "指定角色"),
 
     /** 指定商户：audience_value 存商户 ID 列表（仅平台向商户员工发送） */

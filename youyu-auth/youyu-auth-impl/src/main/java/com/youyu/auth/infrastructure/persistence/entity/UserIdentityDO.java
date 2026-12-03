@@ -32,6 +32,11 @@ public class UserIdentityDO extends LogicDeleteBaseDO implements Serializable {
     private String password;
     /** 用户类型 {@link UserType} */
     private Integer userType;
+    /**
+     * 所属商户ID：0-平台员工，正整数-商户员工，null-C 端顾客
+     * <p>与 {@code yy_employee.merchant_id} 同源，建号时由 user 服务写入
+     */
+    private Long merchantId;
     /** 是否启用 */
     private Boolean enabled;
 
@@ -46,6 +51,8 @@ public class UserIdentityDO extends LogicDeleteBaseDO implements Serializable {
     public static final String PASSWORD = "password";
     /** @see #userType */
     public static final String USER_TYPE = "user_type";
+    /** @see #merchantId */
+    public static final String MERCHANT_ID = "merchant_id";
     /** @see #enabled */
     public static final String ENABLED = "enabled";
     /** @see #mustChangePassword */

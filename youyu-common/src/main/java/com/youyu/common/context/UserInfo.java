@@ -52,6 +52,7 @@ public class UserInfo implements Serializable {
     public static final String JWT_USERTYPE = "userType";
     public static final String JWT_USERNAME = "userName";
     public static final String JWT_ROLES = "roles";
+    public static final String JWT_ROLE_IDS = "roleIds";
     public static final String JWT_DEVICEID = "deviceId";
     public static final String JWT_MERCHANTID = "merchantId";
     public static final String JWT_ISOWNER = "isOwner";
@@ -116,6 +117,25 @@ public class UserInfo implements Serializable {
     private final String roles;
 
     /**
+     * 角色ID列表（逗号分隔）
+     * <p>
+     * 与 {@link #roles} 并存：{@code roles} 是编码，用于「是不是某个内置角色」这类判断；
+     * {@code roleIds} 是主键，用于需要<b>精确指向某一条角色</b>的场景。
+     * <p>
+     * 典型场景是消息受众：{@code role_code} 只在商户内唯一（两家店都可以有
+     * {@code STORE_MANAGER}），按编码匹配会把别家店的同名角色一起命中，
+     * 所以按角色 ID 比对才是安全的。
+     */
+    private final String roleIds;
+
+    /**
+     * {@link #roleIds} 拆分成列表后的结果，按需计算一次
+     */
+    @EqualsAndHashCode.Exclude
+    @ToString.Exclude
+    private transient List<Long> roleIdList;
+
+    /**
      * {@link #roles} 拆分成列表后的结果，按需计算一次
      * <p>
      * 唯一的可变成员，但它只是 {@link #roles} 的派生缓存，
@@ -164,6 +184,26 @@ public class UserInfo implements Serializable {
             }
         }
         return roleList;
+    }
+
+    /**
+     * 获取角色ID列表，空列表表示无角色（返回的空列表不可变）
+     * <p>
+     * Token 里没有该字段时（历史 Token / 内部调用）返回空列表，调用方需自行决定是否降级，
+     * 不要把它当成「拥有全部角色」。
+     */
+    @NonNull
+    public List<Long> getRoleIdList() {
+        if (roleIdList == null) {
+            roleIdList = StringUtil.isEmpty(roleIds)
+                    ? Collections.emptyList()
+                    : StringUtil.splitAsStringList(roleIds).stream()
+                            .map(String::trim)
+                            .filter(s -> !s.isEmpty())
+                            .map(Long::valueOf)
+                            .toList();
+        }
+        return roleIdList;
     }
 
     public boolean isPlatformStaff() {

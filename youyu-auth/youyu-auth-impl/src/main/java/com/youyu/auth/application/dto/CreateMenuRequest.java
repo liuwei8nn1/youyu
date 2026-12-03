@@ -4,6 +4,7 @@ import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
 import com.youyu.common.validator.ValidateException;
 import com.youyu.common.context.UserType;
+import com.youyu.common.enums.RoleScope;
 import lombok.Data;
 
 @Data
@@ -17,7 +18,12 @@ public class CreateMenuRequest implements Form {
     private String permissionCode;
     private Integer type;
     private Integer targetUserType;
-    /** 归属作用域: 1-平台, 2-商户, 3-通用（默认） */
+    /**
+     * 归属作用域: 1-仅平台, 2-平台与商户；不传默认 1
+     * <p>
+     * 只有两态。传 3（历史的「通用」）会被拒绝：它在 {@code RoleScope} 里不存在，
+     * 落库后 {@code assignMenusToRole} 两边的可授范围都不含它，菜单会变成谁都授不出去的死数据。
+     */
     private Integer scope;
     private Integer visible;
     private Integer sortOrder;
@@ -30,6 +36,9 @@ public class CreateMenuRequest implements Form {
         }
         if (type == null) {
             throw new ValidateException("菜单类型不能为空");
+        }
+        if (scope != null && RoleScope.of(scope) == null) {
+            throw new ValidateException("菜单归属只能是 1-仅平台 或 2-平台与商户: " + scope);
         }
     }
 }

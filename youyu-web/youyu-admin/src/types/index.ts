@@ -17,6 +17,12 @@ export interface UserInfo {
   userId: string
   username: string
   userType: number
+  /**
+   * 所属商户ID（String，避免丢精度）：'0' = 平台员工，正整数 = 商户员工，空 = 顾客
+   * <p>
+   * 平台/商户视角用它直接判断，不要用「有没有某个权限码」反推。
+   */
+  merchantId?: string
 }
 
 /**
@@ -48,6 +54,8 @@ export interface LoginResponse {
   userId: string
   username: string
   userType: number
+  /** 所属商户ID：'0' = 平台员工，正整数 = 商户员工，空 = 顾客 */
+  merchantId?: string
   roles?: string[]
   /** 是否必须先修改密码（初始密码 / 管理员重置后为 true） */
   mustChangePassword?: boolean
@@ -86,7 +94,7 @@ export interface MenuItem {
   permissionCode?: string
   type: number // 1:目录 2:菜单 3:按钮
   targetUserType: number
-  scope?: number // 1:平台 2:商户 3:通用
+  scope?: number // 1:仅平台 2:平台与商户（只有两态）
   visible: number // 0:隐藏 1:显示
   status: number
   sortOrder: number
@@ -103,7 +111,12 @@ export interface Role {
   roleName: string
   description?: string
   userType: number
-  scope: number
+  /** 所属商户ID：0 表示平台 */
+  merchantId?: number
+  /** 是否系统内置：1 时禁止删除、禁止调整菜单权限 */
+  builtin?: number
+  /** 数据权限：1-全部 2-本部门 3-本部门及下级 4-仅本人 5-指定商户 */
+  dataScope?: number
   status: number
   sortOrder: number
   createTime?: string

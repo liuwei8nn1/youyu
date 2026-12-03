@@ -41,7 +41,7 @@ public class MessageVO {
     /** 受众类型 */
     private Integer audienceType;
 
-    /** 受众取值（角色 code / 商户 ID 列表） */
+    /** 受众取值（角色 <b>ID</b> / 商户 ID 列表） */
     private List<String> audienceValue;
 
     /** 打开动作：1-仅查看 2-跳转 3-需确认 */

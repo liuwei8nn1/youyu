@@ -93,16 +93,24 @@
         </el-table-column>
         <el-table-column label="操作" width="300" fixed="right">
           <template #default="{ row }">
-            <el-button v-permission="perms.update" type="primary" link :icon="Edit" @click="handleEdit(row)">
+            <el-button v-permission="perms.update" type="primary" link :icon="Edit" :disabled="isReadOnlyRow(row)" @click="handleEdit(row)">
               编辑
             </el-button>
-            <el-button v-permission="perms.resetPassword" type="primary" link :icon="Key" @click="handleResetPassword(row)">
+            <el-button
+              v-permission="perms.resetPassword"
+              type="primary"
+              link
+              :icon="Key"
+              :disabled="isReadOnlyRow(row)"
+              @click="handleResetPassword(row)"
+            >
               重置密码
             </el-button>
             <el-button
               v-permission="perms.update"
               :type="row.status === 1 ? 'warning' : 'success'"
               link
+              :disabled="isReadOnlyRow(row)"
               @click="handleToggleStatus(row)"
             >
               {{ row.status === 1 ? '禁用' : '启用' }}
@@ -112,7 +120,7 @@
               type="danger"
               link
               :icon="Delete"
-              :disabled="row.owner"
+              :disabled="row.owner || isReadOnlyRow(row)"
               @click="handleDelete(row)"
             >
               删除
@@ -348,6 +356,12 @@ const props = defineProps<{
 
 const isSystemScope = computed(() => props.scope === 'system')
 
+/**
+ * 平台入口只维护平台员工：列表里混入的商户员工行只读。
+ * <p>后端 getEmployeeOrThrow 也会拒绝跨商户写，这里禁用按钮只是为了不让用户点了才报错。</p>
+ */
+const isReadOnlyRow = (row: Employee) => isSystemScope.value && (row.merchantId ?? 0) !== 0
+
 /** 请求来源入口，随每个写请求带给后端（query 的 scene），决定校验哪套权限码 */
 const scene = computed<EmployeeScene>(() => (isSystemScope.value ? 'system' : 'org'))
 
@@ -386,8 +400,13 @@ const canViewMerchants = computed(() => userStore.hasPermission('merchant:view')
 const { options: statusOptions } = useEnumOptions('enableStatus', 'user')
 
 const employees = ref<Employee[]>([])
+/** 下拉候选：平台入口只保留平台（merchant_id=0）的部门与岗位 */
 const deptTree = ref<Department[]>([])
+/** 全量部门树：仅用于列表把 deptId 翻成名称（平台列表里可能还有别家员工） */
+const allDepts = ref<Department[]>([])
 const posts = ref<Post[]>([])
+/** 全量岗位：仅用于列表把 postId 翻成名称 */
+const allPosts = ref<Post[]>([])
 const roles = ref<Role[]>([])
 const total = ref(0)
 const loading = ref(false)
@@ -404,19 +423,19 @@ const query = reactive({
   status: null as number | null
 })
 
-const deptNameMap = computed(() => {
-  const map = new Map<number, string>()
+/** 列表名称映射基于全量数据：平台列表里可能混有别家商户的员工 */
+const deptNameMap = computed(() => {  const map = new Map<number, string>()
   const walk = (nodes: Department[]) => {
     nodes.forEach((node) => {
       map.set(node.id, node.deptName)
       if (node.children?.length) walk(node.children)
     })
   }
-  walk(deptTree.value)
+  walk(allDepts.value)
   return map
 })
 
-const postNameMap = computed(() => new Map(posts.value.map((post) => [post.id, post.postName])))
+const postNameMap = computed(() => new Map(allPosts.value.map((post) => [post.id, post.postName])))
 
 /**
  * 岗位下拉文案
@@ -450,10 +469,28 @@ const loadEmployees = async () => {
   }
 }
 
+/** 按商户过滤部门树：保留目标商户的节点，子树递归（平台视角下多个商户根是平级的） */
+const pickDeptTreeByMerchant = (nodes: Department[], merchantId: number): Department[] =>
+  nodes
+    .filter((node) => (node.merchantId ?? 0) === merchantId)
+    .map((node) => ({
+      ...node,
+      children: node.children?.length ? pickDeptTreeByMerchant(node.children, merchantId) : undefined
+    }))
+
 const loadOptions = async () => {
   const [deptRes, postRes] = await Promise.all([getDeptTree(), getAllPosts()])
-  deptTree.value = deptRes.data
-  posts.value = postRes.data
+  allDepts.value = deptRes.data || []
+  allPosts.value = postRes.data || []
+  // 平台「用户管理」只维护平台员工，部门/岗位候选锁在 merchant_id=0：
+  // 否则会出现「平台运营中心 + 店长（星辰数码旗舰店）」这种跨域错配
+  if (isSystemScope.value) {
+    deptTree.value = pickDeptTreeByMerchant(allDepts.value, 0)
+    posts.value = allPosts.value.filter((post) => (post.merchantId ?? 0) === 0)
+  } else {
+    deptTree.value = allDepts.value
+    posts.value = allPosts.value
+  }
   if (canAssignRole.value) {
     roles.value = (await getAssignableRoles(scene.value)).data
   }

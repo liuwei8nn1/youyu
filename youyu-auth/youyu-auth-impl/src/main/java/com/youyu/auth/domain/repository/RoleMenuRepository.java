@@ -22,6 +22,14 @@ public interface RoleMenuRepository {
     void deleteByRoleId(Long roleId);
 
     /**
+     * 删除某个菜单的全部角色关联（菜单被删除时清理，避免留下悬空的 role_menu 行）
+     *
+     * @param menuId 菜单ID
+     * @return 删除的行数
+     */
+    int deleteByMenuId(Long menuId);
+
+    /**
      * 批量插入角色菜单关联
      */
     void batchInsert(Long roleId, List<Long> menuIds);

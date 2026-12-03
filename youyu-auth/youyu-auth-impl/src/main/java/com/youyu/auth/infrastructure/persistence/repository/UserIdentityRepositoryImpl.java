@@ -96,4 +96,19 @@ public class UserIdentityRepositoryImpl extends BaseRepositoryImpl<UserIdentityD
                 .map(UserIdentityDO::getId)
                 .toList();
     }
+
+    @Override
+    public List<UserIdentity> findByMerchantId(Long merchantId, Integer userType) {
+        if (merchantId == null) {
+            return List.of();
+        }
+        SmartQueryWrapper<UserIdentityDO> queryWrapper = new SmartQueryWrapper<UserIdentityDO>()
+                .eq(UserIdentityDO.MERCHANT_ID, merchantId);
+        if (userType != null) {
+            queryWrapper.eq(UserIdentityDO.USER_TYPE, userType);
+        }
+        return baseDao.selectList(queryWrapper).stream()
+                .map(converter::toDomain)
+                .toList();
+    }
 }

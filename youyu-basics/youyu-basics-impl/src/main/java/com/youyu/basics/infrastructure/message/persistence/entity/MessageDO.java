@@ -51,7 +51,7 @@ public class MessageDO extends BaseDO {
     /** 受众类型：1-全体 2-角色 3-商户 4-人员 5-关注者 */
     private Integer audienceType;
 
-    /** 受众取值（JSON 数组字符串：角色 code / 商户 ID） */
+    /** 受众取值（JSON 数组字符串：角色 <b>ID</b> / 商户 ID） */
     private String audienceValue;
 
     /** 打开动作：1-仅查看 2-跳转 3-需确认 */

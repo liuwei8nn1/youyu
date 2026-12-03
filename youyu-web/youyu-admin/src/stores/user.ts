@@ -43,12 +43,12 @@ export const useUserStore = defineStore('user', () => {
     try {
       const res = await loginApi(loginForm)
       // Web 端 refreshToken 在 HttpOnly Cookie 里，响应体不再返回，也不落盘
-      const { accessToken, userId, username, userType, roles: userRoles, mustChangePassword } = res.data
+      const { accessToken, userId, username, userType, merchantId, roles: userRoles, mustChangePassword } = res.data
 
       saveTokens(accessToken)
       token.value = accessToken
 
-      const userData: UserInfo = { userId, username, userType }
+      const userData: UserInfo = { userId, username, userType, merchantId }
       userInfo.value = userData
       localStorage.setItem('userInfo', JSON.stringify(userData))
 

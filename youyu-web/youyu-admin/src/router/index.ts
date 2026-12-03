@@ -36,6 +36,15 @@ export const constantRoutes = [
         name: 'Profile',
         component: () => import('@/views/profile/index.vue'),
         meta: { title: '个人中心', hidden: true }
+      },
+      {
+        // 消息中心同理：入口在顶栏铃铛，是所有登录用户的入口。
+        // 做成动态菜单就得给每家商户的每个角色都授一次，新开通商户忘带就看不到；
+        // 数据本身按身份过滤，没有越权面，所以不需要权限码。
+        path: 'messages',
+        name: 'MessageCenter',
+        component: () => import('@/views/message/index.vue'),
+        meta: { title: '消息中心', hidden: true }
       }
     ]
   },

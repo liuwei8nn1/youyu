@@ -1,6 +1,8 @@
 package com.youyu.user.application.service;
 
+import com.youyu.auth.api.client.AuthRoleFeignClient;
 import com.youyu.common.exception.PermissionException;
+import com.youyu.common.model.Result;
 import com.youyu.framework.context.UserContextHolder;
 import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.common.context.UserInfo;
@@ -14,6 +16,8 @@ import com.youyu.user.interfaces.vo.ShopVO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.StringUtils;
 
 import java.util.List;
@@ -48,6 +52,8 @@ public class MerchantApplicationService {
     private MerchantRepository merchantRepository;
     @Resource
     private MerchantOnboardingService merchantOnboardingService;
+    @Resource
+    private AuthRoleFeignClient authRoleFeignClient;
     // ==================== 平台专属 ====================
 
     /**
@@ -124,19 +130,54 @@ public class MerchantApplicationService {
     /**
      * 删除商户（仅平台）
      * <p>
-     * 不做级联清理——商户名下还有员工、商品、订单，历史数据必须保留可追溯。
+     * 不级联清理业务历史（员工 / 商品 / 订单必须保留可追溯）；但要清理 <b>配置数据</b>：
+     * 该商户的角色与功能上限只对这一家店有意义，商户删了它们就是孤儿。
+     * 远程清理放在事务提交之后做：本地回滚时不能把角色先删了。
+     * <p>
+     * {@code merchantId = 0} 是「平台」特殊行，删了会让平台员工的 dept/post 悬空，直接拒绝。
      * 真要停业经营应该走 {@link #changeStatus}。
      */
     @Transactional
     public boolean deleteMerchant(Long merchantId) {
         requirePlatformStaff("删除商户");
+        if (merchantId == null || merchantId <= 0) {
+            throw new IllegalArgumentException("平台自身不是可删除的商户: " + merchantId);
+        }
 
         boolean removed = merchantRepository.removeById(merchantId);
         if (!removed) {
             throw new IllegalArgumentException("商户不存在: " + merchantId);
         }
+        scheduleMerchantConfigCleanup(merchantId);
         log.info("商户已删除，merchantId: {}", merchantId);
         return true;
+    }
+
+    /**
+     * 事务提交后清理 auth 侧的角色与功能上限；失败只记日志，不回滚已完成的删除
+     */
+    private void scheduleMerchantConfigCleanup(Long merchantId) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    cleanupMerchantConfigQuietly(merchantId);
+                }
+            });
+        } else {
+            cleanupMerchantConfigQuietly(merchantId);
+        }
+    }
+
+    private void cleanupMerchantConfigQuietly(Long merchantId) {
+        try {
+            Result<Void> result = authRoleFeignClient.deleteMerchantRoles(merchantId);
+            if (!result.isSuccess()) {
+                log.error("删除商户后清理角色失败，merchantId: {}, message: {}", merchantId, result.getMessage());
+            }
+        } catch (RuntimeException e) {
+            log.error("删除商户后清理角色异常，merchantId: {}", merchantId, e);
+        }
     }
 
     // ==================== 双方可用（商户员工只看自己） ====================

@@ -64,7 +64,7 @@ public class UserIdentityTest {
     @Test
     public void 从数据库恢复时保留强制改密标记() {
         UserIdentity identity = UserIdentity.restore(9L, 1L, "staff01", "encoded",
-                UserType.STAFF.getValue(), true, true, null, null);
+                UserType.STAFF.getValue(), 0L, true, true, null, null);
 
         assertTrue(identity.isMustChangePassword());
         assertEquals("staff01", identity.getUsername());
@@ -73,7 +73,7 @@ public class UserIdentityTest {
     @Test
     public void 恢复时标记为null按不需要改密处理() {
         UserIdentity identity = UserIdentity.restore(9L, 1L, "staff01", "encoded",
-                UserType.STAFF.getValue(), true, null, null, null);
+                UserType.STAFF.getValue(), 1L, true, null, null, null);
 
         assertFalse(identity.isMustChangePassword());
     }

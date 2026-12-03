@@ -46,7 +46,8 @@ public class UserIdentityApplicationService {
                 request.getUserId(),
                 request.getUsername(),
                 encryptedPassword,
-                UserType.of(request.getUserType())
+                UserType.of(request.getUserType()),
+                request.getMerchantId()
         );
         
         // 4. 设置启用状态
@@ -83,24 +84,28 @@ public class UserIdentityApplicationService {
      * @param username     登录名
      * @param passwordHash BCrypt 密文
      * @param enabled      初始启用状态，null 视为启用
+     * @param merchantId   员工所属商户ID（0=平台），角色归属校验需要
      * @return 身份ID（新建或已存在的）
      */
     @Transactional
-    public Long createOrGetStaffIdentity(Long employeeId, String username, String passwordHash, Boolean enabled) {
+    public Long createOrGetStaffIdentity(Long employeeId, String username, String passwordHash,
+                                         Boolean enabled, Long merchantId) {
         return userIdentityRepository.findByUserIdAndType(employeeId, UserType.STAFF.getValue())
                 .map(UserIdentity::getId)
                 .orElseGet(() -> {
                     if (userIdentityRepository.existsByUsername(username, UserType.STAFF.getValue())) {
                         throw new IllegalArgumentException("用户名已存在: " + username);
                     }
-                    UserIdentity identity = UserIdentity.create(employeeId, username, passwordHash, UserType.STAFF);
+                    UserIdentity identity = UserIdentity.create(employeeId, username, passwordHash,
+                            UserType.STAFF, merchantId);
                     if (enabled != null) {
                         identity.setEnabled(enabled);
                     }
                     // 初始密码由管理员设定，首次登录必须改掉
                     identity.markMustChangePassword();
                     userIdentityRepository.save(identity);
-                    log.info("员工身份创建成功，employeeId: {}, identityId: {}", employeeId, identity.getId());
+                    log.info("员工身份创建成功，employeeId: {}, merchantId: {}, identityId: {}",
+                            employeeId, merchantId, identity.getId());
                     return identity.getId();
                 });
     }

@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS `yy_message` (
     `sender_id`          BIGINT        DEFAULT NULL COMMENT '发送人身份ID（yy_user_identity.id）',
     `sender_name`        VARCHAR(64)   DEFAULT NULL COMMENT '发送人名称快照',
     `audience_type`      TINYINT       NOT NULL DEFAULT 1 COMMENT '受众类型：1-全体 2-指定角色 3-指定商户 4-指定人员 5-本店关注者',
-    `audience_value`     TEXT          COMMENT '受众取值（JSON 数组：角色code/商户ID；audience_type=4/5 走子表或关系）',
+    `audience_value`     TEXT          COMMENT '受众取值（JSON 数组：角色ID/商户ID；role_code 只在商户内唯一，按编码会跨店命中）',
     `action_type`        TINYINT       NOT NULL DEFAULT 1 COMMENT '打开动作：1-仅查看 2-跳转 3-需确认',
     `link_url`           VARCHAR(512)  DEFAULT NULL COMMENT '跳转地址（action_type=2）',
     `biz_type`           VARCHAR(32)   DEFAULT NULL COMMENT '业务类型 code（发送方定义，如 ORDER/COUPON）',

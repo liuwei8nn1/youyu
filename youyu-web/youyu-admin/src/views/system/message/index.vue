@@ -203,9 +203,9 @@
           >
             <el-option
               v-for="role in roleOptions"
-              :key="role.roleCode"
+              :key="role.id"
               :label="role.roleName"
-              :value="role.roleCode"
+              :value="String(role.id)"
             />
           </el-select>
         </el-form-item>
@@ -309,7 +309,9 @@ const statusTagType = (status: number) => (status === 0 ? 'info' : status === 1 
 
 const formatDateTime = (value?: string) => (value ? value.replace('T', ' ').slice(0, 19) : '-')
 
-const roleNameOf = (code: string) => roleOptions.value.find((r) => r.roleCode === code)?.roleName ?? code
+/** 受众取值存的是角色 ID 而不是编码：编码只在商户内唯一，按编码会跨店命中 */
+const roleNameOf = (id: string) =>
+  roleOptions.value.find((r) => String(r.id) === String(id))?.roleName ?? `角色#${id}`
 const merchantNameOf = (id: string) =>
   merchantOptions.value.find((m) => String(m.id) === String(id))?.merchantName ?? `商户#${id}`
 

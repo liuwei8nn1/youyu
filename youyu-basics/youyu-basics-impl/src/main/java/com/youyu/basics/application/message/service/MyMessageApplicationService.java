@@ -92,7 +92,7 @@ public class MyMessageApplicationService {
                 userInfo.getUserType(),
                 userInfo.getMerchantId(),
                 userInfo.getSid(),
-                userInfo.getRoleList(),
+                userInfo.getRoleIdList(),
                 messageKind,
                 category);
     }

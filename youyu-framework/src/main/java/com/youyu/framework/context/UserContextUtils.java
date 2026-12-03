@@ -62,6 +62,8 @@ public class UserContextUtils {
     public static final String USER_TYPE_HEADER = "YY-User-Type";
     /** 用户角色请求头 */
     public static final String USER_ROLES_HEADER = "YY-User-Roles";
+    /** 用户角色ID请求头（逗号分隔，与 YY-User-Roles 的编码一一对应） */
+    public static final String USER_ROLE_IDS_HEADER = "YY-User-Role-Ids";
     /** 设备ID请求头 */
     public static final String DEVICE_ID_HEADER = "YY-Device-Id";
     /** 所属商户ID请求头（0=平台，顾客不传） */
@@ -74,7 +76,7 @@ public class UserContextUtils {
      */
     public static final String[] TRUSTED_HEADERS = {
             USER_ID_HEADER, SID_HEADER, USER_NAME_HEADER, USER_TYPE_HEADER, USER_ROLES_HEADER,
-            DEVICE_ID_HEADER, MERCHANT_ID_HEADER, IS_OWNER_HEADER
+            USER_ROLE_IDS_HEADER, DEVICE_ID_HEADER, MERCHANT_ID_HEADER, IS_OWNER_HEADER
     };
 
     /**
@@ -133,6 +135,7 @@ public class UserContextUtils {
         String username = request.getHeader(USER_NAME_HEADER);
         Integer userType = NumberUtil.getInteger(request.getHeader(USER_TYPE_HEADER), null);
         String roles = request.getHeader(USER_ROLES_HEADER);
+        String roleIds = request.getHeader(USER_ROLE_IDS_HEADER);
         Long deviceId = NumberUtil.getLong(request.getHeader(DEVICE_ID_HEADER), (Long) null);
         // null = 顾客（无商户归属）；0 = 平台员工，见 UserInfo#isPlatformStaff
         Long merchantId = NumberUtil.getLong(request.getHeader(MERCHANT_ID_HEADER), (Long) null);
@@ -144,6 +147,7 @@ public class UserContextUtils {
                 .username(username)
                 .userType(userType)
                 .roles(roles)
+                .roleIds(roleIds)
                 .deviceId(deviceId)
                 .merchantId(merchantId)
                 .isOwner(isOwner)

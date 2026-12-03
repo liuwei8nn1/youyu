@@ -189,8 +189,10 @@ public class LoginApplicationService {
             throw new RuntimeException("账号已被禁用：" + authRedisService.getDisableReason(userIdentityId, userType));
         }
 
-        // 加载用户角色（写入 Token，前端据此控制菜单显隐）
-        List<String> roleList = loadRoleCodes(userIdentityId);
+        // 加载用户角色（编码 + ID 都写入 Token：编码供业务判断，ID 供精确指向某条角色）
+        List<Role> loginRoles = loadRoles(userIdentityId);
+        List<String> roleList = CollectionUtil.toList(loginRoles, Role::getRoleCode);
+        List<Long> roleIdList = CollectionUtil.toList(loginRoles, Role::getId);
 
         // 根据登录模式确定需要踢出的设备（委托领域服务做纯业务决策）
         LoginModeConfig.LoginMode configMode = loginModeConfig.parseGlobalMode();
@@ -240,6 +242,7 @@ public class LoginApplicationService {
                 .username(username)
                 .userType(userType)
                 .roles(StringUtil.join(roleList, t -> t))
+                .roleIds(StringUtil.join(roleIdList, t -> String.valueOf(t)))
                 .deviceId(deviceId)
                 .merchantId(userInfo.getMerchantId())
                 .isOwner(Boolean.TRUE.equals(userInfo.getOwner()))
@@ -272,25 +275,26 @@ public class LoginApplicationService {
                 .userId(userId)
                 .username(username)
                 .userType(userType)
+                .merchantId(userInfo.getMerchantId() == null
+                        ? null : String.valueOf(userInfo.getMerchantId()))
                 .roles(roleList)
                 .mustChangePassword(userIdentity.isMustChangePassword())
                 .build();
     }
 
     /**
-     * 加载用户角色编码列表
+     * 加载用户角色实体列表
      *
      * @param userIdentityId 用户身份ID
-     * @return 角色编码列表，无角色时返回空列表
+     * @return 角色列表，无角色时返回空列表
      */
-    private List<String> loadRoleCodes(Long userIdentityId) {
+    private List<Role> loadRoles(Long userIdentityId) {
         List<UserRole> userRoles = userRoleRepository.findByUserIdentityId(userIdentityId);
         if (CollectionUtil.isEmpty(userRoles)) {
             return Collections.emptyList();
         }
         List<Long> roleIds = CollectionUtil.toList(userRoles, UserRole::getRoleId);
-        List<Role> roles = roleRepository.findByIds(roleIds);
-        return CollectionUtil.toList(roles, Role::getRoleCode);
+        return roleRepository.findByIds(roleIds);
     }
 
     /**
@@ -439,6 +443,7 @@ public class LoginApplicationService {
 
         // 4. 角色直接从 Token 中带出，不额外查库（角色变更在 Token 过期后生效）
         List<String> roleList = userInfo.getRoleList();
+        List<String> roleIdList = userInfo.getRoleIdList().stream().map(String::valueOf).toList();
 
         // 5. 生成新的 Access Token
         // 沿用 Token 中的 merchantId / isOwner；若用户归属已变更，最迟在 Token 过期后生效
@@ -448,6 +453,7 @@ public class LoginApplicationService {
                 .username(username)
                 .userType(userType)
                 .roles(StringUtil.join(roleList, t -> t))
+                .roleIds(StringUtil.join(roleIdList, t -> t))
                 .deviceId(deviceId)
                 .merchantId(userInfo.getMerchantId())
                 .isOwner(userInfo.getIsOwner())

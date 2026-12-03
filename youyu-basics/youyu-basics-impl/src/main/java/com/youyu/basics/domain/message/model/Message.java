@@ -57,7 +57,7 @@ public class Message {
     /** 受众类型（{@link com.youyu.basics.domain.message.enums.AudienceType}） */
     private Integer audienceType;
 
-    /** 受众取值（角色 code 列表 / 商户 ID 列表；audience_type=1/4/5 时为空；落库时转 JSON） */
+    /** 受众取值（角色 <b>ID</b> / 商户 ID 列表；audience_type=1/4/5 时为空；落库时转 JSON） */
     private List<String> audienceValue;
 
     /** 打开动作：1-仅查看 2-跳转 3-需确认 */

@@ -18,13 +18,15 @@ import java.util.List;
  * @param passwordHash BCrypt 密文
  * @param enabled      初始是否启用
  * @param roleIds      初始角色，auth 不解释、只透传
+ * @param merchantId   员工所属商户ID（0=平台）；auth 落库后用做主账号/角色归属校验
  */
 public record EmployeeAccountCreateMessage(
         Long employeeId,
         String username,
         String passwordHash,
         Boolean enabled,
-        List<Long> roleIds) {
+        List<Long> roleIds,
+        Long merchantId) {
 
     public static final String TOPIC = "user_employee_account_create";
 }

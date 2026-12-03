@@ -224,8 +224,7 @@ public class ProxyRequest {
                 if (current <= 0) {
                     current = 1;
                 }
-            } catch (NumberFormatException e) {
-                current = 1;
+            } catch (NumberFormatException _) {
             }
         }
         
@@ -235,8 +234,7 @@ public class ProxyRequest {
                 if (size <= 0) {
                     size = 10;
                 }
-            } catch (NumberFormatException e) {
-                size = 10;
+            } catch (NumberFormatException _) {
             }
         }
         if(ExportContextHolder.isExportRequest(request)){

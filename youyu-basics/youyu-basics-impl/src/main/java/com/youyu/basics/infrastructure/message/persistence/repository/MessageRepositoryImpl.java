@@ -57,7 +57,7 @@ public class MessageRepositoryImpl
     public Page<Message> pageVisible(Page<?> page, MessageVisibleQuery query) {
         Page<MessageDO> doPage = (Page<MessageDO>) baseDao.selectVisiblePage(
                 (IPage<MessageDO>) page,
-                query.userType(), query.merchantId(), query.sid(), query.roles(),
+                query.userType(), query.merchantId(), query.sid(), query.roleIds(),
                 query.messageKind(), query.category());
         return doPage.transform(MessageDOConverter.INSTANCE::toModel);
     }
@@ -65,7 +65,7 @@ public class MessageRepositoryImpl
     @Override
     public Message findVisibleById(Long id, MessageVisibleQuery query) {
         MessageDO messageDO = baseDao.selectVisibleById(
-                id, query.userType(), query.merchantId(), query.sid(), query.roles(),
+                id, query.userType(), query.merchantId(), query.sid(), query.roleIds(),
                 query.messageKind(), query.category());
         return messageDO == null ? null : MessageDOConverter.INSTANCE.toModel(messageDO);
     }
@@ -73,7 +73,7 @@ public class MessageRepositoryImpl
     @Override
     public MessageUnreadCount countUnread(MessageVisibleQuery query) {
         MessageUnreadCountDO countDO = baseDao.countUnread(
-                query.userType(), query.merchantId(), query.sid(), query.roles(),
+                query.userType(), query.merchantId(), query.sid(), query.roleIds(),
                 query.messageKind(), query.category());
         int notice = toInt(countDO == null ? null : countDO.getNoticeCount());
         int message = toInt(countDO == null ? null : countDO.getMessageCount());
@@ -83,7 +83,7 @@ public class MessageRepositoryImpl
     @Override
     public int markAllRead(MessageVisibleQuery query) {
         return baseDao.markAllRead(
-                query.userType(), query.merchantId(), query.sid(), query.roles(),
+                query.userType(), query.merchantId(), query.sid(), query.roleIds(),
                 query.messageKind(), query.category());
     }
 

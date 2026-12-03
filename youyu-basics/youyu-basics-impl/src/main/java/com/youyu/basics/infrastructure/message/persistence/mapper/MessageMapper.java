@@ -39,7 +39,7 @@ public interface MessageMapper extends BaseDao<MessageDO> {
                                        @Param("userType") Integer userType,
                                        @Param("merchantId") Long merchantId,
                                        @Param("sid") Long sid,
-                                       @Param("roles") List<String> roles,
+                                       @Param("roleIds") List<Long> roleIds,
                                        @Param("messageKind") Integer messageKind,
                                        @Param("category") Integer category);
 
@@ -55,7 +55,7 @@ public interface MessageMapper extends BaseDao<MessageDO> {
                                 @Param("userType") Integer userType,
                                 @Param("merchantId") Long merchantId,
                                 @Param("sid") Long sid,
-                                @Param("roles") List<String> roles,
+                                @Param("roleIds") List<Long> roleIds,
                                 @Param("messageKind") Integer messageKind,
                                 @Param("category") Integer category);
 
@@ -73,7 +73,7 @@ public interface MessageMapper extends BaseDao<MessageDO> {
     MessageUnreadCountDO countUnread(@Param("userType") Integer userType,
                                      @Param("merchantId") Long merchantId,
                                      @Param("sid") Long sid,
-                                     @Param("roles") List<String> roles,
+                                     @Param("roleIds") List<Long> roleIds,
                                      @Param("messageKind") Integer messageKind,
                                      @Param("category") Integer category);
 
@@ -94,7 +94,7 @@ public interface MessageMapper extends BaseDao<MessageDO> {
     int markAllRead(@Param("userType") Integer userType,
                     @Param("merchantId") Long merchantId,
                     @Param("sid") Long sid,
-                    @Param("roles") List<String> roles,
+                    @Param("roleIds") List<Long> roleIds,
                     @Param("messageKind") Integer messageKind,
                     @Param("category") Integer category);
 }

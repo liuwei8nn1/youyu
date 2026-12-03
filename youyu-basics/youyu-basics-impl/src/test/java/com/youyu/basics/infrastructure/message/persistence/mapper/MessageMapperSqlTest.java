@@ -59,7 +59,7 @@ public class MessageMapperSqlTest {
         params.put("userType", 2);
         params.put("merchantId", 1L);
         params.put("sid", 9L);
-        params.put("roles", List.of("PLATFORM_OPERATOR"));
+        params.put("roleIds", List.of(3L));
         params.put("messageKind", null);
         params.put("category", null);
 

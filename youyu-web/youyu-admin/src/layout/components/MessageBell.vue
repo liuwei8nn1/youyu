@@ -50,6 +50,12 @@
             </el-button>
           </div>
         </div>
+
+        <div class="bell-footer">
+          <el-button link type="primary" size="small" @click="goMessageCenter">
+            查看全部 →
+          </el-button>
+        </div>
       </div>
     </el-popover>
 
@@ -71,6 +77,7 @@
 
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { Bell } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import {
@@ -88,6 +95,8 @@ const loading = ref(false)
 const loadingMore = ref(false)
 const detailVisible = ref(false)
 const detail = ref<MessageDetail | null>(null)
+
+const router = useRouter()
 const page = ref(1)
 const hasMore = ref(false)
 
@@ -178,6 +187,11 @@ const handleReadAll = async () => {
   }
 }
 
+/** 跳到消息中心（静态路由，不依赖菜单与权限码） */
+const goMessageCenter = () => {
+  router.push('/messages')
+}
+
 const openLink = (url: string) => {
   if (!/^https?:\/\//i.test(url)) {
     ElMessage.warning('链接不合法，已阻止打开')
@@ -190,13 +204,20 @@ const formatDateTime = (value?: string) => (value ? value.replace('T', ' ').slic
 
 let timer: number | undefined
 
+/** 消息中心里读掉消息后立即同步未读数，不用等 60 秒轮询 */
+const onMessageRead = () => {
+  loadUnread()
+}
+
 onMounted(() => {
   loadUnread()
   timer = window.setInterval(loadUnread, 60_000)
+  window.addEventListener('yy:message-read', onMessageRead)
 })
 
 onUnmounted(() => {
   if (timer) window.clearInterval(timer)
+  window.removeEventListener('yy:message-read', onMessageRead)
 })
 </script>
 
@@ -237,6 +258,12 @@ onUnmounted(() => {
     .bell-more {
       text-align: center;
       padding: 8px 0 4px;
+    }
+
+    .bell-footer {
+      border-top: 1px solid var(--el-border-color-lighter);
+      padding: 6px 0 2px;
+      text-align: center;
     }
 
     .bell-item {

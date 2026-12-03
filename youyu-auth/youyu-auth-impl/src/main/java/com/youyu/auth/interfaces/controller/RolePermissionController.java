@@ -117,6 +117,19 @@ public class RolePermissionController {
         return Result.success(menus);
     }
 
+    /**
+     * 角色分配弹窗的菜单候选集
+     * <p>
+     * 与 {@link #getAllMenusForAssignment()} 同一份数据，但权限码是「分配菜单」而不是「菜单管理」：
+     * 商户要能配自己的角色，却不该拥有菜单管理的权限码（那会连带看见菜单定义维护页）。
+     */
+    @GetMapping("assignableMenus")
+    @Permission(value = "role:assign_menu", userType = UserType.STAFF)
+    public Result<List<MenuVO>> getAssignableMenus() {
+        List<MenuVO> menus = menuApplicationService.getAllMenusForAssignment();
+        return Result.success(menus);
+    }
+
     @GetMapping("/getMyPermissions")
     @Permission(Permission.LOGIN)
     public Result<List<String>> getMyPermissions(ProxyRequest q) {

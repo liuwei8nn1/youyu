@@ -190,10 +190,13 @@ const { options: userTypeOptions } = useEnumOptions('userType')
 const { options: statusOptions } = useEnumOptions('enableStatus')
 
 /** 菜单归属：与 RoleScope 取值一致，但标签按菜单语境展示 */
+/**
+ * 菜单归属只有两态：能不能授给商户，是个布尔，没有「通用」这第三档。
+ * 新增菜单默认「仅平台」，对商户开放必须显式选「平台与商户」。
+ */
 const menuScopeOptions = [
-  { label: '平台', value: 1 },
-  { label: '商户', value: 2 },
-  { label: '通用', value: 3 }
+  { label: '仅平台', value: 1 },
+  { label: '平台与商户', value: 2 }
 ]
 
 const allMenus = ref<MenuItem[]>([])
@@ -242,7 +245,7 @@ const createEmptyForm = () => ({
   permissionCode: '',
   icon: '',
   targetUserType: 2,
-  scope: 3,
+  scope: 1,
   visible: 1,
   status: 1,
   sortOrder: 0,
@@ -270,7 +273,7 @@ const handleAdd = (parent?: MenuItem) => {
     form.parentId = parent.id
     // 父节点下新增时沿用父节点的目标用户与归属，避免菜单树上下不一致
     form.targetUserType = parent.targetUserType
-    form.scope = parent.scope ?? 3
+    form.scope = parent.scope ?? 1
   }
   dialogVisible.value = true
 }
@@ -288,7 +291,7 @@ const handleEdit = (row: MenuItem) => {
     permissionCode: row.permissionCode || '',
     icon: row.icon || '',
     targetUserType: row.targetUserType,
-    scope: row.scope ?? 3,
+    scope: row.scope ?? 1,
     visible: row.visible,
     status: row.status,
     sortOrder: row.sortOrder ?? 0,

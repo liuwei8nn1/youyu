@@ -32,7 +32,7 @@ public class MessageCreateRequest {
     /** 受众类型：1-全体 2-指定角色 3-指定商户（本期管理端支持 1/2/3） */
     private Integer audienceType;
 
-    /** 受众取值：角色 code 列表 / 商户 ID 列表（audience_type=1 可不传） */
+    /** 受众取值：角色 <b>ID</b> 列表 / 商户 ID 列表（audience_type=1 可不传；角色用 ID，编码只在商户内唯一） */
     private List<String> audienceValue;
 
     /** 打开动作：1-仅查看 2-跳转 */

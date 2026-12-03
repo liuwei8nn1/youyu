@@ -52,10 +52,10 @@ public class Menu extends BaseDO {
     private Integer targetUserType;
 
     /**
-     * 归属作用域: 1-平台, 2-商户, 3-通用
+     * 归属作用域: 1-仅平台, 2-平台与商户（只有两态）
      * <p>
-     * 仅用于「种子数据授权」与后台展示：新菜单按作用域落库后，
-     * 商户角色可以直接按 {@code scope IN (2,3)} 授权，不必再维护 ID 区间。
+     * 只回答「这个菜单能不能授给商户角色」，与角色归属（{@code yy_sys_role.merchant_id}）无关。
+     * 新增菜单默认 {@code 1}；对商户开放必须显式标 {@code 2}，并在 {@code yy_merchant_menu} 里勾给目标商户。
      * 运行时可见性仍由 {@code yy_sys_role_menu} 关联关系决定。
      * @see com.youyu.common.enums.RoleScope
      */
@@ -82,7 +82,7 @@ public class Menu extends BaseDO {
      * 创建菜单（未落库）
      * <p>
      * 默认值属于业务规则，统一收敛在领域层：无父级挂根节点、默认页面菜单、
-     * 面向客户端、通用作用域、显示且启用、排序 0。
+     * 面向客户端、**仅平台可授**（对商户开放是显式动作）、显示且启用、排序 0。
      */
     public static Menu create(CreateMenuCmd cmd) {
         Menu menu = new Menu();
@@ -95,7 +95,8 @@ public class Menu extends BaseDO {
         menu.setType(cmd.type() != null ? cmd.type() : MenuType.MENU.getValue());
         menu.setTargetUserType(cmd.targetUserType() != null
                 ? cmd.targetUserType() : UserType.CUSTOMER.getValue());
-        menu.setScope(cmd.scope() != null ? cmd.scope() : RoleScope.COMMON.getValue());
+        // 新增菜单默认「仅平台」：对商户开放是显式动作，不能靠默认值放开
+        menu.setScope(cmd.scope() != null ? cmd.scope() : RoleScope.PLATFORM.getValue());
         menu.setVisible(cmd.visible() != null ? cmd.visible() : 1);
         menu.setStatus(1);
         menu.setSortOrder(cmd.sortOrder() != null ? cmd.sortOrder() : 0);
