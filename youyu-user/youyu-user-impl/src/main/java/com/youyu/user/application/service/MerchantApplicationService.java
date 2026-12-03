@@ -1,8 +1,8 @@
 package com.youyu.user.application.service;
 
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.youyu.common.exception.PermissionException;
 import com.youyu.framework.context.UserContextHolder;
+import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.common.context.UserInfo;
 import com.youyu.user.application.dto.CreateMerchantRequest;
 import com.youyu.user.application.dto.UpdateMerchantRequest;
@@ -146,31 +146,26 @@ public class MerchantApplicationService {
      * <p>
      * 商户员工调用时无视入参，强制只看自己那一个商户。
      * <p>
-     * <b>注意：分页与状态过滤是在内存里做的</b>，不是 SQL LIMIT。商户数量级只有几十，
-     * 这样够用且省掉一个 count 查询；真要上万必须把 status 下推到 wrapper 并走 selectPage。
+     * 平台员工走 SQL 分页：keyword / status 下推到 wrapper，count 由分页插件一并发出。
+     * 商户表是全局主数据，只有平台运营会翻页，量级不大，多一次 count 无所谓。
      */
-    public Page<MerchantVO> listMerchants(long pageNum, long pageSize, String keyword, Integer status) {
+    public Page<MerchantVO> listMerchants(Page<?> page, String keyword, Integer status) {
         UserInfo userInfo = UserContextHolder.getUserInfo();
         if (userInfo.isCustomer()) {
             throw new PermissionException("无权查询商户列表");
         }
 
         if (userInfo.isMerchantStaff()) {
-            // 商户员工没有「列表」的概念，直接返回自己那一家（pageNum/pageSize 在此无意义）
-            Page<MerchantVO> page = new Page<>(1, 1);
+            // 商户员工没有「列表」的概念，直接返回自己那一家（入参分页在此无意义）
+            Page<MerchantVO> single = new Page<>(1, 1);
             merchantRepository.findById(userInfo.getMerchantId())
-                    .ifPresent(m -> page.setRecords(List.of(MerchantConverter.INSTANCE.toVO(m))));
-            page.setTotal(1);
-            return page;
+                    .ifPresent(m -> single.setRecords(List.of(MerchantConverter.INSTANCE.toVO(m))));
+            single.setTotal(1);
+            return single;
         }
 
-        Page<MerchantVO> page = new Page<>(pageNum, pageSize);
-        List<Merchant> merchants = merchantRepository.findByNameLike(keyword).stream()
-                .filter(m -> status == null || status.equals(m.getStatus()))
-                .toList();
-        page.setRecords(merchants.stream().map(MerchantConverter.INSTANCE::toVO).toList());
-        page.setTotal(merchants.size());
-        return page;
+        Page<Merchant> merchantPage = merchantRepository.listPage(page, keyword, status);
+        return merchantPage.transform(MerchantConverter.INSTANCE::toVO);
     }
 
     /**

@@ -1,6 +1,5 @@
 package com.youyu.auth.interfaces.controller;
 
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.youyu.auth.api.model.Permission;
 import com.youyu.auth.application.dto.LoginLogQueryRequest;
 import com.youyu.auth.application.service.LoginLogService;
@@ -12,6 +11,7 @@ import com.youyu.common.context.UserInfo;
 import com.youyu.common.exception.PermissionException;
 import com.youyu.common.model.Result;
 import com.youyu.framework.context.web.resolver.ProxyRequest;
+import com.youyu.framework.datasource.mybatis.Page;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -43,10 +43,7 @@ public class LoginLogController {
         assertPlatformStaff(q.getUserInfo());
         Page<?> page = q.getPage();
         Page<LoginLog> logPage = loginLogService.findPage(page, request);
-        Page<LoginLogVO> result = new Page<>(logPage.getCurrent(), logPage.getSize(), logPage.getTotal());
-        result.setRecords(logPage.getRecords().stream()
-                .map(LoginLogConverter.INSTANCE::toLoginLogVO).toList());
-        return Result.success(result);
+        return Result.success(logPage.transform(LoginLogConverter.INSTANCE::toLoginLogVO));
     }
 
     private void assertPlatformStaff(UserInfo userInfo) {

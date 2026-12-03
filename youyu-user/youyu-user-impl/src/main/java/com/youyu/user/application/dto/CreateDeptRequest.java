@@ -26,9 +26,9 @@ public class CreateDeptRequest implements Form {
     @Override
     public void validate() {
         I18N.assertTrue(deptName != null && !deptName.isBlank(), "部门名称不能为空");
-        if (deptCode != null && !deptCode.isBlank()) {
-            I18N.assertTrue(deptCode.matches("^[A-Z0-9_]+$"), "部门编码只允许大写字母、数字和下划线");
-        }
+        // 部门编码必填：商户开通时的根部门固定用 ROOT，人工建部门也必须给编码
+        I18N.assertTrue(deptCode != null && !deptCode.isBlank(), "部门编码不能为空");
+        I18N.assertTrue(deptCode.matches("^[A-Z0-9_]+$"), "部门编码只允许大写字母、数字和下划线");
         if (phone != null && !phone.isBlank()) {
             I18N.assertTrue(phone.matches("^1[3-9]\\d{9}$"), "手机号格式错误");
         }

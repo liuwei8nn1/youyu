@@ -467,6 +467,7 @@ public class MqDlqAdminController {
 - **tag 过滤是应用层做的**：收到后比对 record 里的 `__tag__` 字段
 - **key 只存不分区**：key 仅作为记录元数据存进 record 的 `__key__` 字段，暂不做 hash 分片（没有 `{topic}_{hash(key)}` 这种独立 Stream key）
 - **Pending 认领**靠虚拟线程每 30s 扫所有已注册 consumer，认领 60s 未 ACK 的消息
+- **条目近似裁剪**：写完按 `MAXLEN ~ 10000` 裁剪（`RedisStreamProducerAdapter.STREAM_MAX_LENGTH`）。XACK 只清 Pending 不删条目，不裁剪 Stream 会只增不减。代价是极端情况下可能裁掉尚未消费的旧条目——只影响开发环境，生产用 RocketMQ
 
 ### Q5: tag 空串和 null 有区别吗？
 对发送端：`null` 和 `""` 都会被框架当成"无 tag"处理。

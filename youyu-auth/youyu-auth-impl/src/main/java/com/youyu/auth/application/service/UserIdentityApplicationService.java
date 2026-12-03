@@ -69,6 +69,43 @@ public class UserIdentityApplicationService {
     }
 
     /**
+     * 员工账号创建（幂等）：为 user 服务传来的 {@code employeeId} 建身份，已存在则直接返回其 id
+     * <p>
+     * 与 {@link #createUserIdentity} 的两点区别：
+     * <ol>
+     *   <li><b>密码已是 BCrypt 密文</b>：user 侧先加密再发 MQ，明文不进 Stream（条目不会因消费而删除）</li>
+     *   <li><b>按 userId 幂等</b>：消息是「至少一次」语义，重复投递必须收敛到同一个 identityId。
+     *       先查后插覆盖顺序重投；并发重投由 {@code uk_user_id_user_type_delete_time} 抛
+     *       {@code DuplicateKeyException}，框架重试时查到已存在直接返回——两条路都收敛。</li>
+     * </ol>
+     *
+     * @param employeeId   员工ID，即 {@code yy_user_identity.user_id}
+     * @param username     登录名
+     * @param passwordHash BCrypt 密文
+     * @param enabled      初始启用状态，null 视为启用
+     * @return 身份ID（新建或已存在的）
+     */
+    @Transactional
+    public Long createOrGetStaffIdentity(Long employeeId, String username, String passwordHash, Boolean enabled) {
+        return userIdentityRepository.findByUserIdAndType(employeeId, UserType.STAFF.getValue())
+                .map(UserIdentity::getId)
+                .orElseGet(() -> {
+                    if (userIdentityRepository.existsByUsername(username, UserType.STAFF.getValue())) {
+                        throw new IllegalArgumentException("用户名已存在: " + username);
+                    }
+                    UserIdentity identity = UserIdentity.create(employeeId, username, passwordHash, UserType.STAFF);
+                    if (enabled != null) {
+                        identity.setEnabled(enabled);
+                    }
+                    // 初始密码由管理员设定，首次登录必须改掉
+                    identity.markMustChangePassword();
+                    userIdentityRepository.save(identity);
+                    log.info("员工身份创建成功，employeeId: {}, identityId: {}", employeeId, identity.getId());
+                    return identity.getId();
+                });
+    }
+
+    /**
      * 修改密码（本人操作，需要原密码）
      * <p>
      * 顺序：先校验新密码未被复用 → 再验证原密码并加密 → 最后把旧密文记进历史。

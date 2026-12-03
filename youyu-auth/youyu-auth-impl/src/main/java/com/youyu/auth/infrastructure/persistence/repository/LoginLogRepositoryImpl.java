@@ -1,10 +1,7 @@
 package com.youyu.auth.infrastructure.persistence.repository;
 
 import java.time.LocalDateTime;
-import java.util.List;
-import java.util.stream.Collectors;
 
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.youyu.auth.domain.model.LoginLog;
 import com.youyu.auth.domain.query.LoginLogQuery;
 import com.youyu.auth.domain.repository.LoginLogRepository;
@@ -12,6 +9,7 @@ import com.youyu.auth.infrastructure.persistence.converter.LoginLogConverter;
 import com.youyu.auth.infrastructure.persistence.entity.LoginLogDO;
 import com.youyu.auth.infrastructure.persistence.mapper.LoginLogMapper;
 import com.youyu.common.util.ObjUtil;
+import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.framework.datasource.mybatis.SmartQueryWrapper;
 import jakarta.annotation.Resource;
 import org.springframework.stereotype.Repository;
@@ -40,12 +38,8 @@ public class LoginLogRepositoryImpl implements LoginLogRepository {
                 .le(LoginLogDO.LOGIN_TIME, query.endTime())
                 .orderByDesc(LoginLogDO.LOGIN_TIME);
         Page<LoginLogDO> doPage = loginLogMapper.selectPage(ObjUtil.castType(page), wrapper);
-        Page<LoginLog> result = new Page<>(doPage.getCurrent(), doPage.getSize(), doPage.getTotal());
-        List<LoginLog> records = doPage.getRecords().stream()
-                .map(LoginLogConverter::toDomain)
-                .collect(Collectors.toList());
-        result.setRecords(records);
-        return result;
+        // 原地替换元素：不新建 Page、不新建 list
+        return doPage.transform(LoginLogConverter::toDomain);
     }
 
     @Override

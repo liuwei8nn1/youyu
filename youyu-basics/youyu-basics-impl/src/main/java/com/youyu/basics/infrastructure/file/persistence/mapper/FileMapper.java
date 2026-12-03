@@ -19,9 +19,9 @@ public interface FileMapper extends BaseDao<FileDO> {
      * 查询逻辑删除早于指定时间的记录。
      * <p>
      * 必须走原生 SQL：实体上的 {@code @TableLogic} 会给所有 MP 方法自动追加
-     * {@code delete_time IS NULL}，恰好把要清理的记录排除掉。
+     * {@code delete_time = 0}，恰好把要清理的记录排除掉。
      */
-    @Select("SELECT * FROM yy_file WHERE delete_time IS NOT NULL AND delete_time < #{deleteBefore} "
+    @Select("SELECT * FROM yy_file WHERE delete_time <> 0 AND delete_time < #{deleteBefore} "
             + "ORDER BY delete_time LIMIT #{limit}")
     List<FileDO> selectDeletedBefore(@Param("deleteBefore") long deleteBefore, @Param("limit") int limit);
 
@@ -33,7 +33,7 @@ public interface FileMapper extends BaseDao<FileDO> {
      * 索引 {@code idx_owner_state_expire(owner_user_id, state, expire_at)} 的前两列正好命中。
      */
     @Select("SELECT COALESCE(SUM(file_size), 0) FROM yy_file "
-            + "WHERE owner_user_id = #{ownerUserId} AND state = 'PUBLISHED' AND delete_time IS NULL")
+            + "WHERE owner_user_id = #{ownerUserId} AND state = 'PUBLISHED' AND delete_time = 0")
     long selectPublishedBytes(@Param("ownerUserId") Long ownerUserId);
 
     /**

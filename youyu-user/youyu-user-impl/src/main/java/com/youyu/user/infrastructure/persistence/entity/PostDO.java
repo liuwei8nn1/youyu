@@ -2,6 +2,7 @@ package com.youyu.user.infrastructure.persistence.entity;
 
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableLogic;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.youyu.framework.datasource.mybatis.Bean;
 import com.youyu.framework.datasource.mybatis.MerchantScoped;
@@ -55,6 +56,10 @@ public class PostDO implements Bean<Long>, MerchantScoped, Serializable {
 
     /** 更新人 */
     private Long updateBy;
+
+    /** 逻辑删除时间戳（0=未删除） */
+    @TableLogic(value = "0", delval = "unix_timestamp()")
+    private Long deleteTime;
 
     public static final String POST_CODE = "post_code";
     public static final String POST_NAME = "post_name";

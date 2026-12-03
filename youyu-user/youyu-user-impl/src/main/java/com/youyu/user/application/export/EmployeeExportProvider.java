@@ -55,19 +55,10 @@ public class EmployeeExportProvider implements ExportDataProvider<EmployeeExport
 
     @Override
     public Page<EmployeeExportRow> fetchNextBatch(long pageNum, int pageSize, EmployeeExportRow lastRow) {
-        com.baomidou.mybatisplus.extension.plugins.pagination.Page<Object> queryPage =
-                new com.baomidou.mybatisplus.extension.plugins.pagination.Page<>(pageNum, pageSize);
-        com.baomidou.mybatisplus.extension.plugins.pagination.Page<Employee> employeePage =
-                employeeRepository.listPage(queryPage, query);
-
-        List<EmployeeExportRow> rows = employeePage.getRecords().stream()
-                .map(this::toRow)
-                .toList();
-
-        Page<EmployeeExportRow> result =
-                new Page<>(employeePage.getCurrent(), employeePage.getSize(), employeePage.getTotal());
-        result.setRecords(rows);
-        return result;
+        Page<Object> queryPage = new Page<>(pageNum, pageSize);
+        Page<Employee> employeePage = employeeRepository.listPage(queryPage, query);
+        // 原地替换元素：不新建 Page、不新建 list
+        return employeePage.transform(this::toRow);
     }
 
     private EmployeeExportRow toRow(Employee employee) {

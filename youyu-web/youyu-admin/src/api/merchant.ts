@@ -8,7 +8,7 @@ export interface MerchantOption {
 }
 
 export interface MerchantQuery {
-  pageNum: number
+  page: number
   pageSize: number
   keyword?: string
   status?: number | null
@@ -55,7 +55,7 @@ export function getMerchantOptions() {
   return request<PageResponse<MerchantOption>>({
     url: '/user/merchant/list',
     method: 'get',
-    params: { pageNum: 1, pageSize: 200, status: 1 }
+    params: { page: 1, pageSize: 200, status: 1 }
   })
 }
 

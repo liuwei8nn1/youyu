@@ -25,7 +25,7 @@ CREATE TABLE IF NOT EXISTS `yy_merchant` (
     `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     `create_by` BIGINT DEFAULT NULL COMMENT '创建人',
     `update_by` BIGINT DEFAULT NULL COMMENT '更新人',
-    `delete_time` BIGINT NULL DEFAULT NULL COMMENT '逻辑删除时间戳(NULL-未删除)',
+    `delete_time` BIGINT NOT NULL DEFAULT 0 COMMENT '逻辑删除时间戳(0-未删除)',
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_merchant_code_delete_time` (`merchant_code`, `delete_time`),
     KEY `idx_status` (`status`)
@@ -46,7 +46,7 @@ CREATE TABLE IF NOT EXISTS `yy_user_profile` (
     `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     `create_by` BIGINT DEFAULT NULL COMMENT '创建人',
     `update_by` BIGINT DEFAULT NULL COMMENT '更新人',
-    `delete_time` BIGINT NULL DEFAULT NULL COMMENT '逻辑删除时间戳(NULL-未删除)',
+    `delete_time` BIGINT NOT NULL DEFAULT 0 COMMENT '逻辑删除时间戳(0-未删除)',
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_identity_id` (`identity_id`),
     UNIQUE KEY `uk_username_delete_time` (`username`, `delete_time`),
@@ -71,7 +71,7 @@ CREATE TABLE IF NOT EXISTS `yy_address` (
     `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     `create_by` BIGINT DEFAULT NULL COMMENT '创建人',
     `update_by` BIGINT DEFAULT NULL COMMENT '更新人',
-    `delete_time` BIGINT NULL DEFAULT NULL COMMENT '逻辑删除时间戳(NULL-未删除)',
+    `delete_time` BIGINT NOT NULL DEFAULT 0 COMMENT '逻辑删除时间戳(0-未删除)',
     PRIMARY KEY (`id`),
     KEY `idx_user_id` (`user_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='收货地址表';
@@ -91,7 +91,7 @@ CREATE TABLE IF NOT EXISTS `yy_customer` (
     `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     `create_by` BIGINT DEFAULT NULL COMMENT '创建人',
     `update_by` BIGINT DEFAULT NULL COMMENT '更新人',
-    `delete_time` BIGINT NULL DEFAULT NULL COMMENT '逻辑删除时间戳',
+    `delete_time` BIGINT NOT NULL DEFAULT 0 COMMENT '逻辑删除时间戳',
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_identity_id` (`identity_id`),
     UNIQUE KEY `uk_username_delete_time` (`username`, `delete_time`),
@@ -118,7 +118,7 @@ CREATE TABLE IF NOT EXISTS `yy_employee` (
     `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     `create_by` BIGINT DEFAULT NULL COMMENT '创建人',
     `update_by` BIGINT DEFAULT NULL COMMENT '更新人',
-    `delete_time` BIGINT NULL DEFAULT NULL COMMENT '逻辑删除时间戳',
+    `delete_time` BIGINT NOT NULL DEFAULT 0 COMMENT '逻辑删除时间戳',
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_identity_id` (`identity_id`),
     UNIQUE KEY `uk_username_delete_time` (`username`, `delete_time`),
@@ -138,7 +138,7 @@ CREATE TABLE IF NOT EXISTS `yy_sys_dept` (
     `merchant_id` BIGINT NOT NULL DEFAULT 0 COMMENT '所属商户ID(0=平台部门)',
     `parent_id` BIGINT NOT NULL DEFAULT 0 COMMENT '父部门ID',
     `dept_name` VARCHAR(100) NOT NULL COMMENT '部门名称',
-    `dept_code` VARCHAR(50) DEFAULT NULL COMMENT '部门编码',
+    `dept_code` VARCHAR(50) NOT NULL COMMENT '部门编码(同商户内唯一，必填)',
     `leader` VARCHAR(50) DEFAULT NULL COMMENT '负责人',
     `phone` VARCHAR(20) DEFAULT NULL COMMENT '联系电话',
     `email` VARCHAR(100) DEFAULT NULL COMMENT '邮箱',
@@ -148,10 +148,10 @@ CREATE TABLE IF NOT EXISTS `yy_sys_dept` (
     `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     `create_by` BIGINT DEFAULT NULL COMMENT '创建人',
     `update_by` BIGINT DEFAULT NULL COMMENT '更新人',
-    `delete_time` BIGINT NULL DEFAULT NULL COMMENT '逻辑删除时间戳',
+    `delete_time` BIGINT NOT NULL DEFAULT 0 COMMENT '逻辑删除时间戳',
     PRIMARY KEY (`id`),
     KEY `idx_merchant_parent` (`merchant_id`, `parent_id`),
-    KEY `idx_dept_code` (`dept_code`)
+    UNIQUE KEY `uk_merchant_dept_code_delete_time` (`merchant_id`, `dept_code`, `delete_time`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='部门表';
 
 -- ============================================
@@ -169,10 +169,10 @@ CREATE TABLE IF NOT EXISTS `yy_sys_post` (
     `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     `create_by` BIGINT DEFAULT NULL COMMENT '创建人',
     `update_by` BIGINT DEFAULT NULL COMMENT '更新人',
-    `delete_time` BIGINT NULL DEFAULT NULL COMMENT '逻辑删除时间戳',
+    `delete_time` BIGINT NOT NULL DEFAULT 0 COMMENT '逻辑删除时间戳',
     PRIMARY KEY (`id`),
     KEY `idx_merchant_post` (`merchant_id`, `post_code`),
-    KEY `idx_post_code` (`post_code`)
+    UNIQUE KEY `uk_merchant_post_code_delete_time` (`merchant_id`, `post_code`, `delete_time`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='岗位表';
 
 -- 初始化平台根部门（merchant_id=0 表示平台部门）
@@ -267,3 +267,58 @@ INSERT INTO `yy_user_profile` (`id`, `identity_id`, `username`, `nickname`, `ava
 (6, 6, 'platform_dev', '平台研发', NULL, 'dev@platform.com', '13800000006', 0),
 (7, 7, 'merchant_admin', '星辰数码管理员', NULL, 'admin@xingchen.com', '13800000007', 0),
 (8, 8, 'merchant_staff', '星辰数码客服', NULL, 'staff@xingchen.com', '13800000008', 0);
+
+-- ============================================
+-- MQ 消息补偿表（发送失败兜底，由框架 MqCompensationTask 扫描重发）
+-- 与 youyu-framework/sql/mq-compensation-table.sql 保持一致，字段变更以框架脚本为准
+-- ============================================
+CREATE TABLE IF NOT EXISTS `yy_mq_message_compensation` (
+    `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+    `message_id` VARCHAR(100) NOT NULL COMMENT '消息ID（业务唯一标识）',
+    `service_name` VARCHAR(64) NOT NULL DEFAULT '' COMMENT '生产者服务名，多服务共用一张表时用于隔离',
+    `topic` VARCHAR(100) NOT NULL COMMENT 'MQ Topic（纯 topic，不要拼 tag）',
+    `tag` VARCHAR(50) DEFAULT NULL COMMENT 'MQ Tag',
+    `message_key` VARCHAR(100) DEFAULT NULL COMMENT 'MQ Key',
+    `message_body` TEXT NOT NULL COMMENT '消息体（JSON字符串）',
+    `retry_count` INT NOT NULL DEFAULT 0 COMMENT '重试次数',
+    `max_retry_count` INT NOT NULL DEFAULT 3 COMMENT '最大重试次数',
+    `status` TINYINT NOT NULL DEFAULT 0 COMMENT '状态: 0-待处理, 1-处理中, 2-成功, 3-失败(需人工介入)',
+    `delay_millis` BIGINT NOT NULL DEFAULT 0 COMMENT '原始延时毫秒数',
+    `error_message` TEXT DEFAULT NULL COMMENT '错误信息',
+    `next_retry_time` DATETIME DEFAULT NULL COMMENT '下次重试时间',
+    `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (`id`),
+    KEY `idx_status_next_retry_time` (`status`, `next_retry_time`),
+    KEY `idx_status_update_time` (`status`, `update_time`),
+    KEY `idx_message_id` (`message_id`),
+    KEY `idx_status_create_time` (`status`, `create_time`),
+    KEY `idx_service_status_create` (`service_name`, `status`, `create_time`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='MQ消息补偿表';
+
+-- ============================================
+-- MQ 死信表（重试耗尽后落库，支持重放；与 youyu-framework/sql/mq-dead-letter-table.sql 保持一致）
+-- ============================================
+CREATE TABLE IF NOT EXISTS `yy_mq_dead_letter` (
+    `id`                  BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键',
+    `message_id`          VARCHAR(128)  NOT NULL COMMENT '业务消息ID',
+    `topic`               VARCHAR(128)  NOT NULL COMMENT '原始Topic',
+    `consumer_group`      VARCHAR(128)  NOT NULL COMMENT '消费者组',
+    `payload`             TEXT          NOT NULL COMMENT '原始消息体',
+    `headers_json`        JSON          NULL     COMMENT '原始headers(JSON格式)',
+    `final_retry_count`   TINYINT       NOT NULL COMMENT '耗尽时重试次数',
+    `last_error_message`  VARCHAR(2000) NULL     COMMENT '最后一次异常信息',
+    `error_stack_trace`   TEXT          NULL     COMMENT '异常堆栈（截断）',
+    `mq_backend`          VARCHAR(32)   NOT NULL COMMENT '来源底层',
+    `dead_at`             DATETIME(3)   NOT NULL COMMENT '进入DLQ时间',
+    `status`              TINYINT       NOT NULL DEFAULT 0 COMMENT '0=待处理 1=重放成功 2=重放失败 3=已忽略',
+    `replayed_at`         DATETIME(3)   NULL     COMMENT '重放时间',
+    `replay_by`           VARCHAR(64)   NULL     COMMENT '重放操作人',
+    `create_time`         DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `update_time`         DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_msg_id_topic` (`message_id`, `topic`),
+    KEY `idx_topic_status` (`topic`, `status`),
+    KEY `idx_dead_at` (`dead_at`),
+    KEY `idx_status` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='MQ死信队列表';

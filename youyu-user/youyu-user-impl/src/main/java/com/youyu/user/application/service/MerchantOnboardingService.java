@@ -64,7 +64,7 @@ public class MerchantOnboardingService {
     /** 主账号角色编码（唯一允许被「开通流程」直接分配的商户角色） */
     public static final String ROLE_MERCHANT_OWNER = "MERCHANT_OWNER";
 
-    /** 默认根部门编码（同一商户内唯一即可，表上没有全局唯一索引） */
+    /** 默认根部门编码（同商户内唯一，由 uk_merchant_dept_code_delete_time 保证） */
     private static final String DEFAULT_DEPT_CODE = "ROOT";
 
     /** 默认岗位编码 */

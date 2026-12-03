@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS `yy_order` (
     `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     `create_by` BIGINT DEFAULT NULL COMMENT '创建人',
     `update_by` BIGINT DEFAULT NULL COMMENT '更新人',
-    `delete_time` BIGINT NULL DEFAULT NULL COMMENT '逻辑删除时间戳(NULL-未删除)',
+    `delete_time` BIGINT NOT NULL DEFAULT 0 COMMENT '逻辑删除时间戳(0-未删除)',
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_order_no_delete_time` (`order_no`, `delete_time`),
     KEY `idx_merchant_user` (`merchant_id`, `user_id`),

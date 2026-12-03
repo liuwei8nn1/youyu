@@ -1,6 +1,6 @@
 package com.youyu.user.domain.repository;
 
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.user.domain.model.Employee;
 import com.youyu.user.domain.query.EmployeeQuery;
 

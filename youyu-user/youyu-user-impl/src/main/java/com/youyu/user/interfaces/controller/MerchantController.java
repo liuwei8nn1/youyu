@@ -1,8 +1,9 @@
 package com.youyu.user.interfaces.controller;
 
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.auth.api.model.Permission;
 import com.youyu.common.model.Result;
+import com.youyu.framework.context.web.resolver.ProxyRequest;
 import com.youyu.user.application.dto.CreateMerchantRequest;
 import com.youyu.user.application.dto.UpdateMerchantRequest;
 import com.youyu.user.application.service.MerchantApplicationService;
@@ -91,11 +92,10 @@ public class MerchantController {
     @GetMapping("/list")
     @Permission("merchant:view")
     public Result<Page<MerchantVO>> listMerchants(
-            @RequestParam(value = "pageNum", defaultValue = "1") long pageNum,
-            @RequestParam(value = "pageSize", defaultValue = "10") long pageSize,
+            ProxyRequest q,
             @RequestParam(value = "keyword", required = false) String keyword,
             @RequestParam(value = "status", required = false) Integer status) {
-        return Result.success(merchantApplicationService.listMerchants(pageNum, pageSize, keyword, status));
+        return Result.success(merchantApplicationService.listMerchants(q.getPage(), keyword, status));
     }
 
     /**

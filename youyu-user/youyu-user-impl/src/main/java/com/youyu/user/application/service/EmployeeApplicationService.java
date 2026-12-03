@@ -1,23 +1,23 @@
 package com.youyu.user.application.service;
 
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.youyu.auth.api.client.AuthAccountFeignClient;
 import com.youyu.auth.api.client.AuthUserRoleFeignClient;
-import com.youyu.auth.api.client.UserIdentityFeignClient;
-import com.youyu.auth.api.dto.CreateUserIdentityRequest;
-import com.youyu.auth.api.dto.CreateUserIdentityResponse;
 import com.youyu.auth.api.dto.ReplaceUserRolesRequest;
 import com.youyu.auth.api.dto.ResetIdentityPasswordRequest;
 import com.youyu.auth.api.dto.UpdateIdentityStatusRequest;
 import com.youyu.basics.api.operlog.dto.OperLogMessage;
 import com.youyu.basics.sdk.operlog.OperLogParams;
 import com.youyu.basics.sdk.operlog.OperLogPublisher;
+import com.youyu.auth.api.dto.EmployeeAccountCreatedMessage;
 import com.youyu.common.model.Result;
+import com.youyu.common.util.PasswordUtil;
 import com.youyu.framework.context.UserContextHolder;
-import com.youyu.common.context.UserType;
+import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.framework.export.provider.ExportDataProvider;
+import com.youyu.user.api.dto.EmployeeAccountCreateMessage;
 import com.youyu.user.application.converter.EmployeeQueryConverter;
 import com.youyu.user.application.dto.CreateEmployeeRequest;
+import com.youyu.user.application.event.EmployeeAccountEventPublisher;
 import com.youyu.user.application.dto.EmployeeQueryRequest;
 import com.youyu.user.application.dto.ResetEmployeePasswordRequest;
 import com.youyu.user.application.dto.UpdateEmployeeRequest;
@@ -65,9 +65,9 @@ public class EmployeeApplicationService {
     @Resource
     private UserProfileRepository userProfileRepository;
     @Resource
-    private UserIdentityFeignClient userIdentityFeignClient;
-    @Resource
     private AuthAccountFeignClient authAccountFeignClient;
+    @Resource
+    private EmployeeAccountEventPublisher employeeAccountEventPublisher;
     @Resource
     private AuthUserRoleFeignClient authUserRoleFeignClient;
     @Resource
@@ -109,29 +109,62 @@ public class EmployeeApplicationService {
         Long employeeId = employeeRepository.save(employee);
         log.info("员工资料创建成功，employeeId: {}, merchantId: {}", employeeId, employee.getMerchantId());
 
-        // 3. 用 employeeId 作为 userId 创建登录身份，并回填 identityId
-        Long identityId = null;
-        try {
-            identityId = createIdentity(employeeId, request);
-            employee.bindIdentityId(identityId);
-            employeeRepository.update(employee);
-            createProfile(identityId, request);
-            if (request.getRoleIds() != null && !request.getRoleIds().isEmpty()) {
-                replaceRoles(identityId, request.getRoleIds());
-            }
-        } catch (RuntimeException e) {
-            // 本地事务会回滚，但 auth 侧的身份是已提交的，必须补偿删除，否则留下无法登录却占着用户名的孤儿账号
-            deleteIdentityQuietly(identityId);
-            throw new IllegalStateException("创建登录账号失败: " + e.getMessage(), e);
-        }
+        // 3. 账号异步创建：事件在本地事务提交后发出（afterCommit），auth 建好身份再发回执
+        //    密码先本地 BCrypt——明文不能进 MQ：Stream 条目不会因消费而删除，会一直留在 Redis 里
+        employeeAccountEventPublisher.publishCreate(new EmployeeAccountCreateMessage(
+                employeeId,
+                request.getUsername(),
+                PasswordUtil.encode(request.getPassword()),
+                !Integer.valueOf(0).equals(request.getStatus()),
+                request.getRoleIds()));
 
         Map<String, Long> result = new LinkedHashMap<>();
         result.put("employeeId", employeeId);
-        result.put("identityId", identityId);
+        // 返回结构保持不变；此刻账号尚未建好，identityId 由回执事件回填（列表里看到的就是这一列）
+        result.put("identityId", null);
 
-        publishAudit("创建员工", Map.of("employeeId", employeeId,
-                "identityId", identityId, "username", request.getUsername()));
+        publishAudit("创建员工", Map.of("employeeId", employeeId, "username", request.getUsername()));
         return result;
+    }
+
+    /**
+     * 回填异步创建的登录账号（消费 auth 的「账号创建完成」事件）
+     * <p>
+     * 幂等设计（消息是「至少一次」语义）：
+     * <ul>
+     *   <li>{@code identity_id} 已回填且一致 → 跳过，不一致则拒绝覆盖并告警</li>
+     *   <li>资料已存在 → 跳过</li>
+     *   <li>角色走差集替换，重复执行结果不变</li>
+     * </ul>
+     * 任一步失败都抛出去，由框架重试整条消息，重试时前面的步骤会被上面的判断跳过。
+     *
+     * @param message 账号创建完成事件
+     */
+    @Transactional
+    public void bindAccount(EmployeeAccountCreatedMessage message) {
+        Employee employee = employeeRepository.findById(message.employeeId()).orElse(null);
+        if (employee == null) {
+            // 员工已删：账号由用户自己删除时同步收掉，这里不再补建任何东西
+            log.warn("账号创建事件到达但员工不存在（可能已删除），忽略，employeeId: {}", message.employeeId());
+            return;
+        }
+        if (employee.getIdentityId() == null) {
+            employee.bindIdentityId(message.identityId());
+            employeeRepository.update(employee);
+        } else if (!employee.getIdentityId().equals(message.identityId())) {
+            log.error("员工已绑定其他身份，拒绝覆盖，employeeId: {}, 已绑定: {}, 事件携带: {}",
+                    message.employeeId(), employee.getIdentityId(), message.identityId());
+            return;
+        }
+
+        if (userProfileRepository.findByIdentityId(message.identityId()) == null) {
+            createProfile(employee, message.identityId());
+        }
+        if (message.roleIds() != null && !message.roleIds().isEmpty()) {
+            replaceRoles(message.identityId(), message.roleIds());
+        }
+        log.info("员工账号绑定完成，employeeId: {}, identityId: {}",
+                message.employeeId(), message.identityId());
     }
 
     /**
@@ -263,7 +296,8 @@ public class EmployeeApplicationService {
         if (identityId != null) {
             // 先收账号：顺序反了会出现「员工已删、账号还能登录」的悬空凭证
             replaceRoles(identityId, List.of());
-            deleteIdentityQuietly(identityId);
+            // 删除路径 fail-closed：删不掉账号就整体回滚，不留下能登录的已删员工
+            deleteIdentityOrThrow(identityId);
         }
         employeeRepository.removeById(id);
         if (identityId != null) {
@@ -279,11 +313,8 @@ public class EmployeeApplicationService {
     public Page<EmployeeVO> listEmployees(Page<?> page, EmployeeQueryRequest request) {
         Page<Employee> employeePage = employeeRepository.listPage(
                 page, EmployeeQueryConverter.INSTANCE.toQuery(request));
-        Page<EmployeeVO> result = new Page<>(employeePage.getCurrent(), employeePage.getSize(), employeePage.getTotal());
-        result.setRecords(employeePage.getRecords().stream()
-                .map(EmployeeConverter.INSTANCE::toVO)
-                .collect(Collectors.toList()));
-        return result;
+        // 原地替换元素：不新建 Page、不新建 list
+        return employeePage.transform(EmployeeConverter.INSTANCE::toVO);
     }
 
     /**
@@ -363,30 +394,16 @@ public class EmployeeApplicationService {
         employee.setStatus(status);
     }
 
-    private Long createIdentity(Long employeeId, CreateEmployeeRequest request) {
-        CreateUserIdentityRequest authRequest = new CreateUserIdentityRequest();
-        authRequest.setUserId(employeeId);
-        authRequest.setUsername(request.getUsername());
-        authRequest.setPassword(request.getPassword());
-        authRequest.setPhone(request.getPhone());
-        authRequest.setUserType(UserType.STAFF.getValue());
-        authRequest.setEnabled(!Integer.valueOf(0).equals(request.getStatus()));
-
-        Result<CreateUserIdentityResponse> result = userIdentityFeignClient.createUserIdentity(authRequest);
-        if (!result.isSuccess() || result.getData() == null) {
-            throw new IllegalStateException("创建登录身份失败: " + result.getMessage());
-        }
-        return result.getData().getIdentityId();
-    }
-
     /**
-     * 登录信息读的是 {@code yy_user_profile}，员工建完必须同时补一条，否则新建的账号登不进来
+     * 登录信息读的是 {@code yy_user_profile}，账号建好必须补一条，否则账号登不进来
+     * <p>
+     * 字段取自员工档案：事件里只带 employeeId，phone / email 以本地这行为准，避免两处不一致。
      */
-    private void createProfile(Long identityId, CreateEmployeeRequest request) {
-        UserProfile profile = UserProfile.create(identityId, request.getUsername(), null, request.getPhone());
+    private void createProfile(Employee employee, Long identityId) {
+        UserProfile profile = UserProfile.create(identityId, employee.getUsername(), null, employee.getPhone());
         // 空串同样要转 null，与 syncProfile 保持一致
-        String email = StringUtils.hasText(request.getEmail()) ? request.getEmail() : null;
-        String phone = StringUtils.hasText(request.getPhone()) ? request.getPhone() : null;
+        String email = StringUtils.hasText(employee.getEmail()) ? employee.getEmail() : null;
+        String phone = StringUtils.hasText(employee.getPhone()) ? employee.getPhone() : null;
         profile.updateProfile(UpdateProfileCmd.builder().email(email).phone(phone).build());
         userProfileRepository.save(profile);
     }
@@ -419,19 +436,26 @@ public class EmployeeApplicationService {
     }
 
     /**
-     * 删除身份只用于失败补偿与删员工，失败不阻断主流程，留给定时清理兜底
+     * 删除身份（删除员工用）：失败必须抛，让本地事务整体回滚
+     * <p>
+     * 这里失败就回滚，员工和账号都还在，管理员重试即可；
+     * 反过来放行会留下「员工已删、账号仍能登录」的悬空凭证，属于安全问题而不是脏数据。
+     * <p>
+     * auth 侧 {@code yy_user_identity} 走的是物理删除（{@code UserIdentityDO} 继承 {@code BaseDO}），
+     * 删不存在的行影响 0 行、不报错，所以超时后重试是幂等的。
      */
-    private void deleteIdentityQuietly(Long identityId) {
+    private void deleteIdentityOrThrow(Long identityId) {
         if (identityId == null) {
             return;
         }
+        Result<Void> result;
         try {
-            Result<Void> result = authAccountFeignClient.deleteIdentity(identityId);
-            if (!result.isSuccess()) {
-                log.error("删除身份失败，identityId: {}, message: {}", identityId, result.getMessage());
-            }
+            result = authAccountFeignClient.deleteIdentity(identityId);
         } catch (RuntimeException e) {
-            log.error("删除身份异常，identityId: {}", identityId, e);
+            throw new IllegalStateException("删除登录账号失败，员工未删除，请重试: " + e.getMessage(), e);
+        }
+        if (!result.isSuccess()) {
+            throw new IllegalStateException("删除登录账号失败，员工未删除，请重试: " + result.getMessage());
         }
     }
 

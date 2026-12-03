@@ -1,6 +1,6 @@
 package com.youyu.user.interfaces.controller;
 
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.auth.api.model.Menu;
 import com.youyu.auth.api.model.Permission;
 import com.youyu.common.model.Result;

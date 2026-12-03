@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS `yy_category` (
     `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     `create_by` BIGINT DEFAULT NULL COMMENT '创建人',
     `update_by` BIGINT DEFAULT NULL COMMENT '更新人',
-    `delete_time` BIGINT NULL DEFAULT NULL COMMENT '逻辑删除时间戳(NULL-未删除)',
+    `delete_time` BIGINT NOT NULL DEFAULT 0 COMMENT '逻辑删除时间戳(0-未删除)',
     PRIMARY KEY (`id`),
     KEY `idx_merchant_parent` (`merchant_id`, `parent_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='商品分类表';
@@ -40,7 +40,7 @@ CREATE TABLE IF NOT EXISTS `yy_product` (
     `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     `create_by` BIGINT DEFAULT NULL COMMENT '创建人',
     `update_by` BIGINT DEFAULT NULL COMMENT '更新人',
-    `delete_time` BIGINT NULL DEFAULT NULL COMMENT '逻辑删除时间戳(NULL-未删除)',
+    `delete_time` BIGINT NOT NULL DEFAULT 0 COMMENT '逻辑删除时间戳(0-未删除)',
     PRIMARY KEY (`id`),
     KEY `idx_merchant_status` (`merchant_id`, `status`),
     KEY `idx_merchant_name` (`merchant_id`, `product_name`)
@@ -59,7 +59,7 @@ CREATE TABLE IF NOT EXISTS `yy_price_history` (
     `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     `create_by` BIGINT DEFAULT NULL COMMENT '创建人',
     `update_by` BIGINT DEFAULT NULL COMMENT '更新人',
-    `delete_time` BIGINT NULL DEFAULT NULL COMMENT '逻辑删除时间戳(NULL-未删除)',
+    `delete_time` BIGINT NOT NULL DEFAULT 0 COMMENT '逻辑删除时间戳(0-未删除)',
     PRIMARY KEY (`id`),
     KEY `idx_product_id` (`product_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='价格历史表';
@@ -79,7 +79,7 @@ CREATE TABLE IF NOT EXISTS `yy_stock_flow` (
     `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     `create_by` BIGINT DEFAULT NULL COMMENT '创建人',
     `update_by` BIGINT DEFAULT NULL COMMENT '更新人',
-    `delete_time` BIGINT NULL DEFAULT NULL COMMENT '逻辑删除时间戳(NULL-未删除)',
+    `delete_time` BIGINT NOT NULL DEFAULT 0 COMMENT '逻辑删除时间戳(0-未删除)',
     PRIMARY KEY (`id`),
     KEY `idx_merchant_product` (`merchant_id`, `product_id`),
     KEY `idx_merchant_order_no` (`merchant_id`, `order_no`)

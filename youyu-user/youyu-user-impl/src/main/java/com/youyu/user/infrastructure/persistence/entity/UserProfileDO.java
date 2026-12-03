@@ -3,7 +3,7 @@ package com.youyu.user.infrastructure.persistence.entity;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.youyu.common.crypto.EncryptedField;
-import com.youyu.framework.datasource.mybatis.BaseDO;
+import com.youyu.framework.datasource.mybatis.LogicDeleteBaseDO;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
@@ -12,11 +12,14 @@ import java.time.LocalDate;
 
 /**
  * 用户资料持久化对象
+ * <p>
+ * 逻辑删除：与 {@code yy_employee} 同生命周期。删员工时三条记录（员工 / 身份 / 资料）一起打
+ * {@code delete_time}，保证软删的档案不会指向一条已经消失的资料。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
 @TableName("yy_user_profile")
-public class UserProfileDO extends BaseDO {
+public class UserProfileDO extends LogicDeleteBaseDO {
 
     @Serial
     private static final long serialVersionUID = 1L;

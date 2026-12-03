@@ -2,9 +2,9 @@ package com.youyu.auth.domain.repository;
 
 import java.time.LocalDateTime;
 
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.youyu.auth.domain.model.LoginLog;
 import com.youyu.auth.domain.query.LoginLogQuery;
+import com.youyu.framework.datasource.mybatis.Page;
 
 /**
  * 登录日志仓储

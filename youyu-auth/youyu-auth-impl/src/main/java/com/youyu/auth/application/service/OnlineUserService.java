@@ -4,7 +4,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.youyu.auth.domain.model.UserDevice;
 import com.youyu.auth.domain.model.UserIdentity;
 import com.youyu.auth.domain.repository.UserDeviceRepository;
@@ -13,6 +12,7 @@ import com.youyu.auth.infrastructure.persistence.redis.AuthRedisService;
 import com.youyu.auth.interfaces.vo.OnlineUserVO;
 import com.youyu.auth.interfaces.vo.PresenceVO;
 import com.youyu.common.enums.TerminalType;
+import com.youyu.framework.datasource.mybatis.Page;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -99,11 +99,8 @@ public class OnlineUserService {
         Map<Long, UserIdentity> identityMap = userIdentityRepository.findByIds(identityIdList).stream()
                 .collect(java.util.stream.Collectors.toMap(UserIdentity::getId, Function.identity()));
 
-        Page<OnlineUserVO> result = new Page<>(devicePage.getCurrent(), devicePage.getSize(), devicePage.getTotal());
-        result.setRecords(devicePage.getRecords().stream()
-                .map(device -> toVO(device, identityMap.get(device.getIdentityId())))
-                .toList());
-        return result;
+        // 原地替换元素：不新建 Page、不新建 list
+        return devicePage.transform(device -> toVO(device, identityMap.get(device.getIdentityId())));
     }
 
     /**

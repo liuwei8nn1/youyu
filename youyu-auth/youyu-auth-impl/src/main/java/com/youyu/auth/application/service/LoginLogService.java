@@ -2,12 +2,12 @@ package com.youyu.auth.application.service;
 
 import java.time.LocalDateTime;
 
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.youyu.auth.application.converter.LoginLogQueryConverter;
 import com.youyu.auth.application.dto.LoginLogQueryRequest;
 import com.youyu.auth.domain.command.LoginLogRecordCmd;
 import com.youyu.auth.domain.model.LoginLog;
 import com.youyu.auth.domain.repository.LoginLogRepository;
+import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.framework.warn.core.MsgWarnChannel;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;

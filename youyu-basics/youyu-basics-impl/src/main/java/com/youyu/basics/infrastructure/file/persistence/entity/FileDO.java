@@ -79,8 +79,8 @@ public class FileDO {
     /** 更新人 */
     private Long updateBy;
 
-    /** 逻辑删除时间戳（秒），NULL=未删除 */
-    @TableLogic(value = "NULL", delval = "unix_timestamp()")
+    /** 逻辑删除时间戳（秒），0=未删除 */
+    @TableLogic(value = "0", delval = "unix_timestamp()")
     private Long deleteTime;
 
     // ==================== 字段常量 ====================

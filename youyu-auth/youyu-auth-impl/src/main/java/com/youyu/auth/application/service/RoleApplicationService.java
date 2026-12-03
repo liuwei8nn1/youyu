@@ -1,6 +1,5 @@
 package com.youyu.auth.application.service;
 
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.youyu.auth.application.converter.RoleRequestConverter;
 import com.youyu.auth.application.dto.CreateRoleRequest;
 import com.youyu.auth.application.dto.UpdateRoleRequest;
@@ -20,6 +19,7 @@ import com.youyu.basics.sdk.operlog.OperLogPublisher;
 import com.youyu.common.enums.RoleScope;
 import com.youyu.framework.cache.sync.core.CacheSyncPublisher;
 import com.youyu.framework.context.UserContextHolder;
+import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.common.context.UserType;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -264,9 +264,8 @@ public class RoleApplicationService {
 
     public Page<RoleVO> getRolesPage(Page<?> page, Integer userType) {
         Page<Role> rolePage = roleRepository.findPage(page, userType);
-        Page<RoleVO> result = new Page<>(rolePage.getCurrent(), rolePage.getSize(), rolePage.getTotal());
-        result.setRecords(rolePage.getRecords().stream().map(RoleConverter.INSTANCE::toVO).collect(Collectors.toList()));
-        return result;
+        // 原地替换元素：不新建 Page、不新建 list
+        return rolePage.transform(RoleConverter.INSTANCE::toVO);
     }
 
     // ==================== 角色-菜单分配 ====================

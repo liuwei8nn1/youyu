@@ -5,15 +5,22 @@ import java.io.Serializable;
 
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.youyu.common.context.UserType;
-import com.youyu.framework.datasource.mybatis.BaseDO;
+import com.youyu.framework.datasource.mybatis.LogicDeleteBaseDO;
 import lombok.Data;
 
 /**
- * 用户身份数据对象 - 对应user_identity表
+ * 用户身份数据对象 - 对应 yy_user_identity 表
+ * <p>
+ * 逻辑删除：账号被删除后仍保留 {@code (user_id, user_type)} 与用户名，
+ * 一是让 {@code yy_employee} 的软删档案不指向一条消失的凭证，二是保住
+ * {@code create_by} / 登录日志 / 密码历史里那些 identityId 的可追溯性。
+ * <p>
+ * <b>这张表禁止写原生 SQL</b>：绕过 MyBatis-Plus 就没有 {@code delete_time = 0} 过滤，
+ * 已删账号会被当成活的捞出来。需要特殊查询时走仓储 + 显式带上删除条件。
  */
 @Data
 @TableName("yy_user_identity")
-public class UserIdentityDO extends BaseDO implements Serializable {
+public class UserIdentityDO extends LogicDeleteBaseDO implements Serializable {
 
     @Serial
     private static final long serialVersionUID = 1L;

@@ -139,3 +139,12 @@ youyu:
   export:
     max-rows: 100000        # 导出行数上限，count 超限直接报错
     batch-size: 2000        # 分批导出每批条数
+
+# ========================================
+# 补偿重发（框架 MqCompensationTask，每 60s 扫一遍）
+# 必须先有 yy_mq_message_compensation 表（init-user.sql / init-auth.sql 已包含）
+# ========================================
+mq:
+  compensation:
+    schedule:
+      enabled: true

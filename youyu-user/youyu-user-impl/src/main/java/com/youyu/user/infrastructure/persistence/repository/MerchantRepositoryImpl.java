@@ -3,7 +3,9 @@ package com.youyu.user.infrastructure.persistence.repository;
 import java.util.List;
 import java.util.Optional;
 
+import com.youyu.common.util.ObjUtil;
 import com.youyu.framework.datasource.mybatis.BaseRepositoryImpl;
+import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.framework.datasource.mybatis.SmartQueryWrapper;
 import com.youyu.user.domain.model.Merchant;
 import com.youyu.user.domain.repository.MerchantRepository;
@@ -72,15 +74,18 @@ public class MerchantRepositoryImpl extends BaseRepositoryImpl<MerchantDO, Merch
     }
 
     @Override
-    public List<Merchant> findByNameLike(String keyword) {
+    public Page<Merchant> listPage(Page<?> page, String keyword, Integer status) {
         SmartQueryWrapper<MerchantDO> wrapper = new SmartQueryWrapper<MerchantDO>();
         if (StringUtils.hasText(keyword)) {
             wrapper.like(MerchantDO.MERCHANT_NAME, keyword);
         }
+        if (status != null) {
+            wrapper.eq(MerchantDO.STATUS, status);
+        }
         wrapper.orderByDesc(MerchantDO.ID);
-        return selectList(wrapper).stream()
-                .map(MerchantConverter.INSTANCE::toDomain)
-                .toList();
+        Page<MerchantDO> doPage = selectPage(ObjUtil.castType(page), wrapper);
+        // 原地替换元素：不新建 Page、不新建 list
+        return doPage.transform(MerchantConverter.INSTANCE::toDomain);
     }
 
     @Override

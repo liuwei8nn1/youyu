@@ -80,11 +80,9 @@ public class DeptApplicationService implements CacheCleanHandler {
                     .orElseThrow(() -> new IllegalArgumentException("父部门不存在: " + cmd.parentId()));
         }
 
-        // 检查部门编码唯一性
-        if (cmd.deptCode() != null && !cmd.deptCode().isEmpty()) {
-            if (deptRepository.existsByDeptCode(cmd.deptCode())) {
-                throw new IllegalArgumentException("部门编码已存在: " + cmd.deptCode());
-            }
+        // 检查部门编码唯一性（编码必填，同商户内唯一；库上还有 uk_merchant_dept_code_delete_time 兜底）
+        if (deptRepository.existsByDeptCode(cmd.deptCode())) {
+            throw new IllegalArgumentException("部门编码已存在: " + cmd.deptCode());
         }
 
         // 商户归属由当前登录者决定：商户员工的部门树在本商户内自成体系
@@ -105,6 +103,13 @@ public class DeptApplicationService implements CacheCleanHandler {
         UpdateDeptCmd cmd = DeptRequestConverter.INSTANCE.toUpdateCmd(request);
         Dept dept = deptRepository.findById(cmd.deptId())
                 .orElseThrow(() -> new IllegalArgumentException("部门不存在: " + cmd.deptId()));
+
+        // 改编码时也要查重，否则会直接撞库上的唯一索引
+        if (cmd.deptCode() != null && !cmd.deptCode().isBlank()
+                && !cmd.deptCode().equals(dept.getDeptCode())
+                && deptRepository.existsByDeptCode(cmd.deptCode())) {
+            throw new IllegalArgumentException("部门编码已存在: " + cmd.deptCode());
+        }
 
         dept.updateInfo(cmd);
         deptRepository.update(dept);

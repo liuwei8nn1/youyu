@@ -25,6 +25,13 @@ public class RedisStreamProducerAdapter implements MqProducerAdapter {
     /** Stream key 前缀，完整 key = STREAM_PREFIX + topic */
     static final String STREAM_PREFIX = "yy:mq:stream:";
 
+    /**
+     * 单条 Stream 的保留上限（近似裁剪，MAXLEN ~）。
+     * <p>
+     * XACK 只清 Pending 记录、不删条目，不裁剪的话 Stream 只增不减，长跑的开发环境会把 Redis 内存吃光。
+     */
+    private static final long STREAM_MAX_LENGTH = 10_000L;
+
     static final String FIELD_TOPIC = "__topic__";
     static final String FIELD_TAG = "__tag__";
     static final String FIELD_MSG_ID = "__msg_id__";
@@ -52,7 +59,11 @@ public class RedisStreamProducerAdapter implements MqProducerAdapter {
                 record.put("__h__:" + e.getKey(), e.getValue());
             }
         }
-        stringRedisTemplate.opsForStream().add(streamKeyFor(message.topic()), record);
+        String streamKey = streamKeyFor(message.topic());
+        stringRedisTemplate.opsForStream().add(streamKey, record);
+        // 近似裁剪（MAXLEN ~）：开销 O(1)，代价是条数不精确。开发环境可容忍极小概率裁掉尚未消费的旧条目，
+        // 生产走 RocketMQ，不受这里影响。
+        stringRedisTemplate.opsForStream().trim(streamKey, STREAM_MAX_LENGTH, true);
     }
 
     @Override

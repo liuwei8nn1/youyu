@@ -15,7 +15,7 @@ import org.springframework.stereotype.Repository;
  * 短链仓储实现。
  * <p>
  * 所有查询/更新都走 MyBatis-Plus：实体上的 {@code @TableLogic} 会自动追加
- * {@code delete_time IS NULL}，撤销后的短链天然查不到、更新不到。
+ * {@code delete_time = 0}，撤销后的短链天然查不到、更新不到。
  */
 @Repository
 public class FileShortLinkRepositoryImpl

@@ -7,7 +7,6 @@ import java.util.stream.Collectors;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.youyu.auth.domain.model.UserDevice;
 import com.youyu.auth.domain.repository.UserDeviceRepository;
 import com.youyu.auth.infrastructure.persistence.converter.UserDeviceConverter;
@@ -15,6 +14,7 @@ import com.youyu.auth.infrastructure.persistence.entity.UserDeviceDO;
 import com.youyu.auth.infrastructure.persistence.mapper.UserDeviceMapper;
 import com.youyu.common.util.CollectionUtil;
 import com.youyu.common.util.ObjUtil;
+import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.framework.datasource.mybatis.SmartQueryWrapper;
 import jakarta.annotation.Resource;
 import org.springframework.stereotype.Repository;
@@ -125,8 +125,6 @@ public class UserDeviceRepositoryImpl implements UserDeviceRepository {
                 .in(clientTypes != null, UserDeviceDO.CLIENT_TYPE, clientTypes)
                 .orderByDesc(UserDeviceDO.LOGIN_TIME);
         Page<UserDeviceDO> doPage = userDeviceMapper.selectPage(ObjUtil.castType(page), wrapper);
-        Page<UserDevice> result = new Page<>(doPage.getCurrent(), doPage.getSize(), doPage.getTotal());
-        result.setRecords(CollectionUtil.toList(doPage.getRecords(), UserDeviceConverter::toDomain));
-        return result;
+        return doPage.transform(UserDeviceConverter::toDomain);
     }
 }

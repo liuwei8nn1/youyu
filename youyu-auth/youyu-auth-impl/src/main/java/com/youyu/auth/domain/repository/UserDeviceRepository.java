@@ -1,7 +1,7 @@
 package com.youyu.auth.domain.repository;
 
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.youyu.auth.domain.model.UserDevice;
+import com.youyu.framework.datasource.mybatis.Page;
 
 import java.util.List;
 import java.util.Optional;

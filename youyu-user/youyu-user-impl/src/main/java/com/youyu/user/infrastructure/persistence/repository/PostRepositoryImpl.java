@@ -1,9 +1,9 @@
 package com.youyu.user.infrastructure.persistence.repository;
 
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.youyu.common.util.ObjUtil;
 import com.youyu.framework.datasource.mybatis.MerchantScoped;
 import com.youyu.framework.datasource.mybatis.MerchantScopedRepositoryImpl;
+import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.framework.datasource.mybatis.SmartQueryWrapper;
 import com.youyu.framework.web.util.PageUtil;
 import com.youyu.user.domain.model.Post;

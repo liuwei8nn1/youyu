@@ -1,5 +1,6 @@
 package com.youyu.user.domain.repository;
 
+import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.user.domain.model.Merchant;
 
 import java.util.List;
@@ -43,9 +44,13 @@ public interface MerchantRepository {
     List<Merchant> findByIds(List<Long> ids);
 
     /**
-     * 按名称模糊查询
+     * 分页查询商户（SQL 分页，随查询一起 count）
+     *
+     * @param page    分页参数
+     * @param keyword 商户名称模糊匹配，可为空
+     * @param status  状态过滤，可为空
      */
-    List<Merchant> findByNameLike(String keyword);
+    Page<Merchant> listPage(Page<?> page, String keyword, Integer status);
 
     /**
      * 检查商户编码是否存在

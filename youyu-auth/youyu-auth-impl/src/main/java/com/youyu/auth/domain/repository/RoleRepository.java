@@ -3,9 +3,9 @@ package com.youyu.auth.domain.repository;
 import java.util.List;
 import java.util.Optional;
 
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.youyu.auth.domain.model.Role;
 import com.youyu.common.context.UserType;
+import com.youyu.framework.datasource.mybatis.Page;
 
 /**
  * 角色仓储接口

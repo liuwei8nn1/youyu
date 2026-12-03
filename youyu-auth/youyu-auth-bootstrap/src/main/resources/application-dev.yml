@@ -142,3 +142,12 @@ knife4j:
   setting:
     language: zh_cn
 
+
+# ========================================
+# 补偿重发（框架 MqCompensationTask，每 60s 扫一遍）
+# 必须先有 yy_mq_message_compensation 表（init-user.sql / init-auth.sql 已包含）
+# ========================================
+mq:
+  compensation:
+    schedule:
+      enabled: true

@@ -144,7 +144,10 @@ const form = reactive(createEmptyForm())
 
 const formRules: FormRules = {
   deptName: [{ required: true, message: '请输入部门名称', trigger: 'blur' }],
-  deptCode: [{ pattern: /^[A-Z0-9_]*$/, message: '只允许大写字母、数字和下划线', trigger: 'blur' }],
+  deptCode: [
+    { required: true, message: '请输入部门编码', trigger: 'blur' },
+    { pattern: /^[A-Z0-9_]+$/, message: '只允许大写字母、数字和下划线', trigger: 'blur' }
+  ],
   phone: [{ pattern: /^1[3-9]\d{9}$/, message: '手机号格式错误', trigger: 'blur' }],
   email: [{ type: 'email', message: '邮箱格式错误', trigger: 'blur' }]
 }

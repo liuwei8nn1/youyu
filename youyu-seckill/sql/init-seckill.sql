@@ -31,5 +31,5 @@ CREATE TABLE IF NOT EXISTS `yy_seckill_activity` (
 -- ============================================
 -- 说明
 -- ============================================
--- 1. delete_time = NULL 表示未删除（有效数据）
--- 2. delete_time = 时间戳 表示已删除
+-- 1. delete_time = 0 表示未删除（有效数据）
+-- 2. delete_time = 秒级时间戳（非0）表示已删除

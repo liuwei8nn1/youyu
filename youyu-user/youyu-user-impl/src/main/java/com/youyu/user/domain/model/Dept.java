@@ -72,12 +72,15 @@ public class Dept extends BaseDO implements Serializable {
         if (cmd.deptName() == null || cmd.deptName().trim().isEmpty()) {
             throw new IllegalArgumentException("部门名称不能为空");
         }
+        if (cmd.deptCode() == null || cmd.deptCode().trim().isEmpty()) {
+            throw new IllegalArgumentException("部门编码不能为空");
+        }
 
         Dept dept = new Dept();
         dept.merchantId = merchantId;
         dept.parentId = cmd.parentId() != null ? cmd.parentId() : 0L;
         dept.deptName = cmd.deptName();
-        dept.deptCode = cmd.deptCode();
+        dept.deptCode = cmd.deptCode().trim();
         dept.leader = cmd.leader();
         dept.phone = cmd.phone();
         dept.email = cmd.email();
@@ -111,8 +114,9 @@ public class Dept extends BaseDO implements Serializable {
         if (cmd.deptName() != null && !cmd.deptName().trim().isEmpty()) {
             this.deptName = cmd.deptName();
         }
-        if (cmd.deptCode() != null) {
-            this.deptCode = cmd.deptCode();
+        // 编码必填：空串按"不修改"处理，避免把非空列写成空
+        if (cmd.deptCode() != null && !cmd.deptCode().trim().isEmpty()) {
+            this.deptCode = cmd.deptCode().trim();
         }
         this.leader = cmd.leader();
         this.phone = cmd.phone();

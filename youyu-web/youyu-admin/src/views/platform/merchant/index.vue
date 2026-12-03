@@ -78,7 +78,7 @@
       </el-table>
 
       <el-pagination
-        v-model:current-page="query.pageNum"
+        v-model:current-page="query.page"
         v-model:page-size="query.pageSize"
         :total="total"
         :page-sizes="[10, 20, 50]"
@@ -227,7 +227,7 @@ const loading = ref(false)
 const submitting = ref(false)
 
 const query = reactive({
-  pageNum: 1,
+  page: 1,
   pageSize: 10,
   keyword: '',
   status: null as number | null
@@ -239,7 +239,7 @@ const load = async () => {
   loading.value = true
   try {
     const res = await getMerchantList({
-      pageNum: query.pageNum,
+      page: query.page,
       pageSize: query.pageSize,
       keyword: query.keyword || undefined,
       status: query.status
@@ -254,7 +254,7 @@ const load = async () => {
 }
 
 const handleQuery = () => {
-  query.pageNum = 1
+  query.page = 1
   load()
 }
 
@@ -266,7 +266,7 @@ const handleReset = () => {
 
 const handleSizeChange = (size: number) => {
   query.pageSize = size
-  query.pageNum = 1
+  query.page = 1
   load()
 }
 

@@ -1,6 +1,5 @@
 package com.youyu.user.application.service;
 
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.youyu.basics.api.operlog.dto.OperLogMessage;
@@ -10,6 +9,7 @@ import com.youyu.common.util.CollectionUtil;
 import com.youyu.framework.cache.sync.core.CacheCleanHandler;
 import com.youyu.framework.cache.sync.core.CacheSyncPublisher;
 import com.youyu.framework.context.UserContextHolder;
+import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.framework.support.EmbedFiller;
 import com.youyu.user.application.converter.PostQueryConverter;
 import com.youyu.user.application.dto.CreatePostRequest;
@@ -138,10 +138,9 @@ public class PostApplicationService implements CacheCleanHandler {
             query = new PostQuery(query.keyword(), query.status(), null, null);
         }
         Page<Post> postPage = postRepository.listPage(page, query);
-        Page<PostVO> result = new Page<>(postPage.getCurrent(), postPage.getSize(), postPage.getTotal());
-        List<PostVO> records = PostConverter.INSTANCE.toVOList(postPage.getRecords());
-        fillMerchantNames(records);
-        result.setRecords(records);
+        // 原地替换元素：不新建 Page、不新建 list
+        Page<PostVO> result = postPage.transform(PostConverter.INSTANCE::toVO);
+        fillMerchantNames(result.getList());
         return result;
     }
 

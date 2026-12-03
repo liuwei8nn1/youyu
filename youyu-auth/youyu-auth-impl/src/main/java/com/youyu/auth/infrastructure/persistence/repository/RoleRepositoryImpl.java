@@ -1,6 +1,5 @@
 package com.youyu.auth.infrastructure.persistence.repository;
 
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.youyu.auth.domain.model.Role;
 import com.youyu.auth.domain.repository.RoleRepository;
 import com.youyu.auth.domain.repository.UserRoleRepository;
@@ -10,6 +9,7 @@ import com.youyu.auth.infrastructure.persistence.mapper.RoleMapper;
 import com.youyu.common.util.CollectionUtil;
 import com.youyu.common.util.ObjUtil;
 import com.youyu.framework.datasource.mybatis.BaseRepositoryImpl;
+import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.framework.datasource.mybatis.SmartQueryWrapper;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -138,15 +138,9 @@ public class RoleRepositoryImpl extends BaseRepositoryImpl<RoleDO, RoleMapper, L
             wrapper.eq(RoleDO.USER_TYPE, userType);
         }
         
-        // 使用 MyBatis-Plus 的分页查询
+        // 使用 MyBatis-Plus 的分页查询，再原地换成领域对象
         Page<RoleDO> roleDOPage = baseDao.selectPage(ObjUtil.castType(page), wrapper);
-        
-        // 转换为领域对象分页
-        Page<Role> rolePage = new Page<>(roleDOPage.getCurrent(), roleDOPage.getSize(), roleDOPage.getTotal());
-        List<Role> roles = CollectionUtil.toList(roleDOPage.getRecords(), RoleConverter.INSTANCE::toDomain);
-        rolePage.setRecords(roles);
-        
-        return rolePage;
+        return roleDOPage.transform(RoleConverter.INSTANCE::toDomain);
     }
 
     @Override
