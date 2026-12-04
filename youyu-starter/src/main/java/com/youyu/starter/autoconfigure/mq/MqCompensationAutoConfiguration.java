@@ -30,7 +30,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
  * 1. 装配补偿仓储（默认同时实现运维扩展接口 {@code MessageCompensationAdminRepository}）、
  *    补偿应用服务与可靠生产者；
  * 2. 定时重发任务 {@link MqCompensationTask} 默认不装配，需显式
- *    {@code mq.compensation.schedule.enabled=true} 才开启（同时才引入 {@link EnableScheduling}）。
+ *    {@code youyu.mq.compensation.schedule.enabled=true} 才开启（同时才引入 {@link EnableScheduling}）。
  *    为什么要显式开：没引入 Redis（无 {@link DistributedLock}）时，多实例各自跑 {@code @Scheduled}
  *    会重复重发；宁可让人主动选一次，也不要“看不见的定时任务”在生产环境默默跑。
  * 3. 不提供任何 HTTP 入口：统计/分页查询/手动重发/重置都是普通 Bean 方法，
@@ -40,7 +40,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
  * 装配条件：
  * <ul>
  *   <li>类路径存在 {@link RocketMQTemplate}（网关等不依赖 MQ 的服务不会装配任何东西）</li>
- *   <li>{@code mq.compensation.enabled=true}（默认 true）</li>
+ *   <li>{@code youyu.mq.compensation.enabled=true}（默认 true）</li>
  *   <li>需要 {@link JdbcTemplate}，即集成方提供了 DataSource，且库里已建补偿表</li>
  * </ul>
  * <p>
@@ -52,7 +52,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @Configuration(proxyBeanMethods = false)
 @Slf4j
 @ConditionalOnClass(YouYuMqTemplate.class)
-@ConditionalOnProperty(name = "mq.compensation.enabled", havingValue = "true", matchIfMissing = true)
+@ConditionalOnProperty(name = "youyu.mq.compensation.enabled", havingValue = "true", matchIfMissing = true)
 @EnableConfigurationProperties(MqCompensationProperties.class)
 @AutoConfigureAfter({
         com.youyu.starter.autoconfigure.mq.YouYuMqAutoConfiguration.class
@@ -125,7 +125,7 @@ public class MqCompensationAutoConfiguration {
      */
     @Bean
     @ConditionalOnMissingBean(MqCompensationTask.class)
-    @ConditionalOnProperty(name = "mq.compensation.schedule.enabled", havingValue = "true")
+    @ConditionalOnProperty(name = "youyu.mq.compensation.schedule.enabled", havingValue = "true")
     public MqCompensationTask mqCompensationTask(
             ObjectProvider<MessageCompensationService> serviceProvider,
             MqCompensationProperties properties,
@@ -134,7 +134,7 @@ public class MqCompensationAutoConfiguration {
         MessageCompensationService compensationService = serviceProvider.getIfUnique();
         if (compensationService == null) {
             // 例如没有 YouYuMqTemplate，补偿服务未装配；返回 null 则本 Bean 不注册，@Scheduled 也不会生效
-            log.warn("已开启 mq.compensation.schedule.enabled，但未找到 MessageCompensationService，"
+            log.warn("已开启 youyu.mq.compensation.schedule.enabled，但未找到 MessageCompensationService，"
                     + "定时补偿任务本次不装配，请确认 MQ 与补偿仓储已正常启用");
             return null;
         }
@@ -153,7 +153,7 @@ public class MqCompensationAutoConfiguration {
      */
     @Configuration(proxyBeanMethods = false)
     @EnableScheduling
-    @ConditionalOnProperty(name = "mq.compensation.schedule.enabled", havingValue = "true")
+    @ConditionalOnProperty(name = "youyu.mq.compensation.schedule.enabled", havingValue = "true")
     static class MqCompensationSchedulingConfiguration {
     }
 }

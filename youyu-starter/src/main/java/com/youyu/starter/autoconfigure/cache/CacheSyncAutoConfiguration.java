@@ -18,7 +18,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(CacheSyncProperties.class)
-@ConditionalOnProperty(prefix = "cache.sync", name = "enabled", havingValue = "true")
+@ConditionalOnProperty(prefix = "youyu.cache-sync", name = "enabled", havingValue = "true")
 @AutoConfigureAfter(org.springframework.boot.data.redis.autoconfigure.DataRedisAutoConfiguration.class)
 public class CacheSyncAutoConfiguration {
 

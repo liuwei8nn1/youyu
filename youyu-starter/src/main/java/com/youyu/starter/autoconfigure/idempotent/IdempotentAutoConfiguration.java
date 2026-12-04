@@ -20,18 +20,18 @@ import org.springframework.context.annotation.EnableAspectJAutoProxy;
  * <p>
  * 配置（application.yml）：
  * <pre>{@code
- * app:
+ * youyu:
  *   idempotent:
  *     enabled: true       # 总开关，默认开启
  *     token-ttl: 600      # token 有效期（秒），默认 10 分钟
  * }</pre>
- * 关闭方式：{@code app.idempotent.enabled=false}。
+ * 关闭方式：{@code youyu.idempotent.enabled=false}。
  * 注：最小消费间隔是 {@code @Idempotent} 注解的 {@code minInterval} 属性（场景级），不是配置项。
  */
 @Configuration(proxyBeanMethods = false)
 @EnableAspectJAutoProxy(proxyTargetClass = true)
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
-@ConditionalOnProperty(prefix = "app.idempotent", name = "enabled", havingValue = "true", matchIfMissing = true)
+@ConditionalOnProperty(prefix = "youyu.idempotent", name = "enabled", havingValue = "true", matchIfMissing = true)
 @EnableConfigurationProperties(IdempotentProperties.class)
 public class IdempotentAutoConfiguration {
 

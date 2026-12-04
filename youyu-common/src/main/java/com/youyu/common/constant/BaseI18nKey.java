@@ -90,9 +90,6 @@ public class BaseI18nKey {
     /** 缺少请求摘要头 */
     public static final String DIGEST_REQUIRED = "digest.required";
 
-    /** 请求体过大，无法完成摘要校验 */
-    public static final String DIGEST_BODY_TOO_LARGE = "digest.body.too.large";
-
     // ==================== 用户字段 ====================
     /** 用户名长度区间 */
     public static final String USER_USERNAME_SIZE = "user.username.size";

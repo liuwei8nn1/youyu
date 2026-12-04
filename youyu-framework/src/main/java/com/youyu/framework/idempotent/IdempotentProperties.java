@@ -8,7 +8,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * <p>
  * 配置示例（application.yml）：
  * <pre>{@code
- * app:
+ * youyu:
  *   idempotent:
  *     enabled: true       # 总开关，默认开启
  *     token-ttl: 600      # 一次性 token 有效期（秒），默认 10 分钟
@@ -22,7 +22,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * {@code minInterval} 属性——它是场景级参数，不同场景合理间隔不同，由业务按场景填写。
  */
 @Data
-@ConfigurationProperties(prefix = "app.idempotent")
+@ConfigurationProperties(prefix = "youyu.idempotent")
 public class IdempotentProperties {
 
 	/** 是否启用幂等组件（默认开启） */

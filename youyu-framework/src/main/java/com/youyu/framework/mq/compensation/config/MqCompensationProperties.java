@@ -27,7 +27,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * </pre>
  */
 @Data
-@ConfigurationProperties(prefix = "mq.compensation")
+@ConfigurationProperties(prefix = "youyu.mq.compensation")
 public class MqCompensationProperties {
 
     /** 是否启用 MQ 补偿机制（默认 true，关闭后 Repository/Service/Producer 均不装配） */

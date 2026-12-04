@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component;
  */
 @Data
 @Component
-@ConfigurationProperties(prefix = "security.login-mode")
+@ConfigurationProperties(prefix = "youyu.login-mode")
 public class LoginModeConfig {
 
     /** 全局登录模式：MULTI / SINGLE / MAX:n (如 MAX:3) */

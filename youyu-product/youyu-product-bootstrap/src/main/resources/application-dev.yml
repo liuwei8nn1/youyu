@@ -9,9 +9,6 @@
 
 server:
   port: 9003
-cache:
-  sync:
-    enabled: true
 spring:
   web:
     locale: en
@@ -97,6 +94,9 @@ logging:
 # backend=log_only：纯日志模式（无 Redis / 无 RocketMQ，零网络依赖）
 # ========================================
 youyu:
+  # 缓存同步（发布/消费缓存失效广播消息）
+  cache-sync:
+    enabled: true
   mq:
     enabled: true
     backend: redis_stream

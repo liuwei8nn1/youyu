@@ -54,10 +54,11 @@ public class RequestLoggingAutoConfiguration {
         // 配置 URL patterns
         registration.addUrlPatterns("/*");
         
-        // 排在内容摘要校验之后：摘要过滤器必须先读原始流并包装成可重复读。
-        // 当前 GlobalLogFilter 并不读取请求体，顺序调整对现有行为无影响；
-        // 若以后实现 body 日志，从包装后的流读取才不会把原始流读空导致摘要校验失败。
-        registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 1);
+        // 排在请求体缓存（HIGHEST_PRECEDENCE）与摘要校验（+1）之后：
+        // body 日志从 RequestBodyCacheFilter 包装后的缓存读取，不会把原始流读空
+        // 导致摘要校验失败；缓存未开启（两个开关都关）时本过滤器读不到包装器，
+        // 自动退化为参数输出，行为与不读 body 一致。
+        registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 2);
         
         // 设置 Filter 名称
         registration.setName("globalLogFilter");

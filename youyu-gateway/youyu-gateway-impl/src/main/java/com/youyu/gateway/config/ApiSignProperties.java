@@ -14,7 +14,7 @@ import org.springframework.context.annotation.Configuration;
  * <p>
  * 配置示例：
  * <pre>
- * api-sign:
+ * youyu:/n *   api-sign:
  *   enabled: true
  *   clients:
  *     web-app:
@@ -33,7 +33,7 @@ import org.springframework.context.annotation.Configuration;
  */
 @Data
 @Configuration
-@ConfigurationProperties(prefix = "api-sign")
+@ConfigurationProperties(prefix = "youyu.api-sign")
 public class ApiSignProperties {
 
     /** 是否启用签名验证（默认false） */

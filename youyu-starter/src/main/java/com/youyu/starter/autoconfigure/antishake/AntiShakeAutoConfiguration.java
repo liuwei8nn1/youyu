@@ -21,7 +21,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
  * <p>
  * 配置示例（application.yml）：
  * <pre>{@code
- * app:
+ * youyu:
  *   anti-shake:
  *     cache-type: REDIS       # DEFAULT | LOCAL | REDIS
  *     local-max-size: 100000  # LOCAL 模式的内存保护上限
@@ -31,7 +31,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 @Data
 @Configuration
 @EnableAspectJAutoProxy(proxyTargetClass = true)
-@ConfigurationProperties(prefix = "app.anti-shake")
+@ConfigurationProperties(prefix = "youyu.anti-shake")
 public class AntiShakeAutoConfiguration {
     
     /**

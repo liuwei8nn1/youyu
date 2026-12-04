@@ -37,7 +37,7 @@ public class AiTextServiceImpl implements AiTextService {
     /** 获取默认的 ChatClient（使用第一个可用的提供商） */
     private ChatClient getDefaultChatClient() {
         if (chatClients.isEmpty()) {
-            throw new IllegalStateException("未配置任何 AI 提供商，请在 application.yml 中配置 ai.providers");
+            throw new IllegalStateException("未配置任何 AI 提供商，请在 application.yml 中配置 youyu.ai.providers");
         }
         // 返回第一个可用的客户端
         return chatClients.values().iterator().next();

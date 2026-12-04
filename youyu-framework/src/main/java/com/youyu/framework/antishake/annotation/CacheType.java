@@ -7,7 +7,7 @@ public enum CacheType {
     
     /**
      * 使用全局配置的缓存类型
-     * 在 application.yml 中通过 app.anti-shake.cache-type 配置
+     * 在 application.yml 中通过 youyu.anti-shake.cache-type 配置
      */
     DEFAULT,
     

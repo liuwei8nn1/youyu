@@ -8,19 +8,20 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * <p>
  * 配置示例：
  * <pre>
- * warn:
- *   enabled: true
- *   platform: wechat
- *   url: https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=xxx
- *   secret: xxx  # 可选
- *   package: com.youyu
- *   distinct:
- *     type: redis  # local 或 redis
- *     timeout: 60
+ * youyu:
+ *   warn:
+ *     enabled: true
+ *     platform: wechat
+ *     url: https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=xxx
+ *     secret: xxx  # 可选
+ *     package: com.youyu
+ *     distinct:
+ *       type: redis  # local 或 redis
+ *       timeout: 60
  * </pre>
  */
 @Data
-@ConfigurationProperties(prefix = "warn")
+@ConfigurationProperties(prefix = "youyu.warn")
 public class WarnProperties {
 
     /** 是否启用告警功能（默认true） */

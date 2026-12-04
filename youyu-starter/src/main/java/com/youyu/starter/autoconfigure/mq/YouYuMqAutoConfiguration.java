@@ -143,7 +143,7 @@ public class YouYuMqAutoConfiguration {
                                                           Environment environment) {
         return new DefaultYouYuMqTemplate(adapter, converter, delayDispatcherProvider, compensationRepoProvider,
                 environment.getProperty("spring.application.name", "unknown"),
-                environment.getProperty("mq.compensation.max-retry-count", Integer.class, 3));
+                environment.getProperty("youyu.mq.compensation.max-retry-count", Integer.class, 3));
     }
 
     // ==================== 消费者扫描器 ====================

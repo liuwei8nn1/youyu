@@ -3,9 +3,6 @@
 # ========================================
 
 # AI 提供商配置
-ai:
-  provider: dashscope
-
 # Spring AI - 阿里云通义千问配置
 spring:
   ai:

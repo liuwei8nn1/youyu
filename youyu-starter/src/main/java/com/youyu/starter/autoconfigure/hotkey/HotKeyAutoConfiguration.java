@@ -12,7 +12,7 @@ import org.springframework.context.annotation.Configuration;
 
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(HotKeyProperties.class)
-@ConditionalOnProperty(prefix = "hotkey", name = "enabled", havingValue = "true", matchIfMissing = true)
+@ConditionalOnProperty(prefix = "youyu.hotkey", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class HotKeyAutoConfiguration {
 
 	@Bean

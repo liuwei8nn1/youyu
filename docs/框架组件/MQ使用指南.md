@@ -61,7 +61,7 @@ youyu:
 |------|------|
 | `rocketmq.name-server` | RocketMQ NameServer 地址（生产必填） |
 | `spring.application.name` | 框架会自动加到 consumer group 前面防冲突 |
-| `mq.compensation.*` | 补偿任务相关（详见旧版 [MQ消息补偿.md](./MQ消息补偿.md)） |
+| `youyu.mq.compensation.*` | 补偿任务相关（详见旧版 [MQ消息补偿.md](./MQ消息补偿.md)） |
 
 ---
 
@@ -445,7 +445,7 @@ public class MqDlqAdminController {
 | 6 | ✅ Redis 可用 | 延时 + 幂等 + Pending 认领都依赖 |
 | 7 | ✅ `@MqConsumer.retry = true` | 生产建议开启 |
 | 8 | ✅ ConsumeFailHandler 默认实现是否需要覆盖 | 默认只打 WARN + ACK |
-| 9 | ✅ 补偿任务开关 `mq.compensation.schedule.enabled` | **默认 false**，要自动重发必须显式打开 |
+| 9 | ✅ 补偿任务开关 `youyu.mq.compensation.schedule.enabled` | **默认 false**，要自动重发必须显式打开 |
 | 10 | ✅ 消费端幂等 | **必须**。补偿重发是"至少一次"语义 |
 | 11 | ✅ 业务代码不要假设 topic 和 tag 是一个东西 | 两个概念独立传递 |
 | 12 | ✅ 延时消息 Hash TTL 足够长 | 默认 5 天，业务服务挂了也能恢复 |
@@ -458,7 +458,7 @@ public class MqDlqAdminController {
 **不会**。topic / tag / key / delayMillis **四个独立字段**分别传递、分别落库（补偿表的 `topic` / `tag` / `message_key` / `delay_millis` 列）。重发时用 `SendRequest.delayed(topic, tag, key, body, delay)` 完整恢复。
 
 ### Q2: 补偿任务默认不跑？
-对。`mq.compensation.schedule.enabled` **默认 false**。要自动重发必须显式开，或者自己接 XXL-Job 调 `MessageCompensationService.execute()`。
+对。`youyu.mq.compensation.schedule.enabled` **默认 false**。要自动重发必须显式开，或者自己接 XXL-Job 调 `MessageCompensationService.execute()`。
 
 ### Q3: 延时消息用的是 RocketMQ 的吗？
 **不是**。框架统一用 Redis ZSet 实现毫秒级延时，绕开 RocketMQ 18 级固定延时的限制。所以就算生产用 RocketMQ 做立即消息，延时消息也走 Redis。

@@ -8,7 +8,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * <p>
  * 配置示例（application.yml）：
  * <pre>{@code
- * app:
+ * youyu:
  *   response-encrypt:
  *     enabled: true             # 总开关，默认开启
  *     global: false             # 全局加密，默认关闭（依赖注解 + 请求头触发）
@@ -19,7 +19,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * 没有该头说明是内部直连调用，此时**不加密**，避免用任何本地兜底密钥导致客户端解密失败。
  */
 @Data
-@ConfigurationProperties(prefix = "app.response-encrypt")
+@ConfigurationProperties(prefix = "youyu.response-encrypt")
 public class ResponseEncryptProperties {
 
 	/** 是否启用响应加密（默认开启，总开关；false 时注解、请求头触发均不生效） */

@@ -549,8 +549,8 @@ MessageCompensationService（JdbcMessageCompensationRepository + MessageCompensa
 | `youyu.mq.dlq.cleanup-days` | `30` | 死信清理保留天数 |
 | `youyu.mq.idempotent.enabled` | `true` | 幂等检查开关 |
 | `youyu.mq.idempotent.ttl-seconds` | `3600` | 幂等 key 过期时间 |
-| `mq.compensation.enabled` | `true` | 补偿总开关 |
-| `mq.compensation.schedule.enabled` | **`false`** | **补偿定时任务开关，默认不装配** |
+| `youyu.mq.compensation.enabled` | `true` | 补偿总开关 |
+| `youyu.mq.compensation.schedule.enabled` | **`false`** | **补偿定时任务开关，默认不装配** |
 
 ---
 

@@ -28,7 +28,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 @Slf4j
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(WarnProperties.class)
-@ConditionalOnProperty(prefix = "warn", name = "enabled", havingValue = "true", matchIfMissing = true)
+@ConditionalOnProperty(prefix = "youyu.warn", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class WarnAutoConfiguration {
 
 	/**
@@ -65,7 +65,7 @@ public class WarnAutoConfiguration {
 	 * Redis去重实现（需显式配置warn.distinct.type=redis）
 	 */
 	@Configuration(proxyBeanMethods = false)
-	@ConditionalOnProperty(name = "warn.distinct.type", havingValue = "redis")
+	@ConditionalOnProperty(name = "youyu.warn.distinct.type", havingValue = "redis")
 	@ConditionalOnClass(StringRedisTemplate.class)
 	static class RedisDistinctConfig {
 

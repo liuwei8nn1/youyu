@@ -25,14 +25,14 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * <p>
  * 开启方式（二选一）：
  * <ul>
- *   <li>{@code mq.compensation.schedule.enabled=true}：装配本任务（同时框架会开启 {@code @EnableScheduling}）。
+ *   <li>{@code youyu.mq.compensation.schedule.enabled=true}：装配本任务（同时框架会开启 {@code @EnableScheduling}）。
  *       <b>多实例部署请确保已引入 Redis</b>，否则没有唯一的 {@link DistributedLock}，
  *       每台实例都会各自扫描同一批记录（重复重发由逐条抢占拦住，但会白耗扫描，
  *       首次执行会打一条 warn 日志提醒）</li>
  *   <li>不开启本任务：自己注入 {@link MessageCompensationService} 接 XXL-Job 等分布式调度，
  *       由调度平台保证单实例执行</li>
  * </ul>
- * 关闭方式：{@code mq.compensation.enabled=false} 整个补偿机制都不装配。
+ * 关闭方式：{@code youyu.mq.compensation.enabled=false} 整个补偿机制都不装配。
  *
  * @see MessageCompensationService
  */
@@ -67,8 +67,8 @@ public class MqCompensationTask {
      * <p>
      * 锁的持有时间默认交给 watchdog 续期（见 {@code acquireLock}），调度本身不假设单轮多久能跑完。
      */
-    @Scheduled(fixedRateString = "${mq.compensation.schedule.fixed-rate-ms:60000}",
-               initialDelayString = "${mq.compensation.schedule.initial-delay-ms:30000}")
+    @Scheduled(fixedRateString = "${youyu.mq.compensation.schedule.fixed-rate-ms:60000}",
+               initialDelayString = "${youyu.mq.compensation.schedule.initial-delay-ms:30000}")
     public void executeCompensation() {
         try {
             if (tryAcquireAndRun()) {
@@ -103,7 +103,7 @@ public class MqCompensationTask {
                 log.warn("未检测到唯一的 DistributedLock（未引入 Redis？）：MQ 补偿将以单机模式执行，"
                         + "多实例部署时每台实例都会扫同一批记录（重复重发由逐条抢占拦住，但会白耗扫描）。"
                         + "单实例可忽略本提醒；多实例请引入 Redis，"
-                        + "或关闭 mq.compensation.schedule.enabled 改用分布式调度平台");
+                        + "或关闭 youyu.mq.compensation.schedule.enabled 改用分布式调度平台");
             }
             compensationService.execute();
             return true;
@@ -123,7 +123,7 @@ public class MqCompensationTask {
             long elapsedSeconds = (System.currentTimeMillis() - startedAt) / 1000;
             if (leaseSeconds > 0 && elapsedSeconds >= leaseSeconds) {
                 log.warn("本轮 MQ 补偿耗时 {} 秒，已达到锁租约 {} 秒：锁已提前失效，其他实例可并发补偿，"
-                        + "请调大 mq.compensation.schedule.lock-lease-seconds、调小 batch-size，或置 0 交给 watchdog 续期",
+                        + "请调大 youyu.mq.compensation.schedule.lock-lease-seconds、调小 batch-size，或置 0 交给 watchdog 续期",
                         elapsedSeconds, leaseSeconds);
             }
             try {

@@ -30,7 +30,7 @@ import org.springframework.core.Ordered;
  * - ⚠️ 需要配合 Sentinel 热点参数限流规则使用
  */
 @Configuration
-@ConditionalOnProperty(name = "demo.ip-rate-limit.enabled", havingValue = "true")
+@ConditionalOnProperty(name = "youyu.ip-rate-limit.enabled", havingValue = "true")
 public class IpRateLimitAutoConfiguration {
 
     /**
@@ -60,7 +60,7 @@ public class IpRateLimitAutoConfiguration {
      * IP 限流配置属性
      */
     @Bean
-    @ConfigurationProperties(prefix = "demo.ip-rate-limit")
+    @ConfigurationProperties(prefix = "youyu.ip-rate-limit")
     public IpRateLimitProperties ipRateLimitProperties() {
         return new IpRateLimitProperties();
     }

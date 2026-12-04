@@ -1,6 +1,7 @@
 package com.youyu.framework.context.web.filter;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.ThreadLocalRandom;
 
@@ -11,6 +12,8 @@ import com.youyu.common.context.UserInfo;
 import com.youyu.framework.context.*;
 import com.youyu.framework.context.web.util.*;
 import com.youyu.framework.logging.rest.Logs;
+import com.youyu.framework.web.request.CachedBodyHttpServletRequest;
+import com.youyu.framework.web.request.RequestBodyCacheFilter;
 import jakarta.annotation.PostConstruct;
 import jakarta.servlet.*;
 import jakarta.servlet.http.HttpServletRequest;
@@ -56,6 +59,8 @@ public class GlobalLogFilter implements Filter {
 	protected int slowThresholdMs;
 
 	private static final String BODY_DISABLED = "[BODY DISABLED]";
+	private static final String BODY_TOO_LARGE = "[BODY TOO LARGE]";
+	private static final String BODY_MULTIPART = "[MULTIPART]";
 
 	@PostConstruct
 	void validateConfig() {
@@ -196,22 +201,38 @@ public class GlobalLogFilter implements Filter {
 
 	/**
 	 * 构建请求体字符串
+	 * <p>
+	 * body 来源优先级：
+	 * <ol>
+	 * <li>开关关闭 → {@code [BODY DISABLED]}</li>
+	 * <li>multipart 上传 → {@code [MULTIPART]}（文件本体永不进日志）</li>
+	 * <li>body 超限被缓存过滤器跳过 → {@code [BODY TOO LARGE]}</li>
+	 * <li>请求被 {@code RequestBodyCacheFilter} 包装 → 输出缓存 body（脱敏后）</li>
+	 * <li>未包装（form / GET / 缓存未开启）→ 参数 Map 输出</li>
+	 * </ol>
 	 */
 	private String buildRequestBody(HttpServletRequest request, Logs.LogContext context) {
-		String requestBody = context.requestBody;
-
 		// 如果禁用了 Body 日志
 		if (!bodyEnabled) {
 			return BODY_DISABLED;
 		}
 
-		// 如果有 JSON 请求体，合并 queryString
-		if (requestBody != null) {
+		String contentType = request.getContentType();
+		if (contentType != null && contentType.toLowerCase(Locale.ROOT).startsWith("multipart/")) {
+			return BODY_MULTIPART;
+		}
+		if (Boolean.TRUE.equals(request.getAttribute(RequestBodyCacheFilter.TOO_LARGE_ATTRIBUTE))) {
+			return BODY_TOO_LARGE;
+		}
+
+		// 缓存过滤器包装过的请求：直接读缓存 body（JSON 类请求）
+		if (request instanceof CachedBodyHttpServletRequest cached) {
+			String body = maskBody(new String(cached.getCachedBody(), StandardCharsets.UTF_8));
 			String queryString = request.getQueryString();
 			if (!StringUtils.isEmpty(queryString)) {
-				return "[Query]\n" + maskQuery(queryString) + "\n\n[Body]\n" + maskBody(requestBody);
+				return "[Query]\n" + maskQuery(queryString) + "\n\n[Body]\n" + body;
 			}
-			return maskBody(requestBody);
+			return body;
 		}
 
 		Map<String, String[]> paramMap = request.getParameterMap();

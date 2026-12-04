@@ -15,7 +15,7 @@ import java.util.Map;
  */
 @Data
 @Component
-@ConfigurationProperties(prefix = "ai.providers")
+@ConfigurationProperties(prefix = "youyu.ai")
 public class AiProvidersConfig {
     
     /**

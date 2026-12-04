@@ -10,11 +10,6 @@
 server:
   port: 9001
 
-# 缓存同步（权限/角色/菜单变更后广播失效消息，本服务为发布端）
-cache:
-  sync:
-    enabled: true
-
 spring:
   # ========================================
   # 清空 Nacos 配置导入（必须在最前面，避免触发连接）
@@ -73,6 +68,9 @@ spring:
 # backend=log_only：纯日志模式（无 Redis / 无 RocketMQ，零网络依赖）
 # ========================================
 youyu:
+  # 缓存同步（权限/角色/菜单变更后广播失效消息，本服务为发布端）
+  cache-sync:
+    enabled: true
   mq:
     enabled: true
     backend: redis_stream
@@ -87,6 +85,17 @@ youyu:
       enabled: true
     idempotent:
       enabled: true
+    # 补偿重发（框架 MqCompensationTask，每 60s 扫一遍）
+    # 必须先有 yy_mq_message_compensation 表（init-user.sql / init-auth.sql 已包含）
+    compensation:
+      schedule:
+        enabled: true
+  # 登录模式与刷新 Cookie
+  login-mode:
+    global: ${LOGIN_MODE:MULTI}  # MULTI / SINGLE / MAX:3
+  refresh-cookie:
+    secure: false                # 本地 http 调试必须关闭；HTTPS 环境保持默认 true
+    path: /api/auth/sso          # 浏览器可见的外部路径（网关 /api 前缀）
 
 # MyBatis-Plus 配置（开发环境开启 SQL 日志）
 mybatis-plus:
@@ -108,14 +117,6 @@ auth:
   # 默认 5：15 分钟 × 5 = 75 分钟最多查一次，避免每次刷新都打 DB
   device-check:
     interval-multiplier: ${AUTH_DEVICE_CHECK_INTERVAL_MULTIPLIER:5}
-
-# 安全配置
-security:
-  login-mode:
-    global: ${LOGIN_MODE:MULTI}  # MULTI / SINGLE / MAX:3
-  refresh-cookie:
-    secure: false                # 本地 http 调试必须关闭；HTTPS 环境保持默认 true
-    path: /api/auth/sso          # 浏览器可见的外部路径（网关 /api 前缀）
 
 service:
   url:
@@ -143,11 +144,3 @@ knife4j:
     language: zh_cn
 
 
-# ========================================
-# 补偿重发（框架 MqCompensationTask，每 60s 扫一遍）
-# 必须先有 yy_mq_message_compensation 表（init-user.sql / init-auth.sql 已包含）
-# ========================================
-mq:
-  compensation:
-    schedule:
-      enabled: true

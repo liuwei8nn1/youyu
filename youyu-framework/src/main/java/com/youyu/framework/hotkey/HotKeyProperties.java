@@ -9,7 +9,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  */
 @Getter
 @Setter
-@ConfigurationProperties(prefix = "hotkey")
+@ConfigurationProperties(prefix = "youyu.hotkey")
 public class HotKeyProperties {
 
 	/** 是否启用热 key 检测，默认开启 */

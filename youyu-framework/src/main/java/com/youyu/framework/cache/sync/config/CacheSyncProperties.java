@@ -15,7 +15,7 @@ import org.springframework.util.StringUtils;
 
 @Setter
 @Getter
-@ConfigurationProperties(prefix = "cache.sync")
+@ConfigurationProperties(prefix = "youyu.cache-sync")
 public class CacheSyncProperties implements ApplicationContextAware {
     /** 是否启用缓存同步功能(默认关闭),也就是消费者是否开启 */
     private boolean enabled = false;

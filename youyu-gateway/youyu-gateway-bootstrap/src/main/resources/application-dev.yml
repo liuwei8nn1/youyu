@@ -243,32 +243,31 @@ spring:
 jwt:
   secret: ${JWT_SECRET:this-is-a-secure-jwt-secret-key-for-testing-purpose}
 
-# API 签名验证配置（本地开启，方便端到端验证；上线前按环境通过 Nacos 覆盖）
-api-sign:
-  enabled: true
-  clients:
-    web-app:
-      secret: web-secret-key
-      scene: WEB
-  time-window: 60
-  # 请求体完整性：带 body 的请求是否必须携带 YY-Digest（GET / 空 body 不受影响；复核由下游 RequestDigestFilter 执行）
-  require-request-digest: true
-  # nonce 一次性消费，防时间窗内的原样重放；TTL 需 ≥ 2 × time-window
-  nonce-enabled: true
-  # nonce 消费范围：state-changing（默认，仅 POST/PUT/PATCH/DELETE，GET 完全不碰存储）/ all（全部方法）
-  nonce-type: state-changing
-  nonce-ttl-seconds: 120
-  # nonce 存在哪儿：redis（跨实例共享）/ local（进程内 Caffeine，单实例调试时可省掉 Redis 往返）
-  nonce-store: redis
-  nonce-local-max-size: 200000
-  # 整条豁免验签的路径（精确匹配）：仅限浏览器无法附加请求头的端点。
-  # 文件下载靠 URL 里的下载令牌授权（加密 + 有效期），<img src> / <a href> 带不了 YY-* 头。
-  skip-paths:
-    - /api/basics/file/download
-    - /f/**
-
 # 网关自身行为开关
 youyu:
+  # API 签名验证配置（本地开启，方便端到端验证；上线前按环境通过 Nacos 覆盖）
+  api-sign:
+    enabled: true
+    clients:
+      web-app:
+        secret: web-secret-key
+        scene: WEB
+    time-window: 60
+    # 请求体完整性：带 body 的请求是否必须携带 YY-Digest（GET / 空 body 不受影响；复核由下游 RequestDigestFilter 执行）
+    require-request-digest: true
+    # nonce 一次性消费，防时间窗内的原样重放；TTL 需 ≥ 2 × time-window
+    nonce-enabled: true
+    # nonce 消费范围：state-changing（默认，仅 POST/PUT/PATCH/DELETE，GET 完全不碰存储）/ all（全部方法）
+    nonce-type: state-changing
+    nonce-ttl-seconds: 120
+    # nonce 存在哪儿：redis（跨实例共享）/ local（进程内 Caffeine，单实例调试时可省掉 Redis 往返）
+    nonce-store: redis
+    nonce-local-max-size: 200000
+    # 整条豁免验签的路径（精确匹配）：仅限浏览器无法附加请求头的端点。
+    # 文件下载靠 URL 里的下载令牌授权（加密 + 有效期），<img src> / <a href> 带不了 YY-* 头。
+    skip-paths:
+      - /api/basics/file/download
+      - /f/**
   gateway:
     # 每个响应注入 X-Server-Time（epoch 毫秒），供前端校正本机时钟偏差；开销不到 1μs/请求
     server-time-header-enabled: true

@@ -23,17 +23,17 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
  * <p>
  * 配置（application.yml）：
  * <pre>{@code
- * app:
+ * youyu:
  *   response-encrypt:
  *     enabled: true
  *     global: false
  * }</pre>
  * 加密密钥由网关注入的 {@code YY-Resp-Key} 提供；没有该头（内部直连）时跳过加密。
- * 关闭方式：{@code app.response-encrypt.enabled=false}。
+ * 关闭方式：{@code youyu.response-encrypt.enabled=false}。
  */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
-@ConditionalOnProperty(prefix = "app.response-encrypt", name = "enabled", havingValue = "true", matchIfMissing = true)
+@ConditionalOnProperty(prefix = "youyu.response-encrypt", name = "enabled", havingValue = "true", matchIfMissing = true)
 @EnableConfigurationProperties(ResponseEncryptProperties.class)
 public class EncryptResponseAutoConfiguration {
 

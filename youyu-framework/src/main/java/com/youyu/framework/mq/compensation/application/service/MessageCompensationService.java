@@ -21,7 +21,7 @@ import java.util.List;
  * <p>
  * 触发方式：
  * 本类只提供执行逻辑，不自带调度。框架提供了可选的 {@code MqCompensationTask}（由 youyu-starter
- * 在 {@code mq.compensation.schedule.enabled=true} 时装配，<b>默认不装配</b>）；
+ * 在 {@code youyu.mq.compensation.schedule.enabled=true} 时装配，<b>默认不装配</b>）；
  * 也可以自己注入本 Bean 交给 XXL-Job 等分布式调度调用 {@link #execute()}。
  * 统计 / 分页查询 / 重置等运维能力见 {@code MessageCompensationAdminRepository}，
  * 框架不内置 HTTP 入口，需要管理页面时由业务自己写 Controller 包一层。

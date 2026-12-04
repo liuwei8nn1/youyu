@@ -17,11 +17,11 @@ MQ 消息补偿机制用于保证消息的最终一致性：当 MQ 消息**发�
 | 能力 | 由谁提供 | 是否开箱可用 | 说明 |
 |------|------------|------------|------|
 | 发送失败自动落补偿表 | `YouYuMqTemplate`（framework） | ✅ 是 | 注入即用，无需额外配置 |
-| 定时扫描并重发 | `MqCompensationTask`（framework）+ starter 装配 | ⚠️ 需显式开启 | `mq.compensation.schedule.enabled=true` 才装配；**默认 false**，不写这行配置就不会自动重发 |
+| 定时扫描并重发 | `MqCompensationTask`（framework）+ starter 装配 | ⚠️ 需显式开启 | `youyu.mq.compensation.schedule.enabled=true` 才装配；**默认 false**，不写这行配置就不会自动重发 |
 | 多次重试 + 指数退避 | `MessageCompensationService` | ✅ 是 | 重发失败留在 `status=0` 并退避（60s→120s→240s），达上限才转 `3` |
 | 多实例不重复重发 | `DistributedLock`（有 Redis 即存在）+ 逐条 CAS 抢占 | ⚠️ 随内置任务 | 锁只决定“谁来跑这一轮”（不传租约，watchdog 自动续期）；每条记录处理前还会用 `UPDATE ... WHERE id = ? AND status = ?` 抢一次，两个实例同时在跑也只重发一次；锁 Key 含应用名，服务间互不阻塞；**无 Redis 时每台实例各自扫描**（靠抢占兜住重复），任务会打一条 warn 提醒 |
 | "处理中"崩溃回收 | 扫描 SQL + `processing-timeout-seconds` | ✅ 是 | 默认 300s 未结束的 `status=1` 重新纳入扫描 |
-| 总开关 | `mq.compensation.enabled`（默认 true） | ✅ 是 | 置 false 后 Repository/Service/Producer/任务全部不装配 |
+| 总开关 | `youyu.mq.compensation.enabled`（默认 true） | ✅ 是 | 置 false 后 Repository/Service/Producer/任务全部不装配 |
 | 运维能力（统计 / 分页查询 / 手动补偿 / 重置） | `MqCompensationAdminService`（starter 装配）+ `MessageCompensationService.execute()` | ✅ 是 | 按 `spring.application.name` 自动隔离；业务只需继承 `AbstractMqCompensationController`（见「二.5 方式3」），重放动作写操作日志 |
 | 服务归属 | `yy_mq_message_compensation.service_name` | ✅ 是 | 多服务共用一张表时也能区分记录来源，写入由 `DefaultYouYuMqTemplate` 自动补全 |
 | 事务级可靠（Transactional Outbox） | ❌ 不提供 | — | 本机制不救"消息发出但本地事务回滚"，见「五、能力边界」 |
@@ -29,7 +29,7 @@ MQ 消息补偿机制用于保证消息的最终一致性：当 MQ 消息**发�
 ### 核心特性
 
 1. **可靠消息发送**：`YouYuMqTemplate` 支持同步/异步/延时发送，**发送失败时**自动记录补偿表
-2. **重发要显式开启**：框架提供 `MqCompensationTask`（含 `@Scheduled` 与分布式锁），但**默认不装配**；要么写一行 `mq.compensation.schedule.enabled=true`，要么自己注入 `MessageCompensationService` 接 XXL-Job
+2. **重发要显式开启**：框架提供 `MqCompensationTask`（含 `@Scheduled` 与分布式锁），但**默认不装配**；要么写一行 `youyu.mq.compensation.schedule.enabled=true`，要么自己注入 `MessageCompensationService` 接 XXL-Job
 3. **重试策略可配**：表名、最大重试次数、退避基准值、批大小、扫描间隔、回收阈值均可配；退避按 `base * 2^(n-1)` 递增
 4. **可观测与可运维**：`MessageCompensationService.execute()` 返回本轮执行结果；统计 / 分页查询 / 重置以 `MessageCompensationAdminRepository` Bean 提供，要页面自己包 Controller
 5. **轻量级依赖**：基于 JdbcTemplate 实现，不强制依赖 MyBatis-Plus；因此**依赖集成方提供 DataSource**
@@ -123,7 +123,7 @@ spring:
 > ⚠️ **`schedule.enabled` 默认是 false**：不显式写 `true`、也不自己接调度时，失败的消息只会躺在补偿表里，不会重发。
 > 这是故意设计的（避开多实例无锁并发重发、不替业务偷开 `@EnableScheduling`），理由见「二.5」。
 >
-> ⚠️ `fixed-rate-ms` / `initial-delay-ms` 是被 `@Scheduled` 以**占位符**方式直接读取的（`mq.compensation.schedule.fixed-rate-ms`），所以改这两个值只能用配置文件原 key，不能通过 Java 对象间接计算。
+> ⚠️ `fixed-rate-ms` / `initial-delay-ms` 是被 `@Scheduled` 以**占位符**方式直接读取的（`youyu.mq.compensation.schedule.fixed-rate-ms`），所以改这两个值只能用配置文件原 key，不能通过 Java 对象间接计算。
 
 #### 本地/开发环境配置
 
@@ -516,7 +516,7 @@ A: 影响很小：
 
 ### Bean 创建流程
 
-> 两级开关：`mq.compensation.enabled`（总，默认 true）→ `schedule.enabled`（内置定时任务，**默认 false**）。
+> 两级开关：`youyu.mq.compensation.enabled`（总，默认 true）→ `schedule.enabled`（内置定时任务，**默认 false**）。
 > 框架不提供任何 HTTP 入口，也没有 `endpoint.*` 配置。
 
 ```
@@ -530,7 +530,7 @@ Spring Boot 启动
 整个 MqCompensationAutoConfiguration 不生效
                                    │
                                    ↓
-              mq.compensation.enabled = false？（默认 true）
+              youyu.mq.compensation.enabled = false？（默认 true）
                                    │ 是 → 全部不装配
                                    否
                                    ↓
@@ -649,7 +649,7 @@ spring:
 ```
 
 > 定时补偿任务由框架提供（`MqCompensationTask`）、starter 装配，开启后才会同时引入 `@EnableScheduling`；
-> 开关是 `mq.compensation.schedule.enabled`，**默认 false**。
+> 开关是 `youyu.mq.compensation.schedule.enabled`，**默认 false**。
 >
 > 秒杀/订单等任何服务的接入清单：**建表 → 注入 `YouYuMqTemplate` → 选定重发触发方式（开 `schedule.enabled` 或接 XXL-Job）**。
 

@@ -48,7 +48,7 @@ import java.time.Duration;
  */
 @Slf4j
 @Component
-@ConditionalOnProperty(prefix = "api-sign", name = "nonce-store", havingValue = "local")
+@ConditionalOnProperty(prefix = "youyu.api-sign", name = "nonce-store", havingValue = "local")
 public class LocalNonceStore implements NonceStore {
 
     private final Cache<String, Boolean> nonces;
@@ -61,7 +61,7 @@ public class LocalNonceStore implements NonceStore {
                 .maximumSize(maxSize)
                 .build();
         if (!apiSignProperties.isNonceEnabled()) {
-            log.info("api-sign.nonce-enabled=false，本地 nonce 存储已创建但不会被使用");
+            log.info("youyu.api-sign.nonce-enabled=false，本地 nonce 存储已创建但不会被使用");
             return;
         }
         log.warn("nonce 使用本地存储（ttl={}s, max={}）：多实例部署下无法跨实例防重放，"

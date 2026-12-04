@@ -16,20 +16,18 @@ import org.springframework.core.Ordered;
  * <p>
  * 配置示例（application.yml）：
  * <pre>{@code
- * app:
+ * youyu:
  *   request-digest:
- *     enabled: true            # 默认开启
- *     required: false          # 未携带摘要头时放行
- *     header-name: YY-Digest
- *     max-body-bytes: 1048576
- *     skip-paths:
- *       - /api/file/upload
+ *     enabled: true            # 默认开启；摘要头固定 YY-Digest，开即必验
  * }</pre>
- * 关闭方式：{@code app.request-digest.enabled=false}，此时不会注册任何 Bean。
+ * 关闭方式：{@code youyu.request-digest.enabled=false}，此时不会注册任何 Bean。
+ * <p>
+ * 摘要过滤器本身不读请求流：body 的读取与缓存由 {@code RequestBodyAutoConfiguration}
+ * 注册的 {@code RequestBodyCacheFilter}（最高优先级）完成，本过滤器排在它之后。
  */
 @Configuration
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
-@ConditionalOnProperty(prefix = "app.request-digest", name = "enabled", havingValue = "true", matchIfMissing = true)
+@ConditionalOnProperty(prefix = "youyu.request-digest", name = "enabled", havingValue = "true", matchIfMissing = true)
 @EnableConfigurationProperties(RequestDigestProperties.class)
 public class RequestDigestAutoConfiguration {
 
@@ -40,10 +38,8 @@ public class RequestDigestAutoConfiguration {
     }
 
     /**
-     * 注册过滤器
-     * <p>
-     * 必须早于任何读取请求体的组件（例如业务侧 @RequestBody、请求日志的 body 采集），
-     * 因此使用最高优先级。
+     * 注册过滤器：紧跟在 RequestBodyCacheFilter 之后——
+     * 缓存过滤器负责读流并包装成可重复读，本过滤器只做摘要比对。
      */
     @Bean
     public FilterRegistrationBean<RequestDigestFilter> requestDigestFilterRegistration(
@@ -51,7 +47,7 @@ public class RequestDigestAutoConfiguration {
         FilterRegistrationBean<RequestDigestFilter> registration = new FilterRegistrationBean<>();
         registration.setFilter(requestDigestFilter);
         registration.addUrlPatterns("/*");
-        registration.setOrder(Ordered.HIGHEST_PRECEDENCE);
+        registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 1);
         registration.setName("requestDigestFilter");
         return registration;
     }

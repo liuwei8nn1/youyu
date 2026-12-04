@@ -37,7 +37,7 @@ public class UserService {
 }
 ```
 
-> 装配条件：`hotkey.enabled=true` 且容器存在 `MeterRegistry`（actuator 提供）。未引 actuator 的服务会自动跳过装配、不会启动失败；此时若手动注入 `HotKeyDetector` 会因 Bean 缺失而报错，需自行保证该依赖。
+> 装配条件：`youyu.hotkey.enabled=true` 且容器存在 `MeterRegistry`（actuator 提供）。未引 actuator 的服务会自动跳过装配、不会启动失败；此时若手动注入 `HotKeyDetector` 会因 Bean 缺失而报错，需自行保证该依赖。
 
 ## 三、业务侧使用
 
@@ -217,8 +217,8 @@ hotkey_active_count{application="user-service"} 7.0
 
 | 配置                        | 类型    | 默认值     | 说明                                 |
 | --------------------------- | ------- | ---------- | ------------------------------------ |
-| `hotkey.enabled`          | boolean | `true`   | 是否启用热 key 检测                  |
-| `hotkey.max-tracked-keys` | long    | `100000` | 最大追踪 key 数，超出按近似 LRU 淘汰 |
+| `youyu.hotkey.enabled`          | boolean | `true`   | 是否启用热 key 检测                  |
+| `youyu.hotkey.max-tracked-keys` | long    | `100000` | 最大追踪 key 数，超出按近似 LRU 淘汰 |
 
 内存估算（以默认值计）：
 
@@ -238,5 +238,5 @@ A：计数器被淘汰或过期后，活跃集合的清理由 Caffeine 异步触
 **Q3：极短瞬时爆发（<1 秒）能探测到吗？**
 A：可能漏判。热 key 是持续性现象，秒级窗口对持续热点足够，瞬时尖峰不是本组件的目标形态。
 
-**Q4：`hotkey.max-tracked-keys` 设太小会怎样？**
+**Q4：`youyu.hotkey.max-tracked-keys` 设太小会怎样？**
 A：新 key 挤掉旧 key 后，被挤出的 key 若再次变热会重新计一次「发现」，导致 `hotkey.discovered.total` 虚高、`hotkey.active.count` 短暂抖动。按实际 key 规模放宽并观察即可。

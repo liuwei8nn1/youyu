@@ -6,6 +6,8 @@ com.youyu.starter.autoconfigure.web.WebAutoConfiguration
 com.youyu.starter.autoconfigure.security.IpRateLimitAutoConfiguration
 # 请求体内容摘要校验自动配置 (默认开启)
 com.youyu.starter.autoconfigure.security.RequestDigestAutoConfiguration
+# 请求体缓存自动配置（摘要校验或 body 日志开启时缓存请求体，供下游共用）
+com.youyu.starter.autoconfigure.web.RequestBodyAutoConfiguration
 # 配置中心敏感配置解密自动配置 (yy-encr: 前缀)
 com.youyu.starter.autoconfigure.security.ConfigDecryptAutoConfiguration
 # 响应数据加密自动配置 (@EncryptResponse 注解，加密 Result.data)

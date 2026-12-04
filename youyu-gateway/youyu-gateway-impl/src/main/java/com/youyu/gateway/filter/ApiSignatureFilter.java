@@ -129,13 +129,13 @@ public class ApiSignatureFilter implements GlobalFilter, Ordered {
         // 无条件剥离客户端伪造的场景头：只有验签通过后才按 appId 重新注入，
         // 否则关闭验签 / 豁免路径 / OPTIONS 时，客户端可以自报 YY-Client-Scene 影响下游行为
         final ServerWebExchange exchange = stripInternalHeaders(rawExchange);
-        // 如果未开启验签，直接放行；是否校验完全由 api-sign.enabled 配置控制
+        // 如果未开启验签，直接放行；是否校验完全由 youyu.api-sign.enabled 配置控制
         if (!apiSignProperties.isEnabled()) {
             return chain.filter(exchange);
         }
         // 已开启验签但未配置任何客户端时实际不会校验，给出显式告警，避免「开了验签却静默失效」
         if (apiSignProperties.getClients().isEmpty()) {
-            log.warn("api-sign.enabled=true 但未配置 clients，验签实际未生效，所有请求直接放行");
+            log.warn("youyu.api-sign.enabled=true 但未配置 clients，验签实际未生效，所有请求直接放行");
             return chain.filter(exchange);
         }
 

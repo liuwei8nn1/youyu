@@ -10,11 +10,6 @@
 server:
   port: 9005
 
-# 缓存同步（权限缓存失效消息消费端）
-cache:
-  sync:
-    enabled: true
-
 spring:
   # ========================================
   # 清空 Nacos 配置导入（必须在最前面，避免触发连接）
@@ -108,6 +103,9 @@ knife4j:
 # YouYu 组件配置
 # ========================================
 youyu:
+  # 缓存同步（权限缓存失效消息消费端）
+  cache-sync:
+    enabled: true
   # 数据库字段加密（@EncryptedField，详见 docs/框架组件/数据库字段加密.md）
   # dev 默认开启，使用兜底密钥（仅本地）；生产必须通过环境变量注入真实密钥，禁止提交。
   # 关闭只需 YOUYU_CRYPTO_ENABLED=false，业务代码零改动（拦截器不注册，无反射开销）。
@@ -134,17 +132,14 @@ youyu:
       enabled: true
     idempotent:
       enabled: true
+    # 补偿重发（框架 MqCompensationTask，每 60s 扫一遍）
+    # 必须先有 yy_mq_message_compensation 表（init-user.sql / init-auth.sql 已包含）
+    compensation:
+      schedule:
+        enabled: true
 
   # 导出能力配置（可选项，走默认值即可）
   export:
     max-rows: 100000        # 导出行数上限，count 超限直接报错
     batch-size: 2000        # 分批导出每批条数
 
-# ========================================
-# 补偿重发（框架 MqCompensationTask，每 60s 扫一遍）
-# 必须先有 yy_mq_message_compensation 表（init-user.sql / init-auth.sql 已包含）
-# ========================================
-mq:
-  compensation:
-    schedule:
-      enabled: true

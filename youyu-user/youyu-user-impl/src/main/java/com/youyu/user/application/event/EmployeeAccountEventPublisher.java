@@ -15,7 +15,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * 等于把「孤儿身份」换了个地方产生。用 {@code afterCommit} 保证「员工行真的存在」才通知对端。
  * <p>
  * 发送失败由 {@code DefaultYouYuMqTemplate} 落补偿表（不抛异常），重发依赖
- * {@code mq.compensation.schedule.enabled=true}；不开就只是落表待人工。
+ * {@code youyu.mq.compensation.schedule.enabled=true}；不开就只是落表待人工。
  */
 @Slf4j
 @Component

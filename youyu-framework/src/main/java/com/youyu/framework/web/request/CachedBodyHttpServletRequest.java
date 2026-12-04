@@ -1,4 +1,4 @@
-package com.youyu.framework.security.digest;
+package com.youyu.framework.web.request;
 
 import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
@@ -15,9 +15,10 @@ import jakarta.servlet.http.HttpServletRequestWrapper;
 /**
  * 可重复读取请求体的包装器
  * <p>
- * 过滤器在入口处一次性把请求体读成字节数组，既用于摘要校验，也保证后续业务代码
- * （{@code @RequestBody}、请求日志）仍能正常读取。对于 JSON 接口而言，业务侧本来就要
- * 全量反序列化，这里的额外成本只是一份字节数组拷贝。
+ * {@link RequestBodyCacheFilter} 在入口处一次性把请求体读成字节数组后用本类包装，
+ * 下游的摘要校验、请求日志 body 输出和业务代码（{@code @RequestBody}）读的都是
+ * 同一份缓存。对于 JSON 接口而言，业务侧本来就要全量反序列化，
+ * 这里的额外成本只是一份字节数组拷贝。
  */
 public class CachedBodyHttpServletRequest extends HttpServletRequestWrapper {
 

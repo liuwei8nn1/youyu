@@ -32,7 +32,7 @@ import java.time.Duration;
  */
 @Slf4j
 @Component
-@ConditionalOnProperty(prefix = "api-sign", name = "nonce-store", havingValue = "redis", matchIfMissing = true)
+@ConditionalOnProperty(prefix = "youyu.api-sign", name = "nonce-store", havingValue = "redis", matchIfMissing = true)
 public class RedisNonceStore implements NonceStore {
 
     private final ApiSignProperties apiSignProperties;

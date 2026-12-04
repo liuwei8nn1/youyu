@@ -3,7 +3,6 @@ package com.youyu.framework.logging.rest;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.Charset;
-import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.Map.Entry;
@@ -91,12 +90,6 @@ public class Logs {
 		}
 		// 注意：不传入 Throwable 参数，防止 Log4j2 自动追加堆栈信息
 		LOGGER.info(json.toJSONString());
-	}
-
-	public static String toRequestBody(HttpServletRequest request) throws IOException {
-		String body = toString(request.getInputStream(), StandardCharsets.UTF_8, request.getContentLength());
-		Logs.setRequestBody(body, request);
-		return body;
 	}
 
 	/**
@@ -213,10 +206,6 @@ public class Logs {
 	@NonNull
 	public static HttpServletRequest getRequest() {
 		return HANDLER.getRequest();
-	}
-
-	public static void setRequestBody(String responseBody, ServletRequest request) {
-		HANDLER.setRequestBody(responseBody, request);
 	}
 
 	public static void setResponse(Object response, ServletRequest request) {
@@ -348,10 +337,6 @@ public class Logs {
 			return null;
 		}
 
-		default void setRequestBody(String responseBody, ServletRequest request) {
-			getContext(request).requestBody = responseBody;
-		}
-
 		default void setResponse(Object response, ServletRequest request) {
 			getContext(request).response = response;
 		}
@@ -406,7 +391,6 @@ public class Logs {
 		@NonNull
 		public StringBuilder sb = new StringBuilder(initCapacity);
 
-		public String requestBody;
 		public Object response;
 		public Throwable exception;
 		public ParamAppender paramAppender;
@@ -428,7 +412,6 @@ public class Logs {
 
 		public void cleanUp() {
 			sb.setLength(0);
-			requestBody = null;
 			response = null;
 			exception = null;
 			paramAppender = null;

@@ -51,7 +51,7 @@ public class DefaultYouYuMqTemplate implements YouYuMqTemplate {
     private final ObjectProvider<MessageCompensationRepository> compensationRepoProvider;
     /** 生产者服务名，落补偿记录时用于区分多服务共用一张表的情况 */
     private final String serviceName;
-    /** 落补偿记录时的最大重试次数（来自 mq.compensation.max-retry-count） */
+    /** 落补偿记录时的最大重试次数（来自 youyu.mq.compensation.max-retry-count） */
     private final int maxCompensationRetryCount;
 
     public DefaultYouYuMqTemplate(MqProducerAdapter adapter,

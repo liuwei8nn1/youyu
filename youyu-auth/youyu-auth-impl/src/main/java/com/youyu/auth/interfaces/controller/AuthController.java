@@ -51,11 +51,11 @@ public class AuthController {
     private static final String REFRESH_TOKEN_COOKIE = "refresh_token";
 
     /** Cookie 是否带 Secure：本地 http 调试需关闭，HTTPS 环境必须为 true */
-    @Value("${security.refresh-cookie.secure:true}")
+    @Value("${youyu.refresh-cookie.secure:true}")
     private boolean refreshCookieSecure;
 
     /** Cookie Path，必须是浏览器可见的外部路径（网关 /api 前缀 + 服务内路径） */
-    @Value("${security.refresh-cookie.path:/api/auth/sso}")
+    @Value("${youyu.refresh-cookie.path:/api/auth/sso}")
     private String refreshCookiePath;
 
     @PostMapping("/login")
