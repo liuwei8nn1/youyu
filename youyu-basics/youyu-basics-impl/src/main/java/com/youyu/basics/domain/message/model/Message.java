@@ -1,11 +1,13 @@
 package com.youyu.basics.domain.message.model;
 
+import com.youyu.basics.constant.BasicsI18nKey;
 import com.youyu.basics.domain.message.command.MessageCreateCmd;
 import com.youyu.basics.domain.message.command.MessageEditAudienceCmd;
 import com.youyu.basics.domain.message.command.MessageEditContentCmd;
 import com.youyu.basics.domain.message.enums.MessageStatus;
 import com.youyu.basics.domain.message.enums.SourceType;
 import com.youyu.common.exception.DomainException;
+import com.youyu.common.i18n.I18N;
 import com.youyu.common.util.StringUtil;
 import lombok.Getter;
 import lombok.Setter;
@@ -112,10 +114,10 @@ public class Message {
         String title = StringUtil.trim(cmd.title());
         String content = StringUtil.trim(cmd.content());
         if (StringUtil.isBlank(title)) {
-            throw new DomainException("标题不能为空");
+            throw new DomainException(I18N.msg(BasicsI18nKey.MESSAGE_TITLE_REQUIRED));
         }
         if (StringUtil.isBlank(content)) {
-            throw new DomainException("正文不能为空");
+            throw new DomainException(I18N.msg(BasicsI18nKey.MESSAGE_CONTENT_REQUIRED));
         }
         Message message = new Message();
         message.setMessageKind(cmd.messageKind());
@@ -142,7 +144,7 @@ public class Message {
      * 发布（仅草稿可发布）。
      */
     public void publish(LocalDateTime now) {
-        requireStatus(MessageStatus.DRAFT, "只有草稿状态才能发布");
+        requireStatus(MessageStatus.DRAFT, I18N.msg(BasicsI18nKey.MESSAGE_DRAFT_ONLY_PUBLISH));
         this.status = MessageStatus.PUBLISHED.getValue();
         this.publishTime = now;
         this.revokeTime = null;
@@ -152,7 +154,7 @@ public class Message {
      * 撤回（仅已发布可撤回）。
      */
     public void withdraw(LocalDateTime now) {
-        requireStatus(MessageStatus.PUBLISHED, "只有已发布状态才能撤回");
+        requireStatus(MessageStatus.PUBLISHED, I18N.msg(BasicsI18nKey.MESSAGE_PUBLISHED_ONLY_WITHDRAW));
         this.status = MessageStatus.WITHDRAWN.getValue();
         this.revokeTime = now;
     }
@@ -162,15 +164,15 @@ public class Message {
      */
     public void editContent(MessageEditContentCmd cmd) {
         if (isWithdrawn()) {
-            throw new DomainException("已撤回的消息不可编辑");
+            throw new DomainException(I18N.msg(BasicsI18nKey.MESSAGE_WITHDRAWN_NOT_EDITABLE));
         }
         String title = StringUtil.trim(cmd.title());
         String content = StringUtil.trim(cmd.content());
         if (StringUtil.isBlank(title)) {
-            throw new DomainException("标题不能为空");
+            throw new DomainException(I18N.msg(BasicsI18nKey.MESSAGE_TITLE_REQUIRED));
         }
         if (StringUtil.isBlank(content)) {
-            throw new DomainException("正文不能为空");
+            throw new DomainException(I18N.msg(BasicsI18nKey.MESSAGE_CONTENT_REQUIRED));
         }
         this.title = title;
         this.content = content;
@@ -186,7 +188,7 @@ public class Message {
      */
     public void editAudience(MessageEditAudienceCmd cmd) {
         if (!isDraft()) {
-            throw new DomainException("只有草稿状态才能修改受众");
+            throw new DomainException(I18N.msg(BasicsI18nKey.MESSAGE_DRAFT_ONLY_AUDIENCE));
         }
         applyAudience(cmd.audienceType(), cmd.audienceValue());
     }

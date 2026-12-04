@@ -1,0 +1,56 @@
+package com.youyu.order.constant;
+
+import com.youyu.common.constant.BaseI18nKey;
+
+/**
+ * order 领域国际化键值常量
+ */
+public class OrderI18nKey extends BaseI18nKey {
+
+    // ==================== 订单校验 ====================
+    /** 用户ID无效 */
+    public static final String ORDER_USER_ID_INVALID = "order.user.id.invalid";
+    /** 用户ID不能为空 */
+    public static final String ORDER_USER_ID_REQUIRED = "order.user.id.required";
+    /** 商品ID无效 */
+    public static final String ORDER_PRODUCT_ID_INVALID = "order.product.id.invalid";
+    /** 商品ID不能为空 */
+    public static final String ORDER_PRODUCT_ID_REQUIRED = "order.product.id.required";
+    /** 购买数量必须大于0 */
+    public static final String ORDER_QUANTITY_POSITIVE = "order.quantity.positive";
+    /** 订单数量必须大于0 */
+    public static final String ORDER_QUANTITY_INVALID = "order.quantity.invalid";
+    /** 订单金额必须大于0 */
+    public static final String ORDER_AMOUNT_POSITIVE = "order.amount.positive";
+    /** 订单金额不能为负数 */
+    public static final String ORDER_AMOUNT_NON_NEGATIVE = "order.amount.non.negative";
+    /** 订单类型无效 */
+    public static final String ORDER_TYPE_INVALID = "order.type.invalid";
+    /** 秒杀订单必须关联活动ID */
+    public static final String ORDER_SECKILL_ACTIVITY_REQUIRED = "order.seckill.activity.required";
+
+    // ==================== 订单状态 ====================
+    /** 只有待支付订单才能取消 */
+    public static final String ORDER_CANCEL_PENDING_ONLY = "order.cancel.pending.only";
+    /** 只有待支付订单才能支付 */
+    public static final String ORDER_PAY_PENDING_ONLY = "order.pay.pending.only";
+    /** 只有待支付订单才能标记为超时 */
+    public static final String ORDER_TIMEOUT_PENDING_ONLY = "order.timeout.pending.only";
+
+    // ==================== 收货地址 ====================
+    /** 收货人姓名不能为空 */
+    public static final String ORDER_RECEIVER_REQUIRED = "order.receiver.required";
+    /** 收货人手机号格式不正确 */
+    public static final String ORDER_RECEIVER_PHONE_INVALID = "order.receiver.phone.invalid";
+    /** 省份不能为空 */
+    public static final String ORDER_PROVINCE_REQUIRED = "order.province.required";
+    /** 城市不能为空 */
+    public static final String ORDER_CITY_REQUIRED = "order.city.required";
+    /** 区县不能为空 */
+    public static final String ORDER_DISTRICT_REQUIRED = "order.district.required";
+    /** 详细地址不能为空 */
+    public static final String ORDER_DETAIL_REQUIRED = "order.detail.required";
+
+    // ==================== 外部调用 ====================
+
+}

@@ -117,7 +117,9 @@ public class I18N {
 
     public static void assertTrue(boolean result) {
         if (!result) {
-            throw new IllegalArgumentException(); // 默认提示 BaseI18nKey.ILLEGAL_REQUEST
+            // 不在这里取国际化文案：msg() 依赖 MessageSource，MQ 消费者 / 定时任务 / 单测里可能未初始化，
+            // 会抛 IllegalStateException，把「参数错误」变成服务端故障。空 message 由全局处理器补默认文案。
+            throw new IllegalArgumentException();
         }
     }
 

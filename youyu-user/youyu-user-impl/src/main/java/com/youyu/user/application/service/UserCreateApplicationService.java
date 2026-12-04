@@ -1,7 +1,9 @@
 package com.youyu.user.application.service;
 
 import com.youyu.common.context.UserType;
+import com.youyu.common.i18n.I18N;
 import com.youyu.user.api.dto.CreateUserRequest;
+import com.youyu.user.constant.UserI18nKey;
 import com.youyu.user.domain.command.UpdateProfileCmd;
 import com.youyu.user.domain.model.Customer;
 import com.youyu.user.domain.model.UserProfile;
@@ -40,7 +42,7 @@ public class UserCreateApplicationService {
 
         // 员工不能走这里：外部注册只允许顾客，自注册员工是提权漏洞
         if (UserType.CUSTOMER != userType) {
-            throw new IllegalArgumentException("不支持的用户类型: " + userType);
+            throw new IllegalArgumentException(I18N.msg(UserI18nKey.USER_TYPE_UNSUPPORTED, userType));
         }
 
         // 1. 检查唯一性并创建顾客资料记录
@@ -71,16 +73,16 @@ public class UserCreateApplicationService {
     private void createCustomer(CreateUserRequest request) {
         // 检查唯一性
         if (customerRepository.existsByUsername(request.getUsername())) {
-            throw new IllegalArgumentException("用户名已存在: " + request.getUsername());
+            throw new IllegalArgumentException(I18N.msg(UserI18nKey.USER_USERNAME_EXISTS, request.getUsername()));
         }
         if (request.getPhone() != null && !request.getPhone().isEmpty()) {
             if (customerRepository.existsByPhone(request.getPhone())) {
-                throw new IllegalArgumentException("手机号已被注册: " + request.getPhone());
+                throw new IllegalArgumentException(I18N.msg(UserI18nKey.USER_PHONE_REGISTERED, request.getPhone()));
             }
         }
         if (request.getEmail() != null && !request.getEmail().isEmpty()) {
             if (customerRepository.existsByEmail(request.getEmail())) {
-                throw new IllegalArgumentException("邮箱已被注册: " + request.getEmail());
+                throw new IllegalArgumentException(I18N.msg(UserI18nKey.USER_EMAIL_REGISTERED, request.getEmail()));
             }
         }
 

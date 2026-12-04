@@ -3,9 +3,9 @@ package com.youyu.product.domain.service;
 import java.util.Collections;
 import java.util.List;
 
-import com.youyu.common.constant.BaseI18nKey;
 import com.youyu.framework.cache.redis.RedisUtil;
 import com.youyu.common.i18n.I18N;
+import com.youyu.product.constant.ProductI18nKey;
 import com.youyu.product.domain.key.ProductRedisKey;
 import com.youyu.product.domain.model.Product;
 import com.youyu.product.domain.repository.ProductRepository;
@@ -47,7 +47,7 @@ public class ProductDomainService {
 
         if (remainingStock == null || remainingStock < 0) {
             log.warn("库存不足，productId: {}, quantity: {}", productId, quantity);
-            throw new RuntimeException(I18N.msg(BaseI18nKey.PRODUCT_STOCK_INSUFFICIENT,
+            throw new RuntimeException(I18N.msg(ProductI18nKey.PRODUCT_STOCK_INSUFFICIENT,
                 (remainingStock != null ? remainingStock + quantity : "未知"), quantity));
         }
 
@@ -77,19 +77,19 @@ public class ProductDomainService {
         log.info("开始数据库扣减库存，productId: {}, quantity: {}", productId, quantity);
 
         Product product = productRepository.findById(productId)
-            .orElseThrow(() -> new RuntimeException(I18N.msg(BaseI18nKey.PRODUCT_NOT_FOUND)));
+            .orElseThrow(() -> new RuntimeException(I18N.msg(ProductI18nKey.PRODUCT_NOT_FOUND)));
 
         if (!product.isStockSufficient(quantity)) {
             log.warn("库存不足，productId: {}, quantity: {}, currentStock: {}",
                 productId, quantity, product.getStock());
-            throw new RuntimeException(I18N.msg(BaseI18nKey.PRODUCT_STOCK_INSUFFICIENT,
+            throw new RuntimeException(I18N.msg(ProductI18nKey.PRODUCT_STOCK_INSUFFICIENT,
                 product.getStock(), quantity));
         }
 
         boolean success = productRepository.deductStock(productId, quantity);
         if (!success) {
             log.warn("数据库扣减失败（并发冲突），productId: {}, quantity: {}", productId, quantity);
-            throw new RuntimeException(I18N.msg(BaseI18nKey.PRODUCT_STOCK_DEDUCT_FAILED));
+            throw new RuntimeException(I18N.msg(ProductI18nKey.PRODUCT_STOCK_DEDUCT_FAILED));
         }
 
         log.info("数据库库存扣减成功，productId: {}, quantity: {}", productId, quantity);

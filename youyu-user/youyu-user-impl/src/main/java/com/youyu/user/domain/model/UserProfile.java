@@ -1,5 +1,7 @@
 package com.youyu.user.domain.model;
 
+import com.youyu.common.i18n.I18N;
+import com.youyu.user.constant.UserI18nKey;
 import com.youyu.user.domain.command.UpdateProfileCmd;
 import lombok.Getter;
 
@@ -45,10 +47,10 @@ public class UserProfile implements Serializable {
      */
     public static UserProfile create(Long identityId, String username, String nickname, String phone) {
         if (identityId == null || identityId <= 0) {
-            throw new IllegalArgumentException("用户身份ID必须大于0");
+            throw new IllegalArgumentException(I18N.msg(UserI18nKey.USER_ID_POSITIVE));
         }
         if (phone != null && !phone.matches("^1[3-9]\\d{9}$")) {
-            throw new IllegalArgumentException("手机号格式不正确");
+            throw new IllegalArgumentException(I18N.msg(UserI18nKey.USER_PHONE_INVALID));
         }
 
         UserProfile profile = new UserProfile();
@@ -119,13 +121,13 @@ public class UserProfile implements Serializable {
      */
     public void validate() {
         if (identityId == null || identityId <= 0) {
-            throw new IllegalArgumentException("用户身份ID必须大于0");
+            throw new IllegalArgumentException(I18N.msg(UserI18nKey.USER_ID_POSITIVE));
         }
         if (phone != null && !phone.matches("^1[3-9]\\d{9}$")) {
-            throw new IllegalArgumentException("手机号格式不正确");
+            throw new IllegalArgumentException(I18N.msg(UserI18nKey.USER_PHONE_INVALID));
         }
         if (email != null && !email.matches("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+$")) {
-            throw new IllegalArgumentException("邮箱格式不正确");
+            throw new IllegalArgumentException(I18N.msg(UserI18nKey.USER_EMAIL_INVALID));
         }
     }
 }

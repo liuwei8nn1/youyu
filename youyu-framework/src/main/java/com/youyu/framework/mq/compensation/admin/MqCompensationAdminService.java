@@ -1,5 +1,7 @@
 package com.youyu.framework.mq.compensation.admin;
 
+import com.youyu.common.constant.BaseI18nKey;
+import com.youyu.common.i18n.I18N;
 import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.framework.mq.compensation.domain.model.CompensationStats;
 import com.youyu.framework.mq.compensation.domain.model.MessageCompensationRecord;
@@ -50,11 +52,11 @@ public class MqCompensationAdminService {
     /** 详情（含消息体）；不存在时抛出参数异常，由全局异常处理转成业务错误 */
     public CompensationRecordView detail(Long id) {
         if (id == null) {
-            throw new IllegalArgumentException("补偿记录ID不能为空");
+            throw new IllegalArgumentException(I18N.msg(BaseI18nKey.MQ_COMPENSATION_ID_REQUIRED));
         }
         MessageCompensationRecord record = adminRepository.findById(id, serviceName);
         if (record == null) {
-            throw new IllegalArgumentException("补偿记录不存在: " + id);
+            throw new IllegalArgumentException(I18N.msg(BaseI18nKey.MQ_COMPENSATION_NOT_FOUND, id));
         }
         return CompensationRecordView.of(record);
     }
@@ -66,7 +68,7 @@ public class MqCompensationAdminService {
      */
     public int requeue(Long id) {
         if (id == null) {
-            throw new IllegalArgumentException("补偿记录ID不能为空");
+            throw new IllegalArgumentException(I18N.msg(BaseI18nKey.MQ_COMPENSATION_ID_REQUIRED));
         }
         return adminRepository.requeueById(id, serviceName);
     }

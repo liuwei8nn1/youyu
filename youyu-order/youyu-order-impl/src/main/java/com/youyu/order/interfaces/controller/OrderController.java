@@ -45,14 +45,9 @@ public class OrderController {
         log.info("收到普通订单创建请求，userId: {}, productId: {}, quantity: {}",
             userId, productId, quantity);
 
-        try {
-            OrderVO order = orderApplicationService.createOrder(userId, productId, quantity);
-            log.info("普通订单创建成功，orderId: {}, orderNo: {}", order.getId(), order.getOrderNo());
-            return Result.success(order);
-        } catch (Exception e) {
-            log.error("普通订单创建失败", e);
-            return Result.error(e.getMessage());
-        }
+        OrderVO order = orderApplicationService.createOrder(userId, productId, quantity);
+        log.info("普通订单创建成功，orderId: {}, orderNo: {}", order.getId(), order.getOrderNo());
+        return Result.success(order);
     }
 
     /**
@@ -65,13 +60,7 @@ public class OrderController {
     public Result<OrderVO> getOrderById(@RequestParam Long orderId) {
         log.debug("查询订单，orderId: {}", orderId);
 
-        try {
-            OrderVO order = orderApplicationService.getOrderById(orderId);
-            return Result.success(order);
-        } catch (Exception e) {
-            log.error("查询订单失败，orderId: {}", orderId, e);
-            return Result.error(e.getMessage());
-        }
+        return Result.success(orderApplicationService.getOrderById(orderId));
     }
 
     /**
@@ -84,12 +73,6 @@ public class OrderController {
     public Result<OrderVO> getOrderByOrderNo(@RequestParam String orderNo) {
         log.debug("查询订单，orderNo: {}", orderNo);
 
-        try {
-            OrderVO order = orderApplicationService.getOrderByOrderNo(orderNo);
-            return Result.success(order);
-        } catch (Exception e) {
-            log.error("查询订单失败，orderNo: {}", orderNo, e);
-            return Result.error(e.getMessage());
-        }
+        return Result.success(orderApplicationService.getOrderByOrderNo(orderNo));
     }
 }

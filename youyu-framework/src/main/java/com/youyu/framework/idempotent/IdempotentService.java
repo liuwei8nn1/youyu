@@ -1,5 +1,7 @@
 package com.youyu.framework.idempotent;
 
+import com.youyu.common.constant.BaseI18nKey;
+import com.youyu.common.i18n.I18N;
 import java.util.List;
 import java.util.UUID;
 
@@ -86,7 +88,7 @@ public class IdempotentService {
 	 */
 	public void consumeToken(long userId, String scene, String token, long minInterval) {
 		if (token == null || token.isBlank()) {
-			throw new IdempotentException("缺少幂等 token，请先获取");
+			throw new IdempotentException(I18N.msg(BaseI18nKey.IDEMPOTENT_TOKEN_MISSING));
 		}
 		String key = RedisKeys.calcIdempotentTokenKey(Env.getAppName(), scene, userId, token);
 		Long result = RedisUtil.template().execute(CONSUME_SCRIPT, List.of(key),
@@ -94,10 +96,10 @@ public class IdempotentService {
 				String.valueOf(minInterval),
 				String.valueOf(System.currentTimeMillis() / 1000));
 		if (result == null || result == 0L) {
-			throw new IdempotentException("请勿重复提交");
+			throw new IdempotentException(I18N.msg(BaseI18nKey.IDEMPOTENT_DUPLICATE_SUBMIT));
 		}
 		if (result == -1L) {
-			throw new IdempotentException("操作过快，请稍后重试");
+			throw new IdempotentException(I18N.msg(BaseI18nKey.IDEMPOTENT_TOO_FAST));
 		}
 	}
 }

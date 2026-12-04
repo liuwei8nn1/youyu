@@ -1,5 +1,7 @@
 package com.youyu.common.util;
 
+import com.youyu.common.constant.BaseI18nKey;
+import com.youyu.common.i18n.I18N;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
 /**
@@ -22,7 +24,7 @@ public final class PasswordUtil {
      */
     public static String encode(String rawPassword) {
         if (rawPassword == null || rawPassword.isEmpty()) {
-            throw new IllegalArgumentException("密码不能为空");
+            throw new IllegalArgumentException(I18N.msg(BaseI18nKey.USER_PASSWORD_REQUIRED));
         }
         return ENCODER.encode(rawPassword);
     }

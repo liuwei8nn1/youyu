@@ -1,11 +1,13 @@
 package com.youyu.basics.infrastructure.file.external;
 
+import com.youyu.basics.constant.BasicsI18nKey;
 import com.youyu.basics.domain.file.FileStorageGateway;
 import com.youyu.basics.domain.file.FileTypeDetector;
 import com.youyu.basics.domain.file.StoragePathRules;
 import com.youyu.basics.domain.file.UploadSlot;
 import com.youyu.basics.infrastructure.file.FileStorageProperties;
 import com.youyu.common.exception.DomainException;
+import com.youyu.common.i18n.I18N;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.util.StringUtils;
@@ -73,7 +75,7 @@ public class LocalFileStorageGateway implements FileStorageGateway {
     @Override
     public void receive(Long fileId, InputStream content, long contentLength, long maxSize) throws IOException {
         if (contentLength > 0 && contentLength > maxSize) {
-            throw new DomainException("文件超过大小上限: " + maxSize + " 字节");
+            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_SIZE_EXCEEDED, maxSize));
         }
         Path tmp = tmpPath(fileId);
         Files.createDirectories(tmp.getParent());
@@ -86,7 +88,7 @@ public class LocalFileStorageGateway implements FileStorageGateway {
             while ((read = in.read(buffer)) != -1) {
                 written += read;
                 if (written > maxSize) {
-                    throw new DomainException("文件超过大小上限: " + maxSize + " 字节");
+                    throw new DomainException(I18N.msg(BasicsI18nKey.FILE_SIZE_EXCEEDED, maxSize));
                 }
                 out.write(buffer, 0, read);
             }
@@ -101,20 +103,20 @@ public class LocalFileStorageGateway implements FileStorageGateway {
     public long verifyAndPublish(Long fileId, String storagePath, String fileName, long maxSize) {
         Path tmp = tmpPath(fileId);
         if (!Files.exists(tmp)) {
-            throw new DomainException("文件未上传或已过期");
+            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_UPLOAD_NOT_FOUND));
         }
         long size;
         try {
             size = Files.size(tmp);
         } catch (IOException e) {
-            throw new DomainException("读取上传文件失败: " + e.getMessage());
+            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_UPLOAD_READ_FAILED, e.getMessage()));
         }
         if (size <= 0) {
-            throw new DomainException("文件内容为空");
+            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_CONTENT_EMPTY));
         }
         if (size > maxSize) {
             deleteQuietly(tmp);
-            throw new DomainException("文件超过大小上限: " + maxSize + " 字节");
+            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_SIZE_EXCEEDED, maxSize));
         }
         // 文件头校验：扩展名与实际内容必须一致（挡住「改扩展名传脚本」）
         FileTypeDetector.validate(StoragePathRules.extensionWithDot(fileName), readHead(tmp));
@@ -130,7 +132,7 @@ public class LocalFileStorageGateway implements FileStorageGateway {
             }
         } catch (IOException e) {
             deleteQuietly(tmp);
-            throw new DomainException("文件发布失败: " + e.getMessage());
+            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_PUBLISH_FAILED, e.getMessage()));
         }
         return size;
     }
@@ -191,7 +193,7 @@ public class LocalFileStorageGateway implements FileStorageGateway {
         Path base = Paths.get(properties.getLocalDir()).toAbsolutePath().normalize();
         Path target = base.resolve(relativePath).normalize();
         if (!target.startsWith(base)) {
-            throw new DomainException("非法的存储路径");
+            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_STORAGE_PATH_INVALID));
         }
         return target;
     }
@@ -200,7 +202,7 @@ public class LocalFileStorageGateway implements FileStorageGateway {
         try (InputStream in = Files.newInputStream(path)) {
             return in.readNBytes(FileTypeDetector.HEAD_BYTES);
         } catch (IOException e) {
-            throw new DomainException("读取文件头失败: " + e.getMessage());
+            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_HEAD_READ_FAILED, e.getMessage()));
         }
     }
 

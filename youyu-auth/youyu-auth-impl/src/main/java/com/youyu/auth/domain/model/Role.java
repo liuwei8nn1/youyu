@@ -1,5 +1,8 @@
 package com.youyu.auth.domain.model;
 
+import com.youyu.auth.constant.AuthI18nKey;
+import com.youyu.common.exception.DomainException;
+import com.youyu.common.i18n.I18N;
 import java.time.LocalDateTime;
 
 import com.youyu.auth.domain.command.CreateRoleCmd;
@@ -156,7 +159,7 @@ public class Role extends BaseDO {
      */
     public void validateActive() {
         if (this.status == null || this.status != 1) {
-            throw new IllegalStateException("角色已禁用，无法进行操作");
+            throw new DomainException(I18N.msg(AuthI18nKey.AUTH_ROLE_DISABLED));
         }
     }
 

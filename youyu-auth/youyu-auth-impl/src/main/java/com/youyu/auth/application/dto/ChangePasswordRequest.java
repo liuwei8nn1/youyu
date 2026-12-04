@@ -1,5 +1,7 @@
 package com.youyu.auth.application.dto;
 
+import com.youyu.auth.constant.AuthI18nKey;
+import com.youyu.common.i18n.I18N;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
 import com.youyu.common.validator.PasswordPolicy;
@@ -22,10 +24,10 @@ public class ChangePasswordRequest implements Form {
     @Override
     public void validate() {
         if (oldPassword == null || oldPassword.isEmpty()) {
-            throw new ValidateException("原密码不能为空");
+            throw new ValidateException(I18N.msg(AuthI18nKey.AUTH_PASSWORD_OLD_REQUIRED));
         }
         if (newPassword == null || newPassword.isEmpty()) {
-            throw new ValidateException("新密码不能为空");
+            throw new ValidateException(I18N.msg(AuthI18nKey.AUTH_PASSWORD_NEW_REQUIRED));
         }
         PasswordPolicy.validate(newPassword);
     }

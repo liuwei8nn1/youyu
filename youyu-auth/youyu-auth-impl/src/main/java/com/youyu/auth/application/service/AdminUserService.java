@@ -1,10 +1,12 @@
 package com.youyu.auth.application.service;
 
+import com.youyu.auth.constant.AuthI18nKey;
 import com.youyu.auth.domain.model.UserDevice;
 import com.youyu.auth.domain.model.UserIdentity;
 import com.youyu.auth.domain.repository.UserDeviceRepository;
 import com.youyu.auth.domain.repository.UserIdentityRepository;
 import com.youyu.auth.infrastructure.persistence.redis.AuthRedisService;
+import com.youyu.common.i18n.I18N;
 import com.youyu.common.validator.PasswordPolicy;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -122,7 +124,7 @@ public class AdminUserService {
 
     private UserIdentity getIdentity(Long identityId) {
         if (identityId == null) {
-            throw new IllegalArgumentException("用户身份ID不能为空");
+            throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_IDENTITY_ID_REQUIRED));
         }
         return userIdentityRepository.findById(identityId)
                 .orElseThrow(() -> new IllegalArgumentException("用户身份不存在: " + identityId));

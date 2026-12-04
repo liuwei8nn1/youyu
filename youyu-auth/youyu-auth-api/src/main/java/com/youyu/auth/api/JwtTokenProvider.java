@@ -1,5 +1,7 @@
 package com.youyu.auth.api;
 
+import com.youyu.common.constant.BaseI18nKey;
+import com.youyu.common.i18n.I18N;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import javax.crypto.SecretKey;
@@ -153,7 +155,7 @@ public class JwtTokenProvider {
             throw e;
         } catch (Exception e) {
             log.error("JWT Token验证失败: {}", e.getMessage(), e);
-            throw new IllegalArgumentException("无效的Token");
+            throw new IllegalArgumentException(I18N.msg(BaseI18nKey.AUTH_TOKEN_INVALID));
         }
     }
 

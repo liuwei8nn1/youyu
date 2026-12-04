@@ -1,5 +1,7 @@
 package com.youyu.seckill.domain.service;
 
+import com.youyu.common.i18n.I18N;
+import com.youyu.seckill.constant.SeckillI18nKey;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
@@ -132,12 +134,12 @@ public class SeckillStockDomainService {
 
         if (remainingStock == null || remainingStock == -1) {
             log.warn("秒杀库存不足，productId: {}, userId: {}", productId, userId);
-            throw new DomainException("秒杀失败，库存不足");
+            throw new DomainException(I18N.msg(SeckillI18nKey.SECKILL_STOCK_INSUFFICIENT));
         }
 
         if (remainingStock == -2) {
             log.warn("用户已达限购数量，productId: {}, userId: {}, limit: {}", productId, userId, limit);
-            throw new DomainException("已达限购数量");
+            throw new DomainException(I18N.msg(SeckillI18nKey.SECKILL_LIMIT_EXCEEDED));
         }
 
         log.info("秒杀库存扣减和购买记录成功，productId: {}, userId: {}, remainingStock: {}", productId, userId, remainingStock);
@@ -333,7 +335,7 @@ public class SeckillStockDomainService {
             SeckillActivity activity = activityRepository.findByProductId(productId);
             if (activity == null) {
                 log.warn("秒杀活动不存在，productId: {}", productId);
-                throw new IllegalArgumentException("秒杀活动不存在");
+                throw new IllegalArgumentException(I18N.msg(SeckillI18nKey.SECKILL_ACTIVITY_NOT_FOUND));
             }
             // 缓存到 Redis
             this.cacheActivity(activity);

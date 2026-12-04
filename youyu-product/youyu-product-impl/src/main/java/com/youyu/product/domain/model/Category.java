@@ -1,5 +1,8 @@
 package com.youyu.product.domain.model;
 
+import com.youyu.common.exception.DomainException;
+import com.youyu.common.i18n.I18N;
+import com.youyu.product.constant.ProductI18nKey;
 import lombok.Getter;
 
 import java.io.Serial;
@@ -50,10 +53,10 @@ public class Category implements Serializable {
     public static Category createChild(String categoryName, Long parentId,
                                                                       Integer level, Integer sortOrder) {
         if (parentId == null || parentId <= 0) {
-            throw new IllegalArgumentException("父分类ID必须大于0");
+            throw new IllegalArgumentException(I18N.msg(ProductI18nKey.CATEGORY_PARENT_ID_POSITIVE));
         }
         if (level == null || level <= 1) {
-            throw new IllegalArgumentException("子分类层级必须大于1");
+            throw new IllegalArgumentException(I18N.msg(ProductI18nKey.CATEGORY_CHILD_LEVEL_MIN));
         }
 
         Category category = new Category();
@@ -80,26 +83,26 @@ public class Category implements Serializable {
 
     public void validate() {
         if (categoryName == null || categoryName.trim().isEmpty()) {
-            throw new IllegalArgumentException("分类名称不能为空");
+            throw new IllegalArgumentException(I18N.msg(ProductI18nKey.CATEGORY_NAME_REQUIRED));
         }
         if (level == null || level < 1) {
-            throw new IllegalArgumentException("分类层级必须大于等于1");
+            throw new IllegalArgumentException(I18N.msg(ProductI18nKey.CATEGORY_LEVEL_MIN));
         }
         if (sortOrder == null || sortOrder < 0) {
-            throw new IllegalArgumentException("排序号不能为负数");
+            throw new IllegalArgumentException(I18N.msg(ProductI18nKey.CATEGORY_SORT_NON_NEGATIVE));
         }
     }
 
     public void enable() {
         if (this.status != null && this.status == 1) {
-            throw new IllegalStateException("分类已处于启用状态");
+            throw new DomainException(I18N.msg(ProductI18nKey.CATEGORY_ALREADY_ENABLED));
         }
         this.status = 1;
     }
 
     public void disable() {
         if (this.status != null && this.status == 0) {
-            throw new IllegalStateException("分类已处于禁用状态");
+            throw new DomainException(I18N.msg(ProductI18nKey.CATEGORY_ALREADY_DISABLED));
         }
         this.status = 0;
     }
@@ -114,17 +117,17 @@ public class Category implements Serializable {
 
     public void addChild(Category child) {
         if (child == null) {
-            throw new IllegalArgumentException("子分类不能为空");
+            throw new IllegalArgumentException(I18N.msg(ProductI18nKey.CATEGORY_CHILDREN_EMPTY));
         }
         if (!this.id.equals(child.getParentId())) {
-            throw new IllegalArgumentException("子分类的父ID与当前分类ID不匹配");
+            throw new IllegalArgumentException(I18N.msg(ProductI18nKey.CATEGORY_CHILD_PARENT_MISMATCH));
         }
         this.children.add(child);
     }
 
     public void removeChild(Long childId) {
         if (childId == null) {
-            throw new IllegalArgumentException("子分类ID不能为空");
+            throw new IllegalArgumentException(I18N.msg(ProductI18nKey.CATEGORY_CHILD_ID_REQUIRED));
         }
         this.children.removeIf(child -> child.getId() != null && child.getId().equals(childId));
     }

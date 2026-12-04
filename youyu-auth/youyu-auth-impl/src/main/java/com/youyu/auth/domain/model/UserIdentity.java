@@ -1,5 +1,8 @@
 package com.youyu.auth.domain.model;
 
+import com.youyu.auth.constant.AuthI18nKey;
+import com.youyu.common.exception.DomainException;
+import com.youyu.common.i18n.I18N;
 import com.youyu.common.util.PasswordUtil;
 import com.youyu.common.validator.PasswordPolicy;
 import com.youyu.common.context.UserType;
@@ -95,13 +98,13 @@ public class UserIdentity extends BaseDO implements Serializable {
     public static UserIdentity create(Long userId, String username, String encryptedPassword,
                                       UserType userType, Long merchantId) {
         if (username == null || username.trim().isEmpty()) {
-            throw new IllegalArgumentException("用户名不能为空");
+            throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_IDENTITY_USERNAME_REQUIRED));
         }
         if (encryptedPassword == null || encryptedPassword.isEmpty()) {
-            throw new IllegalArgumentException("密码不能为空");
+            throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_IDENTITY_PASSWORD_REQUIRED));
         }
         if (userType == null) {
-            throw new IllegalArgumentException("用户类型不能为空");
+            throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_USER_TYPE_REQUIRED));
         }
 
         UserIdentity identity = new UserIdentity();
@@ -124,10 +127,10 @@ public class UserIdentity extends BaseDO implements Serializable {
      */
     public void bindUserId(Long userId) {
         if (userId == null || userId <= 0) {
-            throw new IllegalArgumentException("业务用户ID必须大于0");
+            throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_IDENTITY_BIZ_USER_ID_POSITIVE));
         }
         if (this.userId != null) {
-            throw new IllegalStateException("业务用户ID已绑定，不允许重复绑定");
+            throw new DomainException(I18N.msg(AuthI18nKey.AUTH_IDENTITY_BIZ_USER_ID_BOUND));
         }
         this.userId = userId;
     }
@@ -175,7 +178,7 @@ public class UserIdentity extends BaseDO implements Serializable {
      */
     public void changePassword(String newEncryptedPassword) {
         if (newEncryptedPassword == null || newEncryptedPassword.isEmpty()) {
-            throw new IllegalArgumentException("新密码不能为空");
+            throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_PASSWORD_NEW_REQUIRED));
         }
         this.password = newEncryptedPassword;
     }
@@ -213,10 +216,10 @@ public class UserIdentity extends BaseDO implements Serializable {
     public void changePasswordWithVerification(String oldRawPassword, String newRawPassword) {
         // 1. 验证原密码
         if (oldRawPassword == null || oldRawPassword.isEmpty()) {
-            throw new IllegalArgumentException("原密码不能为空");
+            throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_PASSWORD_OLD_REQUIRED));
         }
         if (!verifyPassword(oldRawPassword, this.password)) {
-            throw new IllegalArgumentException("原密码错误");
+            throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_PASSWORD_OLD_MISMATCH));
         }
 
         // 2. 验证新密码
@@ -233,7 +236,7 @@ public class UserIdentity extends BaseDO implements Serializable {
      */
     public void disable() {
         if (!this.enabled) {
-            throw new IllegalStateException("用户已处于禁用状态");
+            throw new DomainException(I18N.msg(AuthI18nKey.AUTH_IDENTITY_ALREADY_DISABLED));
         }
         this.enabled = false;
     }
@@ -243,7 +246,7 @@ public class UserIdentity extends BaseDO implements Serializable {
      */
     public void enable() {
         if (this.enabled) {
-            throw new IllegalStateException("用户已处于启用状态");
+            throw new DomainException(I18N.msg(AuthI18nKey.AUTH_IDENTITY_ALREADY_ENABLED));
         }
         this.enabled = true;
     }

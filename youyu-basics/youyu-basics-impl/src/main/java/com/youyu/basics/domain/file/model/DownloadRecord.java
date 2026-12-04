@@ -1,5 +1,7 @@
 package com.youyu.basics.domain.file.model;
 
+import com.youyu.basics.constant.BasicsI18nKey;
+import com.youyu.common.i18n.I18N;
 import java.time.LocalDateTime;
 
 import com.youyu.common.exception.DomainException;
@@ -94,10 +96,10 @@ public class DownloadRecord {
             if (fileId != null && fileId.equals(this.fileId)) {
                 return;
             }
-            throw new DomainException("下载记录已成功，不允许重复回写: id=" + id);
+            throw new DomainException(I18N.msg(BasicsI18nKey.DOWNLOAD_RECORD_ALREADY_SUCCESS, id));
         }
         if (!STATUS_GENERATING.equals(this.status)) {
-            throw new DomainException("下载记录状态不允许标记成功: id=" + id + ", status=" + status);
+            throw new DomainException(I18N.msg(BasicsI18nKey.DOWNLOAD_RECORD_STATUS_SUCCESS_NOT_ALLOWED, id, status));
         }
         this.status = STATUS_SUCCESS;
         this.fileId = fileId;
@@ -115,7 +117,7 @@ public class DownloadRecord {
             return;
         }
         if (STATUS_SUCCESS.equals(this.status)) {
-            throw new DomainException("下载记录已成功，不允许标记失败: id=" + id);
+            throw new DomainException(I18N.msg(BasicsI18nKey.DOWNLOAD_RECORD_SUCCESS_FAIL_NOT_ALLOWED, id));
         }
         this.status = STATUS_FAIL;
         this.failReason = reason;

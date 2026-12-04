@@ -1,5 +1,7 @@
 package com.youyu.framework.mq.enhancer.dlq;
 
+import com.youyu.common.constant.BaseI18nKey;
+import com.youyu.common.i18n.I18N;
 import com.youyu.framework.mq.config.YouYuMqProperties;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -75,7 +77,7 @@ public class DeadLetterAdminService {
         // 安全起见校验一下
         java.util.regex.Pattern p = java.util.regex.Pattern.compile("[A-Za-z0-9_]+");
         if (!p.matcher(tableName).matches()) {
-            throw new IllegalArgumentException("非法表名: " + tableName);
+            throw new IllegalArgumentException(I18N.msg(BaseI18nKey.DEAD_LETTER_TABLE_INVALID, tableName));
         }
 
         String sql = "SELECT status, COUNT(*) AS cnt FROM " + tableName + " GROUP BY status";

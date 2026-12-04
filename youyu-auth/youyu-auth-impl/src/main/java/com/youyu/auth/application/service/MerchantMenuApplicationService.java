@@ -1,5 +1,6 @@
 package com.youyu.auth.application.service;
 
+import com.youyu.auth.constant.AuthI18nKey;
 import com.youyu.auth.domain.model.Menu;
 import com.youyu.auth.domain.model.UserIdentity;
 import com.youyu.auth.domain.repository.MenuRepository;
@@ -10,6 +11,7 @@ import com.youyu.basics.sdk.operlog.OperLogParams;
 import com.youyu.basics.sdk.operlog.OperLogPublisher;
 import com.youyu.common.context.UserType;
 import com.youyu.common.enums.RoleScope;
+import com.youyu.common.i18n.I18N;
 import com.youyu.framework.cache.sync.core.CacheSyncPublisher;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -91,7 +93,7 @@ public class MerchantMenuApplicationService {
         List<Long> targetIds = menuIds == null ? Collections.emptyList()
                 : menuIds.stream().filter(Objects::nonNull).distinct().collect(Collectors.toList());
         if (targetIds.isEmpty()) {
-            throw new IllegalArgumentException("至少保留一个菜单，否则该商户登录后没有任何功能");
+            throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_MERCHANT_MENU_KEEP_ONE));
         }
 
         // 只能配「平台与商户」档的 B 端菜单，平台专属菜单不在可售范围内
@@ -102,7 +104,7 @@ public class MerchantMenuApplicationService {
                 .filter(id -> !configurableIds.contains(id))
                 .collect(Collectors.toList());
         if (!illegal.isEmpty()) {
-            throw new IllegalArgumentException("菜单不在可配置范围内: " + illegal);
+            throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_MENU_OUT_OF_CONFIGURABLE, illegal));
         }
 
         List<Long> before = merchantMenuRepository.findMenuIdsByMerchantId(merchantId);
@@ -147,7 +149,7 @@ public class MerchantMenuApplicationService {
      */
     private void assertMerchantId(Long merchantId) {
         if (merchantId == null || merchantId <= 0) {
-            throw new IllegalArgumentException("平台自身不是可配置的商户，请选择具体的商户（当前: " + merchantId + "）");
+            throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_MERCHANT_NOT_CONFIGURABLE, merchantId));
         }
     }
 

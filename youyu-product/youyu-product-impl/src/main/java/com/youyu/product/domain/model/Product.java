@@ -1,5 +1,8 @@
 package com.youyu.product.domain.model;
 
+import com.youyu.common.exception.DomainException;
+import com.youyu.common.i18n.I18N;
+import com.youyu.product.constant.ProductI18nKey;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -86,13 +89,13 @@ public class Product implements Serializable {
 
     public void validate() {
         if (productName == null || productName.trim().isEmpty()) {
-            throw new IllegalArgumentException("商品名称不能为空");
+            throw new IllegalArgumentException(I18N.msg(ProductI18nKey.PRODUCT_NAME_REQUIRED));
         }
         if (price == null || price.compareTo(BigDecimal.ZERO) <= 0) {
-            throw new IllegalArgumentException("商品价格必须大于0");
+            throw new IllegalArgumentException(I18N.msg(ProductI18nKey.PRODUCT_PRICE_POSITIVE));
         }
         if (stock == null || stock < 0) {
-            throw new IllegalArgumentException("商品库存不能为负数");
+            throw new IllegalArgumentException(I18N.msg(ProductI18nKey.PRODUCT_STOCK_NON_NEGATIVE));
         }
     }
 
@@ -113,14 +116,14 @@ public class Product implements Serializable {
 
     public void putOnShelf() {
         if (this.status != null && this.status == 1) {
-            throw new IllegalStateException("商品已在上架状态");
+            throw new DomainException(I18N.msg(ProductI18nKey.PRODUCT_ALREADY_ON_SHELF));
         }
         this.status = 1;
     }
 
     public void takeOffShelf() {
         if (this.status != null && this.status == 0) {
-            throw new IllegalStateException("商品已在下架状态");
+            throw new DomainException(I18N.msg(ProductI18nKey.PRODUCT_ALREADY_OFF_SHELF));
         }
         this.status = 0;
     }

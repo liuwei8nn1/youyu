@@ -1,6 +1,8 @@
 package com.youyu.user.domain.model;
 
+import com.youyu.common.i18n.I18N;
 import com.youyu.framework.datasource.mybatis.BaseDO;
+import com.youyu.user.constant.UserI18nKey;
 import com.youyu.user.domain.command.CreateDeptCmd;
 import com.youyu.user.domain.command.UpdateDeptCmd;
 import lombok.Getter;
@@ -70,10 +72,10 @@ public class Dept extends BaseDO implements Serializable {
     /** 创建部门 */
     public static Dept create(Long merchantId, CreateDeptCmd cmd) {
         if (cmd.deptName() == null || cmd.deptName().trim().isEmpty()) {
-            throw new IllegalArgumentException("部门名称不能为空");
+            throw new IllegalArgumentException(I18N.msg(UserI18nKey.DEPT_NAME_REQUIRED));
         }
         if (cmd.deptCode() == null || cmd.deptCode().trim().isEmpty()) {
-            throw new IllegalArgumentException("部门编码不能为空");
+            throw new IllegalArgumentException(I18N.msg(UserI18nKey.DEPT_CODE_REQUIRED));
         }
 
         Dept dept = new Dept();

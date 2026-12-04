@@ -1,5 +1,7 @@
 package com.youyu.auth.infrastructure.external.adapter;
 
+import com.youyu.auth.constant.AuthI18nKey;
+import com.youyu.common.i18n.I18N;
 import com.youyu.common.model.Result;
 import com.youyu.user.api.client.UserFeignClient;
 import com.youyu.user.api.dto.UserLoginInfo;
@@ -42,7 +44,7 @@ public class UserServiceAdapter {
             }
         } catch (Exception e) {
             log.error("调用 user-service 查询用户异常，username: {}, userType: {}", username, userType, e);
-            throw new RuntimeException("调用用户服务失败: " + e.getMessage(), e);
+            throw new RuntimeException(I18N.msg(AuthI18nKey.AUTH_USER_SERVICE_CALL_FAILED, e.getMessage()), e);
         }
     }
 
@@ -68,7 +70,7 @@ public class UserServiceAdapter {
             }
         } catch (Exception e) {
             log.error("调用 user-service 查询用户异常，phone: {}, userType: {}", phone, userType, e);
-            throw new RuntimeException("调用用户服务失败: " + e.getMessage(), e);
+            throw new RuntimeException(I18N.msg(AuthI18nKey.AUTH_USER_SERVICE_CALL_FAILED, e.getMessage()), e);
         }
     }
 
@@ -94,7 +96,7 @@ public class UserServiceAdapter {
             }
         } catch (Exception e) {
             log.error("调用 user-service 查询用户异常，email: {}, userType: {}", email, userType, e);
-            throw new RuntimeException("调用用户服务失败: " + e.getMessage(), e);
+            throw new RuntimeException(I18N.msg(AuthI18nKey.AUTH_USER_SERVICE_CALL_FAILED, e.getMessage()), e);
         }
     }
 
@@ -112,11 +114,11 @@ public class UserServiceAdapter {
             } else {
                 log.warn("创建用户失败，username: {}, message: {}", request.getUsername(),
                         result != null ? result.getMessage() : "null");
-                throw new RuntimeException("创建用户失败: " + (result != null ? result.getMessage() : "unknown"));
+                throw new RuntimeException(I18N.msg(AuthI18nKey.AUTH_USER_SERVICE_CREATE_FAILED, result != null ? result.getMessage() : "unknown"));
             }
         } catch (Exception e) {
             log.error("调用 user-service 创建用户异常，username: {}", request.getUsername(), e);
-            throw new RuntimeException("调用用户服务失败: " + e.getMessage(), e);
+            throw new RuntimeException(I18N.msg(AuthI18nKey.AUTH_USER_SERVICE_CALL_FAILED, e.getMessage()), e);
         }
     }
 }

@@ -1,5 +1,6 @@
 package com.youyu.auth.interfaces.controller;
 
+import com.youyu.auth.constant.AuthI18nKey;
 import com.youyu.common.constant.ApiHeaderConstants;
 import com.youyu.auth.api.JwtTokenProvider;
 import com.youyu.auth.api.model.Permission;
@@ -15,6 +16,7 @@ import com.youyu.auth.application.dto.LoginRequest;
 import com.youyu.auth.application.dto.LoginResponse;
 import com.youyu.auth.application.dto.RefreshTokenRequest;
 import com.youyu.auth.application.dto.RefreshTokenResponse;
+import com.youyu.common.i18n.I18N;
 import com.youyu.common.model.Result;
 import com.youyu.common.context.UserInfo;
 import com.youyu.framework.context.web.resolver.ProxyRequest;
@@ -84,7 +86,7 @@ public class AuthController {
                 && !request.getRefreshToken().isBlank()
                 ? request.getRefreshToken() : cookieToken;
         if (refreshToken == null || refreshToken.isBlank()) {
-            throw new IllegalArgumentException("refreshToken 不能为空");
+            throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_REFRESH_TOKEN_REQUIRED));
         }
         RefreshTokenResponse tokenResponse = loginApplicationService.refreshToken(refreshToken);
         RefreshTokenVO vo = LoginConverter.INSTANCE.toRefreshTokenVO(tokenResponse);

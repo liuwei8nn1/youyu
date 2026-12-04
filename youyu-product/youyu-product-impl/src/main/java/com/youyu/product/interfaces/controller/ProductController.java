@@ -1,12 +1,9 @@
 package com.youyu.product.interfaces.controller;
 
 import java.math.BigDecimal;
-import java.util.Locale;
 
 import com.youyu.auth.api.model.Permission;
 import com.youyu.common.context.UserType;
-import com.youyu.common.context.UserInfo;
-import com.youyu.framework.context.web.resolver.ProxyRequest;
 import com.youyu.common.model.Result;
 import com.youyu.product.api.dto.ProductDetailDTO;
 import com.youyu.product.application.service.ProductApplicationService;
@@ -35,27 +32,14 @@ public class ProductController {
     @Permission(Permission.STAFF)
     @PostMapping("/initStock")
     public Result<Void> initProductStock(@RequestParam Long productId, @RequestParam Long stock) {
-        try {
-            productApplicationService.initProductStock(productId, stock);
-            return Result.success();
-        } catch (Exception e) {
-            log.error("初始化库存失败", e);
-            return Result.error(e.getMessage());
-        }
+        productApplicationService.initProductStock(productId, stock);
+        return Result.success();
     }
 
     @GetMapping("/stock")
     @Permission(Permission.NONE)
-    public Result<Long> getProductStock(ProxyRequest q, @RequestParam(name = "productId") Long productId) {
-        try {
-            UserInfo userInfo = q.getUserInfo();
-            Locale locale = q.getLocale();
-            Long stock = productApplicationService.getProductStock(productId);
-            return Result.success(stock);
-        } catch (Exception e) {
-            log.error("查询库存失败", e);
-            return Result.error(e.getMessage());
-        }
+    public Result<Long> getProductStock(@RequestParam(name = "productId") Long productId) {
+        return Result.success(productApplicationService.getProductStock(productId));
     }
 
     @Permission(value = "product:create", userType = UserType.STAFF)
@@ -64,13 +48,8 @@ public class ProductController {
                                       @RequestParam(value = "description", required = false) String description,
                                       @RequestParam("price") BigDecimal price,
                                       @RequestParam("stock") Long stock) {
-        try {
-            Long productId = productApplicationService.createProduct(productName, description, price, stock);
-            return Result.success(productId);
-        } catch (Exception e) {
-            log.error("创建商品失败", e);
-            return Result.error(e.getMessage());
-        }
+        Long productId = productApplicationService.createProduct(productName, description, price, stock);
+        return Result.success(productId);
     }
 
     @Permission(Permission.STAFF)
@@ -79,49 +58,29 @@ public class ProductController {
                                       @RequestParam(value = "productName", required = false) String productName,
                                       @RequestParam(value = "description", required = false) String description,
                                       @RequestParam(value = "price", required = false) BigDecimal price) {
-        try {
-            productApplicationService.updateProduct(productId, productName, description, price);
-            return Result.success();
-        } catch (Exception e) {
-            log.error("更新商品失败", e);
-            return Result.error(e.getMessage());
-        }
+        productApplicationService.updateProduct(productId, productName, description, price);
+        return Result.success();
     }
 
     @Permission(Permission.STAFF)
     @PostMapping("/putOnShelf")
     public Result<Void> putOnShelf(@RequestParam Long productId) {
-        try {
-            productApplicationService.putOnShelf(productId);
-            return Result.success();
-        } catch (Exception e) {
-            log.error("上架商品失败", e);
-            return Result.error(e.getMessage());
-        }
+        productApplicationService.putOnShelf(productId);
+        return Result.success();
     }
 
     @Permission(Permission.STAFF)
     @PostMapping("/takeOffShelf")
     public Result<Void> takeOffShelf(@RequestParam Long productId) {
-        try {
-            productApplicationService.takeOffShelf(productId);
-            return Result.success();
-        } catch (Exception e) {
-            log.error("下架商品失败", e);
-            return Result.error(e.getMessage());
-        }
+        productApplicationService.takeOffShelf(productId);
+        return Result.success();
     }
 
     @Permission(Permission.STAFF)
     @DeleteMapping("/delete")
     public Result<Void> deleteProduct(@RequestParam Long productId) {
-        try {
-            productApplicationService.deleteProduct(productId);
-            return Result.success();
-        } catch (Exception e) {
-            log.error("删除商品失败", e);
-            return Result.error(e.getMessage());
-        }
+        productApplicationService.deleteProduct(productId);
+        return Result.success();
     }
 
     @Permission(Permission.STAFF)
@@ -130,51 +89,31 @@ public class ProductController {
                                        @RequestParam(value = "parentId", defaultValue = "0") Long parentId,
                                        @RequestParam(value = "level", required = false) Integer level,
                                        @RequestParam(value = "sortOrder", required = false) Integer sortOrder) {
-        try {
-            Long categoryId = productApplicationService.createCategory(categoryName, parentId, level, sortOrder);
-            return Result.success(categoryId);
-        } catch (Exception e) {
-            log.error("创建分类失败", e);
-            return Result.error(e.getMessage());
-        }
+        Long categoryId = productApplicationService.createCategory(categoryName, parentId, level, sortOrder);
+        return Result.success(categoryId);
     }
 
     @Permission(Permission.LOGIN)
     @GetMapping("/categoryTree")
     public Result<?> getCategoryTree() {
-        try {
-            var tree = productApplicationService.getCategoryTree();
-            return Result.success(tree);
-        } catch (Exception e) {
-            log.error("查询分类树失败", e);
-            return Result.error(e.getMessage());
-        }
+        var tree = productApplicationService.getCategoryTree();
+        return Result.success(tree);
     }
 
     @Permission(Permission.LOGIN)
     @GetMapping("/priceHistory")
     public Result<?> getPriceHistory(@RequestParam Long productId,
                                      @RequestParam(value = "limit", defaultValue = "10") Integer limit) {
-        try {
-            var history = productApplicationService.getPriceHistory(productId, limit);
-            return Result.success(history);
-        } catch (Exception e) {
-            log.error("查询价格历史失败", e);
-            return Result.error(e.getMessage());
-        }
+        var history = productApplicationService.getPriceHistory(productId, limit);
+        return Result.success(history);
     }
 
     @Permission(Permission.LOGIN)
     @GetMapping("/stockFlow")
     public Result<?> getStockFlow(@RequestParam Long productId,
                                   @RequestParam(value = "limit", defaultValue = "10") Integer limit) {
-        try {
-            var flows = productApplicationService.getStockFlow(productId, limit);
-            return Result.success(flows);
-        } catch (Exception e) {
-            log.error("查询库存流水失败", e);
-            return Result.error(e.getMessage());
-        }
+        var flows = productApplicationService.getStockFlow(productId, limit);
+        return Result.success(flows);
     }
 
     /**
@@ -186,12 +125,7 @@ public class ProductController {
     @GetMapping("/detail")
     @Permission(Permission.LOGIN)
     public Result<ProductDetailDTO> getProductDetail(@RequestParam Long productId) {
-        try {
-            ProductDetailDTO productDetail = productApplicationService.getProductDetail(productId);
-            return Result.success(productDetail);
-        } catch (Exception e) {
-            log.error("查询商品详情失败，productId: {}", productId, e);
-            return Result.error(e.getMessage());
-        }
+        ProductDetailDTO productDetail = productApplicationService.getProductDetail(productId);
+        return Result.success(productDetail);
     }
 }

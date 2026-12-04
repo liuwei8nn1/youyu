@@ -1,5 +1,7 @@
 package com.youyu.auth.interfaces.controller;
 
+import com.youyu.auth.constant.AuthI18nKey;
+import com.youyu.common.i18n.I18N;
 import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.auth.api.model.Permission;
 import com.youyu.auth.application.dto.KickOnlineUserRequest;
@@ -65,7 +67,7 @@ public class OnlineUserController {
 
     private void assertPlatformStaff(UserInfo userInfo) {
         if (!userInfo.isPlatformStaff()) {
-            throw new PermissionException("仅平台员工可管理在线用户");
+            throw new PermissionException(I18N.msg(AuthI18nKey.AUTH_ONLINE_USER_PLATFORM_ONLY));
         }
     }
 }

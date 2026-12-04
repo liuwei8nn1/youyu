@@ -1,5 +1,7 @@
 package com.youyu.framework.datasource.mybatis;
 
+import com.youyu.common.constant.BaseI18nKey;
+import com.youyu.common.i18n.I18N;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -420,7 +422,7 @@ public abstract class MerchantScopedRepositoryImpl<T extends Bean<K> & MerchantS
 
     private void assertOwned(T entity) {
         if (!isOwnedByCurrentMerchant(entity)) {
-            throw new IllegalArgumentException("数据不属于当前商户，拒绝写入");
+            throw new IllegalArgumentException(I18N.msg(BaseI18nKey.DATA_NOT_BELONG_TO_MERCHANT));
         }
     }
 }

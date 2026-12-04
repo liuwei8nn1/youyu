@@ -1,5 +1,7 @@
 package com.youyu.auth.domain.model;
 
+import com.youyu.auth.constant.AuthI18nKey;
+import com.youyu.common.i18n.I18N;
 import com.youyu.framework.datasource.mybatis.BaseDO;
 import lombok.Getter;
 import lombok.Setter;
@@ -46,16 +48,16 @@ public class UserRole extends BaseDO {
      */
     public void validate() {
         if (userIdentityId == null || userIdentityId <= 0) {
-            throw new IllegalArgumentException("用户身份ID不能为空");
+            throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_IDENTITY_ID_REQUIRED));
         }
         if (userId == null || userId <= 0) {
-            throw new IllegalArgumentException("用户ID不能为空");
+            throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_USER_ID_REQUIRED));
         }
         if (userType == null) {
-            throw new IllegalArgumentException("用户类型不能为空");
+            throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_USER_TYPE_REQUIRED));
         }
         if (roleId == null || roleId <= 0) {
-            throw new IllegalArgumentException("角色ID不能为空");
+            throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_ROLE_ID_REQUIRED));
         }
     }
 }

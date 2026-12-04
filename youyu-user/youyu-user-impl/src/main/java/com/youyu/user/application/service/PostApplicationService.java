@@ -5,6 +5,7 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import com.youyu.basics.api.operlog.dto.OperLogMessage;
 import com.youyu.basics.sdk.operlog.OperLogParams;
 import com.youyu.basics.sdk.operlog.OperLogPublisher;
+import com.youyu.common.i18n.I18N;
 import com.youyu.common.util.CollectionUtil;
 import com.youyu.framework.cache.sync.core.CacheCleanHandler;
 import com.youyu.framework.cache.sync.core.CacheSyncPublisher;
@@ -15,6 +16,7 @@ import com.youyu.user.application.converter.PostQueryConverter;
 import com.youyu.user.application.dto.CreatePostRequest;
 import com.youyu.user.application.dto.PostQueryRequest;
 import com.youyu.user.application.dto.UpdatePostRequest;
+import com.youyu.user.constant.UserI18nKey;
 import com.youyu.user.domain.model.Merchant;
 import com.youyu.user.domain.query.PostQuery;
 import com.youyu.user.domain.model.Post;
@@ -80,7 +82,7 @@ public class PostApplicationService implements CacheCleanHandler {
     public Long createPost(CreatePostRequest request) {
         String code = request.getPostCode().trim().toUpperCase();
         if (postRepository.existsByCode(code)) {
-            throw new IllegalArgumentException("岗位编码已存在: " + code);
+            throw new IllegalArgumentException(I18N.msg(UserI18nKey.POST_CODE_EXISTS, code));
         }
 
         Post post = Post.create(UserContextHolder.getMerchantId(), code,
@@ -118,7 +120,7 @@ public class PostApplicationService implements CacheCleanHandler {
         Post post = postRepository.findById(postId)
                 .orElseThrow(() -> new IllegalArgumentException("岗位不存在或不属于当前商户"));
         if (employeeRepository.existsByPostId(postId)) {
-            throw new IllegalArgumentException("岗位已被员工引用，不能删除");
+            throw new IllegalArgumentException(I18N.msg(UserI18nKey.POST_IN_USE));
         }
 
         postRepository.removeById(postId);

@@ -3,11 +3,13 @@ package com.youyu.basics.application.file.service;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.youyu.basics.api.file.dto.FileUrlVO;
+import com.youyu.basics.constant.BasicsI18nKey;
 import com.youyu.basics.domain.file.FileStorageGateway;
 import com.youyu.basics.domain.file.FileTokenCodec;
 import com.youyu.basics.domain.file.FileUploadPolicy;
 import com.youyu.basics.domain.file.model.File;
 import com.youyu.common.exception.DomainException;
+import com.youyu.common.i18n.I18N;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
@@ -111,15 +113,15 @@ public class FileUrlService {
     public Long resolveFileId(String token) {
         JSONObject payload = JSON.parseObject(fileTokenCodec.verify(token));
         if (payload == null || !TOKEN_KIND_DOWNLOAD.equals(payload.getString("k"))) {
-            throw new DomainException("文件令牌类型不符");
+            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_TOKEN_TYPE_MISMATCH));
         }
         long expireAt = payload.getLongValue("x");
         if (expireAt > 0 && expireAt < nowSeconds()) {
-            throw new DomainException("文件下载地址已过期，请重新获取");
+            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_DOWNLOAD_URL_EXPIRED));
         }
         Long fileId = payload.getLong("f");
         if (fileId == null || fileId <= 0) {
-            throw new DomainException("文件令牌载荷不完整");
+            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_TOKEN_PAYLOAD_INCOMPLETE));
         }
         return fileId;
     }
@@ -157,11 +159,11 @@ public class FileUrlService {
             return fileUploadPolicy.downloadUrlTtlSeconds();
         }
         if (ttlSeconds <= 0) {
-            throw new DomainException("访问地址有效期必须大于 0 秒");
+            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_URL_TTL_POSITIVE));
         }
         long max = fileUploadPolicy.downloadUrlMaxTtlSeconds();
         if (ttlSeconds > max) {
-            throw new DomainException("访问地址有效期超过上限: " + max + " 秒");
+            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_URL_TTL_EXCEEDED, max));
         }
         return ttlSeconds;
     }

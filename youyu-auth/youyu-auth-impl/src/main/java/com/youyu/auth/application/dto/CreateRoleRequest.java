@@ -1,5 +1,7 @@
 package com.youyu.auth.application.dto;
 
+import com.youyu.auth.constant.AuthI18nKey;
+import com.youyu.common.i18n.I18N;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
 import com.youyu.common.validator.ValidateException;
@@ -24,13 +26,13 @@ public class CreateRoleRequest implements Form {
     @Override
     public void validate() {
         if (roleCode == null || roleCode.isBlank()) {
-            throw new ValidateException("角色编码不能为空");
+            throw new ValidateException(I18N.msg(AuthI18nKey.AUTH_ROLE_CODE_REQUIRED));
         }
         if (roleName == null || roleName.isBlank()) {
-            throw new ValidateException("角色名称不能为空");
+            throw new ValidateException(I18N.msg(AuthI18nKey.AUTH_ROLE_NAME_REQUIRED));
         }
         if (userType == null) {
-            throw new ValidateException("用户类型不能为空");
+            throw new ValidateException(I18N.msg(AuthI18nKey.AUTH_USER_TYPE_REQUIRED));
         }
     }
 }

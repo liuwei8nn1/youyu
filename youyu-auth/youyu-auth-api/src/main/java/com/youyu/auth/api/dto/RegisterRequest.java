@@ -1,5 +1,7 @@
 package com.youyu.auth.api.dto;
 
+import com.youyu.common.constant.BaseI18nKey;
+import com.youyu.common.i18n.I18N;
 import com.youyu.common.validator.*;
 import lombok.Data;
 
@@ -24,7 +26,7 @@ public class RegisterRequest implements Form {
     @Override
     public void validate() {
         if (username.length() < 3 || username.length() > 50) {
-            throw new ValidateException("用户名长度必须在3-50个字符之间");
+            throw new ValidateException(I18N.msg(BaseI18nKey.USER_USERNAME_SIZE, 3, 50));
         }
         PasswordPolicy.validate(password);
     }

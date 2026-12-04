@@ -2,6 +2,7 @@ package com.youyu.auth.application.service;
 
 import com.youyu.auth.api.model.AuthRedisKey;
 import com.youyu.auth.application.dto.*;
+import com.youyu.auth.constant.AuthI18nKey;
 import com.youyu.auth.domain.command.LoginLogRecordCmd;
 import com.youyu.auth.domain.model.Role;
 import com.youyu.auth.domain.model.UserDevice;
@@ -18,6 +19,7 @@ import com.youyu.auth.infrastructure.persistence.config.LoginModeConfig;
 import com.youyu.auth.infrastructure.persistence.redis.AuthRedisService;
 import com.youyu.auth.api.JwtTokenProvider;
 import com.youyu.common.constant.BaseI18nKey;
+import com.youyu.common.exception.DomainException;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.util.CollectionUtil;
 import com.youyu.common.util.StringUtil;
@@ -127,7 +129,7 @@ public class LoginApplicationService {
             // 用户不存在：与"密码错误"返回完全一致的文案，消除用户名枚举信号；
             // 日志里也只记登录名与来源，便于排查撞库
             recordFailure(logBase.toBuilder().failReason(LoginLogService.REASON_USER_NOT_FOUND).build());
-            throw new RuntimeException("用户名或密码错误");
+            throw new DomainException(I18N.msg(AuthI18nKey.AUTH_LOGIN_BAD_CREDENTIALS));
         }
         String username = userInfo.getUsername();
 
@@ -154,7 +156,7 @@ public class LoginApplicationService {
                     .identityId(userIdentityId).userId(userId)
                     .failReason(LoginLogService.REASON_DISABLED)
                     .build());
-            throw new RuntimeException("用户已被禁用");
+            throw new DomainException(I18N.msg(AuthI18nKey.AUTH_IDENTITY_DISABLED));
         }
 
         // 防暴力破解：密码校验前先检查账号是否临时锁定
@@ -163,7 +165,7 @@ public class LoginApplicationService {
                     .identityId(userIdentityId).userId(userId)
                     .failReason(LoginLogService.REASON_LOCKED)
                     .build());
-            throw new RuntimeException("登录失败次数过多，账号已临时锁定，请稍后再试");
+            throw new DomainException(I18N.msg(AuthI18nKey.AUTH_LOGIN_LOCKED));
         }
 
         // 验证密码（仅用户名登录需要）
@@ -175,7 +177,7 @@ public class LoginApplicationService {
                         .identityId(userIdentityId).userId(userId)
                         .failReason(LoginLogService.REASON_BAD_CREDENTIALS)
                         .build());
-                throw new RuntimeException("用户名或密码错误");
+                throw new DomainException(I18N.msg(AuthI18nKey.AUTH_LOGIN_BAD_CREDENTIALS));
             }
         }
         // TODO: 手机号/邮箱登录需要验证验证码
@@ -186,7 +188,7 @@ public class LoginApplicationService {
                     .identityId(userIdentityId).userId(userId)
                     .failReason(LoginLogService.REASON_DISABLED)
                     .build());
-            throw new RuntimeException("账号已被禁用：" + authRedisService.getDisableReason(userIdentityId, userType));
+            throw new DomainException(I18N.msg(AuthI18nKey.AUTH_LOGIN_DISABLED_REASON, authRedisService.getDisableReason(userIdentityId, userType)));
         }
 
         // 加载用户角色（编码 + ID 都写入 Token：编码供业务判断，ID 供精确指向某条角色）
@@ -403,7 +405,7 @@ public class LoginApplicationService {
         Claims claims = jwtTokenProvider.validateToken(refreshToken);
         // access token 不能拿来刷新，避免长短期凭据混用
         if (!jwtTokenProvider.isRefreshToken(claims)) {
-            throw new RuntimeException("无效的Token");
+            throw new DomainException(I18N.msg(BaseI18nKey.AUTH_TOKEN_INVALID));
         }
         UserInfo userInfo = jwtTokenProvider.getUserInfo(claims);
         Long userIdentityId = userInfo.getSid();  // 从 Token 中解析 sid
@@ -418,12 +420,12 @@ public class LoginApplicationService {
 
         // 2. 检查用户是否被禁用
         if (authRedisService.isUserDisabled(userIdentityId, userType)) {
-            throw new RuntimeException("账号已被禁用");
+            throw new DomainException(I18N.msg(AuthI18nKey.AUTH_IDENTITY_DISABLED));
         }
 
         // 3. 检查设备是否在线（使用 deviceId，Long类型）
         if (!authRedisService.isDeviceOnline(userIdentityId, userType, deviceId)) {
-            throw new RuntimeException("设备未登录或已被踢下线");
+            throw new DomainException(I18N.msg(BaseI18nKey.AUTH_DEVICE_OFFLINE));
         }
 
         // 3.1 按间隔回查设备记录：默认 5 × AccessToken TTL = 75 分钟最多查一次。
@@ -435,7 +437,7 @@ public class LoginApplicationService {
                 * Math.max(1L, deviceCheckIntervalMultiplier);
         if (lastVerifiedAt == null || now - lastVerifiedAt >= checkIntervalSeconds) {
             if (!userDeviceRepository.isOnlineDevice(userIdentityId, deviceId)) {
-                throw new RuntimeException("设备未登录或已失效，请重新登录");
+                throw new DomainException(I18N.msg(AuthI18nKey.AUTH_LOGIN_DEVICE_INVALID));
             }
             lastVerifiedAt = now;
             log.info("刷新Token时完成设备校验，userId: {}, deviceId: {}", userId, deviceId);

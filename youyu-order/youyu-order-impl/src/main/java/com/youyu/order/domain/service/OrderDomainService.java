@@ -1,5 +1,7 @@
 package com.youyu.order.domain.service;
 
+import com.youyu.common.i18n.I18N;
+import com.youyu.order.constant.OrderI18nKey;
 import com.youyu.order.domain.command.SeckillOrderCreateCmd;
 import com.youyu.order.domain.model.Order;
 import com.youyu.order.domain.model.ShippingAddress;
@@ -92,19 +94,19 @@ public class OrderDomainService {
      */
     public void validateOrder(Order order) {
         if (order.getQuantity() <= 0) {
-            throw new IllegalArgumentException("订单数量必须大于0");
+            throw new IllegalArgumentException(I18N.msg(OrderI18nKey.ORDER_QUANTITY_INVALID));
         }
 
         if (order.getAmount().compareTo(BigDecimal.ZERO) < 0) {
-            throw new IllegalArgumentException("订单金额不能为负数");
+            throw new IllegalArgumentException(I18N.msg(OrderI18nKey.ORDER_AMOUNT_NON_NEGATIVE));
         }
 
         if (order.getUserId() == null) {
-            throw new IllegalArgumentException("用户ID不能为空");
+            throw new IllegalArgumentException(I18N.msg(OrderI18nKey.ORDER_USER_ID_REQUIRED));
         }
 
         if (order.getProductId() == null) {
-            throw new IllegalArgumentException("商品ID不能为空");
+            throw new IllegalArgumentException(I18N.msg(OrderI18nKey.ORDER_PRODUCT_ID_REQUIRED));
         }
 
         log.debug("订单验证通过，orderId: {}", order.getId());

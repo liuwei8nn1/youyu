@@ -2,10 +2,12 @@ package com.youyu.auth.application.service;
 
 import com.youyu.auth.api.dto.RegisterRequest;
 import com.youyu.auth.api.dto.RegisterResponse;
+import com.youyu.auth.constant.AuthI18nKey;
 import com.youyu.common.context.UserType;
 import com.youyu.auth.domain.model.UserIdentity;
 import com.youyu.auth.domain.repository.UserIdentityRepository;
 import com.youyu.auth.infrastructure.external.adapter.UserServiceAdapter;
+import com.youyu.common.i18n.I18N;
 import com.youyu.user.api.dto.CreateUserRequest;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -39,7 +41,7 @@ public class RegisterApplicationService {
         // 否则任何外部请求传 userType=2 就能给自己开一个员工账号。
         // 参数校验由 @CheckForm + RegisterRequest.validate() 完成。
         if (userIdentityRepository.existsByUsername(request.getUsername(), userType)) {
-            throw new IllegalArgumentException("用户名已存在: " + request.getUsername());
+            throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_USERNAME_EXISTS, request.getUsername()));
         }
 
         // 3. 使用BCrypt加密密码

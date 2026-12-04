@@ -1,5 +1,7 @@
 package com.youyu.order.domain.model;
 
+import com.youyu.common.i18n.I18N;
+import com.youyu.order.constant.OrderI18nKey;
 import lombok.Getter;
 
 import java.io.Serial;
@@ -34,22 +36,22 @@ public class ShippingAddress implements Serializable {
                                         String province, String city, String district,
                                         String detailAddress, String zipCode) {
         if (receiverName == null || receiverName.trim().isEmpty()) {
-            throw new IllegalArgumentException("收货人姓名不能为空");
+            throw new IllegalArgumentException(I18N.msg(OrderI18nKey.ORDER_RECEIVER_REQUIRED));
         }
         if (receiverPhone == null || !receiverPhone.matches("^1[3-9]\\d{9}$")) {
-            throw new IllegalArgumentException("收货人手机号格式不正确");
+            throw new IllegalArgumentException(I18N.msg(OrderI18nKey.ORDER_RECEIVER_PHONE_INVALID));
         }
         if (province == null || province.trim().isEmpty()) {
-            throw new IllegalArgumentException("省份不能为空");
+            throw new IllegalArgumentException(I18N.msg(OrderI18nKey.ORDER_PROVINCE_REQUIRED));
         }
         if (city == null || city.trim().isEmpty()) {
-            throw new IllegalArgumentException("城市不能为空");
+            throw new IllegalArgumentException(I18N.msg(OrderI18nKey.ORDER_CITY_REQUIRED));
         }
         if (district == null || district.trim().isEmpty()) {
-            throw new IllegalArgumentException("区县不能为空");
+            throw new IllegalArgumentException(I18N.msg(OrderI18nKey.ORDER_DISTRICT_REQUIRED));
         }
         if (detailAddress == null || detailAddress.trim().isEmpty()) {
-            throw new IllegalArgumentException("详细地址不能为空");
+            throw new IllegalArgumentException(I18N.msg(OrderI18nKey.ORDER_DETAIL_REQUIRED));
         }
 
         ShippingAddress address = new ShippingAddress();

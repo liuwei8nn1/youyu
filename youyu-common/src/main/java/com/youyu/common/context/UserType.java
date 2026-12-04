@@ -1,6 +1,8 @@
 package com.youyu.common.context;
 
+import com.youyu.common.constant.BaseI18nKey;
 import com.youyu.common.enums.ValueEnum;
+import com.youyu.common.i18n.I18N;
 import lombok.Getter;
 
 /**
@@ -70,7 +72,7 @@ public enum UserType implements ValueEnum<UserType, Integer> {
                 return type;
             }
         }
-        throw new IllegalArgumentException("无效的用户类型: " + code);
+        throw new IllegalArgumentException(I18N.msg(BaseI18nKey.USER_TYPE_INVALID, code));
     }
 
     public static UserType of(Integer value) {

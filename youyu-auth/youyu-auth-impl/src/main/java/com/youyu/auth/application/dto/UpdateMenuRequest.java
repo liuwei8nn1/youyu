@@ -1,5 +1,7 @@
 package com.youyu.auth.application.dto;
 
+import com.youyu.auth.constant.AuthI18nKey;
+import com.youyu.common.i18n.I18N;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
 import com.youyu.common.validator.ValidateException;
@@ -26,10 +28,10 @@ public class UpdateMenuRequest implements Form {
     @Override
     public void validate() {
         if (name == null || name.isBlank()) {
-            throw new ValidateException("菜单名称不能为空");
+            throw new ValidateException(I18N.msg(AuthI18nKey.AUTH_MENU_NAME_REQUIRED));
         }
         if (scope != null && RoleScope.of(scope) == null) {
-            throw new ValidateException("菜单归属只能是 1-仅平台 或 2-平台与商户: " + scope);
+            throw new ValidateException(I18N.msg(AuthI18nKey.AUTH_MENU_SCOPE_INVALID, scope));
         }
     }
 }

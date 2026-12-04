@@ -3,12 +3,14 @@ package com.youyu.auth.interfaces.controller;
 import com.youyu.auth.api.model.Permission;
 import com.youyu.auth.application.dto.LoginLogQueryRequest;
 import com.youyu.auth.application.service.LoginLogService;
+import com.youyu.auth.constant.AuthI18nKey;
 import com.youyu.auth.domain.model.LoginLog;
 import com.youyu.auth.interfaces.converter.LoginLogConverter;
 import com.youyu.auth.interfaces.vo.LoginLogVO;
 import com.youyu.common.context.UserType;
 import com.youyu.common.context.UserInfo;
 import com.youyu.common.exception.PermissionException;
+import com.youyu.common.i18n.I18N;
 import com.youyu.common.model.Result;
 import com.youyu.framework.context.web.resolver.ProxyRequest;
 import com.youyu.framework.datasource.mybatis.Page;
@@ -48,7 +50,7 @@ public class LoginLogController {
 
     private void assertPlatformStaff(UserInfo userInfo) {
         if (!userInfo.isPlatformStaff()) {
-            throw new PermissionException("仅平台员工可查看登录日志");
+            throw new PermissionException(I18N.msg(AuthI18nKey.AUTH_LOGIN_LOG_PLATFORM_ONLY));
         }
     }
 

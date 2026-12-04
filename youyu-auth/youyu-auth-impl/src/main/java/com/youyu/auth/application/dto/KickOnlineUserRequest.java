@@ -1,5 +1,7 @@
 package com.youyu.auth.application.dto;
 
+import com.youyu.auth.constant.AuthI18nKey;
+import com.youyu.common.i18n.I18N;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
 import com.youyu.common.validator.ValidateException;
@@ -25,13 +27,13 @@ public class KickOnlineUserRequest implements Form {
     @Override
     public void validate() {
         if (identityId == null) {
-            throw new ValidateException("身份ID不能为空");
+            throw new ValidateException(I18N.msg(AuthI18nKey.AUTH_IDENTITY_ID_REQUIRED));
         }
         if (userType == null) {
-            throw new ValidateException("用户类型不能为空");
+            throw new ValidateException(I18N.msg(AuthI18nKey.AUTH_USER_TYPE_REQUIRED));
         }
         if (deviceId == null) {
-            throw new ValidateException("设备ID不能为空");
+            throw new ValidateException(I18N.msg(AuthI18nKey.AUTH_DEVICE_ID_REQUIRED));
         }
     }
 }

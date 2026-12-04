@@ -9,6 +9,8 @@ import com.youyu.basics.api.operlog.dto.OperLogMessage;
 import com.youyu.basics.sdk.operlog.OperLogParams;
 import com.youyu.basics.sdk.operlog.OperLogPublisher;
 import com.youyu.auth.api.dto.EmployeeAccountCreatedMessage;
+import com.youyu.common.exception.DomainException;
+import com.youyu.common.i18n.I18N;
 import com.youyu.common.model.Result;
 import com.youyu.common.util.PasswordUtil;
 import com.youyu.framework.context.UserContextHolder;
@@ -24,6 +26,7 @@ import com.youyu.user.application.dto.UpdateEmployeeRequest;
 import com.youyu.user.application.dto.UpdateEmployeeStatusRequest;
 import com.youyu.user.application.export.EmployeeExportProvider;
 import com.youyu.user.application.export.EmployeeExportRow;
+import com.youyu.user.constant.UserI18nKey;
 import com.youyu.user.domain.command.UpdateProfileCmd;
 import com.youyu.user.domain.model.Dept;
 import com.youyu.user.domain.model.Employee;
@@ -89,13 +92,13 @@ public class EmployeeApplicationService {
 
         // 1. 唯一性校验（username / phone / email 全局唯一）
         if (employeeRepository.existsByUsername(request.getUsername())) {
-            throw new IllegalArgumentException("用户名已存在: " + request.getUsername());
+            throw new IllegalArgumentException(I18N.msg(UserI18nKey.USER_USERNAME_EXISTS, request.getUsername()));
         }
         if (StringUtils.hasText(request.getPhone()) && employeeRepository.existsByPhone(request.getPhone())) {
-            throw new IllegalArgumentException("手机号已被注册: " + request.getPhone());
+            throw new IllegalArgumentException(I18N.msg(UserI18nKey.USER_PHONE_REGISTERED, request.getPhone()));
         }
         if (StringUtils.hasText(request.getEmail()) && employeeRepository.existsByEmail(request.getEmail())) {
-            throw new IllegalArgumentException("邮箱已被注册: " + request.getEmail());
+            throw new IllegalArgumentException(I18N.msg(UserI18nKey.USER_EMAIL_REGISTERED, request.getEmail()));
         }
         assertPostExists(request.getPostId());
         assertDeptExists(request.getDeptId());
@@ -182,13 +185,13 @@ public class EmployeeApplicationService {
 
         if (StringUtils.hasText(request.getPhone()) && !request.getPhone().equals(employee.getPhone())) {
             if (employeeRepository.existsByPhone(request.getPhone())) {
-                throw new IllegalArgumentException("手机号已被注册: " + request.getPhone());
+                throw new IllegalArgumentException(I18N.msg(UserI18nKey.USER_PHONE_REGISTERED, request.getPhone()));
             }
             employee.setPhone(request.getPhone());
         }
         if (StringUtils.hasText(request.getEmail()) && !request.getEmail().equals(employee.getEmail())) {
             if (employeeRepository.existsByEmail(request.getEmail())) {
-                throw new IllegalArgumentException("邮箱已被注册: " + request.getEmail());
+                throw new IllegalArgumentException(I18N.msg(UserI18nKey.USER_EMAIL_REGISTERED, request.getEmail()));
             }
             employee.setEmail(request.getEmail());
         }
@@ -263,7 +266,7 @@ public class EmployeeApplicationService {
         Employee employee = getEmployeeOrThrow(employeeId);
         Result<List<Long>> result = authUserRoleFeignClient.getRoleIds(employee.getIdentityId());
         if (!result.isSuccess()) {
-            throw new IllegalArgumentException("查询员工角色失败: " + result.getMessage());
+            throw new IllegalArgumentException(I18N.msg(UserI18nKey.EMPLOYEE_ROLE_QUERY_FAILED, result.getMessage()));
         }
         return result.getData();
     }
@@ -276,7 +279,7 @@ public class EmployeeApplicationService {
         Employee employee = getEmployeeOrThrow(employeeId);
         // 主账号掌握商户全部权限，改角色等于把商户管理员降权，先挡住
         if (employee.isOwnerAccount()) {
-            throw new IllegalArgumentException("商户主账号的角色不可修改");
+            throw new IllegalArgumentException(I18N.msg(UserI18nKey.EMPLOYEE_OWNER_ROLE_IMMUTABLE));
         }
         replaceRoles(employee.getIdentityId(), roleIds);
 
@@ -292,7 +295,7 @@ public class EmployeeApplicationService {
         log.info("删除员工，id: {}, identityId: {}", id, employee.getIdentityId());
 
         if (employee.isOwnerAccount()) {
-            throw new IllegalArgumentException("商户主账号不可删除");
+            throw new IllegalArgumentException(I18N.msg(UserI18nKey.EMPLOYEE_OWNER_NOT_DELETABLE));
         }
 
         Long identityId = employee.getIdentityId();
@@ -360,7 +363,7 @@ public class EmployeeApplicationService {
      */
     private Employee getEmployeeOrThrow(Long employeeId) {
         if (employeeId == null) {
-            throw new IllegalArgumentException("员工ID不能为空");
+            throw new IllegalArgumentException(I18N.msg(UserI18nKey.EMPLOYEE_ID_REQUIRED));
         }
         Employee employee = employeeRepository.findById(employeeId)
                 .orElseThrow(() -> new IllegalArgumentException("员工不存在或不属于当前商户"));
@@ -401,7 +404,7 @@ public class EmployeeApplicationService {
         Long current = UserContextHolder.getMerchantId();
         long target = recordMerchantId == null ? 0L : recordMerchantId;
         if (current == null || current != target) {
-            throw new IllegalArgumentException("记录不存在或不属于当前商户");
+            throw new IllegalArgumentException(I18N.msg(UserI18nKey.EMPLOYEE_NOT_FOUND));
         }
     }
 
@@ -410,7 +413,7 @@ public class EmployeeApplicationService {
      */
     private void syncStatus(Employee employee, Integer status, String reason) {
         if (employee.isOwnerAccount() && Integer.valueOf(0).equals(status)) {
-            throw new IllegalArgumentException("商户主账号不可停用");
+            throw new IllegalArgumentException(I18N.msg(UserI18nKey.EMPLOYEE_OWNER_NOT_DISABLE));
         }
         Result<Void> result = authAccountFeignClient.updateStatus(UpdateIdentityStatusRequest.builder()
                 .identityId(employee.getIdentityId())
@@ -479,10 +482,10 @@ public class EmployeeApplicationService {
         try {
             result = authAccountFeignClient.deleteIdentity(identityId);
         } catch (RuntimeException e) {
-            throw new IllegalStateException("删除登录账号失败，员工未删除，请重试: " + e.getMessage(), e);
+            throw new DomainException(I18N.msg(UserI18nKey.EMPLOYEE_ACCOUNT_DELETE_FAILED, e.getMessage()), e);
         }
         if (!result.isSuccess()) {
-            throw new IllegalStateException("删除登录账号失败，员工未删除，请重试: " + result.getMessage());
+            throw new DomainException(I18N.msg(UserI18nKey.EMPLOYEE_ACCOUNT_DELETE_FAILED, result.getMessage()));
         }
     }
 

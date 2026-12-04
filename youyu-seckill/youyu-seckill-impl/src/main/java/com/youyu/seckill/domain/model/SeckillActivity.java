@@ -1,5 +1,7 @@
 package com.youyu.seckill.domain.model;
 
+import com.youyu.common.i18n.I18N;
+import com.youyu.seckill.constant.SeckillI18nKey;
 import lombok.Getter;
 
 import com.youyu.common.exception.DomainException;
@@ -127,25 +129,25 @@ public class SeckillActivity implements Serializable {
      */
     public void validate() {
         if (productId == null || productId <= 0) {
-            throw new IllegalArgumentException("商品ID无效");
+            throw new IllegalArgumentException(I18N.msg(SeckillI18nKey.SECKILL_PRODUCT_ID_INVALID));
         }
         if (startTime == null) {
-            throw new IllegalArgumentException("开始时间不能为空");
+            throw new IllegalArgumentException(I18N.msg(SeckillI18nKey.SECKILL_START_TIME_REQUIRED));
         }
         if (endTime == null) {
-            throw new IllegalArgumentException("结束时间不能为空");
+            throw new IllegalArgumentException(I18N.msg(SeckillI18nKey.SECKILL_END_TIME_REQUIRED));
         }
         if (startTime.isAfter(endTime)) {
-            throw new IllegalArgumentException("开始时间不能晚于结束时间");
+            throw new IllegalArgumentException(I18N.msg(SeckillI18nKey.SECKILL_TIME_ORDER_INVALID));
         }
         if (stock == null || stock <= 0) {
-            throw new IllegalArgumentException("库存必须大于0");
+            throw new IllegalArgumentException(I18N.msg(SeckillI18nKey.SECKILL_STOCK_POSITIVE));
         }
         if (limitPerUser == null || limitPerUser <= 0) {
-            throw new IllegalArgumentException("每人限购数量必须大于0");
+            throw new IllegalArgumentException(I18N.msg(SeckillI18nKey.SECKILL_LIMIT_POSITIVE));
         }
         if (seckillPrice == null || seckillPrice.compareTo(BigDecimal.ZERO) <= 0) {
-            throw new IllegalArgumentException("秒杀价格必须大于0");
+            throw new IllegalArgumentException(I18N.msg(SeckillI18nKey.SECKILL_PRICE_POSITIVE));
         }
     }
 
@@ -180,10 +182,10 @@ public class SeckillActivity implements Serializable {
      */
     public void assertActive() {
         if (isEnded()) {
-            throw new DomainException("秒杀活动已结束");
+            throw new DomainException(I18N.msg(SeckillI18nKey.SECKILL_ENDED));
         }
         if (isNotStarted()) {
-            throw new DomainException("秒杀活动未开始");
+            throw new DomainException(I18N.msg(SeckillI18nKey.SECKILL_NOT_STARTED));
         }
     }
 
@@ -195,7 +197,7 @@ public class SeckillActivity implements Serializable {
      */
     public BigDecimal getValidatedSeckillPrice() {
         if (seckillPrice == null) {
-            throw new IllegalArgumentException("秒杀活动价格未配置，productId: " + productId);
+            throw new IllegalArgumentException(I18N.msg(SeckillI18nKey.SECKILL_PRICE_NOT_CONFIGURED, productId));
         }
         return seckillPrice;
     }

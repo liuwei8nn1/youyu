@@ -1,7 +1,9 @@
 package com.youyu.basics.domain.file;
 
+import com.youyu.basics.constant.BasicsI18nKey;
 import com.youyu.common.exception.DomainException;
 
+import com.youyu.common.i18n.I18N;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.Map;
@@ -88,10 +90,10 @@ public final class FileTypeDetector {
     public static void validate(String extension, byte[] head) {
         String ext = normalize(extension);
         if (ext == null || !CONTENT_TYPES.containsKey(ext)) {
-            throw new DomainException("不支持的文件类型: " + extension);
+            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_TYPE_UNSUPPORTED, extension));
         }
         if (head == null || head.length == 0) {
-            throw new DomainException("文件内容为空");
+            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_CONTENT_EMPTY));
         }
         if (TEXT_EXTENSIONS.contains(ext)) {
             validateText(ext, head);
@@ -99,7 +101,7 @@ public final class FileTypeDetector {
         }
         if ("mp4".equals(ext)) {
             if (!matchesMp4(head)) {
-                throw new DomainException("文件内容与扩展名不符: " + ext);
+                throw new DomainException(I18N.msg(BasicsI18nKey.FILE_CONTENT_TYPE_MISMATCH, ext));
             }
             return;
         }
@@ -112,7 +114,7 @@ public final class FileTypeDetector {
                 return;
             }
         }
-        throw new DomainException("文件内容与扩展名不符: " + ext);
+        throw new DomainException(I18N.msg(BasicsI18nKey.FILE_CONTENT_TYPE_MISMATCH, ext));
     }
 
     /**
@@ -126,7 +128,7 @@ public final class FileTypeDetector {
                 .toLowerCase(Locale.ROOT);
         for (String token : TEXT_DENY_TOKENS) {
             if (text.contains(token)) {
-                throw new DomainException("文件内容含不安全标记: " + ext);
+                throw new DomainException(I18N.msg(BasicsI18nKey.FILE_CONTENT_UNSAFE, ext));
             }
         }
     }

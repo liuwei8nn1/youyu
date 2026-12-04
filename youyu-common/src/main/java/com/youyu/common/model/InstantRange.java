@@ -1,5 +1,7 @@
 package com.youyu.common.model;
 
+import com.youyu.common.constant.BaseI18nKey;
+import com.youyu.common.i18n.I18N;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
@@ -27,7 +29,7 @@ public record InstantRange(Instant start, Instant end) {
 		Objects.requireNonNull(start, "区间起点不能为空");
 		Objects.requireNonNull(end, "区间终点不能为空");
 		if (!start.isBefore(end)) {
-			throw new IllegalArgumentException("区间起点必须早于终点: start=" + start + ", end=" + end);
+			throw new IllegalArgumentException(I18N.msg(BaseI18nKey.RANGE_START_BEFORE_END, start, end));
 		}
 	}
 

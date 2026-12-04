@@ -1,5 +1,7 @@
 package com.youyu.product.domain.model;
 
+import com.youyu.common.i18n.I18N;
+import com.youyu.product.constant.ProductI18nKey;
 import lombok.Getter;
 
 import java.io.Serial;
@@ -72,10 +74,10 @@ public class StockFlow implements Serializable {
 
     public void validate() {
         if (productId == null || productId <= 0) {
-            throw new IllegalArgumentException("商品ID无效");
+            throw new IllegalArgumentException(I18N.msg(ProductI18nKey.PRODUCT_ID_INVALID));
         }
         if (changeQuantity == null || changeQuantity == 0) {
-            throw new IllegalArgumentException("库存变化量不能为0");
+            throw new IllegalArgumentException(I18N.msg(ProductI18nKey.STOCK_FLOW_CHANGE_NON_ZERO));
         }
     }
 }

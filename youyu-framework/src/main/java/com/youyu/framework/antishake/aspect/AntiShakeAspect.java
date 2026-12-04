@@ -70,7 +70,7 @@ public class AntiShakeAspect {
     @Around("@annotation(antiShake)")
     public Object around(ProceedingJoinPoint joinPoint, AntiShake antiShake) throws Throwable {
         if (antiShake.intervalMs() <= 0) {
-            throw new IllegalArgumentException("@AntiShake.intervalMs 必须大于 0，当前值：" + antiShake.intervalMs());
+            throw new IllegalArgumentException(I18N.msg(BaseI18nKey.ANTISHAKE_INTERVAL_INVALID, antiShake.intervalMs()));
         }
 
         String key = generateKey(joinPoint, antiShake);
@@ -110,7 +110,7 @@ public class AntiShakeAspect {
         } else if (antiShake.useAutoKey()) {
             suffix = generateAutoKey(joinPoint);
         } else {
-            throw new IllegalArgumentException("@AntiShake 必须指定 keyExpression 或设置 useAutoKey=true");
+            throw new IllegalArgumentException(I18N.msg(BaseI18nKey.ANTISHAKE_KEY_REQUIRED));
         }
         return compact(suffix);
     }
@@ -150,14 +150,14 @@ public class AntiShakeAspect {
             Expression spELExpression = EXPRESSION_CACHE.computeIfAbsent(expression, SPEL_PARSER::parseExpression);
             String result = spELExpression.getValue(context, String.class);
             if (result == null || result.isEmpty()) {
-                throw new IllegalArgumentException("SpEL 表达式结果为空：" + expression);
+                throw new IllegalArgumentException(I18N.msg(BaseI18nKey.ANTISHAKE_SPEL_EMPTY, expression));
             }
             return result;
         } catch (IllegalStateException | IllegalArgumentException e) {
             throw e;
         } catch (Exception e) {
             log.error("SpEL 表达式解析失败：expression={}", expression, e);
-            throw new IllegalArgumentException("SpEL 表达式解析失败：" + expression, e);
+            throw new IllegalArgumentException(I18N.msg(BaseI18nKey.ANTISHAKE_SPEL_PARSE_FAILED, expression), e);
         }
     }
 
@@ -171,7 +171,7 @@ public class AntiShakeAspect {
             return methodName + ":" + DigestUtils.md5Hex(JsonUtil.toJson(joinPoint.getArgs()));
         } catch (Exception e) {
             throw new IllegalArgumentException(
-                    "@AntiShake useAutoKey 无法序列化方法参数，请改用 keyExpression：" + methodName, e);
+                    I18N.msg(BaseI18nKey.ANTISHAKE_SERIALIZE_FAILED, methodName), e);
         }
     }
 
@@ -180,7 +180,7 @@ public class AntiShakeAspect {
      */
     private String compact(String value) {
         if (value == null || value.isEmpty()) {
-            throw new IllegalArgumentException("@AntiShake 生成的 key 片段为空");
+            throw new IllegalArgumentException(I18N.msg(BaseI18nKey.ANTISHAKE_KEY_FRAGMENT_EMPTY));
         }
         String cleaned = value.replaceAll("\\p{Cntrl}", "");
         if (cleaned.length() > MAX_SUFFIX_LENGTH) {

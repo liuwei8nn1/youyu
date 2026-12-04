@@ -1,6 +1,9 @@
 package com.youyu.seckill.application.service;
 
+import com.youyu.common.exception.DomainException;
+import com.youyu.common.i18n.I18N;
 import com.youyu.common.model.Result;
+import com.youyu.seckill.constant.SeckillI18nKey;
 import com.youyu.seckill.domain.model.SeckillActivity;
 import com.youyu.seckill.domain.repository.SeckillActivityRepository;
 import com.youyu.seckill.domain.service.SeckillStockDomainService;
@@ -75,7 +78,7 @@ public class SeckillActivityApplicationService {
             return Result.error("参数错误：" + e.getMessage());
         } catch (Exception e) {
             log.error("创建秒杀活动失败", e);
-            throw new RuntimeException("创建秒杀活动失败", e);
+            throw new DomainException(I18N.msg(SeckillI18nKey.SECKILL_CREATE_FAILED), e);
         }
     }
 
@@ -108,7 +111,7 @@ public class SeckillActivityApplicationService {
             return Result.error("参数错误：" + e.getMessage());
         } catch (Exception e) {
             log.error("更新秒杀活动失败，id: {}", request.getId(), e);
-            throw new RuntimeException("更新秒杀活动失败", e);
+            throw new DomainException(I18N.msg(SeckillI18nKey.SECKILL_UPDATE_FAILED), e);
         }
     }
 
@@ -150,7 +153,7 @@ public class SeckillActivityApplicationService {
             return Result.success();
         } catch (Exception e) {
             log.error("删除秒杀活动失败，id: {}", id, e);
-            throw new RuntimeException("删除秒杀活动失败", e);
+            throw new DomainException(I18N.msg(SeckillI18nKey.SECKILL_DELETE_FAILED), e);
         }
     }
 }

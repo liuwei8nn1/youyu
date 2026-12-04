@@ -3,6 +3,7 @@ package com.youyu.seckill.interfaces.controller;
 import com.alibaba.csp.sentinel.annotation.SentinelResource;
 import com.alibaba.csp.sentinel.slots.block.BlockException;
 import com.youyu.auth.api.model.Permission;
+import com.youyu.common.exception.DomainException;
 import com.youyu.common.model.Result;
 import com.youyu.common.i18n.I18N;
 import com.youyu.framework.context.UserContextUtils;
@@ -10,6 +11,7 @@ import com.youyu.seckill.application.dto.SeckillOrderResponse;
 import com.youyu.seckill.application.service.SeckillActivityApplicationService;
 import com.youyu.seckill.application.service.SeckillOrderApplicationService;
 import com.youyu.seckill.application.dto.SeckillActivityRequest;
+import com.youyu.seckill.constant.SeckillI18nKey;
 import com.youyu.seckill.interfaces.vo.SeckillActivityVO;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
@@ -44,13 +46,7 @@ public class SeckillController {
      */
     @GetMapping("/list")
     public Result<List<SeckillActivityVO>> listAll() {
-        try {
-            List<SeckillActivityVO> activities = activityApplicationService.listAll();
-            return Result.success(activities);
-        } catch (Exception e) {
-            log.error("查询秒杀活动列表失败", e);
-            return Result.error("查询失败：" + e.getMessage());
-        }
+        return Result.success(activityApplicationService.listAll());
     }
 
     /**
@@ -58,19 +54,14 @@ public class SeckillController {
      */
     @GetMapping("/detail")
     public Result<SeckillActivityVO> getById(@RequestParam Long id) {
-        try {
-            if (id == null || id <= 0) {
-                return Result.error("活动ID无效");
-            }
-            SeckillActivityVO activity = activityApplicationService.getById(id);
-            if (activity == null) {
-                return Result.error("活动不存在");
-            }
-            return Result.success(activity);
-        } catch (Exception e) {
-            log.error("查询秒杀活动详情失败，id: {}", id, e);
-            return Result.error("查询失败：" + e.getMessage());
+        if (id <= 0) {
+            throw new IllegalArgumentException(I18N.msg(SeckillI18nKey.SECKILL_ACTIVITY_ID_INVALID));
         }
+        SeckillActivityVO activity = activityApplicationService.getById(id);
+        if (activity == null) {
+            throw new DomainException(I18N.msg(SeckillI18nKey.SECKILL_ACTIVITY_NOT_FOUND));
+        }
+        return Result.success(activity);
     }
 
     /**
@@ -79,15 +70,7 @@ public class SeckillController {
     @Permission(Permission.STAFF)
     @PostMapping("/save")
     public Result<Void> save(@Valid @RequestBody SeckillActivityRequest request) {
-        try {
-            if (request == null) {
-                return Result.error("活动信息不能为空");
-            }
-            return activityApplicationService.createActivity(request);
-        } catch (Exception e) {
-            log.error("创建秒杀活动失败", e);
-            return Result.error("创建失败：" + e.getMessage());
-        }
+        return activityApplicationService.createActivity(request);
     }
 
     /**
@@ -96,12 +79,7 @@ public class SeckillController {
     @Permission(Permission.STAFF)
     @PutMapping("/update")
     public Result<Void> update(@Valid @RequestBody SeckillActivityRequest request) {
-        try {
-            return activityApplicationService.updateActivity(request);
-        } catch (Exception e) {
-            log.error("更新秒杀活动失败", e);
-            return Result.error("更新失败：" + e.getMessage());
-        }
+        return activityApplicationService.updateActivity(request);
     }
 
     /**
@@ -110,18 +88,11 @@ public class SeckillController {
     @Permission(Permission.STAFF)
     @DeleteMapping("/delete")
     public Result<Void> delete(@RequestParam Long id) {
-        try {
-            // 参数校验
-            if (id == null || id <= 0) {
-                return Result.error("活动ID无效");
-            }
-
-            // 调用应用服务（包含缓存删除和数据库删除）
-            return activityApplicationService.deleteActivity(id);
-        } catch (Exception e) {
-            log.error("删除秒杀活动失败，id: {}", id, e);
-            return Result.error("删除失败：" + e.getMessage());
+        if (id <= 0) {
+            throw new IllegalArgumentException(I18N.msg(SeckillI18nKey.SECKILL_ACTIVITY_ID_INVALID));
         }
+        // 应用服务负责缓存删除与数据库删除
+        return activityApplicationService.deleteActivity(id);
     }
 
     /**
@@ -136,21 +107,19 @@ public class SeckillController {
     public Result<SeckillOrderResponse> seckill(@RequestParam Long productId,
                                                 @RequestHeader(UserContextUtils.USER_ID_HEADER) String userId,
                                                 @RequestParam(value = "quantity", defaultValue = "1") Integer quantity) {
+        // productId / userId / quantity 都是必填参数（@RequestParam 或 @RequestHeader），
+        // 缺失时 Spring 已抛 MissingServletRequestParameterException，这里只校验取值范围
+        I18N.assertFalse(productId <= 0);
+        I18N.assertFalse(userId.isBlank());
+        I18N.assertFalse(quantity <= 0);
+
+        long uid;
         try {
-            // todo 报错国际化
-	        I18N.assertFalse(productId == null || productId <= 0);
-            I18N.assertFalse(userId == null || userId.isEmpty());
-            I18N.assertFalse(quantity == null || quantity <= 0);
-            // 调用应用服务，直接返回Result
-            return seckillOrderService.createSeckillOrder(
-                    Long.parseLong(userId), productId, quantity);
+            uid = Long.parseLong(userId);
         } catch (NumberFormatException e) {
-            log.warn("用户ID格式错误，userId: {}", userId, e);
-            return Result.error("用户ID格式错误");
-        } catch (Exception e) {
-            log.error("秒杀处理异常，productId: {}, userId: {}", productId, userId, e);
-            return Result.error("秒杀失败：" + e.getMessage());
+            throw new IllegalArgumentException(I18N.msg(SeckillI18nKey.SECKILL_USER_ID_FORMAT_INVALID));
         }
+        return seckillOrderService.createSeckillOrder(uid, productId, quantity);
     }
 
     /**
@@ -159,6 +128,7 @@ public class SeckillController {
     public Result<SeckillOrderResponse> seckillBlockHandler(Long productId, String userId,
                                                              Integer quantity, BlockException ex) {
         log.warn("秒杀接口被限流，productId: {}, userId: {}", productId, userId);
-        return Result.error("系统繁忙，请稍后重试");
+        // 429 Too Many Requests：限流不是服务端故障，用 500 会让前端误判为系统崩溃并触发重试
+        return Result.error(Result.TOO_MANY_REQUESTS, "系统繁忙，请稍后重试");
     }
 }

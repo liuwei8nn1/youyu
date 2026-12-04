@@ -1,5 +1,7 @@
 package com.youyu.basics.interfaces.file;
 
+import com.youyu.basics.constant.BasicsI18nKey;
+import com.youyu.common.i18n.I18N;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -85,7 +87,7 @@ public class FileController {
             fileApplicationService.putToSlot(token, UserContextHolder.requireUserId(),
                     request.getInputStream(), contentLength);
         } catch (IOException e) {
-            throw new DomainException("读取上传内容失败: " + e.getMessage());
+            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_UPLOAD_CONTENT_RECEIVE_FAILED, e.getMessage()));
         }
         return Result.success();
     }
@@ -249,7 +251,7 @@ public class FileController {
     private static Long parseFileId(String fileId) {
         Long parsed = parseFileIdOrNull(fileId);
         if (parsed == null) {
-            throw new DomainException("非法的文件ID");
+            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_ID_INVALID));
         }
         return parsed;
     }

@@ -1,5 +1,7 @@
 package com.youyu.user.domain.model;
 
+import com.youyu.common.i18n.I18N;
+import com.youyu.user.constant.UserI18nKey;
 import com.youyu.user.domain.command.CreateAddressCmd;
 import com.youyu.user.domain.command.UpdateAddressCmd;
 import lombok.Getter;
@@ -41,25 +43,25 @@ public class Address implements Serializable {
      */
     public static Address create(CreateAddressCmd cmd) {
         if (cmd.userId() == null || cmd.userId() <= 0) {
-            throw new IllegalArgumentException("用户ID必须大于0");
+            throw new IllegalArgumentException(I18N.msg(UserI18nKey.USER_ID_POSITIVE));
         }
         if (cmd.receiverName() == null || cmd.receiverName().trim().isEmpty()) {
-            throw new IllegalArgumentException("收货人姓名不能为空");
+            throw new IllegalArgumentException(I18N.msg(UserI18nKey.ADDRESS_RECEIVER_REQUIRED));
         }
         if (cmd.receiverPhone() == null || !cmd.receiverPhone().matches("^1[3-9]\\d{9}$")) {
-            throw new IllegalArgumentException("收货人手机号格式不正确");
+            throw new IllegalArgumentException(I18N.msg(UserI18nKey.ADDRESS_PHONE_INVALID));
         }
         if (cmd.province() == null || cmd.province().trim().isEmpty()) {
-            throw new IllegalArgumentException("省份不能为空");
+            throw new IllegalArgumentException(I18N.msg(UserI18nKey.ADDRESS_PROVINCE_REQUIRED));
         }
         if (cmd.city() == null || cmd.city().trim().isEmpty()) {
-            throw new IllegalArgumentException("城市不能为空");
+            throw new IllegalArgumentException(I18N.msg(UserI18nKey.ADDRESS_CITY_REQUIRED));
         }
         if (cmd.district() == null || cmd.district().trim().isEmpty()) {
-            throw new IllegalArgumentException("区县不能为空");
+            throw new IllegalArgumentException(I18N.msg(UserI18nKey.ADDRESS_DISTRICT_REQUIRED));
         }
         if (cmd.detailAddress() == null || cmd.detailAddress().trim().isEmpty()) {
-            throw new IllegalArgumentException("详细地址不能为空");
+            throw new IllegalArgumentException(I18N.msg(UserI18nKey.ADDRESS_DETAIL_REQUIRED));
         }
 
         Address address = new Address();
@@ -102,19 +104,19 @@ public class Address implements Serializable {
      */
     public void validate() {
         if (receiverName == null || receiverName.trim().isEmpty()) {
-            throw new IllegalArgumentException("收货人姓名不能为空");
+            throw new IllegalArgumentException(I18N.msg(UserI18nKey.ADDRESS_RECEIVER_REQUIRED));
         }
         if (receiverPhone != null && !receiverPhone.matches("^1[3-9]\\d{9}$")) {
-            throw new IllegalArgumentException("收货人手机号格式不正确");
+            throw new IllegalArgumentException(I18N.msg(UserI18nKey.ADDRESS_PHONE_INVALID));
         }
         if (province == null || province.trim().isEmpty()) {
-            throw new IllegalArgumentException("省份不能为空");
+            throw new IllegalArgumentException(I18N.msg(UserI18nKey.ADDRESS_PROVINCE_REQUIRED));
         }
         if (city == null || city.trim().isEmpty()) {
-            throw new IllegalArgumentException("城市不能为空");
+            throw new IllegalArgumentException(I18N.msg(UserI18nKey.ADDRESS_CITY_REQUIRED));
         }
         if (detailAddress == null || detailAddress.trim().isEmpty()) {
-            throw new IllegalArgumentException("详细地址不能为空");
+            throw new IllegalArgumentException(I18N.msg(UserI18nKey.ADDRESS_DETAIL_REQUIRED));
         }
     }
 

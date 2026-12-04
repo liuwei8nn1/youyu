@@ -28,24 +28,13 @@ public class StockController {
     @Permission(Permission.STAFF)
     @PostMapping("/init")
     public Result<Void> initStock(@RequestParam Long productId, @RequestParam Long stock) {
-        try {
-            productApplicationService.initProductStock(productId, stock);
-            return Result.success();
-        } catch (Exception e) {
-            log.error("初始化库存失败", e);
-            return Result.error(e.getMessage());
-        }
+        productApplicationService.initProductStock(productId, stock);
+        return Result.success();
     }
 
     @Permission(Permission.LOGIN)
     @GetMapping("/detail")
     public Result<Long> getStock(@RequestParam Long productId) {
-        try {
-            Long stock = productApplicationService.getProductStock(productId);
-            return Result.success(stock);
-        } catch (Exception e) {
-            log.error("查询库存失败", e);
-            return Result.error(e.getMessage());
-        }
+        return Result.success(productApplicationService.getProductStock(productId));
     }
 }

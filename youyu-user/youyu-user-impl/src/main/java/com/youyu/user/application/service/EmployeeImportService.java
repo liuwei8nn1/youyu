@@ -1,5 +1,7 @@
 package com.youyu.user.application.service;
 
+import com.youyu.common.i18n.I18N;
+import com.youyu.user.constant.UserI18nKey;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -45,10 +47,10 @@ public class EmployeeImportService {
      */
     public ImportEmployeesResult importEmployees(List<CreateEmployeeRequest> rows) {
         if (rows == null || rows.isEmpty()) {
-            throw new IllegalArgumentException("导入数据不能为空");
+            throw new IllegalArgumentException(I18N.msg(UserI18nKey.EMPLOYEE_IMPORT_EMPTY));
         }
         if (maxRows > 0 && rows.size() > maxRows) {
-            throw new IllegalArgumentException("单次最多导入 " + maxRows + " 条，请分批提交");
+            throw new IllegalArgumentException(I18N.msg(UserI18nKey.EMPLOYEE_IMPORT_TOO_MANY, maxRows));
         }
 
         List<RowFailure> failures = new ArrayList<>();
@@ -59,7 +61,7 @@ public class EmployeeImportService {
             int rowNo = i + 2;
             try {
                 if (row == null) {
-                    throw new IllegalArgumentException("空行");
+                    throw new IllegalArgumentException(I18N.msg(UserI18nKey.EMPLOYEE_IMPORT_BLANK_ROW));
                 }
                 // 嵌套 List 里的元素不会被 @Valid 级联校验，必须显式调用
                 row.validate();

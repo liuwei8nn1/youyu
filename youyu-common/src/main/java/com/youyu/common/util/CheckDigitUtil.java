@@ -1,5 +1,7 @@
 package com.youyu.common.util;
 
+import com.youyu.common.constant.BaseI18nKey;
+import com.youyu.common.i18n.I18N;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -46,7 +48,7 @@ public abstract class CheckDigitUtil {
      */
     public static String addCheckDigit(String str) {
         if (str == null || str.isEmpty()) {
-            throw new IllegalArgumentException("输入字符串不能为空");
+            throw new IllegalArgumentException(I18N.msg(BaseI18nKey.CHECK_DIGIT_INPUT_REQUIRED));
         }
         return str + calculateCheckDigit(str);
     }
@@ -119,7 +121,7 @@ public abstract class CheckDigitUtil {
      */
     public static String removeCheckDigit(String strWithCheckDigit) {
         if (!validate(strWithCheckDigit)) {
-            throw new IllegalArgumentException("字符串校验失败: " + strWithCheckDigit);
+            throw new IllegalArgumentException(I18N.msg(BaseI18nKey.CHECK_DIGIT_INVALID, strWithCheckDigit));
         }
         
         return strWithCheckDigit.substring(0, strWithCheckDigit.length() - 1);

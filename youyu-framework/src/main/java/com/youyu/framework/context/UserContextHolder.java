@@ -1,5 +1,7 @@
 package com.youyu.framework.context;
 
+import com.youyu.common.constant.BaseI18nKey;
+import com.youyu.common.i18n.I18N;
 import java.util.function.Consumer;
 
 import com.youyu.common.context.UserInfo;
@@ -102,7 +104,7 @@ public class UserContextHolder {
     public static long requireUserId() {
         Long userId = getUserId();
         if (userId == null) {
-            throw new DomainException("未登录");
+            throw new DomainException(I18N.msg(BaseI18nKey.NOT_LOGGED_IN));
         }
         return userId;
     }
@@ -117,7 +119,7 @@ public class UserContextHolder {
     public static long requireSid() {
         Long sid = getUserInfo().getSid();
         if (sid == null) {
-            throw new DomainException("未登录");
+            throw new DomainException(I18N.msg(BaseI18nKey.NOT_LOGGED_IN));
         }
         return sid;
     }

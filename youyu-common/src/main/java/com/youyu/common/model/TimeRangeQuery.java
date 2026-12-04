@@ -1,5 +1,7 @@
 package com.youyu.common.model;
 
+import com.youyu.common.constant.BaseI18nKey;
+import com.youyu.common.i18n.I18N;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
@@ -82,7 +84,7 @@ public class TimeRangeQuery {
 
 		if (type == TimeRangeType.CUSTOM) {
 			if (startTime == null || endTime == null) {
-				throw new IllegalArgumentException("range=CUSTOM 时必须同时提供 startTime 与 endTime");
+				throw new IllegalArgumentException(I18N.msg(BaseI18nKey.RANGE_CUSTOM_REQUIRES_BOUNDS));
 			}
 			InstantRange custom = InstantRange.of(startTime, endTime);
 			assertWithinMaxSpan(custom);

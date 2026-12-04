@@ -3,6 +3,9 @@ package com.youyu.common.util;
 import java.util.Set;
 import java.util.regex.Pattern;
 
+import com.youyu.common.constant.BaseI18nKey;
+import com.youyu.common.i18n.I18N;
+
 /**
  * SQL 注入防护工具类
  * <p>
@@ -49,7 +52,7 @@ public final class SqlSafeUtils {
             if (defaultField != null && whitelist != null && whitelist.contains(defaultField)) {
                 return defaultField;
             }
-            throw new IllegalArgumentException("排序字段为空");
+            throw new IllegalArgumentException(I18N.msg(BaseI18nKey.SQL_SORT_FIELD_REQUIRED));
         }
 
         String[] parts = field.trim().split("\\s+");
@@ -57,17 +60,17 @@ public final class SqlSafeUtils {
         String direction = "asc";
 
         if (parts.length > 2) {
-            throw new IllegalArgumentException("排序字段格式非法: " + field);
+            throw new IllegalArgumentException(I18N.msg(BaseI18nKey.SQL_SORT_FIELD_INVALID, field));
         }
         if (parts.length == 2) {
             if (!DIRECTION.matcher(parts[1]).matches()) {
-                throw new IllegalArgumentException("排序方向非法: " + parts[1]);
+                throw new IllegalArgumentException(I18N.msg(BaseI18nKey.SQL_SORT_DIRECTION_INVALID, parts[1]));
             }
             direction = parts[1].toLowerCase();
         }
 
         if (whitelist == null || !whitelist.contains(column)) {
-            throw new IllegalArgumentException("排序字段不在白名单内: " + column);
+            throw new IllegalArgumentException(I18N.msg(BaseI18nKey.SQL_SORT_FIELD_NOT_ALLOWED, column));
         }
 
         return column + " " + direction;
@@ -85,11 +88,11 @@ public final class SqlSafeUtils {
      */
     public static String identifier(String identifier) {
         if (!StringUtil.notBlank(identifier)) {
-            throw new IllegalArgumentException("SQL 标识符为空");
+            throw new IllegalArgumentException(I18N.msg(BaseI18nKey.SQL_IDENTIFIER_REQUIRED));
         }
         String cleaned = identifier.trim();
         if (!IDENTIFIER.matcher(cleaned).matches()) {
-            throw new IllegalArgumentException("SQL 标识符含非法字符: " + identifier);
+            throw new IllegalArgumentException(I18N.msg(BaseI18nKey.SQL_IDENTIFIER_INVALID, identifier));
         }
         return cleaned;
     }
@@ -104,7 +107,7 @@ public final class SqlSafeUtils {
      */
     public static String whitelist(String value, Set<String> whitelist) {
         if (value == null || whitelist == null || !whitelist.contains(value)) {
-            throw new IllegalArgumentException("取值不在白名单内: " + value);
+            throw new IllegalArgumentException(I18N.msg(BaseI18nKey.SQL_VALUE_NOT_ALLOWED, value));
         }
         return value;
     }

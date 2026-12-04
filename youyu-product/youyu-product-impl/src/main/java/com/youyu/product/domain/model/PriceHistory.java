@@ -1,5 +1,7 @@
 package com.youyu.product.domain.model;
 
+import com.youyu.common.i18n.I18N;
+import com.youyu.product.constant.ProductI18nKey;
 import lombok.Getter;
 
 import java.io.Serial;
@@ -67,13 +69,13 @@ public class PriceHistory implements Serializable {
 
     public void validate() {
         if (productId == null || productId <= 0) {
-            throw new IllegalArgumentException("商品ID无效");
+            throw new IllegalArgumentException(I18N.msg(ProductI18nKey.PRODUCT_ID_INVALID));
         }
         if (oldPrice == null) {
-            throw new IllegalArgumentException("原价不能为空");
+            throw new IllegalArgumentException(I18N.msg(ProductI18nKey.PRICE_OLD_REQUIRED));
         }
         if (newPrice == null) {
-            throw new IllegalArgumentException("新价格不能为空");
+            throw new IllegalArgumentException(I18N.msg(ProductI18nKey.PRICE_NEW_REQUIRED));
         }
     }
 }

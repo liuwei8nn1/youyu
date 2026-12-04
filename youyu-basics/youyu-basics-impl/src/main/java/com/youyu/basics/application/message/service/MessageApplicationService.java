@@ -6,6 +6,7 @@ import com.youyu.basics.application.message.dto.MessageCreateRequest;
 import com.youyu.basics.application.message.dto.MessagePageRequest;
 import com.youyu.basics.application.message.dto.MessageUpdateRequest;
 import com.youyu.basics.application.operlog.service.OperLogRecorder;
+import com.youyu.basics.constant.BasicsI18nKey;
 import com.youyu.basics.domain.message.command.MessageCreateCmd;
 import com.youyu.basics.domain.message.enums.ActionType;
 import com.youyu.basics.domain.message.enums.AudienceType;
@@ -16,6 +17,7 @@ import com.youyu.basics.domain.message.repository.MessageRepository;
 import com.youyu.common.context.UserInfo;
 import com.youyu.common.context.UserType;
 import com.youyu.common.exception.DomainException;
+import com.youyu.common.i18n.I18N;
 import com.youyu.common.util.CollectionUtil;
 import com.youyu.common.util.StringUtil;
 import com.youyu.framework.context.UserContextHolder;
@@ -72,7 +74,7 @@ public class MessageApplicationService {
 
         String idempotentKey = request.getIdempotentKey();
         if (StringUtil.notBlank(idempotentKey) && messageRepository.existsByIdempotentKey(idempotentKey)) {
-            throw new DomainException("相同幂等键的消息已存在");
+            throw new DomainException(I18N.msg(BasicsI18nKey.MESSAGE_IDEMPOTENT_DUPLICATE));
         }
 
         MessageCreateCmd cmd = MessageCommandConverter.INSTANCE.toCreateCmd(request);
@@ -83,7 +85,7 @@ public class MessageApplicationService {
         } catch (DuplicateKeyException e) {
             // 并发下发同键：前置 exists 检查可能同时通过，最终由唯一键 uk_idempotent 兜底
             log.warn("[message] 幂等键冲突: key={}", idempotentKey);
-            throw new DomainException("相同幂等键的消息已存在");
+            throw new DomainException(I18N.msg(BasicsI18nKey.MESSAGE_IDEMPOTENT_DUPLICATE));
         }
         operLogRecorder.record(MODULE_MESSAGE, "创建消息", request);
         log.info("[message] 创建消息: id={}, kind={}, title={}", message.getId(), message.getMessageKind(), message.getTitle());
@@ -93,14 +95,14 @@ public class MessageApplicationService {
     public void update(MessageUpdateRequest request) {
         UserInfo userInfo = requirePlatformStaff();
         if (request.getId() == null) {
-            throw new DomainException("消息ID不能为空");
+            throw new DomainException(I18N.msg(BasicsI18nKey.MESSAGE_ID_REQUIRED));
         }
         Message message = messageRepository.findById(request.getId());
         if (message == null) {
-            throw new DomainException("消息不存在");
+            throw new DomainException(I18N.msg(BasicsI18nKey.MESSAGE_NOT_FOUND));
         }
         if (message.isWithdrawn()) {
-            throw new DomainException("已撤回的消息不可编辑");
+            throw new DomainException(I18N.msg(BasicsI18nKey.MESSAGE_WITHDRAWN_NOT_EDITABLE));
         }
         validateContent(request.getCategory(), request.getActionType(),
                 request.getLinkUrl(), request.getTitle());
@@ -149,7 +151,7 @@ public class MessageApplicationService {
     private Message requireDraft(Long id) {
         Message message = requireMessage(id);
         if (!message.isDraft()) {
-            throw new DomainException("只有草稿状态的消息可执行该操作");
+            throw new DomainException(I18N.msg(BasicsI18nKey.MESSAGE_DRAFT_ONLY));
         }
         return message;
     }
@@ -157,34 +159,34 @@ public class MessageApplicationService {
     private Message requirePublished(Long id) {
         Message message = requireMessage(id);
         if (!message.isPublished()) {
-            throw new DomainException("只有已发布状态的消息可撤回");
+            throw new DomainException(I18N.msg(BasicsI18nKey.MESSAGE_PUBLISHED_ONLY_WITHDRAW));
         }
         return message;
     }
 
     private Message requireMessage(Long id) {
         if (id == null) {
-            throw new DomainException("消息ID不能为空");
+            throw new DomainException(I18N.msg(BasicsI18nKey.MESSAGE_ID_REQUIRED));
         }
         Message message = messageRepository.findById(id);
         if (message == null) {
-            throw new DomainException("消息不存在");
+            throw new DomainException(I18N.msg(BasicsI18nKey.MESSAGE_NOT_FOUND));
         }
         return message;
     }
 
     private void validateCreate(MessageCreateRequest request) {
         if (MessageKind.of(request.getMessageKind()) == null) {
-            throw new DomainException("消息类型非法");
+            throw new DomainException(I18N.msg(BasicsI18nKey.MESSAGE_KIND_INVALID));
         }
         validateContent(request.getCategory(), request.getActionType(),
                 request.getLinkUrl(), request.getTitle());
         validateExpire(request.getExpireTime(), null);
         validateTargetUserType(request.getTargetUserType());
         validateAudience(request.getAudienceType(), request.getAudienceValue(), request.getTargetUserType());
-        validateLength(request.getBizType(), 32, "业务类型");
-        validateLength(request.getBizId(), 64, "业务单据ID");
-        validateLength(request.getIdempotentKey(), 64, "幂等键");
+        validateLength(request.getBizType(), 32, I18N.msg(BasicsI18nKey.MESSAGE_FIELD_BIZ_TYPE));
+        validateLength(request.getBizId(), 64, I18N.msg(BasicsI18nKey.MESSAGE_FIELD_BIZ_ID));
+        validateLength(request.getIdempotentKey(), 64, I18N.msg(BasicsI18nKey.MESSAGE_FIELD_IDEMPOTENT_KEY));
     }
 
     /**
@@ -194,23 +196,23 @@ public class MessageApplicationService {
      */
     private void validateContent(Integer category, Integer actionType, String linkUrl, String title) {
         if (MessageCategory.of(category) == null) {
-            throw new DomainException("业务分类非法");
+            throw new DomainException(I18N.msg(BasicsI18nKey.MESSAGE_CATEGORY_INVALID));
         }
         ActionType action = ActionType.of(actionType);
         if (action == null) {
-            throw new DomainException("打开动作非法");
+            throw new DomainException(I18N.msg(BasicsI18nKey.MESSAGE_ACTION_INVALID));
         }
         if (action == ActionType.CONFIRM) {
-            throw new DomainException("需确认动作暂不支持");
+            throw new DomainException(I18N.msg(BasicsI18nKey.MESSAGE_ACTION_CONFIRM_UNSUPPORTED));
         }
         if (action == ActionType.LINK && StringUtil.isBlank(linkUrl)) {
-            throw new DomainException("跳转动作需填写跳转地址");
+            throw new DomainException(I18N.msg(BasicsI18nKey.MESSAGE_LINK_REQUIRED));
         }
         if (StringUtil.isBlank(title)) {
-            throw new DomainException("标题不能为空");
+            throw new DomainException(I18N.msg(BasicsI18nKey.MESSAGE_TITLE_REQUIRED));
         }
-        validateLength(title.trim(), 128, "标题");
-        validateLength(linkUrl, 512, "跳转地址");
+        validateLength(title.trim(), 128, I18N.msg(BasicsI18nKey.MESSAGE_FIELD_TITLE));
+        validateLength(linkUrl, 512, I18N.msg(BasicsI18nKey.MESSAGE_FIELD_LINK_URL));
     }
 
     /**
@@ -227,7 +229,7 @@ public class MessageApplicationService {
             return;
         }
         if (!expireTime.isAfter(LocalDateTime.now())) {
-            throw new DomainException("失效时间必须晚于当前时间");
+            throw new DomainException(I18N.msg(BasicsI18nKey.MESSAGE_EXPIRE_MUST_BE_FUTURE));
         }
     }
 
@@ -243,26 +245,26 @@ public class MessageApplicationService {
         try {
             uri = URI.create(trimmed);
         } catch (IllegalArgumentException e) {
-            throw new DomainException("跳转地址格式非法");
+            throw new DomainException(I18N.msg(BasicsI18nKey.MESSAGE_LINK_FORMAT_INVALID));
         }
         String scheme = uri.getScheme();
         if (scheme == null
                 || !("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))
                 || StringUtil.isBlank(uri.getHost())) {
-            throw new DomainException("跳转地址仅支持 http/https 链接");
+            throw new DomainException(I18N.msg(BasicsI18nKey.MESSAGE_LINK_SCHEME_UNSUPPORTED));
         }
         return trimmed;
     }
 
     private void validateLength(String value, int max, String field) {
         if (value != null && value.length() > max) {
-            throw new DomainException(field + "长度不能超过" + max);
+            throw new DomainException(I18N.msg(BasicsI18nKey.MESSAGE_FIELD_TOO_LONG, field, max));
         }
     }
 
     private void requireAffected(boolean affected) {
         if (!affected) {
-            throw new DomainException("消息不存在或已被删除");
+            throw new DomainException(I18N.msg(BasicsI18nKey.MESSAGE_NOT_FOUND_OR_DELETED));
         }
     }
 
@@ -278,7 +280,7 @@ public class MessageApplicationService {
     private void validateTargetUserType(Integer targetUserType) {
         if (!UserType.CUSTOMER.getValue().equals(targetUserType)
                 && !UserType.STAFF.getValue().equals(targetUserType)) {
-            throw new DomainException("目标用户类型非法");
+            throw new DomainException(I18N.msg(BasicsI18nKey.MESSAGE_TARGET_USER_TYPE_INVALID));
         }
     }
 
@@ -290,36 +292,36 @@ public class MessageApplicationService {
     private void validateAudience(Integer audienceType, List<String> audienceValue, Integer targetUserType) {
         AudienceType type = AudienceType.of(audienceType);
         if (type == null) {
-            throw new DomainException("受众类型非法");
+            throw new DomainException(I18N.msg(BasicsI18nKey.MESSAGE_AUDIENCE_TYPE_INVALID));
         }
         if (type == AudienceType.PERSON || type == AudienceType.FOLLOWER) {
-            throw new DomainException("该受众类型暂不支持");
+            throw new DomainException(I18N.msg(BasicsI18nKey.MESSAGE_AUDIENCE_TYPE_UNSUPPORTED));
         }
         if (type == AudienceType.ROLE) {
             if (!UserType.STAFF.getValue().equals(targetUserType)) {
-                throw new DomainException("指定角色仅适用于员工受众");
+                throw new DomainException(I18N.msg(BasicsI18nKey.MESSAGE_AUDIENCE_ROLE_STAFF_ONLY));
             }
             if (CollectionUtil.isEmpty(audienceValue)) {
-                throw new DomainException("请选择接收角色");
+                throw new DomainException(I18N.msg(BasicsI18nKey.MESSAGE_AUDIENCE_ROLE_REQUIRED));
             }
             // 存的是角色 ID：编码在商户内唯一、跨商户会重名，按编码匹配会误伤别家店
             for (String value : audienceValue) {
                 if (value == null || !value.trim().matches("\\d+")) {
-                    throw new DomainException("指定角色的受众取值必须是角色ID: " + value);
+                    throw new DomainException(I18N.msg(BasicsI18nKey.MESSAGE_AUDIENCE_ROLE_ID_INVALID, value));
                 }
             }
         }
         if (type == AudienceType.MERCHANT) {
             if (!UserType.STAFF.getValue().equals(targetUserType)) {
-                throw new DomainException("指定商户仅适用于员工受众");
+                throw new DomainException(I18N.msg(BasicsI18nKey.MESSAGE_AUDIENCE_MERCHANT_STAFF_ONLY));
             }
             if (CollectionUtil.isEmpty(audienceValue)) {
-                throw new DomainException("请选择接收商户");
+                throw new DomainException(I18N.msg(BasicsI18nKey.MESSAGE_AUDIENCE_MERCHANT_REQUIRED));
             }
         }
         // 顾客受众一期只有「全体」一个广播入口，避免误发越权
         if (UserType.CUSTOMER.getValue().equals(targetUserType) && type != AudienceType.ALL) {
-            throw new DomainException("顾客受众一期仅支持全体");
+            throw new DomainException(I18N.msg(BasicsI18nKey.MESSAGE_AUDIENCE_CUSTOMER_ALL_ONLY));
         }
     }
 
@@ -334,7 +336,7 @@ public class MessageApplicationService {
     private UserInfo requirePlatformStaff() {
         UserInfo userInfo = UserContextHolder.getUserInfo();
         if (userInfo == null || !userInfo.isPlatformStaff()) {
-            throw new DomainException("仅平台员工可管理消息");
+            throw new DomainException(I18N.msg(BasicsI18nKey.MESSAGE_PLATFORM_STAFF_ONLY));
         }
         return userInfo;
     }

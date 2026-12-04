@@ -1,5 +1,7 @@
 package com.youyu.framework.idempotent.controller;
 
+import com.youyu.common.constant.BaseI18nKey;
+import com.youyu.common.i18n.I18N;
 import com.youyu.common.model.Result;
 import com.youyu.framework.context.UserContextHolder;
 import com.youyu.framework.idempotent.IdempotentService;
@@ -41,11 +43,11 @@ public class IdempotentController {
 	@GetMapping("/token")
 	public Result<String> token(@RequestParam("scene") String scene) {
 		if (scene == null || scene.isBlank()) {
-			throw new IdempotentException("幂等场景标识不能为空");
+			throw new IdempotentException(I18N.msg(BaseI18nKey.IDEMPOTENT_SCENE_REQUIRED));
 		}
 		// scene 直接参与 Redis key 拼接，限制长度与字符集，避免超长/特殊字符污染 key
 		if (scene.length() > 64 || !scene.matches("[A-Za-z0-9:_-]+")) {
-			throw new IdempotentException("幂等场景标识不合法");
+			throw new IdempotentException(I18N.msg(BaseI18nKey.IDEMPOTENT_SCENE_INVALID));
 		}
 		long userId = UserContextHolder.requireUserId();
 		String token = idempotentService.issueToken(userId, scene);

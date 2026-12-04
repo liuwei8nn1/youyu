@@ -5,6 +5,7 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import com.youyu.auth.application.converter.MenuRequestConverter;
 import com.youyu.auth.application.dto.CreateMenuRequest;
 import com.youyu.auth.application.dto.UpdateMenuRequest;
+import com.youyu.auth.constant.AuthI18nKey;
 import com.youyu.auth.domain.model.Menu;
 import com.youyu.auth.domain.model.Role;
 import com.youyu.auth.domain.model.UserIdentity;
@@ -20,6 +21,8 @@ import com.youyu.auth.interfaces.vo.MenuVO;
 import com.youyu.basics.api.operlog.dto.OperLogMessage;
 import com.youyu.basics.sdk.operlog.OperLogParams;
 import com.youyu.basics.sdk.operlog.OperLogPublisher;
+import com.youyu.common.exception.DomainException;
+import com.youyu.common.i18n.I18N;
 import com.youyu.common.util.CollectionUtil;
 import com.youyu.framework.cache.sync.core.CacheSyncPublisher;
 import com.youyu.framework.context.UserContextHolder;
@@ -110,7 +113,7 @@ public class MenuApplicationService {
                 .orElseThrow(() -> new IllegalArgumentException("菜单不存在: " + menuId));
 
         if (menuRepository.hasChildren(menuId)) {
-            throw new IllegalStateException("菜单下存在子菜单,无法删除");
+            throw new DomainException(I18N.msg(AuthI18nKey.AUTH_MENU_HAS_CHILDREN));
         }
 
         menuRepository.removeById(menuId);
@@ -146,7 +149,7 @@ public class MenuApplicationService {
                 .orElseThrow(() -> new IllegalArgumentException("角色不存在: " + roleId));
         Long currentMerchantId = UserContextHolder.getMerchantId();
         if (currentMerchantId != null && !role.belongsTo(currentMerchantId)) {
-            throw new IllegalArgumentException("无权查看其他商户的角色: " + role.getRoleCode());
+            throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_ROLE_VIEW_OTHER_MERCHANT, role.getRoleCode()));
         }
 
         List<Long> menuIds = roleMenuRepository.findMenuIdsByRoleId(roleId);

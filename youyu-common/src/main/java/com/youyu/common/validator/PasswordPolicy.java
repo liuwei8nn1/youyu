@@ -1,5 +1,8 @@
 package com.youyu.common.validator;
 
+import com.youyu.common.constant.BaseI18nKey;
+import com.youyu.common.i18n.I18N;
+
 /**
  * 统一密码强度策略
  * <p>
@@ -23,13 +26,13 @@ public final class PasswordPolicy {
      */
     public static void validate(String password) {
         if (password == null || password.isBlank()) {
-            throw new ValidateException("密码不能为空");
+            throw new ValidateException(I18N.msg(BaseI18nKey.USER_PASSWORD_REQUIRED));
         }
         if (password.length() < MIN_LENGTH || password.length() > MAX_LENGTH) {
-            throw new ValidateException("密码长度必须在" + MIN_LENGTH + "-" + MAX_LENGTH + "位之间");
+            throw new ValidateException(I18N.msg(BaseI18nKey.PASSWORD_LENGTH_INVALID, MIN_LENGTH, MAX_LENGTH));
         }
         if (password.chars().anyMatch(Character::isWhitespace)) {
-            throw new ValidateException("密码不能包含空白字符");
+            throw new ValidateException(I18N.msg(BaseI18nKey.PASSWORD_WHITESPACE_FORBIDDEN));
         }
 
         int kinds = 0;
@@ -46,7 +49,7 @@ public final class PasswordPolicy {
             kinds++;
         }
         if (kinds < 2) {
-            throw new ValidateException("密码必须包含大写字母、小写字母、数字、符号中的至少两类");
+            throw new ValidateException(I18N.msg(BaseI18nKey.PASSWORD_COMPLEXITY_INSUFFICIENT));
         }
     }
 }

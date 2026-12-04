@@ -5,12 +5,15 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import com.youyu.basics.api.operlog.dto.OperLogMessage;
 import com.youyu.basics.sdk.operlog.OperLogParams;
 import com.youyu.basics.sdk.operlog.OperLogPublisher;
+import com.youyu.common.exception.DomainException;
+import com.youyu.common.i18n.I18N;
 import com.youyu.framework.cache.sync.core.CacheCleanHandler;
 import com.youyu.framework.cache.sync.core.CacheSyncPublisher;
 import com.youyu.framework.context.UserContextHolder;
 import com.youyu.user.application.converter.DeptRequestConverter;
 import com.youyu.user.application.dto.CreateDeptRequest;
 import com.youyu.user.application.dto.UpdateDeptRequest;
+import com.youyu.user.constant.UserI18nKey;
 import com.youyu.user.domain.command.CreateDeptCmd;
 import com.youyu.user.domain.command.UpdateDeptCmd;
 import com.youyu.user.domain.model.Dept;
@@ -82,7 +85,7 @@ public class DeptApplicationService implements CacheCleanHandler {
 
         // 检查部门编码唯一性（编码必填，同商户内唯一；库上还有 uk_merchant_dept_code_delete_time 兜底）
         if (deptRepository.existsByDeptCode(cmd.deptCode())) {
-            throw new IllegalArgumentException("部门编码已存在: " + cmd.deptCode());
+            throw new IllegalArgumentException(I18N.msg(UserI18nKey.DEPT_CODE_EXISTS, cmd.deptCode()));
         }
 
         // 商户归属由当前登录者决定：商户员工的部门树在本商户内自成体系
@@ -108,7 +111,7 @@ public class DeptApplicationService implements CacheCleanHandler {
         if (cmd.deptCode() != null && !cmd.deptCode().isBlank()
                 && !cmd.deptCode().equals(dept.getDeptCode())
                 && deptRepository.existsByDeptCode(cmd.deptCode())) {
-            throw new IllegalArgumentException("部门编码已存在: " + cmd.deptCode());
+            throw new IllegalArgumentException(I18N.msg(UserI18nKey.DEPT_CODE_EXISTS, cmd.deptCode()));
         }
 
         dept.updateInfo(cmd);
@@ -128,12 +131,12 @@ public class DeptApplicationService implements CacheCleanHandler {
 
         // 检查是否有子部门
         if (deptRepository.hasChildren(deptId)) {
-            throw new IllegalStateException("部门下存在子部门，无法删除");
+            throw new DomainException(I18N.msg(UserI18nKey.DEPT_HAS_CHILDREN));
         }
 
         // 检查是否还有员工挂在该部门下，否则会留下 dept_id 指向空部门的孤儿档案
         if (employeeRepository.existsByDeptId(deptId)) {
-            throw new IllegalStateException("部门下存在员工，无法删除");
+            throw new DomainException(I18N.msg(UserI18nKey.DEPT_HAS_EMPLOYEES));
         }
 
         deptRepository.removeById(deptId);

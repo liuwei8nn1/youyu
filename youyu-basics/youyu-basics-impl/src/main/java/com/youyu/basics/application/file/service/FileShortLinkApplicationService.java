@@ -1,5 +1,7 @@
 package com.youyu.basics.application.file.service;
 
+import com.youyu.basics.constant.BasicsI18nKey;
+import com.youyu.common.i18n.I18N;
 import java.security.SecureRandom;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -69,10 +71,10 @@ public class FileShortLinkApplicationService {
         Long fileId = parseFileId(request.getFileId());
         File file = fileRepository.findById(fileId);
         if (file == null) {
-            throw new DomainException("文件不存在");
+            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_NOT_FOUND));
         }
         if (!Objects.equals(file.getOwnerUserId(), userId)) {
-            throw new DomainException("无权访问该文件");
+            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_ACCESS_FORBIDDEN));
         }
 
         Long expireAt = resolveExpireAt(request.getTtlSeconds());
@@ -90,7 +92,7 @@ public class FileShortLinkApplicationService {
                 link.regenerateCode(randomCode());
             }
         }
-        throw new DomainException("短链生成失败，请稍后重试");
+        throw new DomainException(I18N.msg(BasicsI18nKey.FILE_SHORTLINK_CREATE_FAILED));
     }
 
     /**
@@ -101,10 +103,10 @@ public class FileShortLinkApplicationService {
     public boolean revoke(String code, long userId) {
         FileShortLink link = fileShortLinkRepository.findByCode(code);
         if (link == null) {
-            throw new DomainException(NOT_FOUND, "短链不存在或已失效");
+            throw new DomainException(NOT_FOUND, I18N.msg(BasicsI18nKey.FILE_SHORTLINK_NOT_FOUND));
         }
         if (!link.isOwnedBy(userId)) {
-            throw new DomainException("无权操作该短链");
+            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_SHORTLINK_FORBIDDEN));
         }
         boolean revoked = fileShortLinkRepository.revoke(link.getId());
         if (revoked) {
@@ -124,10 +126,10 @@ public class FileShortLinkApplicationService {
     public String resolveRedirect(String code) {
         FileShortLink link = fileShortLinkRepository.findByCode(code);
         if (link == null) {
-            throw new DomainException(NOT_FOUND, "短链不存在或已失效");
+            throw new DomainException(NOT_FOUND, I18N.msg(BasicsI18nKey.FILE_SHORTLINK_NOT_FOUND));
         }
         if (link.isExpired(nowSeconds())) {
-            throw new DomainException("短链已过期");
+            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_SHORTLINK_EXPIRED));
         }
         File file = fileRepository.findById(link.getFileId());
         if (file == null) {
@@ -175,11 +177,11 @@ public class FileShortLinkApplicationService {
             return null;
         }
         if (ttlSeconds <= 0) {
-            throw new DomainException("短链有效期必须大于 0 秒");
+            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_SHORTLINK_TTL_POSITIVE));
         }
         long max = shortLinkPolicy.maxTtlSeconds();
         if (max > 0 && ttlSeconds > max) {
-            throw new DomainException("短链有效期超过上限: " + max + " 秒");
+            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_SHORTLINK_TTL_EXCEEDED, max));
         }
         return nowSeconds() + ttlSeconds;
     }
@@ -201,16 +203,16 @@ public class FileShortLinkApplicationService {
 
     private static Long parseFileId(String fileId) {
         if (fileId == null || fileId.isBlank()) {
-            throw new DomainException("文件ID不能为空");
+            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_ID_REQUIRED));
         }
         try {
             long value = Long.parseLong(fileId.trim());
             if (value <= 0) {
-                throw new DomainException("非法的文件ID");
+                throw new DomainException(I18N.msg(BasicsI18nKey.FILE_ID_INVALID));
             }
             return value;
         } catch (NumberFormatException e) {
-            throw new DomainException("非法的文件ID");
+            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_ID_INVALID));
         }
     }
 

@@ -1,5 +1,8 @@
 package com.youyu.product.application.service;
 
+import com.youyu.common.exception.DomainException;
+import com.youyu.common.i18n.I18N;
+import com.youyu.product.constant.ProductI18nKey;
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -68,7 +71,7 @@ public class ProductApplicationService {
         // 否则会插入 merchant_id=0 的孤儿商品，后续商户后台永远看不到也清理不掉。
         Long merchantId = UserContextHolder.getMerchantId();
         if (merchantId == null || merchantId == 0L) {
-            throw new IllegalArgumentException("商品必须归属于某个商户，平台员工无法直接创建商品");
+            throw new IllegalArgumentException(I18N.msg(ProductI18nKey.PRODUCT_MERCHANT_REQUIRED));
         }
 
         Product product = Product.create(productName, description, price, stock);
@@ -216,12 +219,12 @@ public class ProductApplicationService {
         
         // 检查商品是否已删除
         if (product.isDeleted()) {
-            throw new RuntimeException("商品已删除，productId: " + productId);
+            throw new DomainException(I18N.msg(ProductI18nKey.PRODUCT_DELETED, productId));
         }
         
         // 检查商品是否上架
         if (!product.isOnShelf()) {
-            throw new RuntimeException("商品未上架，productId: " + productId);
+            throw new DomainException(I18N.msg(ProductI18nKey.PRODUCT_NOT_ON_SHELF, productId));
         }
         
         // 转换为 DTO

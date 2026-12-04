@@ -1,5 +1,7 @@
 package com.youyu.auth.application.dto;
 
+import com.youyu.auth.constant.AuthI18nKey;
+import com.youyu.common.i18n.I18N;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
 import com.youyu.common.validator.ValidateException;
@@ -16,7 +18,7 @@ public class AssignMenusRequest implements Form {
     @Override
     public void validate() {
         if (roleId == null) {
-            throw new ValidateException("角色ID不能为空");
+            throw new ValidateException(I18N.msg(AuthI18nKey.AUTH_ROLE_ID_REQUIRED));
         }
     }
 }

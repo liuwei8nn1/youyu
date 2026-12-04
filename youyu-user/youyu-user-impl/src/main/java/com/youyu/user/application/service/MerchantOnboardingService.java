@@ -1,5 +1,8 @@
 package com.youyu.user.application.service;
 
+import com.youyu.common.exception.DomainException;
+import com.youyu.common.i18n.I18N;
+import com.youyu.user.constant.UserI18nKey;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -99,19 +102,19 @@ public class MerchantOnboardingService {
     @Transactional
     public Map<String, Long> createMerchant(CreateMerchantRequest request) {
         if (!UserContextHolder.getUserInfo().isPlatformStaff()) {
-            throw new PermissionException("仅平台员工可开通商户");
+            throw new PermissionException(I18N.msg(UserI18nKey.MERCHANT_ONBOARDING_PLATFORM_ONLY));
         }
         if (merchantRepository.existsByCode(request.getMerchantCode())) {
-            throw new IllegalArgumentException("商户编码已存在: " + request.getMerchantCode());
+            throw new IllegalArgumentException(I18N.msg(UserI18nKey.MERCHANT_CODE_EXISTS, request.getMerchantCode()));
         }
         if (employeeRepository.existsByUsername(request.getOwnerUsername())) {
-            throw new IllegalArgumentException("主账号用户名已存在: " + request.getOwnerUsername());
+            throw new IllegalArgumentException(I18N.msg(UserI18nKey.MERCHANT_ONBOARDING_OWNER_USERNAME_EXISTS, request.getOwnerUsername()));
         }
         if (StringUtils.hasText(request.getOwnerPhone()) && employeeRepository.existsByPhone(request.getOwnerPhone())) {
-            throw new IllegalArgumentException("主账号手机号已被注册: " + request.getOwnerPhone());
+            throw new IllegalArgumentException(I18N.msg(UserI18nKey.MERCHANT_ONBOARDING_OWNER_PHONE_REGISTERED, request.getOwnerPhone()));
         }
         if (StringUtils.hasText(request.getOwnerEmail()) && employeeRepository.existsByEmail(request.getOwnerEmail())) {
-            throw new IllegalArgumentException("主账号邮箱已被注册: " + request.getOwnerEmail());
+            throw new IllegalArgumentException(I18N.msg(UserI18nKey.MERCHANT_ONBOARDING_OWNER_EMAIL_REGISTERED, request.getOwnerEmail()));
         }
 
         // 1. 商户
@@ -165,7 +168,7 @@ public class MerchantOnboardingService {
             clearRolesQuietly(identityId);
             deleteMerchantRolesQuietly(merchantId);
             deleteIdentityQuietly(identityId);
-            throw new IllegalStateException("开通商户失败: " + e.getMessage(), e);
+            throw new DomainException(I18N.msg(UserI18nKey.MERCHANT_ONBOARDING_FAILED, e.getMessage()), e);
         }
 
         Map<String, Long> result = new LinkedHashMap<>();
@@ -197,7 +200,7 @@ public class MerchantOnboardingService {
 
         Result<CreateUserIdentityResponse> result = userIdentityFeignClient.createUserIdentity(authRequest);
         if (!result.isSuccess() || result.getData() == null) {
-            throw new IllegalStateException("创建主账号身份失败: " + result.getMessage());
+            throw new DomainException(I18N.msg(UserI18nKey.MERCHANT_ONBOARDING_IDENTITY_FAILED, result.getMessage()));
         }
         return result.getData().getIdentityId();
     }
@@ -228,7 +231,7 @@ public class MerchantOnboardingService {
                         .ownerIdentityId(identityId)
                         .build());
         if (!result.isSuccess()) {
-            throw new IllegalStateException("初始化商户角色失败: " + result.getMessage());
+            throw new DomainException(I18N.msg(UserI18nKey.MERCHANT_ONBOARDING_ROLE_FAILED, result.getMessage()));
         }
     }
 

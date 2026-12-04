@@ -1,6 +1,8 @@
 package com.youyu.auth.application.service;
 
+import com.youyu.auth.constant.AuthI18nKey;
 import com.youyu.auth.domain.repository.PasswordHistoryRepository;
+import com.youyu.common.i18n.I18N;
 import com.youyu.common.util.PasswordUtil;
 import com.youyu.common.validator.ValidateException;
 import jakarta.annotation.Resource;
@@ -39,14 +41,14 @@ public class PasswordHistoryService {
      */
     public void assertNotReused(Long identityId, String currentEncoded, String newRawPassword) {
         if (PasswordUtil.matches(newRawPassword, currentEncoded)) {
-            throw new ValidateException("新密码不能与当前密码相同");
+            throw new ValidateException(I18N.msg(AuthI18nKey.AUTH_PASSWORD_SAME));
         }
         if (historySize <= 0) {
             return;
         }
         for (String history : passwordHistoryRepository.findRecent(identityId, historySize)) {
             if (PasswordUtil.matches(newRawPassword, history)) {
-                throw new ValidateException("新密码不能与最近 " + historySize + " 次使用过的密码相同");
+                throw new ValidateException(I18N.msg(AuthI18nKey.AUTH_PASSWORD_REUSED, historySize));
             }
         }
     }

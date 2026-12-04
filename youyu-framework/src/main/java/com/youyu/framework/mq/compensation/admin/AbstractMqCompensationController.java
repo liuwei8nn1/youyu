@@ -1,9 +1,11 @@
 package com.youyu.framework.mq.compensation.admin;
 
 import com.youyu.auth.api.model.Permission;
+import com.youyu.common.constant.BaseI18nKey;
 import com.youyu.common.context.UserInfo;
 import com.youyu.common.context.UserType;
 import com.youyu.common.exception.PermissionException;
+import com.youyu.common.i18n.I18N;
 import com.youyu.common.model.Result;
 import com.youyu.framework.context.web.resolver.ProxyRequest;
 import com.youyu.framework.datasource.mybatis.Page;
@@ -104,7 +106,7 @@ public abstract class AbstractMqCompensationController {
 
     private void assertPlatformStaff(UserInfo userInfo) {
         if (!userInfo.isPlatformStaff()) {
-            throw new PermissionException("仅平台员工可操作 MQ 补偿");
+            throw new PermissionException(I18N.msg(BaseI18nKey.MQ_COMPENSATION_PLATFORM_ONLY));
         }
     }
 }

@@ -1,6 +1,8 @@
 package com.youyu.user.domain.model;
 
+import com.youyu.common.i18n.I18N;
 import com.youyu.framework.datasource.mybatis.BaseDO;
+import com.youyu.user.constant.UserI18nKey;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -53,10 +55,10 @@ public class Merchant extends BaseDO implements Serializable {
     public static Merchant create(String merchantName, String merchantCode, String description,
                                   String contactName, String contactPhone) {
         if (merchantName == null || merchantName.trim().isEmpty()) {
-            throw new IllegalArgumentException("商户名称不能为空");
+            throw new IllegalArgumentException(I18N.msg(UserI18nKey.MERCHANT_NAME_REQUIRED));
         }
         if (merchantCode == null || merchantCode.trim().isEmpty()) {
-            throw new IllegalArgumentException("商户编码不能为空");
+            throw new IllegalArgumentException(I18N.msg(UserI18nKey.MERCHANT_CODE_REQUIRED));
         }
 
         Merchant merchant = new Merchant();

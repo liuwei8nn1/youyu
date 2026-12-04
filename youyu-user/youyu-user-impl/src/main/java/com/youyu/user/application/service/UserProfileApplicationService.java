@@ -5,6 +5,7 @@ import com.youyu.basics.api.file.dto.FileOwnershipRequest;
 import com.youyu.basics.api.file.dto.FileUrlBatchRequest;
 import com.youyu.basics.api.file.dto.FileUrlVO;
 import com.youyu.common.exception.DomainException;
+import com.youyu.common.i18n.I18N;
 import com.youyu.framework.context.UserContextHolder;
 import com.youyu.common.model.Result;
 import com.youyu.framework.cache.redis.RedisUtil;
@@ -15,6 +16,7 @@ import com.youyu.user.application.converter.UserProfileRequestConverter;
 import com.youyu.user.application.dto.AddAddressRequest;
 import com.youyu.user.application.dto.SaveUserProfileRequest;
 import com.youyu.user.application.dto.UpdateAddressRequest;
+import com.youyu.user.constant.UserI18nKey;
 import com.youyu.user.domain.command.CreateAddressCmd;
 import com.youyu.user.domain.command.UpdateProfileCmd;
 import com.youyu.user.domain.model.UserProfile;
@@ -137,7 +139,7 @@ public class UserProfileApplicationService {
         }
         UserType type = UserType.of(userType);
         return switch (type) {
-            case UNKNOWN -> throw new IllegalArgumentException("未知用户类型");
+            case UNKNOWN -> throw new IllegalArgumentException(I18N.msg(UserI18nKey.USER_TYPE_UNKNOWN));
             case CUSTOMER -> customerRepository.existsByPhone(phone);
             case STAFF -> employeeRepository.existsByPhone(phone);
         };
@@ -152,7 +154,7 @@ public class UserProfileApplicationService {
         }
         UserType type = UserType.of(userType);
         return switch (type) {
-	        case UNKNOWN -> throw new IllegalArgumentException("未知用户类型");
+	        case UNKNOWN -> throw new IllegalArgumentException(I18N.msg(UserI18nKey.USER_TYPE_UNKNOWN));
 	        case CUSTOMER -> customerRepository.existsByEmail(email);
             case STAFF -> employeeRepository.existsByEmail(email);
         };
@@ -279,16 +281,16 @@ public class UserProfileApplicationService {
         if (value.startsWith(BUILTIN_AVATAR_PREFIX)) {
             String code = value.substring(BUILTIN_AVATAR_PREFIX.length());
             if (!builtinCodes().contains(code)) {
-                throw new DomainException("不支持的默认头像: " + code);
+                throw new DomainException(I18N.msg(UserI18nKey.USER_AVATAR_UNSUPPORTED, code));
             }
             return value;
         }
         if (!value.chars().allMatch(Character::isDigit)) {
             // 既不是内置头像也不是 fileId：拒绝，避免它变成"存任意 URL"的口子
-            throw new DomainException("不支持的头像格式");
+            throw new DomainException(I18N.msg(UserI18nKey.USER_AVATAR_FORMAT_UNSUPPORTED));
         }
         if (!isOwnedBy(value, userId)) {
-            throw new DomainException("头像文件不存在或不属于当前用户");
+            throw new DomainException(I18N.msg(UserI18nKey.USER_AVATAR_NOT_FOUND));
         }
         return value;
     }
@@ -312,10 +314,10 @@ public class UserProfileApplicationService {
         } catch (RuntimeException e) {
             // 网络/超时也按失败处理，不能让异常穿成 500 让用户以为是自己填错了
             log.warn("头像归属校验调用失败: fileId={}", fileId, e);
-            throw new DomainException("头像校验失败，请稍后重试");
+            throw new DomainException(I18N.msg(UserI18nKey.USER_AVATAR_VERIFY_FAILED));
         }
         if (result == null || !result.isSuccess()) {
-            throw new DomainException("头像校验失败，请稍后重试");
+            throw new DomainException(I18N.msg(UserI18nKey.USER_AVATAR_VERIFY_FAILED));
         }
         return result.getData() != null && result.getData().contains(fileId);
     }
@@ -368,7 +370,7 @@ public class UserProfileApplicationService {
                 .orElseThrow(() -> new IllegalArgumentException("地址不存在"));
 
         if (!address.getUserId().equals(userId)) {
-            throw new IllegalArgumentException("无权操作此地址");
+            throw new IllegalArgumentException(I18N.msg(UserI18nKey.ADDRESS_FORBIDDEN));
         }
 
         address.updateInfo(AddressRequestConverter.INSTANCE.toUpdateCmd(request));
@@ -384,7 +386,7 @@ public class UserProfileApplicationService {
                 .orElseThrow(() -> new IllegalArgumentException("地址不存在"));
         
         if (!address.getUserId().equals(userId)) {
-            throw new IllegalArgumentException("无权操作此地址");
+            throw new IllegalArgumentException(I18N.msg(UserI18nKey.ADDRESS_FORBIDDEN));
         }
 
         addressRepository.delete(addressId);
@@ -399,7 +401,7 @@ public class UserProfileApplicationService {
                 .orElseThrow(() -> new IllegalArgumentException("地址不存在"));
         
         if (!address.getUserId().equals(userId)) {
-            throw new IllegalArgumentException("无权操作此地址");
+            throw new IllegalArgumentException(I18N.msg(UserI18nKey.ADDRESS_FORBIDDEN));
         }
 
         // 取消所有默认地址

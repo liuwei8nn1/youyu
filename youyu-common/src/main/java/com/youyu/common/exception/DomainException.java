@@ -16,4 +16,12 @@ public class DomainException extends RuntimeException {
         super(message);
         this.code = code;
     }
+
+    /**
+     * 保留原始异常链：业务异常包装底层失败（如远程调用、SQL）时用，便于排查根因。
+     */
+    public DomainException(String message, Throwable cause) {
+        super(message, cause);
+        this.code = "400";
+    }
 }

@@ -3,8 +3,10 @@ package com.youyu.common.validator;
 import java.io.Serializable;
 import java.lang.annotation.*;
 
+import com.youyu.common.constant.BaseI18nKey;
 import com.youyu.common.enums.ValueEnum;
 import com.youyu.common.enums.ValueEnumLookup;
+import com.youyu.common.i18n.I18N;
 
 import static java.lang.annotation.ElementType.*;
 import static java.lang.annotation.RetentionPolicy.RUNTIME;
@@ -113,10 +115,10 @@ public @interface EnumSet {
 			values = enumClass.getEnumConstants();
 			valueFrom = rule.valueFrom();
 			if (valueFrom < -1 || valueFrom > 2) {
-				throw new ValidateException("@EnumSet 注解配置无效，valueFrom 属性值无效！");
+				throw new ValidateException(I18N.msg(BaseI18nKey.VALIDATOR_ENUMSET_VALUE_FROM_INVALID));
 			}
 			if (valueFrom == FROM_VALUE_ENUM && !isValueEnum) {
-				throw new ValidateException("@EnumSet 注解配置无效，指定枚举类必须实现 ValueEnum 接口！");
+				throw new ValidateException(I18N.msg(BaseI18nKey.VALIDATOR_ENUMSET_NOT_VALUE_ENUM));
 			}
 			if (isValueEnum) {
 				@SuppressWarnings("unchecked")
@@ -136,7 +138,7 @@ public @interface EnumSet {
 				} else if (value instanceof String) {
 					valueFrom = FROM_NAME;
 				} else {
-					throw new ValidateException("@EnumSet 不支持校验该参数类型！");
+					throw new ValidateException(I18N.msg(BaseI18nKey.VALIDATOR_ENUMSET_TYPE_UNSUPPORTED));
 				}
 			}
 			boolean valid = switch (valueFrom) {

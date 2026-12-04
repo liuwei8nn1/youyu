@@ -12,11 +12,14 @@ import com.youyu.common.i18n.I18N;
 import com.youyu.common.constant.BaseI18nKey;
 import com.youyu.framework.context.*;
 import com.youyu.common.model.Result;
+import com.youyu.common.exception.AssertException;
 import com.youyu.common.exception.AuthFailException;
 import com.youyu.common.exception.DomainException;
 import com.youyu.common.exception.PermissionException;
+import com.youyu.common.validator.ValidateException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.BindException;
 import org.springframework.validation.ObjectError;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
@@ -25,6 +28,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
@@ -163,16 +167,65 @@ public class GlobalExceptionHandler {
                 I18N.msg(BaseI18nKey.COMMON_INVALID_PARAM));
     }
 
+    /**
+     * 参数类型不匹配（例如 {@code ?productId=abc} 传给 {@code Long}）。
+     * <p>
+     * 不是 {@link IllegalArgumentException}，不单独处理会被兜底成 500。
+     * 只返回固定文案：原始 message 含目标类型等内部信息。
+     */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public Result<Object> handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
+        log.warn("参数类型不匹配: name={}, value={}", ex.getName(), ex.getValue());
+        return Result.error(String.valueOf(HttpStatus.BAD_REQUEST.value()),
+                I18N.msg(BaseI18nKey.COMMON_INVALID_PARAM));
+    }
+
+    /**
+     * 请求体无法解析（JSON 语法错误、字段类型对不上）。
+     * <p>
+     * 同属客户端传参问题，返回 400 而不是 500。
+     */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public Result<Object> handleMessageNotReadable(HttpMessageNotReadableException ex) {
+        log.warn("请求体解析失败: {}", ex.getMessage());
+        return Result.error(String.valueOf(HttpStatus.BAD_REQUEST.value()),
+                I18N.msg(BaseI18nKey.COMMON_INVALID_PARAM));
+    }
+
+    /**
+     * 参数类异常归一化处理。
+     * <p>
+     * 三种来源语义相同 —— 调用方给的参数不合法，统一返回 400 并透传 message：
+     * <ul>
+     *   <li>{@link IllegalArgumentException}：JDK / 业务显式抛出，含 {@code I18N.assert*} 失败</li>
+     *   <li>{@link AssertException}：{@code common.util.Assert} 断言失败</li>
+     *   <li>{@link ValidateException}：{@code Form} 表单自定义校验失败</li>
+     * </ul>
+     * 不处理会落到 {@link #handleGenericException} 兜底成 500，把「参数错了」误报为服务端故障。
+     * <p>
+     * 透传 message 是刻意的：这三类异常的文案都是写给调用方看的（含国际化后的提示），
+     * 外层需要知道具体错在哪；message 为空时退回通用文案。
+     */
+    @ExceptionHandler({IllegalArgumentException.class, AssertException.class, ValidateException.class})
+    public Result<Object> handleParameterException(RuntimeException ex) {
+        log.warn("参数异常[{}]: {}", ex.getClass().getSimpleName(), ex.getMessage());
+        String message = (ex.getMessage() == null || ex.getMessage().isBlank())
+                ? I18N.msg(BaseI18nKey.COMMON_INVALID_PARAM)
+                : ex.getMessage();
+        return Result.error(String.valueOf(HttpStatus.BAD_REQUEST.value()), message);
+    }
+
     @ExceptionHandler(Exception.class)
     public Result<Object> handleGenericException(Exception ex) {
-        log.error("业务异常：", ex);
+        log.error("未预期异常：", ex);
         if (ex instanceof AuthFailException e) {
             return Result.error(e.getCode(), e.getMessage());
         } else if (ex instanceof PermissionException e) {
             return Result.error(e.getCode(), e.getMessage());
         }
-        String message = I18N.msg(BaseI18nKey.COMMON_SERVER_ERROR, ex.getMessage());
-        return Result.error(String.valueOf(HttpStatus.INTERNAL_SERVER_ERROR.value()), message);
+        // 固定文案，不透传 ex.getMessage()：技术异常的 message 常含 SQL / 类名 / 路径等内部细节
+        return Result.error(String.valueOf(HttpStatus.INTERNAL_SERVER_ERROR.value()),
+                I18N.msg(BaseI18nKey.COMMON_SERVER_ERROR));
     }
 
     /**

@@ -1,5 +1,6 @@
 package com.youyu.framework.export.advice;
 
+import com.youyu.common.constant.BaseI18nKey;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
@@ -173,7 +174,7 @@ public class ExportResponseBodyAdvice implements ResponseBodyAdvice<Object> {
         // count 上限检查：超限直接报错
         long total = provider.count();
         if (total > maxRows) {
-            throw new ExportLimitExceededException("数据量过大，当前上限 " + maxRows + " 条，无法导出，请缩小筛选条件");
+            throw new ExportLimitExceededException(I18N.msg(BaseI18nKey.EXPORT_LIMIT_EXCEEDED, maxRows));
         }
 
         String fileName = context.filename() + "." + context.format().extension();
@@ -349,7 +350,7 @@ public class ExportResponseBodyAdvice implements ResponseBodyAdvice<Object> {
             // count 上限检查
             long total = provider.count();
             if (total > maxRows) {
-                throw new IOException("数据量过大，当前上限 " + maxRows + " 条，无法导出");
+                throw new IOException(I18N.msg(BaseI18nKey.EXPORT_LIMIT_EXCEEDED, maxRows));
             }
 
             tmp = Files.createTempFile("youyu-export-", "-" + filename);
@@ -396,7 +397,7 @@ public class ExportResponseBodyAdvice implements ResponseBodyAdvice<Object> {
      */
     private List<String> parseFieldNames(String value) {
         if (value == null || value.isBlank()) {
-            throw new IllegalArgumentException("@Export.value() 不能为空");
+            throw new IllegalArgumentException(I18N.msg(BaseI18nKey.EXPORT_VALUE_REQUIRED));
         }
         return Arrays.stream(value.split(","))
                 .map(String::trim)

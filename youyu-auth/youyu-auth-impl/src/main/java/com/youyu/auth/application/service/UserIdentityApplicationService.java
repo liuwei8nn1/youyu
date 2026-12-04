@@ -2,9 +2,11 @@ package com.youyu.auth.application.service;
 
 import com.youyu.auth.api.dto.CreateUserIdentityRequest;
 import com.youyu.auth.api.dto.CreateUserIdentityResponse;
+import com.youyu.auth.constant.AuthI18nKey;
 import com.youyu.auth.domain.model.UserIdentity;
 import com.youyu.auth.domain.repository.UserIdentityRepository;
 import com.youyu.common.context.UserType;
+import com.youyu.common.i18n.I18N;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -35,7 +37,7 @@ public class UserIdentityApplicationService {
 
         // 1. 检查用户名唯一性
         if (userIdentityRepository.existsByUsername(request.getUsername(), request.getUserType())) {
-            throw new IllegalArgumentException("用户名已存在: " + request.getUsername());
+            throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_USERNAME_EXISTS, request.getUsername()));
         }
 
         // 2. 加密密码
@@ -94,7 +96,7 @@ public class UserIdentityApplicationService {
                 .map(UserIdentity::getId)
                 .orElseGet(() -> {
                     if (userIdentityRepository.existsByUsername(username, UserType.STAFF.getValue())) {
-                        throw new IllegalArgumentException("用户名已存在: " + username);
+                        throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_USERNAME_EXISTS, username));
                     }
                     UserIdentity identity = UserIdentity.create(employeeId, username, passwordHash,
                             UserType.STAFF, merchantId);
@@ -130,7 +132,7 @@ public class UserIdentityApplicationService {
 
         // 2. 验证用户状态
         if (!userIdentity.isActive()) {
-            throw new IllegalArgumentException("用户已被禁用");
+            throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_IDENTITY_DISABLED));
         }
 
         // 3. 禁止复用当前密码 / 最近 N 次历史密码

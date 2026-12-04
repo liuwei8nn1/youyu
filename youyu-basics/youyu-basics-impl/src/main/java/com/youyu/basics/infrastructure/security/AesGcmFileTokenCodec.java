@@ -1,8 +1,10 @@
 package com.youyu.basics.infrastructure.security;
 
+import com.youyu.basics.constant.BasicsI18nKey;
 import com.youyu.basics.domain.file.FileTokenCodec;
 import com.youyu.basics.infrastructure.file.FileStorageProperties;
 import com.youyu.common.exception.DomainException;
+import com.youyu.common.i18n.I18N;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -61,19 +63,19 @@ public class AesGcmFileTokenCodec implements FileTokenCodec {
             System.arraycopy(cipherText, 0, result, IV_LENGTH, cipherText.length);
             return URL_ENCODER.encodeToString(result);
         } catch (Exception e) {
-            throw new DomainException("文件令牌生成失败");
+            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_TOKEN_CREATE_FAILED));
         }
     }
 
     @Override
     public String verify(String token) {
         if (token == null || token.isBlank()) {
-            throw new DomainException("文件令牌缺失");
+            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_TOKEN_MISSING));
         }
         try {
             byte[] data = URL_DECODER.decode(token);
             if (data.length <= IV_LENGTH) {
-                throw new DomainException("文件令牌格式非法");
+                throw new DomainException(I18N.msg(BasicsI18nKey.FILE_TOKEN_FORMAT_INVALID));
             }
             byte[] iv = new byte[IV_LENGTH];
             System.arraycopy(data, 0, iv, 0, IV_LENGTH);
@@ -87,7 +89,7 @@ public class AesGcmFileTokenCodec implements FileTokenCodec {
         } catch (Exception e) {
             // GCM 认证失败、Base64 非法等都归为同一类，不区分原因（避免给攻击者反馈）
             log.warn("文件令牌校验失败: {}", e.getClass().getSimpleName());
-            throw new DomainException("文件令牌无效或已篡改");
+            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_TOKEN_INVALID));
         }
     }
 

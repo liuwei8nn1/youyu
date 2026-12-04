@@ -2,12 +2,14 @@ package com.youyu.user.application.service;
 
 import com.youyu.auth.api.client.AuthRoleFeignClient;
 import com.youyu.common.exception.PermissionException;
+import com.youyu.common.i18n.I18N;
 import com.youyu.common.model.Result;
 import com.youyu.framework.context.UserContextHolder;
 import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.common.context.UserInfo;
 import com.youyu.user.application.dto.CreateMerchantRequest;
 import com.youyu.user.application.dto.UpdateMerchantRequest;
+import com.youyu.user.constant.UserI18nKey;
 import com.youyu.user.domain.model.Merchant;
 import com.youyu.user.domain.repository.MerchantRepository;
 import com.youyu.user.interfaces.converter.MerchantConverter;
@@ -64,7 +66,7 @@ public class MerchantApplicationService {
      */
     @Transactional
     public Map<String, Long> createMerchant(CreateMerchantRequest request) {
-        requirePlatformStaff("开通商户");
+        requirePlatformStaff(UserI18nKey.MERCHANT_ACTION_ONBOARD);
         return merchantOnboardingService.createMerchant(request);
     }
 
@@ -83,7 +85,7 @@ public class MerchantApplicationService {
         if (platform) {
             if (StringUtils.hasText(request.getMerchantCode()) && !request.getMerchantCode().equals(merchant.getMerchantCode())) {
                 if (merchantRepository.existsByCode(request.getMerchantCode())) {
-                    throw new IllegalArgumentException("商户编码已存在: " + request.getMerchantCode());
+                    throw new IllegalArgumentException(I18N.msg(UserI18nKey.MERCHANT_CODE_EXISTS, request.getMerchantCode()));
                 }
                 merchant.setMerchantCode(request.getMerchantCode());
             }
@@ -117,10 +119,10 @@ public class MerchantApplicationService {
      */
     @Transactional
     public void changeStatus(Long merchantId, Integer status) {
-        requirePlatformStaff("变更商户营业状态");
+        requirePlatformStaff(UserI18nKey.MERCHANT_ACTION_CHANGE_STATUS);
 
         Merchant merchant = merchantRepository.findById(merchantId)
-                .orElseThrow(() -> new IllegalArgumentException("商户不存在: " + merchantId));
+                .orElseThrow(() -> new IllegalArgumentException(I18N.msg(UserI18nKey.MERCHANT_NOT_FOUND, merchantId)));
 
         merchant.setStatus(status);
         merchantRepository.update(merchant);
@@ -139,14 +141,14 @@ public class MerchantApplicationService {
      */
     @Transactional
     public boolean deleteMerchant(Long merchantId) {
-        requirePlatformStaff("删除商户");
+        requirePlatformStaff(UserI18nKey.MERCHANT_ACTION_DELETE);
         if (merchantId == null || merchantId <= 0) {
-            throw new IllegalArgumentException("平台自身不是可删除的商户: " + merchantId);
+            throw new IllegalArgumentException(I18N.msg(UserI18nKey.MERCHANT_PLATFORM_NOT_DELETABLE, merchantId));
         }
 
         boolean removed = merchantRepository.removeById(merchantId);
         if (!removed) {
-            throw new IllegalArgumentException("商户不存在: " + merchantId);
+            throw new IllegalArgumentException(I18N.msg(UserI18nKey.MERCHANT_NOT_FOUND, merchantId));
         }
         scheduleMerchantConfigCleanup(merchantId);
         log.info("商户已删除，merchantId: {}", merchantId);
@@ -193,7 +195,7 @@ public class MerchantApplicationService {
     public Page<MerchantVO> listMerchants(Page<?> page, String keyword, Integer status) {
         UserInfo userInfo = UserContextHolder.getUserInfo();
         if (userInfo.isCustomer()) {
-            throw new PermissionException("无权查询商户列表");
+            throw new PermissionException(I18N.msg(UserI18nKey.MERCHANT_LIST_FORBIDDEN));
         }
 
         if (userInfo.isMerchantStaff()) {
@@ -222,7 +224,7 @@ public class MerchantApplicationService {
     public MerchantVO getMyMerchant() {
         UserInfo userInfo = UserContextHolder.getUserInfo();
         if (userInfo.isCustomer()) {
-            throw new PermissionException("顾客不属于任何商户");
+            throw new PermissionException(I18N.msg(UserI18nKey.MERCHANT_CUSTOMER_NO_MERCHANT));
         }
         return MerchantConverter.INSTANCE.toVO(loadForRead(userInfo.getMerchantId()));
     }
@@ -245,9 +247,10 @@ public class MerchantApplicationService {
     /**
      * 平台专属操作的前置校验
      */
-    private void requirePlatformStaff(String action) {
+    private void requirePlatformStaff(String actionKey) {
         if (!UserContextHolder.getUserInfo().isPlatformStaff()) {
-            throw new PermissionException("仅平台员工可" + action);
+            throw new PermissionException(
+                    I18N.msg(UserI18nKey.MERCHANT_PLATFORM_STAFF_ONLY_ACTION, I18N.msg(actionKey)));
         }
     }
 
@@ -256,19 +259,19 @@ public class MerchantApplicationService {
      */
     private Merchant loadForRead(Long merchantId) {
         if (merchantId == null) {
-            throw new IllegalArgumentException("商户ID不能为空");
+            throw new IllegalArgumentException(I18N.msg(UserI18nKey.MERCHANT_ID_REQUIRED));
         }
         Merchant merchant = merchantRepository.findById(merchantId)
-                .orElseThrow(() -> new IllegalArgumentException("商户不存在: " + merchantId));
+                .orElseThrow(() -> new IllegalArgumentException(I18N.msg(UserI18nKey.MERCHANT_NOT_FOUND, merchantId)));
 
         UserInfo userInfo = UserContextHolder.getUserInfo();
         if (userInfo.isCustomer()) {
-            throw new PermissionException("无权访问该商户");
+            throw new PermissionException(I18N.msg(UserI18nKey.MERCHANT_ACCESS_FORBIDDEN));
         }
         if (userInfo.isMerchantStaff() && !merchantId.equals(userInfo.getMerchantId())) {
             log.warn("商户员工越权访问被拒绝，operatorMerchantId: {}, targetMerchantId: {}",
                     userInfo.getMerchantId(), merchantId);
-            throw new PermissionException("无权访问其他商户的数据");
+            throw new PermissionException(I18N.msg(UserI18nKey.MERCHANT_OTHER_DATA_FORBIDDEN));
         }
         return merchant;
     }
@@ -278,7 +281,7 @@ public class MerchantApplicationService {
      */
     private Merchant loadForWrite(Long merchantId) {
         if (!UserContextHolder.isLogin()) {
-            throw new PermissionException("请先登录");
+            throw new PermissionException(I18N.msg(UserI18nKey.MERCHANT_LOGIN_REQUIRED));
         }
         return loadForRead(merchantId);
     }

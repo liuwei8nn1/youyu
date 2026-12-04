@@ -2,13 +2,16 @@ package com.youyu.basics.application.message.service;
 
 import com.youyu.basics.application.message.dto.MessageReadAllRequest;
 import com.youyu.basics.application.message.dto.MyMessagePageRequest;
+import com.youyu.basics.constant.BasicsI18nKey;
 import com.youyu.basics.domain.message.model.Message;
 import com.youyu.basics.domain.message.model.MessageUnreadCount;
 import com.youyu.basics.domain.message.query.MessageVisibleQuery;
 import com.youyu.basics.domain.message.repository.MessageRepository;
 import com.youyu.basics.domain.message.repository.MessageUserStateRepository;
+import com.youyu.common.constant.BaseI18nKey;
 import com.youyu.common.context.UserInfo;
 import com.youyu.common.exception.DomainException;
+import com.youyu.common.i18n.I18N;
 import com.youyu.framework.context.UserContextHolder;
 import com.youyu.framework.datasource.mybatis.Page;
 import jakarta.annotation.Resource;
@@ -62,12 +65,12 @@ public class MyMessageApplicationService {
     /** 消息详情（含正文；校验可见性并自动置读） */
     public Message detail(Long id) {
         if (id == null) {
-            throw new DomainException("消息ID不能为空");
+            throw new DomainException(I18N.msg(BasicsI18nKey.MESSAGE_ID_REQUIRED));
         }
         UserInfo userInfo = currentUser();
         Message message = messageRepository.findVisibleById(id, query(userInfo, null, null));
         if (message == null) {
-            throw new DomainException("消息不存在或无权查看");
+            throw new DomainException(I18N.msg(BasicsI18nKey.MESSAGE_NOT_FOUND_OR_FORBIDDEN));
         }
         userStateRepository.markRead(message.getId(), userInfo.getSid(), userInfo.getUserType());
         message.setRead(true);
@@ -100,7 +103,7 @@ public class MyMessageApplicationService {
     private UserInfo currentUser() {
         UserInfo userInfo = UserContextHolder.getUserInfo();
         if (userInfo == null || userInfo.isEmpty()) {
-            throw new DomainException("未登录");
+            throw new DomainException(I18N.msg(BaseI18nKey.NOT_LOGGED_IN));
         }
         return userInfo;
     }

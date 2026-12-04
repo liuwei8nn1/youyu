@@ -1,5 +1,8 @@
 package com.youyu.order.domain.model;
 
+import com.youyu.common.exception.DomainException;
+import com.youyu.common.i18n.I18N;
+import com.youyu.order.constant.OrderI18nKey;
 import com.youyu.order.domain.command.SeckillOrderCreateCmd;
 import lombok.Getter;
 
@@ -221,22 +224,22 @@ public class Order implements Serializable {
      */
     public void validate() {
         if (userId == null || userId <= 0) {
-            throw new IllegalArgumentException("用户ID无效");
+            throw new IllegalArgumentException(I18N.msg(OrderI18nKey.ORDER_USER_ID_INVALID));
         }
         if (productId == null || productId <= 0) {
-            throw new IllegalArgumentException("商品ID无效");
+            throw new IllegalArgumentException(I18N.msg(OrderI18nKey.ORDER_PRODUCT_ID_INVALID));
         }
         if (quantity == null || quantity <= 0) {
-            throw new IllegalArgumentException("购买数量必须大于0");
+            throw new IllegalArgumentException(I18N.msg(OrderI18nKey.ORDER_QUANTITY_POSITIVE));
         }
         if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
-            throw new IllegalArgumentException("订单金额必须大于0");
+            throw new IllegalArgumentException(I18N.msg(OrderI18nKey.ORDER_AMOUNT_POSITIVE));
         }
         if (orderType == null || (!ORDER_TYPE_NORMAL.equals(orderType) && !ORDER_TYPE_SECKILL.equals(orderType))) {
-            throw new IllegalArgumentException("订单类型无效");
+            throw new IllegalArgumentException(I18N.msg(OrderI18nKey.ORDER_TYPE_INVALID));
         }
         if (ORDER_TYPE_SECKILL.equals(orderType) && activityId == null) {
-            throw new IllegalArgumentException("秒杀订单必须关联活动ID");
+            throw new IllegalArgumentException(I18N.msg(OrderI18nKey.ORDER_SECKILL_ACTIVITY_REQUIRED));
         }
     }
 
@@ -272,7 +275,7 @@ public class Order implements Serializable {
      */
     public void cancel() {
         if (status != STATUS_PENDING) {
-            throw new IllegalStateException("只有待支付订单才能取消");
+            throw new DomainException(I18N.msg(OrderI18nKey.ORDER_CANCEL_PENDING_ONLY));
         }
         this.status = STATUS_CANCELLED;
         this.updateTime = LocalDateTime.now();
@@ -283,7 +286,7 @@ public class Order implements Serializable {
      */
     public void markAsPaid() {
         if (status != STATUS_PENDING) {
-            throw new IllegalStateException("只有待支付订单才能支付");
+            throw new DomainException(I18N.msg(OrderI18nKey.ORDER_PAY_PENDING_ONLY));
         }
         this.status = STATUS_PAID;
         this.updateTime = LocalDateTime.now();
@@ -294,7 +297,7 @@ public class Order implements Serializable {
      */
     public void markAsTimeout() {
         if (status != STATUS_PENDING) {
-            throw new IllegalStateException("只有待支付订单才能标记为超时");
+            throw new DomainException(I18N.msg(OrderI18nKey.ORDER_TIMEOUT_PENDING_ONLY));
         }
         this.status = STATUS_CANCELLED;
         this.updateTime = LocalDateTime.now();

@@ -5,6 +5,9 @@ import java.util.Arrays;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import com.youyu.common.constant.BaseI18nKey;
+import com.youyu.common.i18n.I18N;
+
 import static java.lang.annotation.ElementType.*;
 import static java.lang.annotation.RetentionPolicy.RUNTIME;
 
@@ -60,7 +63,7 @@ public @interface IntSet {
 			int[] values = rule.value();
 			range = Arrays.stream(values).boxed().collect(Collectors.toSet());
 			if (values.length != range.size()) {
-				throw new ValidateException("@IntSet 注解定义有误，不能出现重复的枚举值！");
+				throw new ValidateException(I18N.msg(BaseI18nKey.VALIDATOR_INTSET_DUPLICATE));
 			}
 		}
 
