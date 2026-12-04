@@ -290,7 +290,7 @@ public class OrderService {
             // 执行业务逻辑
             return orderRepository.save(request);
         } catch (BlockException e) {
-            return Result.fail("操作太频繁,请稍后重试");
+            return Result.error(Result.TOO_MANY_REQUESTS, "操作太频繁,请稍后重试");
         } finally {
             if (entry != null) {
                 entry.exit();

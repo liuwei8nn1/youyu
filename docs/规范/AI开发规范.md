@@ -91,7 +91,7 @@ return Result.success(service.doIt());
 | 异常 | 前端拿到 | 日志 |
 |------|---------|------|
 | `IllegalArgumentException` / `AssertException` / `ValidateException`（参数不合法） | 原始 message | `warn` |
-| `DomainException` / `ApplicationException`（业务规则不允许） | 原始 message | `warn` |
+| `DomainException`（业务规则不允许） | 原始 message | `warn` |
 | 技术异常（NPE / SQL / IO / 第三方 SDK） | 固定文案「服务器内部错误」 | `error` + 完整堆栈 |
 
 判据一句话：**message 是写给用户看的就透传；写给排查的人看的（表名 / SQL / 类名 / 路径）一律换成固定文案。**
