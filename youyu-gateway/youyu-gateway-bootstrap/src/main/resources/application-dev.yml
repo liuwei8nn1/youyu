@@ -14,10 +14,11 @@ server:
   port: 9006
 spring:
   # ========================================
-  # 清空 Nacos 配置导入（必须在最前面，避免触发连接）
+  # 本地导入（不连 Nacos）：Knife4j 聚合配置从 classpath 加载
   # ========================================
   config:
-    import: ""
+    import:
+      - "optional:classpath:gateway-knife4j.yaml"
 
   # ========================================
   # 禁用 Nacos（覆盖 application.yml 中的默认启用）
@@ -81,6 +82,59 @@ spring:
                 - NotInternal=
               filters:
                 - SetStatus=204
+
+            # ---- API 文档聚合（仅 dev；不挂 PermissionFilter，验签见 api-sign.skip-paths）----
+            # 文案请求不带 token / YY-* 签名头，故单独走窄路由并跳过验签。
+            # 顺序必须在各服务宽路由之前。
+            - id: auth-api-docs
+              uri: http://localhost:9001
+              predicates:
+                - Path=/api/auth/v3/api-docs
+                - NotInternal=
+              filters:
+                - StripPrefix=2
+            - id: user-api-docs
+              uri: http://localhost:9005
+              predicates:
+                - Path=/api/user/v3/api-docs
+                - NotInternal=
+              filters:
+                - StripPrefix=2
+            - id: product-api-docs
+              uri: http://localhost:9003
+              predicates:
+                - Path=/api/product/v3/api-docs
+                - NotInternal=
+              filters:
+                - StripPrefix=2
+            - id: order-api-docs
+              uri: http://localhost:9002
+              predicates:
+                - Path=/api/orders/v3/api-docs
+                - NotInternal=
+              filters:
+                - StripPrefix=2
+            - id: seckill-api-docs
+              uri: http://localhost:9004
+              predicates:
+                - Path=/api/seckill/v3/api-docs
+                - NotInternal=
+              filters:
+                - StripPrefix=2
+            - id: basics-api-docs
+              uri: http://localhost:9000
+              predicates:
+                - Path=/api/basics/v3/api-docs
+                - NotInternal=
+              filters:
+                - StripPrefix=2
+            - id: ai-api-docs
+              uri: http://localhost:9010
+              predicates:
+                - Path=/api/ai/v3/api-docs
+                - NotInternal=
+              filters:
+                - StripPrefix=2
 
             # ---- auth-service (9001) ----
             # 公开：登录 / 刷新 Token / 注册
@@ -268,9 +322,26 @@ youyu:
     skip-paths:
       - /api/basics/file/download
       - /f/**
+      # Knife4j 聚合文档（dev）：文档页面与各服务 api-docs 都不带签名头
+      - /doc.html
+      - /webjars/**
+      - /api/auth/v3/api-docs
+      - /api/user/v3/api-docs
+      - /api/product/v3/api-docs
+      - /api/orders/v3/api-docs
+      - /api/seckill/v3/api-docs
+      - /api/basics/v3/api-docs
+      - /api/ai/v3/api-docs
   gateway:
     # 每个响应注入 X-Server-Time（epoch 毫秒），供前端校正本机时钟偏差；开销不到 1μs/请求
     server-time-header-enabled: true
+
+# API 文档聚合（仅 dev 开启；uat/prod 关闭，测试环境在 Nacos 覆盖）
+# 配置主体来自 gateway-knife4j.yaml，这里只打开开关
+knife4j:
+  enable: true
+  gateway:
+    enabled: true
 
 # 日志配置（开发环境详细日志）
 logging:

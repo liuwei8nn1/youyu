@@ -13,9 +13,15 @@ mvn clean install -pl youyu-auth -am -DskipTests
 
 # 启动单个服务的 bootstrap 模块
 mvn spring-boot:run -pl youyu-auth/youyu-auth-bootstrap
+
+# 一键起本地依赖（MySQL / Redis / RocketMQ / Nacos）
+docker compose up -d
 ```
 
 ## 启动依赖顺序
+
+依赖可直接用根目录 `docker-compose.yml` 一键起；MySQL 首次启动会自动按顺序执行各服务 `init-*.sql`。
+手动启动时按以下顺序：
 
 1. Nacos（配置中心 + 注册中心）
 2. Redis
@@ -29,7 +35,7 @@ mvn spring-boot:run -pl youyu-auth/youyu-auth-bootstrap
 
 每个模块独立管理 SQL 脚本，位于 `模块/sql/init-*.sql`。完整顺序、种子账号与清库步骤见 [部署与初始化](../部署文档/部署与初始化.md)。
 
-执行顺序：auth → user → product → order → seckill → basics（`init-file.sql` → `init-oper-log.sql`）；`youyu-ai/sql/init-ai.sql` 可选。
+执行顺序：auth → user → product → order → seckill → basics（`init-file.sql` → `init-oper-log.sql` → `init-message.sql`）；`youyu-ai/sql/init-ai.sql` 可选。
 
 **账号与组织**：8 个种子账号密码均为 `Admin123`（`platform_admin` / `platform_operator` / `platform_dev` / `merchant_owner` / `merchant_admin` / `merchant_staff` / `youpin_owner` / `customer01`）。员工、岗位、部门都在 `youyu-user/sql/init-user.sql`。
 
@@ -70,6 +76,15 @@ GET /api/auth/merchant-menu/configurable
 - 日志输出到 `logs/` 目录
 - 本地开发可在 `application-dev.yml` 中禁用 RocketMQ consumer 加速启动
 
+## API 文档（Knife4j）
+
+- dev：网关聚合入口 `http://localhost:9006/doc.html`（需各业务服务已启动）；
+  也可以直连各服务的 `/doc.html`
+- 开关分层：dev 在 `application-dev.yml` 打开；测试环境在 Nacos 改
+  `knife4j.gateway.enabled`；prod 保持关闭（各服务 `springdoc.api-docs.enabled=false`）
+- 聚合配置在 `nacos-config/gateway-knife4j.yaml`（Nacos 用）与网关 bootstrap 的
+  `gateway-knife4j.yaml`（dev classpath 导入），两份需同步
+
 ## 必须注入的环境变量
 
 `application-dev.yml` 里多的是本机硬编码值；**prod 一律靠环境变量**，yml 里的缺省值只是占位
@@ -89,7 +104,7 @@ GET /api/auth/merchant-menu/configurable
 | 配置加密 | `CONFIG_ENCRYPT_KEY` | 代码里 `System.getenv` 读，**不在任何 yml**；不注入会落到兜底密钥 |
 | AI | `DASHSCOPE_API_KEY` / `ZHIPU_API_KEY` / `SILICONFLOW_API_KEY` / `OPENAI_API_KEY` / `MOONSHOT_API_KEY` / `DEEPSEEK_API_KEY` | 按启用的模型填 |
 
-换机器 / 换 AI 工具时照这张表配一遍即可。为什么不提交 `.env`、样板怎么放，见 `.ai/README.md`。
+换机器 / 换 AI 工具时照这张表配一遍即可。为什么不提交 `.env`、样板怎么放，见根目录 `AGENTS.md` 的「可携带资产」。
 
 ## 配置加密（上线必做）
 

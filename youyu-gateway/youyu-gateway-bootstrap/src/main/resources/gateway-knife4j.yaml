@@ -1,0 +1,43 @@
+# ========================================
+# Knife4j 网关聚合配置（dev classpath 副本）
+# ========================================
+# application-dev.yml 通过 spring.config.import: optional:classpath:gateway-knife4j.yaml 导入。
+# 内容与 nacos-config/gateway-knife4j.yaml 保持一致，改一处必须同步另一处。
+#
+# dev 实际开关在 application-dev.yml 中覆盖：
+#   knife4j.enable=true
+#   knife4j.gateway.enabled=true
+knife4j:
+  enable: false
+  gateway:
+    enabled: false
+    strategy: manual
+    routes:
+      - name: youyu-auth
+        service-name: auth-service
+        url: /api/auth/v3/api-docs
+        order: 1
+      - name: youyu-user
+        service-name: user-service
+        url: /api/user/v3/api-docs
+        order: 2
+      - name: youyu-product
+        service-name: product-service
+        url: /api/product/v3/api-docs
+        order: 3
+      - name: youyu-order
+        service-name: order-service
+        url: /api/orders/v3/api-docs
+        order: 4
+      - name: youyu-seckill
+        service-name: youyu-seckill
+        url: /api/seckill/v3/api-docs
+        order: 5
+      - name: youyu-basics
+        service-name: basics-service
+        url: /api/basics/v3/api-docs
+        order: 6
+      - name: youyu-ai
+        service-name: ai-service
+        url: /api/ai/v3/api-docs
+        order: 7

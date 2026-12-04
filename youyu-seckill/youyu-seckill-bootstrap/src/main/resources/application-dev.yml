@@ -123,3 +123,9 @@ youyu:
       enabled: true
     idempotent:
       enabled: true
+
+# Knife4j（dev 打开；uat/prod 在 application-prod.yml 关闭）
+knife4j:
+  enable: true
+  setting:
+    language: zh_cn

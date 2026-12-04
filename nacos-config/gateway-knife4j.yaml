@@ -1,20 +1,50 @@
-# Knife4j Gateway 聚合配置
+# ========================================
+# Knife4j 网关聚合配置（Nacos 备份 / 参考）
+# ========================================
+# 键名以 knife4j-gateway-spring-boot-starter 4.4.0 为准：
+#   knife4j.gateway.enabled / strategy / routes
+# 不是 resources（旧写法，4.x 不识别）。
+#
+# 生效方式：
+#   dev  ：youyu-gateway-bootstrap 的 application-dev.yml 通过 spring.config.import
+#          导入 classpath 副本，并把 knife4j.gateway.enabled 覆盖为 true
+#   测试 ：把本段合并进 Nacos 的 gateway-service.yaml，gateway.enabled 改为 true；
+#          服务都注册在 Nacos 时建议 strategy=discover，无需逐条写 routes
+#   prod ：保持 enabled=false，且各服务 springdoc.api-docs.enabled=false
+#
+# 同步提醒：本文件与
+# youyu-gateway/youyu-gateway-bootstrap/src/main/resources/gateway-knife4j.yaml 保持一致。
 knife4j:
-  enable: true
+  enable: false
   gateway:
-    resources:
+    enabled: false
+    strategy: manual
+    routes:
       - name: youyu-auth
-        url: /youyu-auth/v3/api-docs
-        version: "3.0"
+        service-name: auth-service
+        url: /api/auth/v3/api-docs
+        order: 1
       - name: youyu-user
-        url: /youyu-user/v3/api-docs
-        version: "3.0"
+        service-name: user-service
+        url: /api/user/v3/api-docs
+        order: 2
       - name: youyu-product
-        url: /youyu-product/v3/api-docs
-        version: "3.0"
+        service-name: product-service
+        url: /api/product/v3/api-docs
+        order: 3
       - name: youyu-order
-        url: /youyu-order/v3/api-docs
-        version: "3.0"
+        service-name: order-service
+        url: /api/orders/v3/api-docs
+        order: 4
       - name: youyu-seckill
-        url: /youyu-seckill/v3/api-docs
-        version: "3.0"
+        service-name: youyu-seckill
+        url: /api/seckill/v3/api-docs
+        order: 5
+      - name: youyu-basics
+        service-name: basics-service
+        url: /api/basics/v3/api-docs
+        order: 6
+      - name: youyu-ai
+        service-name: ai-service
+        url: /api/ai/v3/api-docs
+        order: 7

@@ -1,0 +1,110 @@
+# ==============================================================================
+#  YouYu 本地依赖编排
+# ==============================================================================
+#  只起中间件，业务服务仍从 IDE 启动：
+#    dev profile 不连 Nacos，数据库 / Redis 直连 localhost，MQ 默认走 Redis Stream。
+#
+#  用法：
+#    docker compose up -d                  # 起全部中间件
+#    docker compose up -d mysql redis      # 只起需要的
+#    docker compose logs -f nacos          # 跟踪日志
+#    docker compose down -v                # 停止并清空数据卷（会重置库）
+#
+#  说明：
+#  - MySQL 首次启动按 01~09 顺序执行各服务 init SQL，库名 youyu_db
+#  - RocketMQ 在 dev 默认不启用（youyu.mq.backend=redis_stream），
+#    仅在需要真实 Broker 或 prod 联调时使用
+#  - 端口冲突时改冒号左侧宿主机端口，并同步改 application-dev.yml
+# ==============================================================================
+
+name: youyu
+
+services:
+  mysql:
+    image: mysql:8.0.39
+    container_name: youyu-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-Xyz123456}
+      MYSQL_DATABASE: youyu_db
+      TZ: Asia/Shanghai
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --default-time-zone=+08:00
+    ports:
+      - "3306:3306"
+    volumes:
+      - youyu-mysql-data:/var/lib/mysql
+      - ./youyu-auth/sql/init-auth.sql:/docker-entrypoint-initdb.d/01-auth.sql:ro
+      - ./youyu-user/sql/init-user.sql:/docker-entrypoint-initdb.d/02-user.sql:ro
+      - ./youyu-product/sql/init-product.sql:/docker-entrypoint-initdb.d/03-product.sql:ro
+      - ./youyu-order/sql/init-order.sql:/docker-entrypoint-initdb.d/04-order.sql:ro
+      - ./youyu-seckill/sql/init-seckill.sql:/docker-entrypoint-initdb.d/05-seckill.sql:ro
+      - ./youyu-basics/sql/init-file.sql:/docker-entrypoint-initdb.d/06-file.sql:ro
+      - ./youyu-basics/sql/init-oper-log.sql:/docker-entrypoint-initdb.d/07-oper-log.sql:ro
+      - ./youyu-basics/sql/init-message.sql:/docker-entrypoint-initdb.d/08-message.sql:ro
+      - ./youyu-ai/sql/init-ai.sql:/docker-entrypoint-initdb.d/09-ai.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p$${MYSQL_ROOT_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  redis:
+    image: redis:7.4-alpine
+    container_name: youyu-redis
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - youyu-redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  rocketmq-namesrv:
+    image: apache/rocketmq:5.3.1
+    container_name: youyu-rocketmq-namesrv
+    command: sh mqnamesrv
+    environment:
+      JAVA_OPT_EXT: "-Xms256m -Xmx256m"
+    ports:
+      - "9876:9876"
+
+  rocketmq-broker:
+    image: apache/rocketmq:5.3.1
+    container_name: youyu-rocketmq-broker
+    depends_on:
+      - rocketmq-namesrv
+    command: sh mqbroker -n rocketmq-namesrv:9876 -c /home/rocketmq/conf/broker.conf
+    environment:
+      JAVA_OPT_EXT: "-Xms512m -Xmx512m"
+    ports:
+      - "10909:10909"
+      - "10911:10911"
+      - "10912:10912"
+    volumes:
+      - ./docker/rocketmq/broker.conf:/home/rocketmq/conf/broker.conf:ro
+
+  nacos:
+    image: nacos/nacos-server:v2.4.3
+    container_name: youyu-nacos
+    environment:
+      MODE: standalone
+      NACOS_AUTH_ENABLE: "false"
+      JVM_XMS: 256m
+      JVM_XMX: 512m
+      TZ: Asia/Shanghai
+    ports:
+      - "8848:8848"
+      - "9848:9848"
+    volumes:
+      - youyu-nacos-data:/home/nacos/data
+
+volumes:
+  youyu-mysql-data:
+  youyu-redis-data:
+  youyu-nacos-data:

@@ -40,6 +40,15 @@ spring:
           # 5. 管理接口（/admin/**）在 auth-service 内，不存在 admin-service。
           # ======================================================================
           routes:
+            # 静态资源：浏览器默认请求，直接 204，不打到后端（与 dev 路由保持一致）
+            - id: favicon
+              uri: no://op
+              predicates:
+                - Path=/favicon.ico,/favicon.svg,/apple-touch-icon.png
+                - NotInternal=
+              filters:
+                - SetStatus=204
+
             # ---- auth-service (9001) ----
             # 公开：登录 / 刷新 Token / 注册
             - id: auth-public

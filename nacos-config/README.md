@@ -16,9 +16,8 @@ nacos-config/
 ├── common-sentinel.yaml      # 公共：Sentinel 传输层 / 控制台地址
 ├── common-xxl-job.yaml       # 公共：xxl-job 调度（按需导入即启用）
 ├── common-jwt.yaml           # 公共：JWT 密钥与 Token 有效期（auth 签发 + gateway 校验）
-├── common-i18n.yaml          # 公共：国际化 / Locale（暂未接入，见下表）
 ├── gateway-sentinel.yaml     # 网关专属：Sentinel 网关数据源
-├── gateway-knife4j.yaml      # 网关专属：Knife4j 文档聚合（暂未接入）
+├── gateway-knife4j.yaml      # 网关专属：Knife4j 文档聚合（默认关闭，测试环境按需开启）
 ├── ai-service.yaml           # ai 服务专属
 ├── gateway-service.yaml      # gateway 服务专属：生产路由表
 ├── order-service.yaml        # order 服务专属（占位）
@@ -53,10 +52,14 @@ nacos-config/
 |---------|----------|------|
 | `common-db.yaml` / `common-redis.yaml` / `common-rocketmq.yaml` / `common-sentinel.yaml` / `common-xxl-job.yaml` / `common-jwt.yaml` | ✅ | 有备份 |
 | `gateway-sentinel.yaml` / `gateway-service.yaml` / `ai-service.yaml` / `order-service.yaml` / `product-service.yaml` / `youyu-seckill.yaml` | ✅ | 有备份（后三个当前只有占位注释，以 Nacos 为准） |
-| `auth-service.yaml` / `user-service.yaml` / `basics-service.yaml` | ❌ | 服务确实导入，但仓库里没有备份，需要从 Nacos 导出后补进来 |
-| `common-i18n.yaml` / `gateway-knife4j.yaml` | ⚠️ | 文件在，但**没有被任何服务 import**；接上之前改它们不会生效 |
+| `auth-service.yaml` / `user-service.yaml` / `basics-service.yaml` | ⏳ | 服务确实导入，但仓库里没有备份；Nacos 可用时运行 `node nacos-config/export-configs.mjs` 导出 |
 
-把备份补齐后，这张表应当没有 ❌；`⚠️` 两项要么接进 import，要么删掉，不要长期悬空。
+> 已删除未接入的 `common-i18n.yaml`：它只有 `spring.web.locale: en`，且从未被任何服务 import，
+> starter 已兜底 i18n 默认；需要默认语言时在具体服务配置里显式设置。
+>
+> `gateway-knife4j.yaml` 已按 knife4j 4.4.0 的正确键（`knife4j.gateway.routes`）重写，
+> 默认 `enabled=false`：dev 由网关 `application-dev.yml` 从 classpath 导入并打开，
+> 测试环境把对应开关改为 true 即可，prod 保持关闭。
 
 ## Nacos 连接信息
 
@@ -107,3 +110,13 @@ spring:
    `youyu-gateway-bootstrap/src/main/resources/application-dev.yml` 是 dev 路由表，
    增删路由时两份都要改，且 `lb://` 目标必须是 Nacos 实际注册名。
 4. **扩展名**：Data ID 一律 `.yaml`，不要新增 `.yml` 备份，否则又会出现「文件名与 Data ID 对不上」。
+
+## 导出与校验
+
+```bash
+node nacos-config/export-configs.mjs        # 从 Nacos 导出全部 Data ID（默认 127.0.0.1:8848 / youyu-cloud_prod）
+node nacos-config/check-gateway-routes.mjs  # 校验 dev / prod 两份路由的 id 与 Path 是否同步
+```
+
+`export-configs.mjs` 可用 `NACOS_SERVER_ADDR` / `NACOS_NAMESPACE` / `NACOS_GROUP` 覆盖默认值；
+导出后检查敏感值是否已使用 `${ENV}` 占位再提交。
