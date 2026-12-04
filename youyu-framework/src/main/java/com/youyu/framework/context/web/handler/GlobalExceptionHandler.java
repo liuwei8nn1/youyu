@@ -147,12 +147,12 @@ public class GlobalExceptionHandler {
             sb.append(I18N.msg(text));
         }
         if (sb.isEmpty()) {
-            return Result.error(String.valueOf(HttpStatus.BAD_REQUEST.value()),
+            return Result.error(Result.BAD_REQUEST,
                     I18N.msg(BaseI18nKey.COMMON_INVALID_PARAM));
         }
         String message = sb.toString();
         log.warn("参数校验失败: {}", message);
-        return Result.error(String.valueOf(HttpStatus.BAD_REQUEST.value()), message);
+        return Result.error(Result.BAD_REQUEST, message);
     }
 
     /**
@@ -163,7 +163,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MissingServletRequestParameterException.class)
     public Result<Object> handleMissingParameter(MissingServletRequestParameterException ex) {
         log.warn("缺少必需参数: name={}, type={}", ex.getParameterName(), ex.getParameterType());
-        return Result.error(String.valueOf(HttpStatus.BAD_REQUEST.value()),
+        return Result.error(Result.BAD_REQUEST,
                 I18N.msg(BaseI18nKey.COMMON_INVALID_PARAM));
     }
 
@@ -176,7 +176,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public Result<Object> handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
         log.warn("参数类型不匹配: name={}, value={}", ex.getName(), ex.getValue());
-        return Result.error(String.valueOf(HttpStatus.BAD_REQUEST.value()),
+        return Result.error(Result.BAD_REQUEST,
                 I18N.msg(BaseI18nKey.COMMON_INVALID_PARAM));
     }
 
@@ -188,7 +188,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public Result<Object> handleMessageNotReadable(HttpMessageNotReadableException ex) {
         log.warn("请求体解析失败: {}", ex.getMessage());
-        return Result.error(String.valueOf(HttpStatus.BAD_REQUEST.value()),
+        return Result.error(Result.BAD_REQUEST,
                 I18N.msg(BaseI18nKey.COMMON_INVALID_PARAM));
     }
 
@@ -212,7 +212,7 @@ public class GlobalExceptionHandler {
         String message = (ex.getMessage() == null || ex.getMessage().isBlank())
                 ? I18N.msg(BaseI18nKey.COMMON_INVALID_PARAM)
                 : ex.getMessage();
-        return Result.error(String.valueOf(HttpStatus.BAD_REQUEST.value()), message);
+        return Result.error(Result.BAD_REQUEST, message);
     }
 
     @ExceptionHandler(Exception.class)

@@ -1,12 +1,14 @@
 package com.youyu.product.interfaces.controller;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 import com.youyu.auth.api.model.Permission;
 import com.youyu.common.context.UserType;
 import com.youyu.common.model.Result;
 import com.youyu.product.api.dto.ProductDetailDTO;
 import com.youyu.product.application.service.ProductApplicationService;
+import com.youyu.product.domain.model.*;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
 import jakarta.annotation.Resource;
@@ -95,24 +97,24 @@ public class ProductController {
 
     @Permission(Permission.LOGIN)
     @GetMapping("/categoryTree")
-    public Result<?> getCategoryTree() {
-        var tree = productApplicationService.getCategoryTree();
+    public Result<List<Category>> getCategoryTree() {
+        List<Category> tree = productApplicationService.getCategoryTree();
         return Result.success(tree);
     }
 
     @Permission(Permission.LOGIN)
     @GetMapping("/priceHistory")
-    public Result<?> getPriceHistory(@RequestParam Long productId,
-                                     @RequestParam(value = "limit", defaultValue = "10") Integer limit) {
-        var history = productApplicationService.getPriceHistory(productId, limit);
+    public Result<List<PriceHistory>> getPriceHistory(@RequestParam Long productId,
+                                                      @RequestParam(value = "limit", defaultValue = "10") Integer limit) {
+        List<PriceHistory> history = productApplicationService.getPriceHistory(productId, limit);
         return Result.success(history);
     }
 
     @Permission(Permission.LOGIN)
     @GetMapping("/stockFlow")
-    public Result<?> getStockFlow(@RequestParam Long productId,
+    public Result<List<StockFlow>> getStockFlow(@RequestParam Long productId,
                                   @RequestParam(value = "limit", defaultValue = "10") Integer limit) {
-        var flows = productApplicationService.getStockFlow(productId, limit);
+        List<StockFlow> flows = productApplicationService.getStockFlow(productId, limit);
         return Result.success(flows);
     }
 

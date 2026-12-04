@@ -16,6 +16,9 @@ import jakarta.annotation.Resource;
  * 类级路径保留单段 {@code /stock}，用于区分「库存」与「商品」两个业务域；
  * 方法级映射不再出现 {@code /} 与路径变量。
  * <p>
+ * 库存<b>查询</b>不在此处：与 {@code ProductController.getProductStock}（{@code /stock}，公开）重复，
+ * 已删除，统一走 ProductController。
+ * <p>
  * 路径约定见 {@code docs/规范/开发规范.md}「接口路径规范」。
  */
 @Slf4j
@@ -25,16 +28,11 @@ public class StockController {
 
     @Resource
     private ProductApplicationService productApplicationService;
+
     @Permission(Permission.STAFF)
     @PostMapping("/init")
     public Result<Void> initStock(@RequestParam Long productId, @RequestParam Long stock) {
         productApplicationService.initProductStock(productId, stock);
         return Result.success();
-    }
-
-    @Permission(Permission.LOGIN)
-    @GetMapping("/detail")
-    public Result<Long> getStock(@RequestParam Long productId) {
-        return Result.success(productApplicationService.getProductStock(productId));
     }
 }

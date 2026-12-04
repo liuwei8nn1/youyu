@@ -34,6 +34,10 @@ public class Result<T> implements Serializable {
     public static final String ERROR = "500";
     public static final String TOO_MANY_REQUESTS = "429";
     /**
+     * 参数错误
+     */
+    public static final String BAD_REQUEST = "400";
+    /**
      * 未授权
      */
     public static final String UNAUTHORIZED = "401001";

@@ -42,11 +42,7 @@ public class OrderController {
     public Result<OrderVO> createOrder(@RequestParam Long productId,
                                         @RequestParam Integer quantity) {
         Long userId = UserContextHolder.requireUserId();
-        log.info("收到普通订单创建请求，userId: {}, productId: {}, quantity: {}",
-            userId, productId, quantity);
-
         OrderVO order = orderApplicationService.createOrder(userId, productId, quantity);
-        log.info("普通订单创建成功，orderId: {}, orderNo: {}", order.getId(), order.getOrderNo());
         return Result.success(order);
     }
 
