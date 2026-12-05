@@ -82,6 +82,7 @@
 | 🐛 **排查问题** | `docs/最佳实践/最佳实践与常见问题.md` |
 | ⚡ **快速查代码片段** | `docs/速查/快速参考手册.md` |
 | 📋 **查看待办** | `docs/待办清单.md` |
+| 🗂️ **AI 项目记忆规范 / 历史踩坑索引** | `docs/agents/memory/MEMORY.md`（记忆索引 + 写入约定；维护流程见同目录 README.md） |
 
 > 上面只列高频入口。**框架能力共 20 余篇**，本表不可能列全 ——
 > 表里没写到不等于没有，先去 `docs/README.md` 的「框架组件」表按关键词找。
@@ -112,6 +113,10 @@
 - 新增 MCP server → 改 `docs/agents/mcp.json.example`（本机路径只写根 `.mcp.json`，那个不进库）
 - 新增项目级技能 → 放 `docs/agents/skills/<name>/SKILL.md`，并在本文件提一句；
   改完跑 `node docs/agents/scripts/list-skills.mjs --check`（frontmatter 的 `name` 必须等于目录名）
+- AI 项目记忆统一放 `docs/agents/memory/`：**先在 MEMORY.md 索引表登记，再建主题小文件**
+  （「什么时候读」必须具体到场景）；同一事实只保留一处，稳定结论抽进 `docs/规范/` /
+  `docs/框架组件/` 后留索引行。完整写入约定见 `docs/agents/memory/MEMORY.md`，
+  定期维护流程见同目录 README.md；**不要写进 `.workbuddy/`**（WorkBuddy 应用自管的本地目录，不入库）
 - **只维护 `docs/` 一棵树**：规则进 `docs/规范/`、指南进 `docs/框架组件/`、agent 资产进 `docs/agents/`；
   不要再开 `.ai/` 之类的第二棵树，同内容两处必然有一处过期
 - 教训：曾有 11 篇框架组件文档（含配置加密、文件上传、接口签名）从未进过索引，
