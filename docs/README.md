@@ -10,7 +10,7 @@ docs/
 ├── 待办清单.md               # 未完成事项清单（完成即删）
 ├── 管理端功能规划.md         # 管理端功能路线图与当前进度
 ├── 管理端P1实施计划.md       # P1 交付范围、关键决策与遗留
-├── agents/                   # AI 入口：启动运维 / 编码速查 / MCP 样板 / 项目级技能 / 记忆
+├── agents/                   # AI 入口：启动运维 / 编码速查 / MCP 配置 / 项目级技能 / 记忆
 ├── 架构/                     # 项目概览、技术栈、DDD 架构
 ├── 规范/                     # 约束性文档：开发 / 审查 / 测试 / 数据 / 配置 / 安全等
 ├── 最佳实践/                 # 实战经验与常见问题
@@ -143,7 +143,7 @@ docs/
 | 加配置 / 用 Redis | `规范/配置规范.md` + `规范/Redis使用规范.md`                                                                         |
 | 找项目技能     | `node docs/agents/scripts/list-skills.mjs`（`--check` 校验，`--markdown` 出目录）                                        |
 | 使用框架组件   | 下面的「框架组件」表（20 余篇，按「业务入口 / 技术实现」挑），禁止绕过框架直接用 RocketMQTemplate 等                       |
-| 换 AI 工具     | `agents/mcp.json.example`（MCP 样板，复制到根 `.mcp.json`）+ `agents/skills/`（项目级技能）                            |
+| 换 AI 工具     | `agents/mcp/`（`mcp.json.example` 模板 + `README.md` 参数说明，复制到根 `.mcp.json` 后按 README 填参）+ `agents/skills/`（项目级技能） |
 | Code Review    | `规范/代码审查.md`（判定口径、分级、证据、清单）                                                                        |
 | 提交代码       | `规范/Git提交规范.md`（type/scope、提交粒度、提交前检查、AI 提交约定）                                                  |
 | 排查问题       | `最佳实践/最佳实践与常见问题.md`                                                                                         |

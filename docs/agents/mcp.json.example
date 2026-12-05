@@ -1,7 +1,0 @@
-{
-  "mcpServers": {
-    "dbx": {
-      "command": "C:\\Users\\<you>\\.dbx\\bin\\dbx-mcp.exe"
-    }
-  }
-}

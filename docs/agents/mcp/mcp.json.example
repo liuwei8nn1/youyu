@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "dbx": {
+      "command": "C:\\Users\\<you>\\.dbx\\bin\\dbx-mcp.exe"
+    },
+    "java-class-analyzer": {
+      "command": "java-class-analyzer-mcp",
+      "args": ["start"],
+      "env": {
+        "NODE_ENV": "production",
+        "MAVEN_REPO": "C:\\Users\\<you>\\.m2\\repository",
+        "JAVA_HOME": "C:\\Users\\<you>\\.jdks\\openjdk-25.0.1"
+      }
+    }
+  }
+}

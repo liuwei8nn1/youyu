@@ -59,6 +59,7 @@
 | 🗄️ **建表 / 改表** | `docs/规范/数据库设计规范.md` |
 | ⚙️ **加配置 / 用 Redis** | `docs/规范/配置规范.md` + `docs/规范/Redis使用规范.md` |
 | 🧰 **查有哪些项目技能** | `node docs/agents/scripts/list-skills.mjs`（`--check` 校验，`--markdown` 出目录表） |
+| 🔌 **配置 MCP（dbx / java-class-analyzer）** | `docs/agents/mcp/`（`README.md` 参数说明 + `mcp.json.example` 模板，模板不是复制即用，按 README 填参） |
 | 🏛️ **理解 DDD 分层** | `docs/架构/DDD分层.md` |
 | 🧱 **理解模块职责** | `docs/架构/模块职责划分.md` |
 | 📦 **想用框架能力，但不知道有没有** | `docs/README.md` 的「框架组件」表（20 余篇，标注了「业务入口 / 技术实现」） |
@@ -99,7 +100,7 @@
 | 要搬什么 | 在哪 | 怎么用 |
 |----------|------|--------|
 | 项目约束 + 文档路由 | `AGENTS.md`（本文件） | 工具打开仓库即读，无需配置 |
-| MCP 定义 | `docs/agents/mcp.json.example` | `cp` 到仓库根 `.mcp.json` 后改路径；各工具读取位置不同，按该工具文档放 |
+| MCP 定义 | `docs/agents/mcp/`（`mcp.json.example` 模板 + `README.md` 参数说明） | `cp` 到仓库根 `.mcp.json` 后按 README 填参；各工具读取位置不同，按该工具文档放 |
 | 项目级技能 | `docs/agents/skills/` | 放 `<name>/SKILL.md`；`node docs/agents/scripts/list-skills.mjs --check` 校验；换工具整目录复制（离线可用） |
 | 全部文档 | `docs/`，索引 `docs/README.md` | 随仓库走，不用搬 |
 
@@ -111,7 +112,8 @@
 
 - 新增 / 重命名 `docs/` 下的文档 → 必须在 `docs/README.md` 登记；
   如果是**框架能力或安全能力**，同时在本文件「按任务导航」补一行
-- 新增 MCP server → 改 `docs/agents/mcp.json.example`（本机路径只写根 `.mcp.json`，那个不进库）
+- 新增 MCP server → 改 `docs/agents/mcp/mcp.json.example`（唯一配置模板）+ 同目录 `README.md` 清单表各补一行
+  （本机路径只写根 `.mcp.json`，那个不进库）
 - 新增项目级技能 → 放 `docs/agents/skills/<name>/SKILL.md`，并在本文件提一句；
   改完跑 `node docs/agents/scripts/list-skills.mjs --check`（frontmatter 的 `name` 必须等于目录名）
 - AI 项目记忆统一放 `docs/agents/memory/`：**先在 MEMORY.md 索引表登记，再建主题小文件**
