@@ -607,7 +607,7 @@ console.log(`
            args:
              requiredUserType: LOGIN
          - StripPrefix=2
-3. nacos-config/ 加 ${name}-service.yaml（参考现有服务；同步用 export-configs.mjs）
+3. nacos-config/ 加 ${name}-service.yaml（参考现有服务；Nacos 侧同 Data ID 各建一份）
 4. 建表写入 sql/init-${name}.sql，跑 node docs/agents/skills/db-init-check/scripts/check.mjs
 5. 新增权限码同步进菜单数据（init-auth.sql 或迁移脚本）
 6. 文档：docs/README.md 登记；服务文档放 docs/服务文档/${desc}/

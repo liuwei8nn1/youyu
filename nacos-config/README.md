@@ -52,7 +52,7 @@ nacos-config/
 |---------|----------|------|
 | `common-db.yaml` / `common-redis.yaml` / `common-rocketmq.yaml` / `common-sentinel.yaml` / `common-xxl-job.yaml` / `common-jwt.yaml` | ✅ | 有备份 |
 | `gateway-sentinel.yaml` / `gateway-service.yaml` / `ai-service.yaml` / `order-service.yaml` / `product-service.yaml` / `youyu-seckill.yaml` | ✅ | 有备份（后三个当前只有占位注释，以 Nacos 为准） |
-| `auth-service.yaml` / `user-service.yaml` / `basics-service.yaml` | ⏳ | 服务确实导入，但仓库里没有备份；Nacos 可用时运行 `node nacos-config/export-configs.mjs` 导出 |
+| `auth-service.yaml` / `user-service.yaml` / `basics-service.yaml` | ➖ | 不做仓库备份：新环境用本目录（common-* + 各服务专属文件）即可搭建；需要现网内容时直接在 Nacos 控制台导出 |
 
 > 已删除未接入的 `common-i18n.yaml`：它只有 `spring.web.locale: en`，且从未被任何服务 import，
 > starter 已兜底 i18n 默认；需要默认语言时在具体服务配置里显式设置。
@@ -111,12 +111,11 @@ spring:
    增删路由时两份都要改，且 `lb://` 目标必须是 Nacos 实际注册名。
 4. **扩展名**：Data ID 一律 `.yaml`，不要新增 `.yml` 备份，否则又会出现「文件名与 Data ID 对不上」。
 
-## 导出与校验
+## 校验
 
 ```bash
-node nacos-config/export-configs.mjs        # 从 Nacos 导出全部 Data ID（默认 127.0.0.1:8848 / youyu-cloud_prod）
 node nacos-config/check-gateway-routes.mjs  # 校验 dev / prod 两份路由的 id 与 Path 是否同步
 ```
 
-`export-configs.mjs` 可用 `NACOS_SERVER_ADDR` / `NACOS_NAMESPACE` / `NACOS_GROUP` 覆盖默认值；
-导出后检查敏感值是否已使用 `${ENV}` 占位再提交。
+> 不做 Nacos → 仓库的自动导出：需要现网配置内容时，直接在 Nacos 控制台导出/查看即可；
+> 注意敏感值不要原样入库，用 `${ENV}` 占位替代。
