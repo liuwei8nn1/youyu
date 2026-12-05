@@ -29,6 +29,8 @@ spring:
       - "nacos:common-redis.yaml"
       - "nacos:common-rocketmq.yaml"
       - "nacos:common-sentinel.yaml"
+      # xxl-job 为可选能力：Nacos 上没配该 dataId 时用默认值（关闭）启动
+      - "optional:nacos:common-xxl-job.yaml"
       - "nacos:${spring.application.name}.yaml"
 
 server:

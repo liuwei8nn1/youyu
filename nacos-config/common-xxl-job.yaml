@@ -19,6 +19,13 @@
 #         - "optional:nacos:common-xxl-job.yaml"
 #
 # 注意：
+# - 已内置 Handler：
+#   - cryptoBatchJob：字段加密跑批，任务参数为 CryptoBatchTask 的 JSON
+#   - mqCompensationJob：MQ 发送失败补偿重发，无任务参数；
+#     各服务按 spring.application.name 只处理自己的补偿记录，共用一张表也不会串服务
+# - 调度中心按执行器 AppName（= spring.application.name）分组，每个服务各建一个任务；
+#   mqCompensationJob 与内置 @Scheduled 任务同时配置也不会重复执行：
+#   检测到 xxl.job.enabled=true 时，内置任务不会装配
 # - executor.appname 取 ${spring.application.name}，各服务无需单独配置；
 #   需与调度中心登记的执行器 AppName 一致
 # - executor.port 同一主机部署多个启用 xxl-job 的服务时会冲突，

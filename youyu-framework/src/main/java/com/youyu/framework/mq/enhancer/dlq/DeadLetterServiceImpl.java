@@ -3,6 +3,7 @@ package com.youyu.framework.mq.enhancer.dlq;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 import com.youyu.framework.mq.config.YouYuMqProperties;
+import com.youyu.framework.mq.adapter.impl.DefaultYouYuMqTemplate;
 import com.youyu.framework.mq.core.MqBackend;
 import com.youyu.framework.mq.core.YouYuMqMessage;
 import com.youyu.framework.mq.enhancer.DeadLetterService;
@@ -23,16 +24,20 @@ public class DeadLetterServiceImpl implements DeadLetterService {
     private final DeadLetterRepository deadLetterRepository;
     private final JsonMapper objectMapper;
     private final YouYuMqProperties properties;
+    /** 消费者服务名，落库时用于区分多个服务共用一张死信表的情况 */
+    private final String serviceName;
 
     /** headers 中保存 consumerGroup 的 key */
     public static final String HEADER_CONSUMER_GROUP = "__consumer_group";
 
     public DeadLetterServiceImpl(DeadLetterRepository deadLetterRepository,
                                  JsonMapper objectMapper,
-                                 YouYuMqProperties properties) {
+                                 YouYuMqProperties properties,
+                                 String serviceName) {
         this.deadLetterRepository = deadLetterRepository;
         this.objectMapper = objectMapper;
         this.properties = properties;
+        this.serviceName = serviceName;
     }
 
     @Override
@@ -40,7 +45,10 @@ public class DeadLetterServiceImpl implements DeadLetterService {
         try {
             DeadLetterRecord record = DeadLetterRecord.create();
             record.setMessageId(message.messageId());
+            record.setServiceName(serviceName);
             record.setTopic(message.topic());
+            record.setTag(extractHeader(message, DefaultYouYuMqTemplate.HEADER_TAG));
+            record.setMessageKey(extractHeader(message, DefaultYouYuMqTemplate.HEADER_KEY));
             record.setConsumerGroup(extractConsumerGroup(message));
             record.setPayload(extractPayload(message));
             record.setHeadersJson(serializeHeaders(message.headers()));
@@ -63,13 +71,17 @@ public class DeadLetterServiceImpl implements DeadLetterService {
     // ==================== 内部工具 ====================
 
     private String extractConsumerGroup(YouYuMqMessage message) {
-        if (message.headers() != null) {
-            String cg = message.headers().get(HEADER_CONSUMER_GROUP);
-            if (cg != null && !cg.isBlank()) {
-                return cg;
-            }
+        String cg = extractHeader(message, HEADER_CONSUMER_GROUP);
+        return cg != null ? cg : "unknown";
+    }
+
+    /** 从 headers 取字段，拿不到返回 null */
+    private String extractHeader(YouYuMqMessage message, String key) {
+        if (message.headers() == null) {
+            return null;
         }
-        return "unknown";
+        String value = message.headers().get(key);
+        return value == null || value.isBlank() ? null : value;
     }
 
     private String extractPayload(YouYuMqMessage message) {

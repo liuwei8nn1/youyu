@@ -18,6 +18,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
@@ -60,25 +61,30 @@ public class DlqAutoConfiguration {
     @ConditionalOnMissingBean(DeadLetterService.class)
     public DeadLetterService deadLetterService(DeadLetterRepository repository,
                                                ObjectProvider<JsonMapper> objectMapperProvider,
-                                               YouYuMqProperties properties) {
-        return new DeadLetterServiceImpl(repository, resolveObjectMapper(objectMapperProvider), properties);
+                                               YouYuMqProperties properties,
+                                               Environment environment) {
+        return new DeadLetterServiceImpl(repository, resolveObjectMapper(objectMapperProvider), properties,
+                environment.getProperty("spring.application.name", "unknown"));
     }
 
-    /** 死信运维服务（分页查询 / 标记忽略 / 清理 / 统计） */
+    /** 死信运维服务（分页查询 / 重放 / 忽略 / 删除 / 统计） */
     @Bean
     @ConditionalOnMissingBean(DeadLetterAdminService.class)
     public DeadLetterAdminService deadLetterAdminService(DeadLetterRepository repository,
-                                                         YouYuMqProperties properties,
-                                                         JdbcTemplate jdbcTemplate) {
-        return new DeadLetterAdminService(repository, properties, jdbcTemplate);
+                                                         DeadLetterReplayService replayService,
+                                                         Environment environment) {
+        return new DeadLetterAdminService(repository, replayService,
+                environment.getProperty("spring.application.name", "unknown"));
     }
 
     /** 死信重放服务（把死信重新投回原 topic） */
     @Bean
     @ConditionalOnMissingBean(DeadLetterReplayService.class)
     public DeadLetterReplayService deadLetterReplayService(DeadLetterRepository repository,
-                                                           ObjectProvider<YouYuMqTemplate> mqTemplateProvider) {
-        return new DeadLetterReplayService(repository, mqTemplateProvider);
+                                                           ObjectProvider<YouYuMqTemplate> mqTemplateProvider,
+                                                           Environment environment) {
+        return new DeadLetterReplayService(repository, mqTemplateProvider,
+                environment.getProperty("spring.application.name", "unknown"));
     }
 
     private JsonMapper resolveObjectMapper(ObjectProvider<JsonMapper> provider) {

@@ -375,13 +375,21 @@ headers 从 `message.headers()` 复制过来——**Producer 写入时已经包�
 
 ### 7.2 表结构
 
-`youyu-framework/sql/mq-dead-letter-table.sql`，字段：`message_id` / `topic` / `consumer_group` / `payload` / `headers_json` / `final_retry_count` / `last_error_message` / `error_stack_trace` / `mq_backend` / `dead_at` / `status`（0=待处理 1=重放成功 2=重放失败 3=已忽略）/ `replayed_at` / `replay_by` / `create_time` / `update_time`。
+`youyu-framework/sql/mq-dead-letter-table.sql`，字段：`message_id` / `service_name` / `topic` / `tag` / `message_key` / `consumer_group` / `payload` / `headers_json` / `final_retry_count` / `last_error_message` / `error_stack_trace` / `mq_backend` / `dead_at` / `status`（0=待处理 1=重放成功 2=重放失败 3=已忽略）/ `replayed_at` / `replay_by` / `create_time` / `update_time`。
 
-**tag / key 不单独落列**，而是随 headers 一起序列化进 `headers_json`（JSON 列）。重放时 `DeadLetterReplayService.replayById()` 用 `mqTemplate.send(topic, payload)` 重投原 topic。
+`service_name` 取消费者服务的 `spring.application.name`，多服务共用一张表时用于隔离；
+`tag` / `message_key` 显式落列（`headers_json` 里也有副本），因为重放必须原样带回去。
 
 ### 7.3 重放
 
-`DeadLetterReplayService` 只提供 Bean（`replayById` / `replayBatchByTopic` / `replayAll`），不提供 HTTP 入口。运维页面由业务自己包 Controller。
+`DeadLetterReplayService.replayById()` 通过 `sendWithoutCompensation` 重投原 topic，并原样带上 `topic / tag / key`——
+RocketMQ 消费端是 `subscribe(topic, tagExpression)`，只传 topic + payload 会让消息投出去也没人消费；
+用普通 `send` 还会在失败时再写一条补偿记录，因此必须走 `sendWithoutCompensation`。
+
+运维入口：框架提供 `AbstractDeadLetterController` 基类（`/mq-dead-letter`，平台员工校验），
+各服务只写薄 Controller；管理端页面为 `系统管理 > MQ 死信`，可按服务下拉查询 / 重放 / 忽略 / 删除。
+死信没有自动重放任务。
+
 
 ---
 

@@ -288,6 +288,44 @@ export interface CompensationRecord {
 }
 
 /**
+ * MQ 死信统计（对齐 DeadLetterStats）
+ */
+export interface DeadLetterStats {
+  pending: number
+  replayed: number
+  replayFailed: number
+  ignored: number
+}
+
+/**
+ * MQ 死信记录（对齐 DeadLetterView；列表不返回 payload / headersJson / errorStackTrace）
+ */
+export interface DeadLetterRecord {
+  id: number
+  serviceName?: string | null
+  messageId: string
+  topic: string
+  tag?: string | null
+  messageKey?: string | null
+  consumerGroup: string
+  finalRetryCount: number
+  /** 0-待处理 1-重放成功 2-重放失败 3-已忽略 */
+  status: number
+  errorMessage?: string | null
+  deadAt?: string | null
+  replayedAt?: string | null
+  replayBy?: string | null
+  createTime?: string | null
+  updateTime?: string | null
+  /** 仅详情接口返回 */
+  payload?: string | null
+  /** 仅详情接口返回 */
+  headersJson?: string | null
+  /** 仅详情接口返回 */
+  errorStackTrace?: string | null
+}
+
+/**
  * 商户（对齐 MerchantVO）
  */
 export interface Merchant {

@@ -23,6 +23,8 @@ spring:
       - "nacos:common-db.yaml"
       - "nacos:common-redis.yaml"
       - "nacos:common-sentinel.yaml"
+      # xxl-job 为可选能力：Nacos 上没配该 dataId 时用默认值（关闭）启动
+      - "optional:nacos:common-xxl-job.yaml"
       - "nacos:${spring.application.name}.yaml"
       # 放最后：JWT 密钥与 TTL 必须与 gateway 完全一致，不能被应用专属配置覆盖
       - "nacos:common-jwt.yaml"

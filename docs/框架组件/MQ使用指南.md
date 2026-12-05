@@ -365,7 +365,10 @@ n = 当前重试次数（从 1 开始）
 CREATE TABLE IF NOT EXISTS `yy_mq_dead_letter` (
     `id`                  BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键',
     `message_id`          VARCHAR(128)  NOT NULL COMMENT '业务消息ID',
+    `service_name`        VARCHAR(64)   NOT NULL DEFAULT '' COMMENT '消费者服务名(spring.application.name)',
     `topic`               VARCHAR(128)  NOT NULL COMMENT '原始Topic',
+    `tag`                 VARCHAR(128)  NULL     COMMENT '原始Tag（重放必须带上）',
+    `message_key`         VARCHAR(128)  NULL     COMMENT '原始Key',
     `consumer_group`      VARCHAR(128)  NOT NULL COMMENT '消费者组',
     `payload`             TEXT          NOT NULL COMMENT '原始消息体',
     `headers_json`        JSON          NULL     COMMENT '原始headers(JSON格式)',
@@ -380,7 +383,8 @@ CREATE TABLE IF NOT EXISTS `yy_mq_dead_letter` (
     `create_time`         DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `update_time`         DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`),
-    UNIQUE KEY `uk_msg_id_topic` (`message_id`, `topic`),
+    UNIQUE KEY `uk_service_msg_topic` (`service_name`, `message_id`, `topic`),
+    KEY `idx_service_status_dead_at` (`service_name`, `status`, `dead_at`),
     KEY `idx_topic_status` (`topic`, `status`),
     KEY `idx_dead_at` (`dead_at`),
     KEY `idx_status` (`status`)
@@ -389,30 +393,47 @@ CREATE TABLE IF NOT EXISTS `yy_mq_dead_letter` (
 
 ### 重放死信
 
-注入 `DeadLetterAdminService`（分页 `find` / 标记忽略 `markIgnored` / 清理 `cleanupBeforeDays` / 统计 `countByStatus`）和 `DeadLetterReplayService`（重放 `replayById` / `replayBatchByTopic` / `replayAll`）。框架只给 Bean，不提供 HTTP 入口，运维页面自己包 Controller：
+死信**没有**自动重放任务（`@Scheduled` 只有补偿表的 `MqCompensationTask`），必须人工重放。
+
+框架已内置运维入口：`AbstractDeadLetterController`（路由 `/mq-dead-letter`，平台员工校验）+
+`DeadLetterAdminService`（按 `spring.application.name` 隔离）。各业务服务只留一个薄 Controller：
 
 ```java
-@RequiredArgsConstructor
 @RestController
-@RequestMapping("/admin/mq-dlq")
-public class MqDlqAdminController {
-
-    private final DeadLetterAdminService admin;
-    private final DeadLetterReplayService replay;
-
-    @GetMapping("/stats")
-    public Map<Integer, Long> stats() { return admin.countByStatus(); }
-
-    @PostMapping("/replay/{id}")
-    public boolean replay(@PathVariable Long id) { return replay.replayById(id); }
-
-    @PostMapping("/replay-batch/{topic}")
-    public int replayBatch(@PathVariable String topic) { return replay.replayBatchByTopic(topic); }
-
-    @PostMapping("/ignore/{id}")
-    public void ignore(@PathVariable Long id) { admin.markIgnored(id); }
+@RequestMapping("/mq-dead-letter")
+public class MqDeadLetterController extends AbstractDeadLetterController {
+    public MqDeadLetterController(ObjectProvider<DeadLetterAdminService> adminServiceProvider,
+                                  OperLogPublisher operLogPublisher) {
+        super(adminServiceProvider);
+        this.operLogPublisher = operLogPublisher;
+    }
+    @Override
+    protected void publishAudit(String operation, Map<String, Object> params) {
+        operLogPublisher.publish(OperLogMessage.builder()
+                .module("order").operation(operation).params(OperLogParams.of(params)).build());
+    }
 }
 ```
+
+| 接口（对外 `/api/{svc}/mq-dead-letter/*`） | 权限码 | 说明 |
+|------|------|------|
+| `GET /stats` | `mqdead:view` | 四态计数（本服务） |
+| `POST /page` | `mqdead:view` | 分页筛选（status / topic / keyword / 时间），列表不含消息体 |
+| `GET /detail?id=` | `mqdead:view` | 单条详情（含消息体 / headers / 堆栈） |
+| `POST /replay?id=` | `mqdead:retry` | 单条重放（立即重投，仅 pending / replay_failed） |
+| `POST /replay-all?limit=` | `mqdead:retry` | 批量重放待处理，limit 上限 500 |
+| `POST /ignore?id=` | `mqdead:retry` | 标记忽略（保留记录） |
+| `POST /delete?id=` | `mqdead:delete` | 删除记录 |
+
+管理端页面在 `系统管理 > MQ 死信`，顶部必选服务下拉（复用 `mqCompensationService` 枚举的网关前缀），
+选中后按 `{svc}` 路由到对应服务查询/重放。
+
+重放要点：
+
+- 使用 `sendWithoutCompensation`，失败不会在补偿表里再造一条记录；
+- **topic / tag / key 原样保留**。RocketMQ 消费端是 `subscribe(topic, tag)`，丢 tag 会导致消息投出去也没人消费；
+- `status=1（重放成功）` 与 `status=3（已忽略）` 不允许再重放；`status=2（重放失败）` 可单条重试。
+
 
 ---
 

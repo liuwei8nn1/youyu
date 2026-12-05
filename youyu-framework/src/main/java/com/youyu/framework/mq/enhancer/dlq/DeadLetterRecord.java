@@ -26,7 +26,13 @@ public class DeadLetterRecord {
 
     private Long id;
     private String messageId;
+    /** 消费者服务名（spring.application.name），多服务共用一张表时区分来源 */
+    private String serviceName;
     private String topic;
+    /** 原始 Tag：重放必须带上，否则按 tag 订阅的消费者收不到 */
+    private String tag;
+    /** 原始 Key：业务唯一标识 / 分区键 */
+    private String messageKey;
     private String consumerGroup;
     /** 原始消息体 JSON */
     private String payload;

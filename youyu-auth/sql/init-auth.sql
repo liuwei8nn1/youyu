@@ -265,6 +265,11 @@ INSERT INTO `yy_sys_menu` (`id`, `parent_id`, `name`, `path`, `component`, `icon
 (117, 1, 'MQ 补偿', '/system/mq-compensation', 'system/mqCompensation/index', 'Refresh', 'system:mqcomp', 2, 2, 1, 8),
 (118, 117, '查看补偿记录', '', '', '', 'mqcomp:view', 3, 2, 1, 1),
 (119, 117, '重放补偿消息', '', '', '', 'mqcomp:retry', 3, 2, 1, 2),
+-- MQ 死信：消费重试耗尽的消息，按服务下拉查看/重放，仅平台员工
+(128, 1, 'MQ 死信', '/system/mq-dead-letter', 'system/mqDeadLetter/index', 'Warning', 'system:mqdead', 2, 2, 1, 10),
+(129, 128, '查看死信', '', '', '', 'mqdead:view', 3, 2, 1, 1),
+(136, 128, '重放死信', '', '', '', 'mqdead:retry', 3, 2, 1, 2),
+(137, 128, '删除死信', '', '', '', 'mqdead:delete', 3, 2, 1, 3),
 
 -- ============
 -- 平台管理（仅平台角色可见，商户后台不出现）
@@ -375,7 +380,8 @@ WHERE `id` IN (2, 13, 14, 15, 16, 17,
                100, 102, 103, 104, 105, 106,
                109, 110, 111, 112, 113,
                117, 118, 119,
-               120, 121, 122, 123, 124, 125, 126);
+               120, 121, 122, 123, 124, 125, 126,
+               128, 129, 136, 137);
 UPDATE `yy_sys_menu` SET `scope` = 2
 WHERE `id` BETWEEN 40 AND 86 OR `id` IN (101, 107, 130, 131, 132, 133, 134, 135);
 -- 系统管理目录 + 角色管理 + 下载中心 + 操作日志：商户也要用，但目录下还有平台专属子节点
@@ -397,7 +403,7 @@ WHERE target_user_type = 2
   AND (permission_code IS NULL OR permission_code NOT IN (
       'role:delete', 'menu:create', 'menu:update', 'menu:delete',
       'merchant:delete', 'employee:delete', 'post:delete', 'system:user:delete', 'message:delete',
-      'seckill:activity:delete'
+      'seckill:activity:delete', 'mqdead:delete'
   ));
 
 -- 商户各家的 主账号 / 管理员：全部「平台与商户」档菜单
@@ -518,7 +524,10 @@ CREATE TABLE IF NOT EXISTS `yy_mq_message_compensation` (
 CREATE TABLE IF NOT EXISTS `yy_mq_dead_letter` (
     `id`                  BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键',
     `message_id`          VARCHAR(128)  NOT NULL COMMENT '业务消息ID',
+    `service_name`        VARCHAR(64)   NOT NULL DEFAULT '' COMMENT '消费者服务名(spring.application.name)，多服务共用一张表时用于区分来源',
     `topic`               VARCHAR(128)  NOT NULL COMMENT '原始Topic',
+    `tag`                 VARCHAR(128)  NULL     COMMENT '原始Tag（重放必须带上，否则按 tag 订阅的消费者收不到）',
+    `message_key`         VARCHAR(128)  NULL     COMMENT '原始Key（业务唯一标识/分区键）',
     `consumer_group`      VARCHAR(128)  NOT NULL COMMENT '消费者组',
     `payload`             TEXT          NOT NULL COMMENT '原始消息体',
     `headers_json`        JSON          NULL     COMMENT '原始headers(JSON格式)',
@@ -533,7 +542,8 @@ CREATE TABLE IF NOT EXISTS `yy_mq_dead_letter` (
     `create_time`         DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `update_time`         DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`),
-    UNIQUE KEY `uk_msg_id_topic` (`message_id`, `topic`),
+    UNIQUE KEY `uk_service_msg_topic` (`service_name`, `message_id`, `topic`),
+    KEY `idx_service_status_dead_at` (`service_name`, `status`, `dead_at`),
     KEY `idx_topic_status` (`topic`, `status`),
     KEY `idx_dead_at` (`dead_at`),
     KEY `idx_status` (`status`)

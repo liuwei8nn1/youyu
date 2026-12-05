@@ -139,6 +139,12 @@ public class BaseI18nKey {
     public static final String MQ_COMPENSATION_NOT_FOUND = "mq.compensation.not.found";
     /** 非法表名 */
     public static final String DEAD_LETTER_TABLE_INVALID = "deadletter.table.invalid";
+    /** 仅平台员工可操作 MQ 死信 */
+    public static final String DEAD_LETTER_PLATFORM_ONLY = "deadletter.platform.only";
+    /** 死信记录ID不能为空 */
+    public static final String DEAD_LETTER_ID_REQUIRED = "deadletter.id.required";
+    /** 死信记录不存在 */
+    public static final String DEAD_LETTER_NOT_FOUND = "deadletter.not.found";
 
     // ==================== 数据权限 ====================
     /** 数据不属于当前商户 */

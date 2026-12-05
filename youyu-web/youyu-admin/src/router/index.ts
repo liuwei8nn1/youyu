@@ -92,6 +92,7 @@ function generateRoutes(menus: MenuItem[]): any[] {
     'system/online/index': () => import('@/views/system/online/index.vue'),
     'system/operLog/index': () => import('@/views/system/operLog/index.vue'),
     'system/mqCompensation/index': () => import('@/views/system/mqCompensation/index.vue'),
+    'system/mqDeadLetter/index': () => import('@/views/system/mqDeadLetter/index.vue'),
     'system/message/index': () => import('@/views/system/message/index.vue')
   }
 

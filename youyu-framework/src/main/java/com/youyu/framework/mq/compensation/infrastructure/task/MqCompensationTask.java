@@ -30,7 +30,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *       每台实例都会各自扫描同一批记录（重复重发由逐条抢占拦住，但会白耗扫描，
  *       首次执行会打一条 warn 日志提醒）</li>
  *   <li>不开启本任务：自己注入 {@link MessageCompensationService} 接 XXL-Job 等分布式调度，
- *       由调度平台保证单实例执行</li>
+ *       由调度平台保证单实例执行（starter 已内置 {@code mqCompensationJob} Handler；
+ *       检测到 {@code xxl.job.enabled=true} 时本任务不会被装配）</li>
  * </ul>
  * 关闭方式：{@code youyu.mq.compensation.enabled=false} 整个补偿机制都不装配。
  *

@@ -3,13 +3,13 @@ package com.youyu.common.enums;
 import lombok.Getter;
 
 /**
- * 支持 MQ 补偿运维的服务列表。
+ * 支持 MQ 运维（补偿 / 死信）的服务列表。
  * <p>
- * <b>value 是网关路由前缀</b>（前端拼接口用 {@code /api/{value}/mq-compensation/*}），
- * 不是 Nacos 的 {@code spring.application.name}；后者由各服务在落库/查询时自动使用，
- * 不通过参数传递。
+ * <b>value 是网关路由前缀</b>（前端拼接口用 {@code /api/{value}/mq-compensation/*}
+ * 或 {@code /api/{value}/mq-dead-letter/*}），不是 Nacos 的 {@code spring.application.name}；
+ * 后者由各服务在落库/查询时自动使用，不通过参数传递。
  * <p>
- * 登记所有暴露补偿运维入口的业务服务；没有 MQ 发送的服务统计恒为 0，
+ * 登记所有暴露 MQ 运维入口的业务服务；没有 MQ 发送的服务统计恒为 0，
  * 但保持下拉与各服务入口一致。前端下拉通过
  * {@code /api/auth/common/enums?types=mqCompensationService} 获取。
  */

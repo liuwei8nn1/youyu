@@ -30,7 +30,8 @@ import org.springframework.scheduling.annotation.EnableScheduling;
  * 1. 装配补偿仓储（默认同时实现运维扩展接口 {@code MessageCompensationAdminRepository}）、
  *    补偿应用服务与可靠生产者；
  * 2. 定时重发任务 {@link MqCompensationTask} 默认不装配，需显式
- *    {@code youyu.mq.compensation.schedule.enabled=true} 才开启（同时才引入 {@link EnableScheduling}）。
+ *    {@code youyu.mq.compensation.schedule.enabled=true} 才开启（同时才引入 {@link EnableScheduling}）；
+ *    检测到 {@code xxl.job.enabled=true} 时不装配，让位给调度中心的 {@code mqCompensationJob}。
  *    为什么要显式开：没引入 Redis（无 {@link DistributedLock}）时，多实例各自跑 {@code @Scheduled}
  *    会重复重发；宁可让人主动选一次，也不要“看不见的定时任务”在生产环境默默跑。
  * 3. 不提供任何 HTTP 入口：统计/分页查询/手动重发/重置都是普通 Bean 方法，
@@ -122,10 +123,14 @@ public class MqCompensationAutoConfiguration {
      * <p>
      * 不开启时的替代做法：自己注入 {@link MessageCompensationService#execute()}
      * 交给 XXL-Job 等分布式调度（由调度平台保证单实例执行）。
+     * <p>
+     * 同时配了 XXL-Job（{@code xxl.job.enabled=true}）时不会装配本任务：
+     * 两者都开只会白跑一轮（并由逐条抢占兜底），不如直接让位给调度中心。
      */
     @Bean
     @ConditionalOnMissingBean(MqCompensationTask.class)
     @ConditionalOnProperty(name = "youyu.mq.compensation.schedule.enabled", havingValue = "true")
+    @ConditionalOnProperty(prefix = "xxl.job", name = "enabled", havingValue = "false", matchIfMissing = true)
     public MqCompensationTask mqCompensationTask(
             ObjectProvider<MessageCompensationService> serviceProvider,
             MqCompensationProperties properties,
@@ -154,6 +159,7 @@ public class MqCompensationAutoConfiguration {
     @Configuration(proxyBeanMethods = false)
     @EnableScheduling
     @ConditionalOnProperty(name = "youyu.mq.compensation.schedule.enabled", havingValue = "true")
+    @ConditionalOnProperty(prefix = "xxl.job", name = "enabled", havingValue = "false", matchIfMissing = true)
     static class MqCompensationSchedulingConfiguration {
     }
 }

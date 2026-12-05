@@ -308,7 +308,10 @@ CREATE TABLE IF NOT EXISTS `yy_mq_message_compensation` (
 CREATE TABLE IF NOT EXISTS `yy_mq_dead_letter` (
     `id`                  BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键',
     `message_id`          VARCHAR(128)  NOT NULL COMMENT '业务消息ID',
+    `service_name`        VARCHAR(64)   NOT NULL DEFAULT '' COMMENT '消费者服务名(spring.application.name)，多服务共用一张表时用于区分来源',
     `topic`               VARCHAR(128)  NOT NULL COMMENT '原始Topic',
+    `tag`                 VARCHAR(128)  NULL     COMMENT '原始Tag（重放必须带上，否则按 tag 订阅的消费者收不到）',
+    `message_key`         VARCHAR(128)  NULL     COMMENT '原始Key（业务唯一标识/分区键）',
     `consumer_group`      VARCHAR(128)  NOT NULL COMMENT '消费者组',
     `payload`             TEXT          NOT NULL COMMENT '原始消息体',
     `headers_json`        JSON          NULL     COMMENT '原始headers(JSON格式)',
@@ -323,7 +326,8 @@ CREATE TABLE IF NOT EXISTS `yy_mq_dead_letter` (
     `create_time`         DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `update_time`         DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`),
-    UNIQUE KEY `uk_msg_id_topic` (`message_id`, `topic`),
+    UNIQUE KEY `uk_service_msg_topic` (`service_name`, `message_id`, `topic`),
+    KEY `idx_service_status_dead_at` (`service_name`, `status`, `dead_at`),
     KEY `idx_topic_status` (`topic`, `status`),
     KEY `idx_dead_at` (`dead_at`),
     KEY `idx_status` (`status`)

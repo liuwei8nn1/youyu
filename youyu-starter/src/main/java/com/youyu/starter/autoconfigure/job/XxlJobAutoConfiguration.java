@@ -1,7 +1,10 @@
 package com.youyu.starter.autoconfigure.job;
 
+import com.youyu.framework.mq.compensation.application.service.MessageCompensationService;
 import com.youyu.framework.security.encrypt.field.batch.CryptoBatchService;
 import com.xxl.job.core.executor.impl.XxlJobSpringExecutor;
+import com.youyu.starter.autoconfigure.mq.MqCompensationAutoConfiguration;
+import org.springframework.boot.autoconfigure.AutoConfigureAfter;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -20,6 +23,7 @@ import org.springframework.context.annotation.Configuration;
 @ConditionalOnClass(XxlJobSpringExecutor.class)
 @ConditionalOnProperty(prefix = "xxl.job", name = "enabled", havingValue = "true")
 @EnableConfigurationProperties(XxlJobProperties.class)
+@AutoConfigureAfter(MqCompensationAutoConfiguration.class)
 public class XxlJobAutoConfiguration {
 
     @Bean
@@ -44,5 +48,19 @@ public class XxlJobAutoConfiguration {
     @ConditionalOnBean(CryptoBatchService.class)
     public CryptoBatchJobHandler cryptoBatchJobHandler(CryptoBatchService cryptoBatchService) {
         return new CryptoBatchJobHandler(cryptoBatchService);
+    }
+
+    /**
+     * MQ 补偿任务 Handler（Handler 名称 {@code mqCompensationJob}）。
+     * <p>
+     * 只有装配了 {@link MessageCompensationService} 的服务才注册；各服务按自己的
+     * {@code spring.application.name} 过滤补偿记录，共用一张表也不会互相重发。
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    @ConditionalOnBean(MessageCompensationService.class)
+    public MqCompensationJobHandler mqCompensationJobHandler(
+            MessageCompensationService messageCompensationService) {
+        return new MqCompensationJobHandler(messageCompensationService);
     }
 }

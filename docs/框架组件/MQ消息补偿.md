@@ -17,9 +17,9 @@ MQ 消息补偿机制用于保证消息的最终一致性：当 MQ 消息**发�
 | 能力 | 由谁提供 | 是否开箱可用 | 说明 |
 |------|------------|------------|------|
 | 发送失败自动落补偿表 | `YouYuMqTemplate`（framework） | ✅ 是 | 注入即用，无需额外配置 |
-| 定时扫描并重发 | `MqCompensationTask`（framework）+ starter 装配 | ⚠️ 需显式开启 | `youyu.mq.compensation.schedule.enabled=true` 才装配；**默认 false**，不写这行配置就不会自动重发 |
+| 定时扫描并重发 | `MqCompensationJobHandler`（starter，XXL-Job）+ `MqCompensationTask`（可选内置任务） | ⚠️ 生产需启用 XXL-Job | 生产：导入 `common-xxl-job.yaml` 后由调度中心触发 Handler `mqCompensationJob`；本地想自动重发时显式开 `schedule.enabled=true` 用内置任务（检测到 `xxl.job.enabled=true` 时自动跳过） |
 | 多次重试 + 指数退避 | `MessageCompensationService` | ✅ 是 | 重发失败留在 `status=0` 并退避（60s→120s→240s），达上限才转 `3` |
-| 多实例不重复重发 | `DistributedLock`（有 Redis 即存在）+ 逐条 CAS 抢占 | ⚠️ 随内置任务 | 锁只决定“谁来跑这一轮”（不传租约，watchdog 自动续期）；每条记录处理前还会用 `UPDATE ... WHERE id = ? AND status = ?` 抢一次，两个实例同时在跑也只重发一次；锁 Key 含应用名，服务间互不阻塞；**无 Redis 时每台实例各自扫描**（靠抢占兜住重复），任务会打一条 warn 提醒 |
+| 多实例不重复重发 | XXL-Job 单实例调度 / `DistributedLock` + 逐条 CAS 抢占 | ✅ 是 | XXL-Job 由调度中心保证单实例；内置任务用 `DistributedLock` 决定“谁来跑这一轮”，每条记录处理前还会用 `UPDATE ... WHERE id = ? AND status = ?` 抢一次 |
 | "处理中"崩溃回收 | 扫描 SQL + `processing-timeout-seconds` | ✅ 是 | 默认 300s 未结束的 `status=1` 重新纳入扫描 |
 | 总开关 | `youyu.mq.compensation.enabled`（默认 true） | ✅ 是 | 置 false 后 Repository/Service/Producer/任务全部不装配 |
 | 运维能力（统计 / 分页查询 / 手动补偿 / 重置） | `MqCompensationAdminService`（starter 装配）+ `MessageCompensationService.execute()` | ✅ 是 | 按 `spring.application.name` 自动隔离；业务只需继承 `AbstractMqCompensationController`（见「二.5 方式3」），重放动作写操作日志 |
@@ -29,7 +29,7 @@ MQ 消息补偿机制用于保证消息的最终一致性：当 MQ 消息**发�
 ### 核心特性
 
 1. **可靠消息发送**：`YouYuMqTemplate` 支持同步/异步/延时发送，**发送失败时**自动记录补偿表
-2. **重发要显式开启**：框架提供 `MqCompensationTask`（含 `@Scheduled` 与分布式锁），但**默认不装配**；要么写一行 `youyu.mq.compensation.schedule.enabled=true`，要么自己注入 `MessageCompensationService` 接 XXL-Job
+2. **重发要显式开启**：生产用 XXL-Job Handler `mqCompensationJob`（starter 已内置）；本地想自动重发时写 `youyu.mq.compensation.schedule.enabled=true` 使用带分布式锁的内置任务（XXL-Job 开启时内置任务自动让位）
 3. **重试策略可配**：表名、最大重试次数、退避基准值、批大小、扫描间隔、回收阈值均可配；退避按 `base * 2^(n-1)` 递增
 4. **可观测与可运维**：`MessageCompensationService.execute()` 返回本轮执行结果；统计 / 分页查询 / 重置以 `MessageCompensationAdminRepository` Bean 提供，要页面自己包 Controller
 5. **轻量级依赖**：基于 JdbcTemplate 实现，不强制依赖 MyBatis-Plus；因此**依赖集成方提供 DataSource**
@@ -189,45 +189,43 @@ public class OrderService {
 
 #### 当前项目各服务的实际状态
 
-| 服务 | 是否使用 YouYuMqTemplate | 补偿触发 | 要做什么 |
+| 服务 | 是否使用 YouYuMqTemplate | 生产触发 | 本地/测试触发 |
 |------|------------------------------|----------|----------|
-| youyu-seckill | ✅ 1 个 producer | ⚠️ 默认未开启 | 秒杀库建表 + 开 `schedule.enabled=true`（dev 用 mock 时发送不会失败，无需开） |
-| youyu-order | ✅ 3 个 producer（超时/普通回滚/秒杀回滚） | ⚠️ 默认未开启 | 同上；多实例部署必须确认已引入 Redis |
-| 其他服务 | — | ⚠️ 默认未开启 | 同上，或自己接 XXL-Job |
+| youyu-seckill / youyu-order | ✅ | XXL-Job `mqCompensationJob` | 按需开 `schedule.enabled=true` |
+| auth / user / product / ai / basics | 视是否发送 MQ | XXL-Job `mqCompensationJob` | 按需开 `schedule.enabled=true` |
 
-> 前提检查（两项）：① 该服务的数据库里已建 `yy_mq_message_compensation` 表；② 已选择下面三种触发方式之一。
+> 前提检查（两项）：① 该服务的数据库里已建 `yy_mq_message_compensation` 表；② 生产已导入
+> `optional:nacos:common-xxl-job.yaml`，并在调度中心按执行器分组配置任务。
+>
+> 本地不强制自动重发：想跑就开 `schedule.enabled=true`；XXL-Job 开启时内置任务会自动跳过，不会重复执行。
 
 #### 方式1：一行配置开启内置任务
 
 ```yaml
-mq:
-  compensation:
-    schedule:
-      enabled: true        # 装配内置任务 + 开启 @EnableScheduling（多实例请确认已引入 Redis）
+youyu:
+  mq:
+    compensation:
+      schedule:
+        enabled: true        # 装配内置任务 + 开启 @EnableScheduling（多实例请确认已引入 Redis）
 ```
 
 单实例部署（或确实不介意重复重发）可以直接开；多实例没 Redis 请改用方式2。
 
-#### 方式2：自己接 XXL-Job / 已有定时任务平台（默认状态）
+#### 方式2：XXL-Job（生产推荐，starter 已内置 Handler）
 
-保持 `schedule.enabled=false`（或不写），自己注入 `MessageCompensationService` 调 `execute()`：
+starter 已内置 `MqCompensationJobHandler`，各服务 prod 配置已导入
+`optional:nacos:common-xxl-job.yaml`。调度中心按**执行器分组**（`spring.application.name`）
+各建一个任务即可，Handler 名称 `mqCompensationJob`，无参数。
 
-```java
-@Component
-public class MqCompensationJob {
+为什么多个服务注册同名 Handler 不会串服务：
 
-    @Resource
-    private MessageCompensationService compensationService;
+1. 每个服务的执行器 AppName 不同，在调度中心是独立分组，任务只路由到对应服务；
+2. `MessageCompensationService.execute()` 内部按 `service_name` 过滤
+   （`findPendingCompensations(serviceName, ...)`），即使共用一张补偿表也只重发自己的记录；
+3. 线上分库时每个库各有自己的表，这个过滤仍然成立（只是同库内也不会串）。
 
-    @XxlJob("mqCompensationJob")
-    public void execute() {
-        // 返回 CompensationResult(scanned, success, retryScheduled, abandoned)，可直接上报监控
-        compensationService.execute();
-    }
-}
-```
-
-> 注意：`schedule.enabled=false` 时框架**不会**引入 `@EnableScheduling`；如果业务里其它 `@Scheduled` 方法需要生效，请自己在启动类加 `@EnableScheduling`。
+> 不需要自己再写 `@XxlJob`；如果确实要接其它调度平台，注入 `MessageCompensationService` 调 `execute()` 即可。
+> 同时开 `schedule.enabled=true` 也不会重复执行：内置任务检测到 `xxl.job.enabled=true` 时不会装配。
 
 #### 方式3：管理页面（starter 提供运维服务，业务只写薄 Controller）
 
