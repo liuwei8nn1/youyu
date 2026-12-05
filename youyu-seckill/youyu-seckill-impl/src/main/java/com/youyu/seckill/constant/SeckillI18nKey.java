@@ -18,8 +18,22 @@ public class SeckillI18nKey extends BaseI18nKey {
     public static final String SECKILL_ACTIVITY_NOT_FOUND = "seckill.activity.not.found";
     /** 活动ID无效 */
     public static final String SECKILL_ACTIVITY_ID_INVALID = "seckill.activity.id.invalid";
+    /** 更新活动时活动ID不能为空 */
+    public static final String SECKILL_ACTIVITY_ID_REQUIRED = "seckill.activity.id.required";
+    /** 该商品已配置秒杀活动 */
+    public static final String SECKILL_ACTIVITY_PRODUCT_EXISTS = "seckill.activity.product.exists";
+    /** 活动已开始，商品/秒杀价/开始时间/限购不可修改 */
+    public static final String SECKILL_ACTIVITY_STARTED_LOCKED = "seckill.activity.started.locked";
+    /** 活动已开始，库存只能增加不能减少 */
+    public static final String SECKILL_ACTIVITY_STOCK_DECREASE_LOCKED = "seckill.activity.stock.decrease.locked";
 
     // ==================== 活动校验 ====================
+    /** 所属商户ID无效 */
+    public static final String SECKILL_MERCHANT_ID_INVALID = "seckill.merchant.id.invalid";
+    /** 商品不存在 */
+    public static final String SECKILL_PRODUCT_NOT_FOUND = "seckill.product.not.found";
+    /** 不能给其他商户的商品配置秒杀活动 */
+    public static final String SECKILL_PRODUCT_NOT_OWNED = "seckill.product.not.owned";
     /** 商品ID无效 */
     public static final String SECKILL_PRODUCT_ID_INVALID = "seckill.product.id.invalid";
     /** 开始时间不能为空 */
@@ -48,5 +62,9 @@ public class SeckillI18nKey extends BaseI18nKey {
     public static final String SECKILL_LIMIT_EXCEEDED = "seckill.limit.exceeded";
     /** 用户ID格式错误 */
     public static final String SECKILL_USER_ID_FORMAT_INVALID = "seckill.user.id.format.invalid";
+    /** 操作过于频繁 */
+    public static final String SECKILL_FREQUENCY_LIMIT = "seckill.frequency.limit";
+    /** 系统繁忙，请稍后重试 */
+    public static final String SECKILL_SYSTEM_BUSY = "seckill.system.busy";
 
 }

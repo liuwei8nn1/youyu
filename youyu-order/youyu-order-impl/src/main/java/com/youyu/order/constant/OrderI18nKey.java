@@ -52,5 +52,15 @@ public class OrderI18nKey extends BaseI18nKey {
     public static final String ORDER_DETAIL_REQUIRED = "order.detail.required";
 
     // ==================== 外部调用 ====================
+    /** 商品不存在 */
+    public static final String ORDER_PRODUCT_NOT_FOUND = "order.product.not.found";
+    /** 未找到默认收货地址 */
+    public static final String ORDER_ADDRESS_NOT_FOUND = "order.address.not.found";
+    /** 商品库存不足 / 扣减失败 */
+    public static final String ORDER_STOCK_INSUFFICIENT = "order.stock.insufficient";
+    /** 订单不存在 */
+    public static final String ORDER_NOT_FOUND = "order.not.found";
+    /** 订单不存在或无权查看（「不存在」与「无权」必须同一句，防止枚举订单是否存在） */
+    public static final String ORDER_NOT_VISIBLE = "order.not.visible";
 
 }

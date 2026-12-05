@@ -1,31 +1,44 @@
 package com.youyu.seckill.application.service;
 
+import com.youyu.basics.api.operlog.dto.OperLogMessage;
+import com.youyu.basics.sdk.operlog.OperLogParams;
+import com.youyu.basics.sdk.operlog.OperLogPublisher;
 import com.youyu.common.exception.DomainException;
 import com.youyu.common.i18n.I18N;
-import com.youyu.common.model.Result;
+import com.youyu.common.util.CollectionUtil;
+import com.youyu.framework.context.UserContextHolder;
+import com.youyu.framework.datasource.mybatis.Page;
+import com.youyu.product.api.dto.ProductDetailDTO;
+import com.youyu.seckill.application.dto.SeckillActivityRequest;
 import com.youyu.seckill.constant.SeckillI18nKey;
 import com.youyu.seckill.domain.model.SeckillActivity;
+import com.youyu.seckill.domain.repository.ProductRepository;
 import com.youyu.seckill.domain.repository.SeckillActivityRepository;
 import com.youyu.seckill.domain.service.SeckillStockDomainService;
 import com.youyu.seckill.interfaces.converter.SeckillActivityConverter;
-import com.youyu.seckill.application.dto.SeckillActivityRequest;
 import com.youyu.seckill.interfaces.vo.SeckillActivityVO;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.stream.Collectors;
+import java.util.Map;
+import java.util.Objects;
 
 /**
  * 秒杀活动应用服务（应用层）
  * <p>
  * 职责：
- * 1. 编排秒杀活动的业务流程
+ * 1. 编排秒杀活动的业务流程（商品回源 → 归属校验 → 落库 → 预热 Redis）
  * 2. 管理事务边界
- * 3. 协调领域服务和仓储
+ * 3. 协调领域服务、仓储与商品端口
+ * <p>
+ * 商户边界由 {@code SeckillActivityRepositoryImpl} 承担：查询天然带 {@code merchant_id}，
+ * 越权访问表现为「活动不存在」，这里不再重复判断可见性。
  */
 @Slf4j
 @Service
@@ -33,127 +46,267 @@ public class SeckillActivityApplicationService {
 
     @Resource
     private SeckillActivityRepository activityRepository;
-    
+
     @Resource
     private SeckillStockDomainService stockDomainService;
 
-    public List<SeckillActivityVO> listAll() {
-        return activityRepository.listAll().stream()
-                .map(SeckillActivityConverter.INSTANCE::toVO)
-                .collect(Collectors.toList());
+    @Resource
+    private ProductRepository productRepository;
+
+    @Resource
+    private OperLogPublisher operLogPublisher;
+
+    /**
+     * 活动分页列表（按当前身份裁剪，平台员工看全量）
+     * <p>
+     * 剩余库存来自 Redis（预热后的实时值）：<b>整页一次 MGET</b>，不逐条读，
+     * 否则页大小一放大就是几十次 RTT。
+     */
+    public Page<SeckillActivityVO> listPage(Page<?> page) {
+        Page<SeckillActivity> activityPage = activityRepository.listPage(page);
+        // 必须在 transform 之前取快照：transform 是原地替换 list 里的元素
+        List<Long> productIds = CollectionUtil.toList(activityPage.getRecords(), SeckillActivity::getProductId);
+        Map<Long, Long> stockMap = stockDomainService.getStocks(productIds);
+        return activityPage.transform(activity -> {
+            SeckillActivityVO vo = SeckillActivityConverter.INSTANCE.toVO(activity);
+            vo.setRemainingStock(stockMap.getOrDefault(activity.getProductId(), 0L));
+            return vo;
+        });
     }
 
     public SeckillActivityVO getById(Long id) {
         SeckillActivity activity = activityRepository.findById(id);
-        return activity != null ? SeckillActivityConverter.INSTANCE.toVO(activity) : null;
+        if (activity == null) {
+            throw new DomainException(I18N.msg(SeckillI18nKey.SECKILL_ACTIVITY_NOT_FOUND));
+        }
+        SeckillActivityVO vo = SeckillActivityConverter.INSTANCE.toVO(activity);
+        vo.setRemainingStock(stockDomainService.getStock(activity.getProductId()));
+        return vo;
     }
 
     /**
      * 创建秒杀活动
      * <p>
-     * 业务流程：
-     * 1. 保存活动信息到数据库
-     * 2. 同步到Redis缓存（包含库存初始化）
-     * <p>
-     * 注意：
-     * - 两步操作在同一事务中，保证数据一致性
+     * 业务流程：商品回源（拿商户归属）→ 一个商品只允许一个活动 → 落库 → 预热 Redis 活动与库存。
      *
      * @param request 活动请求
-     * @return 操作结果
      */
     @Transactional(rollbackFor = Exception.class)
-    public Result<Void> createActivity(SeckillActivityRequest request) {
+    public void createActivity(SeckillActivityRequest request) {
+        ProductDetailDTO product = requireAccessibleProduct(request.getProductId());
+
+        SeckillActivity existing = activityRepository.findByProductId(request.getProductId());
+        if (existing != null) {
+            throw new DomainException(I18N.msg(SeckillI18nKey.SECKILL_ACTIVITY_PRODUCT_EXISTS));
+        }
+
+        SeckillActivity activity = SeckillActivity.create(
+                product.getMerchantId(), request.getProductId(),
+                request.getStartTime(), request.getEndTime(),
+                request.getStock(), request.getLimitPerUser(), request.getSeckillPrice());
+        activity.validate();
+
         try {
-            SeckillActivity activity = SeckillActivity.create(
-                    request.getProductId(), request.getStartTime(), request.getEndTime(),
-                    request.getStock(), request.getLimitPerUser(), request.getSeckillPrice());
-            activity.validate();
-
             activityRepository.save(activity);
-            stockDomainService.cacheActivity(activity);
+        } catch (DuplicateKeyException e) {
+            // 前面的 findByProductId 挡不住并发：两人同时创建时都会读不到，最终撞 uk_product_id。
+            // 转成业务提示，别让唯一索引异常冒成 500
+            log.warn("秒杀活动创建撞唯一索引，productId: {}", request.getProductId());
+            throw new DomainException(I18N.msg(SeckillI18nKey.SECKILL_ACTIVITY_PRODUCT_EXISTS));
+        }
+        stockDomainService.cacheActivity(activity);
+        // 新建活动才允许初始化库存（同商品旧 Key 残留也要覆盖，避免沿用上一场活动的余量）
+        stockDomainService.resetStock(activity);
+        // 多实例：让其它实例丢掉本商品的旧活动缓存
+        stockDomainService.publishActivityInvalidation(activity.getProductId());
 
-            log.info("秒杀活动创建成功，productId: {}", activity.getProductId());
-            return Result.success();
-        } catch (IllegalArgumentException e) {
-            return Result.error("参数错误：" + e.getMessage());
-        } catch (Exception e) {
-            log.error("创建秒杀活动失败", e);
-            throw new DomainException(I18N.msg(SeckillI18nKey.SECKILL_CREATE_FAILED), e);
+        log.info("秒杀活动创建成功，activityId: {}, productId: {}, merchantId: {}",
+                activity.getId(), activity.getProductId(), activity.getMerchantId());
+
+        publishOperLog("创建秒杀活动", activity, Map.of(
+                "productId", String.valueOf(activity.getProductId()),
+                "seckillPrice", String.valueOf(activity.getSeckillPrice()),
+                "stock", String.valueOf(activity.getStock())));
+    }
+
+    /**
+     * 更新秒杀活动
+     * <p>
+     * <b>活动一旦开始，商品 / 秒杀价 / 开始时间 / 每人限购就锁死</b>：改价会让同一场活动
+     * 出现两个价格，改商品则旧商品的缓存语义直接坏掉，改限购等于中途改规则。
+     * 库存是例外，允许<b>只增不减</b>——开卖后发现卖得好，补货是正常运营动作；
+     * 减库存则会与 Redis 里已扣减的余量对不上，等于凭空吞掉别人的货。
+     *
+     * @param request 活动请求
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void updateActivity(SeckillActivityRequest request) {
+        // id 不在 SeckillActivityRequest#validate() 的校验范围（创建时不传），这里必须自己挡；
+        // 价格/库存/商品/时间已由 @CheckForm → validate() 保证非空，不再重复判空
+        if (request.getId() == null) {
+            throw new IllegalArgumentException(I18N.msg(SeckillI18nKey.SECKILL_ACTIVITY_ID_REQUIRED));
+        }
+
+        SeckillActivity existing = activityRepository.findById(request.getId());
+        if (existing == null) {
+            throw new DomainException(I18N.msg(SeckillI18nKey.SECKILL_ACTIVITY_NOT_FOUND));
+        }
+
+        boolean started = existing.isStarted();
+        // 限购未传视为「不改」：新建走聚合根的默认值 1，更新保留库里原值。
+        // 否则前端编辑不回填该字段时，既会被判成「改了限购」（已开始活动直接报锁死），
+        // 也可能把 3 人限购悄悄改成 1
+        Integer limitPerUser = request.getLimitPerUser() != null
+                ? request.getLimitPerUser()
+                : existing.getLimitPerUser();
+        // 锁定校验放在回源商品之前：已开始的活动商品不可改，
+        // 此时若先回源商品，商品被下架会先报「商品未上架」，把真正的「活动已开始」盖掉，
+        // 连补库存都做不了
+        assertStartedActivityLocked(existing, request, limitPerUser, started);
+
+        boolean productChanged = !Objects.equals(existing.getProductId(), request.getProductId());
+        Long merchantId = existing.getMerchantId();
+        if (productChanged) {
+            // 只有未开始的活动才可能换商品：换到已配置活动的商品要拒，并重新继承新商品的商户
+            SeckillActivity sameProduct = activityRepository.findByProductId(request.getProductId());
+            if (sameProduct != null && !Objects.equals(sameProduct.getId(), existing.getId())) {
+                throw new DomainException(I18N.msg(SeckillI18nKey.SECKILL_ACTIVITY_PRODUCT_EXISTS));
+            }
+            merchantId = requireAccessibleProduct(request.getProductId()).getMerchantId();
+        }
+
+        SeckillActivity activity = SeckillActivity.restore(
+                existing.getId(), merchantId, request.getProductId(),
+                request.getStartTime(), request.getEndTime(),
+                request.getStock(), limitPerUser, request.getSeckillPrice(),
+                existing.getCreateTime(), LocalDateTime.now());
+        activity.validate();
+
+        activityRepository.update(activity);
+        // 商品可能被替换（仅未开始时允许），旧商品的缓存必须清掉，避免旧商品还能按秒杀价下单
+        if (productChanged) {
+            stockDomainService.removeCachedActivity(existing.getProductId());
+        }
+        stockDomainService.cacheActivity(activity);
+        applyStockChange(existing, activity, started);
+        // 结束时间变了要重算库存 Key 的 TTL，否则延长后的活动会在「旧结束时间 + 24h」时丢掉库存
+        if (!Objects.equals(existing.getEndTime(), activity.getEndTime())) {
+            stockDomainService.refreshStockTtl(activity);
+        }
+        // 多实例：改价/改时间/换商品后，其它实例必须丢掉旧快照
+        stockDomainService.publishActivityInvalidation(activity.getProductId());
+
+        log.info("秒杀活动更新成功，activityId: {}, productId: {}, started: {}", activity.getId(), activity.getProductId(), started);
+
+        // 秒杀价从 99 改成 9.9 这种事必须查得到是谁改的：记录变更前后的关键字段
+        Map<String, Object> change = new LinkedHashMap<>();
+        change.put("productId", String.valueOf(activity.getProductId()));
+        change.put("beforePrice", String.valueOf(existing.getSeckillPrice()));
+        change.put("afterPrice", String.valueOf(activity.getSeckillPrice()));
+        change.put("beforeStock", String.valueOf(existing.getStock()));
+        change.put("afterStock", String.valueOf(activity.getStock()));
+        change.put("beforeEndTime", String.valueOf(existing.getEndTime()));
+        change.put("afterEndTime", String.valueOf(activity.getEndTime()));
+        publishOperLog(started ? "更新秒杀活动（已开始）" : "更新秒杀活动", activity, change);
+    }
+
+    /**
+     * 活动已开始后的锁定校验：商品 / 秒杀价 / 开始时间 / 限购不可变，库存只能增加
+     *
+     * @param limitPerUser 解析后的限购（未传时已回落到库里的原值，避免把「没传」误判成「改了」）
+     */
+    private void assertStartedActivityLocked(SeckillActivity existing, SeckillActivityRequest request,
+                                             Integer limitPerUser, boolean started) {
+        if (!started) {
+            return;
+        }
+        // seckill_price 列 NOT NULL，库里读到的一定有值，不做空值兜底
+        boolean lockedChanged = !Objects.equals(existing.getProductId(), request.getProductId())
+                || existing.getSeckillPrice().compareTo(request.getSeckillPrice()) != 0
+                || !Objects.equals(existing.getStartTime(), request.getStartTime())
+                || !Objects.equals(existing.getLimitPerUser(), limitPerUser);
+        if (lockedChanged) {
+            throw new DomainException(I18N.msg(SeckillI18nKey.SECKILL_ACTIVITY_STARTED_LOCKED));
+        }
+        if (request.getStock() < existing.getStock()) {
+            throw new DomainException(I18N.msg(SeckillI18nKey.SECKILL_ACTIVITY_STOCK_DECREASE_LOCKED));
         }
     }
 
-    @Transactional(rollbackFor = Exception.class)
-    public Result<Void> updateActivity(SeckillActivityRequest request) {
-        try {
-            if (request.getId() == null) {
-                return Result.error("活动ID不能为空");
+    /**
+     * 把库存变更落到 Redis
+     * <p>
+     * 未开始：整体重置（还没卖出去，重置安全）；
+     * 已开始：只按增量追加，<b>绝不覆盖</b>（覆盖会把已售出的量复活，直接超卖）。
+     * <p>
+     * 先更新库再改 Redis：Redis 写失败只会「少卖」，方向是安全的；反过来会超卖。
+     * 两人同时给同一活动补货时各按自己读到的旧值算增量，不做乐观锁——管理端低频操作，不值得加锁。
+     */
+    private void applyStockChange(SeckillActivity existing, SeckillActivity activity, boolean started) {
+        if (!started) {
+            if (!Objects.equals(existing.getStock(), activity.getStock())) {
+                stockDomainService.resetStock(activity);
             }
-
-            SeckillActivity existing = activityRepository.findById(request.getId());
-            if (existing == null) {
-                return Result.error("活动不存在");
-            }
-
-            SeckillActivity activity = SeckillActivity.restore(
-                    request.getId(), request.getProductId(),
-                    request.getStartTime(), request.getEndTime(),
-                    request.getStock(), request.getLimitPerUser(),
-                    request.getSeckillPrice(),
-                    existing.getCreateTime(), LocalDateTime.now());
-            activity.validate();
-
-            activityRepository.update(activity);
-            stockDomainService.cacheActivity(activity);
-
-            log.info("秒杀活动更新成功，id: {}", activity.getId());
-            return Result.success();
-        } catch (IllegalArgumentException e) {
-            return Result.error("参数错误：" + e.getMessage());
-        } catch (Exception e) {
-            log.error("更新秒杀活动失败，id: {}", request.getId(), e);
-            throw new DomainException(I18N.msg(SeckillI18nKey.SECKILL_UPDATE_FAILED), e);
+            return;
+        }
+        int delta = activity.getStock() - existing.getStock();
+        if (delta > 0) {
+            stockDomainService.increaseStock(activity, delta);
+            log.info("活动已开始，追加秒杀库存，activityId: {}, delta: {}", activity.getId(), delta);
         }
     }
 
     /**
      * 删除秒杀活动
      * <p>
-     * 业务流程：
-     * 1. 查询活动信息
-     * 2. 删除Redis缓存（包括本地缓存）
-     * 3. 删除数据库记录
-     * <p>
-     * 注意：
-     * - 先删缓存再删数据库，避免脏数据
-     * - 三步操作在同一事务中
+     * 先删缓存再删库：缓存残留会让已删除的活动继续可下单。
      *
      * @param id 活动ID
-     * @return 操作结果
      */
     @Transactional(rollbackFor = Exception.class)
-    public Result<Void> deleteActivity(Long id) {
-        try {
-            // 参数校验
-            if (id == null || id <= 0) {
-                return Result.error("活动ID无效");
-            }
-
-            // 1. 查询活动信息
-            SeckillActivity activity = activityRepository.findById(id);
-            
-            if (activity != null) {
-                // 2. 先删除 Redis 缓存（包括本地缓存）
-                stockDomainService.removeCachedActivity(activity.getProductId());
-            }
-            
-            // 3. 删除数据库记录
-            activityRepository.delete(id);
-            
-            log.info("秒杀活动删除成功，id: {}", id);
-            return Result.success();
-        } catch (Exception e) {
-            log.error("删除秒杀活动失败，id: {}", id, e);
-            throw new DomainException(I18N.msg(SeckillI18nKey.SECKILL_DELETE_FAILED), e);
+    public void deleteActivity(Long id) {
+        SeckillActivity activity = activityRepository.findById(id);
+        if (activity == null) {
+            throw new DomainException(I18N.msg(SeckillI18nKey.SECKILL_ACTIVITY_NOT_FOUND));
         }
+
+        stockDomainService.removeCachedActivity(activity.getProductId());
+        activityRepository.delete(id);
+
+        log.info("秒杀活动删除成功，activityId: {}, productId: {}", id, activity.getProductId());
+
+        publishOperLog("删除秒杀活动", activity, Map.of("productId", String.valueOf(activity.getProductId())));
+    }
+
+    /**
+     * 写操作日志（审计）
+     * <p>
+     * 商户归属显式取活动上的 {@code merchantId}：平台员工代建时上下文是平台（0），
+     * 不显式传会记成平台操作，商户侧查不到这条审计。
+     */
+    private void publishOperLog(String operation, SeckillActivity activity, Map<String, Object> params) {
+        operLogPublisher.publish(OperLogMessage.builder()
+                .module("seckill")
+                .operation(operation)
+                .merchantId(activity.getMerchantId())
+                .params(OperLogParams.of(params))
+                .build());
+    }
+
+    /**
+     * 回源商品并校验归属
+     * <p>
+     * 商户员工只能给本商户的商品配活动；平台员工代建时活动归属商品的商户。
+     */
+    private ProductDetailDTO requireAccessibleProduct(Long productId) {
+        ProductDetailDTO product = productRepository.findById(productId)
+                .orElseThrow(() -> new DomainException(I18N.msg(SeckillI18nKey.SECKILL_PRODUCT_NOT_FOUND)));
+
+        Long currentMerchantId = UserContextHolder.getMerchantId();
+        boolean merchantScoped = currentMerchantId != null && currentMerchantId != 0L;
+        if (merchantScoped && !Objects.equals(currentMerchantId, product.getMerchantId())) {
+            throw new DomainException(I18N.msg(SeckillI18nKey.SECKILL_PRODUCT_NOT_OWNED));
+        }
+        return product;
     }
 }

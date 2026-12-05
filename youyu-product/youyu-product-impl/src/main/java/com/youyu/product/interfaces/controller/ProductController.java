@@ -8,9 +8,13 @@ import java.util.List;
 import com.youyu.auth.api.model.Permission;
 import com.youyu.common.context.UserType;
 import com.youyu.common.model.Result;
+import com.youyu.framework.context.web.resolver.ProxyRequest;
+import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.product.api.dto.ProductDetailDTO;
+import com.youyu.product.application.dto.ProductQueryRequest;
 import com.youyu.product.application.service.ProductApplicationService;
 import com.youyu.product.domain.model.*;
+import com.youyu.product.interfaces.vo.ProductVO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
 import jakarta.annotation.Resource;
@@ -42,6 +46,23 @@ public class ProductController {
         return Result.success();
     }
 
+    @Permission(value = "product:update", userType = UserType.STAFF)
+    @Operation(summary = "调整商品库存（正数入库、负数出库）")
+    @PostMapping("/adjustStock")
+    public Result<Void> adjustStock(@RequestParam Long productId,
+                                    @RequestParam Integer delta,
+                                    @RequestParam(value = "remark", required = false) String remark) {
+        productApplicationService.adjustStock(productId, delta, remark);
+        return Result.success();
+    }
+
+    @Permission(value = "product:view", userType = UserType.STAFF)
+    @Operation(summary = "分页查询商品")
+    @GetMapping("/list")
+    public Result<Page<ProductVO>> listProducts(ProxyRequest q, ProductQueryRequest request) {
+        return Result.success(productApplicationService.listPage(q.getPage(), request));
+    }
+
     @Operation(summary = "查询商品库存")
     @GetMapping("/stock")
     @Permission(Permission.NONE)
@@ -60,7 +81,7 @@ public class ProductController {
         return Result.success(productId);
     }
 
-    @Permission(Permission.STAFF)
+    @Permission(value = "product:update", userType = UserType.STAFF)
     @Operation(summary = "更新商品")
     @PostMapping("/update")
     public Result<Void> updateProduct(@RequestParam Long productId,
@@ -71,7 +92,7 @@ public class ProductController {
         return Result.success();
     }
 
-    @Permission(Permission.STAFF)
+    @Permission(value = "product:update", userType = UserType.STAFF)
     @Operation(summary = "商品上架")
     @PostMapping("/putOnShelf")
     public Result<Void> putOnShelf(@RequestParam Long productId) {
@@ -79,7 +100,7 @@ public class ProductController {
         return Result.success();
     }
 
-    @Permission(Permission.STAFF)
+    @Permission(value = "product:update", userType = UserType.STAFF)
     @Operation(summary = "商品下架")
     @PostMapping("/takeOffShelf")
     public Result<Void> takeOffShelf(@RequestParam Long productId) {
@@ -87,7 +108,7 @@ public class ProductController {
         return Result.success();
     }
 
-    @Permission(Permission.STAFF)
+    @Permission(value = "product:delete", userType = UserType.STAFF)
     @Operation(summary = "删除商品")
     @PostMapping("/delete")
     public Result<Void> deleteProduct(@RequestParam Long productId) {

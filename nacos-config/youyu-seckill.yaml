@@ -4,5 +4,19 @@
 # 注意：seckill 的 spring.application.name 是 youyu-seckill（不是 seckill-service），
 #       所以 Data ID 必须叫 youyu-seckill.yaml，网关 lb:// 目标也是这个名字。
 # 生效范围：prod（application-prod.yml 通过 spring.config.import 引入）
-# 说明：当前服务没有需要集中下发的专属配置，本文件作为 Data ID 占位。
-#       若 Nacos 上已有实际内容，请以 Nacos 为准回填到这里，不要长期留空。
+#
+# 下面这段是生产**必需**的组件开关，模板留在这里，实际以 Nacos 为准：
+# - mq.backend 不配就是 log_only（消息只打日志，秒杀订单永远建不出来）
+# - cache-sync.enabled 不开，多实例之间删/改活动后各自的 Caffeine 还按旧快照放行
+youyu:
+  cache-sync:
+    enabled: true
+  mq:
+    enabled: true
+    backend: rocketmq
+    retry:
+      enabled: true
+    dlq:
+      enabled: true
+    idempotent:
+      enabled: true

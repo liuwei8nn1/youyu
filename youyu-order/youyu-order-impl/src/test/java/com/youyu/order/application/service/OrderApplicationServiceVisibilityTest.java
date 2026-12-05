@@ -1,9 +1,12 @@
 package com.youyu.order.application.service;
 
 import com.youyu.common.exception.DomainException;
+import com.youyu.common.i18n.I18N;
+import com.youyu.framework.context.MerchantContextHolder;
 import com.youyu.framework.context.UserContextHolder;
 import com.youyu.common.context.UserInfo;
 import com.youyu.common.context.UserType;
+import com.youyu.order.constant.OrderI18nKey;
 import com.youyu.order.domain.model.Order;
 import com.youyu.order.domain.repository.OrderRepository;
 import com.youyu.order.domain.service.OrderDomainService;
@@ -13,6 +16,7 @@ import com.youyu.order.infrastructure.messaging.SeckillStockRollbackMessageProdu
 import com.youyu.order.domain.repository.ProductRepository;
 import com.youyu.order.domain.repository.UserRepository;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -22,8 +26,10 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.springframework.context.support.StaticMessageSource;
 
 import java.math.BigDecimal;
+import java.util.Locale;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -67,10 +73,24 @@ class OrderApplicationServiceVisibilityTest {
     @AfterEach
     void clearContext() {
         UserContextHolder.clear();
+        MerchantContextHolder.clear();
+        I18N.messageSource = null;
+    }
+
+    /**
+     * 纯 POJO 测试没有 Spring 容器，I18N 不会自动装配；不初始化的话
+     * {@code I18N.msg()} 会直接抛 IllegalStateException，把断言失败伪装成「环境问题」
+     */
+    @BeforeEach
+    void initI18n() {
+        StaticMessageSource source = new StaticMessageSource();
+        source.addMessage(OrderI18nKey.ORDER_NOT_VISIBLE, Locale.SIMPLIFIED_CHINESE, "无权查看该订单");
+        I18N.messageSource = source;
+        I18N.localeSupplier = () -> Locale.SIMPLIFIED_CHINESE;
     }
 
     private static Order orderOf(Long userId, Long merchantId) {
-        Order order = Order.createNormalOrder(userId, 5001L, merchantId, 1,
+        Order order = Order.createNormalOrder(userId, 5001L, "测试商品", merchantId, 1,
                 new BigDecimal("10.00"), null);
         order.setId(ORDER_ID);
         return order;
@@ -78,6 +98,8 @@ class OrderApplicationServiceVisibilityTest {
 
     private void givenOrder(Order order) {
         when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(order));
+        // 顾客没有商户归属，走的是显式无边界查询
+        when(orderRepository.findByIdIgnoreScope(ORDER_ID)).thenReturn(Optional.of(order));
     }
 
     private static void loginAsCustomer(Long userId) {
@@ -85,6 +107,8 @@ class OrderApplicationServiceVisibilityTest {
                 .userId(userId)
                 .userType(UserType.CUSTOMER.getValue())
                 .build());
+        // 请求入口会把「顾客没有商户号」同步成 null（UserContextUtils.extractAndSet）
+        MerchantContextHolder.setMerchantId(null);
     }
 
     private static void loginAsPlatformStaff() {
@@ -93,6 +117,7 @@ class OrderApplicationServiceVisibilityTest {
                 .userType(UserType.STAFF.getValue())
                 .merchantId(UserInfo.PLATFORM_MERCHANT_ID)
                 .build());
+        MerchantContextHolder.setMerchantId(MerchantContextHolder.PLATFORM_MERCHANT_ID);
     }
 
     private static void loginAsMerchantStaff(Long merchantId) {
@@ -101,6 +126,7 @@ class OrderApplicationServiceVisibilityTest {
                 .userType(UserType.STAFF.getValue())
                 .merchantId(merchantId)
                 .build());
+        MerchantContextHolder.setMerchantId(merchantId);
     }
 
     @Nested
@@ -186,6 +212,7 @@ class OrderApplicationServiceVisibilityTest {
                     () -> orderApplicationService.getOrderById(ORDER_ID)).getMessage();
 
             when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.empty());
+            when(orderRepository.findByIdIgnoreScope(ORDER_ID)).thenReturn(Optional.empty());
             final String notFound = assertThrows(DomainException.class,
                     () -> orderApplicationService.getOrderById(ORDER_ID)).getMessage();
 

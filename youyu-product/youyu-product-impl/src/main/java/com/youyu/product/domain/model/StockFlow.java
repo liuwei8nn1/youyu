@@ -17,6 +17,12 @@ public class StockFlow implements Serializable {
     @Getter
     private Long id;
 
+    /** 流水类型：入库（下单回补、运营补货、创建商品） */
+    public static final String FLOW_IN = "IN";
+
+    /** 流水类型：出库（下单扣减、运营调减） */
+    public static final String FLOW_OUT = "OUT";
+
     public void setId(Long id) {
         this.id = id;
     }
@@ -29,6 +35,19 @@ public class StockFlow implements Serializable {
     private Integer changeQuantity;
     private String flowType;
     private String orderNo;
+
+    /**
+     * 回补时间（毫秒，0 表示未回补、这笔变动仍然生效）
+     * <p>
+     * 同时承担「这笔订单是否还占着库存」的幂等职责：一单生效中的出库流水只允许一条
+     * （唯一键 {@code order_no + flow_type + revert_time} 保证），回补时置上时间戳，
+     * 同一订单再来扣减就能正常插新行。
+     * <p>
+     * <b>对账口径</b>：取消/回补过的行金额仍是负数，{@code sum(change_quantity)} 必须带
+     * {@code revert_time = 0} 过滤，否则与库存对不上。
+     */
+    private Long revertTime;
+
     private String remark;
     private String operator;
     private LocalDateTime createTime;
@@ -49,6 +68,7 @@ public class StockFlow implements Serializable {
         flow.changeQuantity = changeQuantity;
         flow.flowType = flowType;
         flow.orderNo = orderNo;
+        flow.revertTime = 0L;
         flow.remark = remark;
         flow.operator = operator;
         flow.createTime = LocalDateTime.now();
@@ -56,7 +76,7 @@ public class StockFlow implements Serializable {
     }
 
     public static StockFlow restore(Long id, Long merchantId, Long productId, Long beforeStock,
-                                     Integer changeQuantity, String flowType, String orderNo,
+                                     Integer changeQuantity, String flowType, String orderNo, Long revertTime,
                                      String remark, String operator, LocalDateTime createTime) {
         StockFlow flow = new StockFlow();
         flow.id = id;
@@ -66,6 +86,7 @@ public class StockFlow implements Serializable {
         flow.changeQuantity = changeQuantity;
         flow.flowType = flowType;
         flow.orderNo = orderNo;
+        flow.revertTime = revertTime == null ? 0L : revertTime;
         flow.remark = remark;
         flow.operator = operator;
         flow.createTime = createTime;

@@ -12,10 +12,16 @@ public class OrderVO {
     private String id;
     @Schema(description = "订单号")
     private String orderNo;
+    @Schema(description = "所属商户ID（0-平台）")
+    private String merchantId;
     @Schema(description = "用户ID")
     private String userId;
     @Schema(description = "商品ID")
     private String productId;
+    @Schema(description = "商品名称（下单时快照）")
+    private String productName;
+    @Schema(description = "成交单价（下单时快照）")
+    private BigDecimal productPrice;
     @Schema(description = "购买数量")
     private Integer quantity;
     @Schema(description = "订单金额")

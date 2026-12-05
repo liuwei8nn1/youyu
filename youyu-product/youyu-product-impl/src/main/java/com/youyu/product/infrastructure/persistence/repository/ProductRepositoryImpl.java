@@ -1,13 +1,17 @@
 package com.youyu.product.infrastructure.persistence.repository;
 
 import com.youyu.framework.datasource.mybatis.MerchantScopedRepositoryImpl;
+import com.youyu.framework.datasource.mybatis.Page;
+import com.youyu.framework.datasource.mybatis.SmartQueryWrapper;
 import com.youyu.product.domain.model.Product;
+import com.youyu.product.domain.query.ProductQuery;
 import com.youyu.product.domain.repository.ProductRepository;
 import com.youyu.product.infrastructure.persistence.converter.ProductConverter;
 import com.youyu.product.infrastructure.persistence.entity.ProductDO;
 import com.youyu.product.infrastructure.persistence.mapper.ProductMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Repository;
+import org.springframework.util.StringUtils;
 
 import java.util.Optional;
 
@@ -41,6 +45,26 @@ public class ProductRepositoryImpl extends MerchantScopedRepositoryImpl<ProductD
     @Override
     public Optional<Product> findById(Long productId) {
         return Optional.ofNullable(ProductConverter.INSTANCE.toProduct(super.get(productId)));
+    }
+
+    @Override
+    public Page<Product> listPage(Page<?> page, ProductQuery query) {
+        SmartQueryWrapper<ProductDO> wrapper = new SmartQueryWrapper<ProductDO>();
+        // 逻辑删除的商品（status = -1，见 Product#markAsDeleted）不在列表里出现：
+        // 一旦出现，运营点「上架」就把它复活了
+        wrapper.ne(ProductDO.STATUS, -1);
+        if (StringUtils.hasText(query.productName())) {
+            wrapper.like(ProductDO.PRODUCT_NAME, query.productName().trim());
+        }
+        if (query.status() != null) {
+            wrapper.eq(ProductDO.STATUS, query.status());
+        }
+        // 平台侧按商户筛选；商户身份的强制条件由基类追加
+        if (query.merchantId() != null) {
+            wrapper.eq(ProductDO.MERCHANT_ID, query.merchantId());
+        }
+        wrapper.orderByDesc(ProductDO.ID);
+        return selectPage(page, wrapper).transform(ProductConverter.INSTANCE::toProduct);
     }
 
     @Override

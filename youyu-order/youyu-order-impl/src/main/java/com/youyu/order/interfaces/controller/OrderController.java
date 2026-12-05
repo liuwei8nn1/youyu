@@ -3,8 +3,12 @@ package com.youyu.order.interfaces.controller;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import com.youyu.auth.api.model.Permission;
+import com.youyu.common.context.UserType;
 import com.youyu.common.model.Result;
 import com.youyu.framework.context.UserContextHolder;
+import com.youyu.framework.context.web.resolver.ProxyRequest;
+import com.youyu.framework.datasource.mybatis.Page;
+import com.youyu.order.application.dto.OrderQueryRequest;
 import com.youyu.order.application.service.OrderApplicationService;
 import com.youyu.order.interfaces.vo.OrderVO;
 import lombok.extern.slf4j.Slf4j;
@@ -34,6 +38,23 @@ public class OrderController {
 
     @Resource
     private OrderApplicationService orderApplicationService;
+
+    /**
+     * 分页查询订单（管理端列表）
+     * <p>
+     * 商户员工只能看到本商户订单，平台员工看全量 —— 边界在仓储层，不靠前端传参。
+     *
+     * @param q       分页上下文（page / pageSize）
+     * @param request 查询条件
+     * @return 订单分页结果
+     */
+    @Operation(summary = "分页查询订单")
+    @GetMapping("/list")
+    @Permission(value = "order:view", userType = UserType.STAFF)
+    public Result<Page<OrderVO>> listOrders(ProxyRequest q, OrderQueryRequest request) {
+        return Result.success(orderApplicationService.listOrders(q.getPage(), request));
+    }
+
     /**
      * 创建普通订单
      *

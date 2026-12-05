@@ -8,6 +8,7 @@ import com.youyu.common.exception.DomainException;
 import java.io.Serial;
 import java.io.Serializable;
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.LocalDateTime;
 
 /**
@@ -26,6 +27,9 @@ public class SeckillActivity implements Serializable {
 
     /** 活动ID */
     private Long id;
+
+    /** 所属商户ID（从商品继承，平台代建也落到商品商户） */
+    private Long merchantId;
 
     /** 商品ID */
     private Long productId;
@@ -59,15 +63,21 @@ public class SeckillActivity implements Serializable {
     private static final int DEFAULT_LIMIT_PER_USER = 1;
 
     /**
+     * 限购记录在活动结束后还要保留的时长（秒）
+     */
+    private static final long LIMIT_RECORD_TTL_BUFFER_SECONDS = 86400;
+
+    /**
      * 无参构造函数（供 MapStruct 使用）
      */
     public SeckillActivity() {
     }
 
-    private SeckillActivity(Long id, Long productId, LocalDateTime startTime,
+    private SeckillActivity(Long id, Long merchantId, Long productId, LocalDateTime startTime,
                             LocalDateTime endTime, Integer stock, Integer limitPerUser,
                             LocalDateTime createTime, LocalDateTime updateTime) {
         this.id = id;
+        this.merchantId = merchantId;
         this.productId = productId;
         this.startTime = startTime;
         this.endTime = endTime;
@@ -80,18 +90,20 @@ public class SeckillActivity implements Serializable {
     /**
      * 创建秒杀活动
      *
-     * @param productId   商品ID
-     * @param startTime   开始时间
-     * @param endTime     结束时间
-     * @param stock       库存
+     * @param merchantId   所属商户ID（从商品继承）
+     * @param productId    商品ID
+     * @param startTime    开始时间
+     * @param endTime      结束时间
+     * @param stock        库存
      * @param limitPerUser 每人限购
      * @param seckillPrice 秒杀价格
      * @return 秒杀活动聚合根
      */
-    public static SeckillActivity create(Long productId, LocalDateTime startTime,
+    public static SeckillActivity create(Long merchantId, Long productId, LocalDateTime startTime,
                                                                         LocalDateTime endTime, Integer stock,
                                                                         Integer limitPerUser, BigDecimal seckillPrice) {
         SeckillActivity activity = new SeckillActivity();
+        activity.merchantId = merchantId;
         activity.productId = productId;
         activity.startTime = startTime;
         activity.endTime = endTime;
@@ -106,13 +118,14 @@ public class SeckillActivity implements Serializable {
     /**
      * 从数据库恢复活动（用于查询）
      */
-    public static SeckillActivity restore(Long id, Long productId, LocalDateTime startTime,
+    public static SeckillActivity restore(Long id, Long merchantId, Long productId, LocalDateTime startTime,
                                                                          LocalDateTime endTime, Integer stock,
                                                                          Integer limitPerUser, BigDecimal seckillPrice,
                                                                          LocalDateTime createTime,
                                                                          LocalDateTime updateTime) {
         SeckillActivity activity = new SeckillActivity();
         activity.id = id;
+        activity.merchantId = merchantId;
         activity.productId = productId;
         activity.startTime = startTime;
         activity.endTime = endTime;
@@ -128,6 +141,9 @@ public class SeckillActivity implements Serializable {
      * 验证活动数据
      */
     public void validate() {
+        if (merchantId == null || merchantId < 0) {
+            throw new IllegalArgumentException(I18N.msg(SeckillI18nKey.SECKILL_MERCHANT_ID_INVALID));
+        }
         if (productId == null || productId <= 0) {
             throw new IllegalArgumentException(I18N.msg(SeckillI18nKey.SECKILL_PRODUCT_ID_INVALID));
         }
@@ -152,20 +168,19 @@ public class SeckillActivity implements Serializable {
     }
 
     /**
-     * 判断活动是否正在进行中
-     *
-     * @return true-进行中，false-未开始或已结束
-     */
-    public boolean isActive() {
-        LocalDateTime now = LocalDateTime.now();
-        return !now.isBefore(startTime) && !now.isAfter(endTime);
-    }
-
-    /**
      * 判断活动是否未开始
      */
     public boolean isNotStarted() {
         return LocalDateTime.now().isBefore(startTime);
+    }
+
+    /**
+     * 判断活动是否已经开始（含已结束）
+     * <p>
+     * 活动一旦开始，商品/秒杀价/开始时间/限购即锁定，库存只允许增加。
+     */
+    public boolean isStarted() {
+        return !isNotStarted();
     }
 
     /**
@@ -203,32 +218,24 @@ public class SeckillActivity implements Serializable {
     }
 
     /**
-     * 检查用户是否超过限购数量
+     * 活动相关 Redis Key 的 TTL（秒）
+     * <p>
+     * 库存 Key、用户限购记录 Key 共用这个口径：<b>活动结束 + 24h</b>。
+     * <ul>
+     *   <li>写死 24h 会让超过一天的活动在第二天自动重置限购，同一个人能再买一轮</li>
+     *   <li>库存 Key 不设 TTL 会永久残留，活动多了在 Redis 里越积越多</li>
+     * </ul>
+     * <b>延长结束时间后必须刷新 TTL</b>：已写入的 Key 仍按旧结束时间算，
+     * 不刷新会在活动还没结束时过期（库存 Key 过期 = 活动突然卖不动）。
+     * 库存 Key 由 {@code updateActivity} 调 {@code refreshStockTtl} 续期；
+     * 用户限购 Key 则是「下次抢购时重新 EXPIRE」——期间若已过期，该用户能再买一轮，
+     * 属于已知取舍（要彻底解决只能逐用户延 TTL，代价不值得）。
      *
-     * @param userPurchasedCount 用户已购买数量
-     * @return true-可以购买，false-超过限购
+     * @return Key TTL（秒），不小于 24h
      */
-    public boolean canPurchase(Integer userPurchasedCount) {
-        if (userPurchasedCount == null) {
-            return true;
-        }
-        return userPurchasedCount < limitPerUser;
-    }
-
-    /**
-     * 更新活动信息
-     *
-     * @param stock        新库存
-     * @param limitPerUser 新限购数量
-     */
-    public void update(Integer stock, Integer limitPerUser) {
-        if (stock != null && stock > 0) {
-            this.stock = stock;
-        }
-        if (limitPerUser != null && limitPerUser > 0) {
-            this.limitPerUser = limitPerUser;
-        }
-        this.updateTime = LocalDateTime.now();
+    public long getKeyTtlSeconds() {
+        long secondsToEnd = Duration.between(LocalDateTime.now(), endTime).getSeconds();
+        return Math.max(secondsToEnd + LIMIT_RECORD_TTL_BUFFER_SECONDS, LIMIT_RECORD_TTL_BUFFER_SECONDS);
     }
 
     /**

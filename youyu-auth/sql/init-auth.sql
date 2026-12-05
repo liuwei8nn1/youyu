@@ -353,7 +353,17 @@ INSERT INTO `yy_sys_menu` (`id`, `parent_id`, `name`, `path`, `component`, `icon
 (123, 120, '修改消息', '', '', '', 'message:update', 3, 2, 1, 3),
 (124, 120, '发布消息', '', '', '', 'message:publish', 3, 2, 1, 4),
 (125, 120, '撤回消息', '', '', '', 'message:withdraw', 3, 2, 1, 5),
-(126, 120, '删除消息', '', '', '', 'message:delete', 3, 2, 1, 6);
+(126, 120, '删除消息', '', '', '', 'message:delete', 3, 2, 1, 6),
+
+-- ============
+-- 秒杀中心（商户营销能力；活动归属从商品继承，商户只能看到/维护本店活动）
+-- ============
+(130, 0, '秒杀中心', '/seckill', 'Layout', 'Timer', NULL, 1, 2, 1, 6),
+(131, 130, '活动管理', '/seckill/activity', 'seckill/activity/index', 'AlarmClock', 'seckill:activity', 2, 2, 1, 1),
+(132, 131, '查看活动', '', '', '', 'seckill:activity:view', 3, 2, 1, 1),
+(133, 131, '创建活动', '', '', '', 'seckill:activity:create', 3, 2, 1, 2),
+(134, 131, '修改活动', '', '', '', 'seckill:activity:update', 3, 2, 1, 3),
+(135, 131, '删除活动', '', '', '', 'seckill:activity:delete', 3, 2, 1, 4);
 
 -- 菜单归属（scope 默认 1-仅平台）：
 --   1-仅平台：平台专属功能（用户/角色/菜单管理、平台管理、登录日志、在线用户、MQ 补偿、消息管理）
@@ -367,7 +377,7 @@ WHERE `id` IN (2, 13, 14, 15, 16, 17,
                117, 118, 119,
                120, 121, 122, 123, 124, 125, 126);
 UPDATE `yy_sys_menu` SET `scope` = 2
-WHERE `id` BETWEEN 40 AND 86 OR `id` IN (101, 107);
+WHERE `id` BETWEEN 40 AND 86 OR `id` IN (101, 107, 130, 131, 132, 133, 134, 135);
 -- 系统管理目录 + 角色管理 + 下载中心 + 操作日志：商户也要用，但目录下还有平台专属子节点
 -- （7-12 = 角色管理及其按钮：商户要自己建角色、配菜单；13-17 菜单管理仍平台专属）
 UPDATE `yy_sys_menu` SET `scope` = 2 WHERE `id` IN (1, 7, 8, 9, 10, 11, 12, 108, 114, 115, 116);
@@ -386,7 +396,8 @@ SELECT 3, id FROM `yy_sys_menu`
 WHERE target_user_type = 2
   AND (permission_code IS NULL OR permission_code NOT IN (
       'role:delete', 'menu:create', 'menu:update', 'menu:delete',
-      'merchant:delete', 'employee:delete', 'post:delete', 'system:user:delete', 'message:delete'
+      'merchant:delete', 'employee:delete', 'post:delete', 'system:user:delete', 'message:delete',
+      'seckill:activity:delete'
   ));
 
 -- 商户各家的 主账号 / 管理员：全部「平台与商户」档菜单

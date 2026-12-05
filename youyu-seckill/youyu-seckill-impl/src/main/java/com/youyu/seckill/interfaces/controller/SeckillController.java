@@ -5,21 +5,22 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import com.alibaba.csp.sentinel.annotation.SentinelResource;
 import com.alibaba.csp.sentinel.slots.block.BlockException;
 import com.youyu.auth.api.model.Permission;
-import com.youyu.common.exception.DomainException;
-import com.youyu.common.model.Result;
+import com.youyu.common.context.UserType;
 import com.youyu.common.i18n.I18N;
+import com.youyu.common.model.Result;
 import com.youyu.framework.context.UserContextUtils;
+import com.youyu.framework.context.web.resolver.ProxyRequest;
+import com.youyu.framework.datasource.mybatis.Page;
+import com.youyu.seckill.application.dto.SeckillActivityRequest;
 import com.youyu.seckill.application.dto.SeckillOrderResponse;
 import com.youyu.seckill.application.service.SeckillActivityApplicationService;
 import com.youyu.seckill.application.service.SeckillOrderApplicationService;
-import com.youyu.seckill.application.dto.SeckillActivityRequest;
 import com.youyu.seckill.constant.SeckillI18nKey;
 import com.youyu.seckill.interfaces.vo.SeckillActivityVO;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.List;
 import jakarta.annotation.Resource;
 
 /**
@@ -33,6 +34,9 @@ import jakarta.annotation.Resource;
  * 与 user/auth 服务的 4 层模型不一致。类级留空后，方法级映射即下游实际路径。
  * <p>
  * 路径约定见 {@code docs/规范/开发规范.md}「接口路径规范」：方法级单段、标识符走参数。
+ * <p>
+ * 活动管理方法各自声明 {@code userType = UserType.STAFF}：方法级注解一旦存在，
+ * 类级 {@code @Permission(LOGIN)} 完全不参与，漏写会丢掉员工身份校验。
  */
 @Slf4j
 @Tag(name = "秒杀", description = "秒杀接口（对外）")
@@ -44,13 +48,15 @@ public class SeckillController {
     private SeckillActivityApplicationService activityApplicationService;
     @Resource
     private SeckillOrderApplicationService seckillOrderService;
+
     /**
-     * 查询所有秒杀活动
+     * 分页查询秒杀活动
      */
-    @Operation(summary = "查询所有秒杀活动")
+    @Operation(summary = "分页查询秒杀活动")
     @GetMapping("/list")
-    public Result<List<SeckillActivityVO>> listAll() {
-        return Result.success(activityApplicationService.listAll());
+    @Permission(value = "seckill:activity:view", userType = UserType.STAFF)
+    public Result<Page<SeckillActivityVO>> list(ProxyRequest q) {
+        return Result.success(activityApplicationService.listPage(q.getPage()));
     }
 
     /**
@@ -58,49 +64,48 @@ public class SeckillController {
      */
     @Operation(summary = "查询秒杀活动详情")
     @GetMapping("/detail")
+    @Permission(value = "seckill:activity:view", userType = UserType.STAFF)
     public Result<SeckillActivityVO> getById(@RequestParam Long id) {
         if (id <= 0) {
             throw new IllegalArgumentException(I18N.msg(SeckillI18nKey.SECKILL_ACTIVITY_ID_INVALID));
         }
-        SeckillActivityVO activity = activityApplicationService.getById(id);
-        if (activity == null) {
-            throw new DomainException(I18N.msg(SeckillI18nKey.SECKILL_ACTIVITY_NOT_FOUND));
-        }
-        return Result.success(activity);
+        return Result.success(activityApplicationService.getById(id));
     }
 
     /**
      * 创建秒杀活动
      */
-    @Permission(Permission.STAFF)
     @Operation(summary = "创建秒杀活动")
     @PostMapping("/save")
+    @Permission(value = "seckill:activity:create", userType = UserType.STAFF)
     public Result<Void> save(@Valid @RequestBody SeckillActivityRequest request) {
-        return activityApplicationService.createActivity(request);
+        activityApplicationService.createActivity(request);
+        return Result.success();
     }
 
     /**
      * 更新秒杀活动
      */
-    @Permission(Permission.STAFF)
     @Operation(summary = "更新秒杀活动")
     @PostMapping("/update")
+    @Permission(value = "seckill:activity:update", userType = UserType.STAFF)
     public Result<Void> update(@Valid @RequestBody SeckillActivityRequest request) {
-        return activityApplicationService.updateActivity(request);
+        activityApplicationService.updateActivity(request);
+        return Result.success();
     }
 
     /**
      * 删除秒杀活动
      */
-    @Permission(Permission.STAFF)
     @Operation(summary = "删除秒杀活动")
     @PostMapping("/delete")
+    @Permission(value = "seckill:activity:delete", userType = UserType.STAFF)
     public Result<Void> delete(@RequestParam Long id) {
         if (id <= 0) {
             throw new IllegalArgumentException(I18N.msg(SeckillI18nKey.SECKILL_ACTIVITY_ID_INVALID));
         }
-        // 应用服务负责缓存删除与数据库删除
-        return activityApplicationService.deleteActivity(id);
+        activityApplicationService.deleteActivity(id);
+        return Result.success();
     }
 
     /**
@@ -138,6 +143,6 @@ public class SeckillController {
                                                              Integer quantity, BlockException ex) {
         log.warn("秒杀接口被限流，productId: {}, userId: {}", productId, userId);
         // 429 Too Many Requests：限流不是服务端故障，用 500 会让前端误判为系统崩溃并触发重试
-        return Result.error(Result.TOO_MANY_REQUESTS, "系统繁忙，请稍后重试");
+        return Result.error(Result.TOO_MANY_REQUESTS, I18N.msg(SeckillI18nKey.SECKILL_SYSTEM_BUSY));
     }
 }

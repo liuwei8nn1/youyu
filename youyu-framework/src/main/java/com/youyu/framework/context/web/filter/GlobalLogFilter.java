@@ -350,6 +350,8 @@ public class GlobalLogFilter implements Filter {
 	private void cleanInfo() {
 		MDC.clear();
 		UserContextHolder.clear();
+		// 商户号是单独存的一份，必须一起清，否则线程池复用会把上个请求的商户带下去
+		MerchantContextHolder.clear();
 	}
 
 	/**

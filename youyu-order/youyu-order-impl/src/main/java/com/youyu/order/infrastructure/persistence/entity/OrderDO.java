@@ -9,6 +9,7 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 
 /**
  * 订单数据对象
@@ -28,16 +29,43 @@ public class OrderDO extends LogicDeleteBaseDO implements MerchantScoped {
     private String orderNo;
     private Long userId;
     private Long productId;
+
+    /** 商品名称快照：商品改名/删除后，历史订单仍能还原「买了什么」 */
+    private String productName;
+
+    /** 成交单价快照：普通订单=商品价，秒杀订单=秒杀价 */
+    private BigDecimal productPrice;
+
     private Integer quantity;
     private BigDecimal amount;
+
+    /** 订单类型：NORMAL-普通订单，SECKILL-秒杀订单 */
+    private String orderType;
+
+    /** 关联的秒杀活动ID（仅秒杀订单） */
+    private Long activityId;
+
+    /** 支付截止时间 */
+    private LocalDateTime payExpireTime;
+
+    /** 订单状态：0-待支付, 1-已支付, 2-已发货, 3-已完成, 4-已取消 */
     private Integer status;
+
+    /** 收货信息快照（JSON 字符串，列类型 JSON） */
+    private String receiverInfo;
 
     // ==================== 字段常量定义 ====================
     public static final String MERCHANT_ID = "merchant_id";
     public static final String ORDER_NO = "order_no";
     public static final String USER_ID = "user_id";
     public static final String PRODUCT_ID = "product_id";
+    public static final String PRODUCT_NAME = "product_name";
+    public static final String PRODUCT_PRICE = "product_price";
     public static final String QUANTITY = "quantity";
     public static final String AMOUNT = "amount";
+    public static final String ORDER_TYPE = "order_type";
+    public static final String ACTIVITY_ID = "activity_id";
+    public static final String PAY_EXPIRE_TIME = "pay_expire_time";
     public static final String STATUS = "status";
+    public static final String CREATE_TIME = "create_time";
 }

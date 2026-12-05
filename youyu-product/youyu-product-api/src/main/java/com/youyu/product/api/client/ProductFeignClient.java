@@ -4,6 +4,7 @@ import com.youyu.common.model.Result;
 import com.youyu.product.api.dto.ProductDetailDTO;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 /**
@@ -32,4 +33,31 @@ public interface ProductFeignClient {
      */
     @GetMapping("/detail")
     Result<ProductDetailDTO> getProductDetail(@RequestParam("productId") Long productId);
+
+    /**
+     * 扣减商品库存（下单用）
+     * <p>
+     * 由数据库扣减，靠 {@code stock >= quantity} 保证不会扣成负数；库存不足返回失败。
+     *
+     * @param productId 商品ID
+     * @param quantity  扣减数量
+     * @param orderNo   订单号（写入库存流水，便于对账；异步补调可为空）
+     * @return 是否扣减成功
+     */
+    @PostMapping("/deductStock")
+    Result<Boolean> deductStock(@RequestParam("productId") Long productId,
+                                @RequestParam("quantity") Integer quantity,
+                                @RequestParam(value = "orderNo", required = false) String orderNo);
+
+    /**
+     * 回滚商品库存（下单落库失败、订单超时取消时回补）
+     *
+     * @param productId 商品ID
+     * @param quantity  回补数量
+     * @param orderNo   订单号（写入库存流水，与扣减流水对应）
+     */
+    @PostMapping("/rollbackStock")
+    Result<Void> rollbackStock(@RequestParam("productId") Long productId,
+                               @RequestParam("quantity") Integer quantity,
+                               @RequestParam(value = "orderNo", required = false) String orderNo);
 }

@@ -1,6 +1,9 @@
 package com.youyu.order.infrastructure.external.adapter;
 
+import com.youyu.common.exception.DomainException;
+import com.youyu.common.i18n.I18N;
 import com.youyu.common.model.Result;
+import com.youyu.order.constant.OrderI18nKey;
 import com.youyu.order.domain.repository.ProductRepository;
 import com.youyu.product.api.client.ProductFeignClient;
 import com.youyu.product.api.dto.ProductDetailDTO;
@@ -15,8 +18,10 @@ import jakarta.annotation.Resource;
  * <p>
  * 职责:
  * 1. 实现领域层定义的 ProductRepository 接口
- * 2. 封装对 ProductFeignClient 的调用
- * 3. 异常处理和日志记录
+ * 2. 封装对 ProductFeignClient 的调用，隔离外部 DTO
+ * <p>
+ * 只把「商品不存在」翻译成空 Optional；调用失败（商品服务宕机 / 超时）如实抛出——
+ * 吞掉异常返回空会让上层报「商品不存在」，把基础设施故障伪装成业务错误。
  * <p>
  * DDD 设计说明:
  * - 这是基础设施层的适配器(Adapter)
@@ -29,30 +34,43 @@ public class ProductRepositoryImpl implements ProductRepository {
 
     @Resource
     private ProductFeignClient productFeignClient;
+
     @Override
     public Optional<ProductDetailDTO> findById(Long productId) {
         log.info("查询商品详情，productId: {}", productId);
-        
-        try {
-            // 1. 调用 Feign Client
-            Result<ProductDetailDTO> result = productFeignClient.getProductDetail(productId);
-            
-            // 2. 检查结果
-            if (result == null || !result.isSuccess() || result.getData() == null) {
-                log.warn("未找到商品信息，productId: {}", productId);
-                return Optional.empty();
-            }
-            
-            ProductDetailDTO product = result.getData();
-            
-            log.info("查询商品详情成功，productId: {}, productName: {}, price: {}", 
-                productId, product.getProductName(), product.getPrice());
-            
-            return Optional.of(product);
-            
-        } catch (Exception e) {
-            log.error("查询商品详情失败，productId: {}", productId, e);
+
+        Result<ProductDetailDTO> result = productFeignClient.getProductDetail(productId);
+
+        if (result == null || !result.isSuccess() || result.getData() == null) {
+            log.warn("未找到商品信息，productId: {}", productId);
             return Optional.empty();
+        }
+
+        ProductDetailDTO product = result.getData();
+        log.info("查询商品详情成功，productId: {}, productName: {}", productId, product.getProductName());
+        return Optional.of(product);
+    }
+
+    @Override
+    public void deductStock(Long productId, Integer quantity, String orderNo) {
+        log.info("扣减商品库存，productId: {}, quantity: {}, orderNo: {}", productId, quantity, orderNo);
+
+        Result<Boolean> result = productFeignClient.deductStock(productId, quantity, orderNo);
+        if (result == null || !result.isSuccess() || !Boolean.TRUE.equals(result.getData())) {
+            // 商品服务侧库存不足会直接抛业务异常；这里兜住「返回 false / 响应异常」的情况，
+            // 不让订单带着未扣减的库存落库
+            log.warn("扣减商品库存失败，productId: {}, quantity: {}", productId, quantity);
+            throw new DomainException(I18N.msg(OrderI18nKey.ORDER_STOCK_INSUFFICIENT));
+        }
+    }
+
+    @Override
+    public void rollbackStock(Long productId, Integer quantity, String orderNo) {
+        log.info("回滚商品库存，productId: {}, quantity: {}, orderNo: {}", productId, quantity, orderNo);
+        Result<Void> result = productFeignClient.rollbackStock(productId, quantity, orderNo);
+        if (result == null || !result.isSuccess()) {
+            // 回补失败只能留日志 + 靠补偿表/人工对账，不能把原始异常盖掉
+            log.error("回滚商品库存失败，需人工核对，productId: {}, quantity: {}", productId, quantity);
         }
     }
 }

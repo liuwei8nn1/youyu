@@ -32,6 +32,10 @@ public class ProductI18nKey extends BaseI18nKey {
     public static final String PRODUCT_ALREADY_OFF_SHELF = "product.already.off.shelf";
     /** 商品ID无效 */
     public static final String PRODUCT_ID_INVALID = "product.id.invalid";
+    /** 商品还有未完成订单，不允许删除 */
+    public static final String PRODUCT_HAS_UNFINISHED_ORDERS = "product.has.unfinished.orders";
+    /** 订单服务不可用，无法校验未完成订单 */
+    public static final String PRODUCT_ORDER_SERVICE_UNAVAILABLE = "product.order.service.unavailable";
 
     // ==================== 分类 ====================
     /** 父分类ID必须大于0 */

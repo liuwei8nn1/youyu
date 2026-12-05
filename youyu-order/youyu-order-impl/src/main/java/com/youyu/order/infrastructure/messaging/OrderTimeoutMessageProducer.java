@@ -32,11 +32,11 @@ public class OrderTimeoutMessageProducer {
      *
      * @param delayLevel 延时级别（1-18），默认 9 对应 5 分钟
      */
-    public void sendOrderTimeoutMessage(Long orderId, Long userId, Long productId,
+    public void sendOrderTimeoutMessage(Long orderId, Long userId, Long merchantId, Long productId,
                                          Integer quantity, String orderType,
                                          Long activityId, int delayLevel) {
         SeckillOrderTimeoutMessage timeoutMessage = new SeckillOrderTimeoutMessage(
-            orderId, userId, productId, quantity, orderType, activityId
+            orderId, userId, merchantId, productId, quantity, orderType, activityId
         );
 
         String messageBody = JSON.toJSONString(timeoutMessage);
@@ -44,13 +44,13 @@ public class OrderTimeoutMessageProducer {
         // ✅ topic / tag / delay 三个概念独立传递（禁止拼接 destination）
         youYuMqTemplate.sendDelay(ORDER_TIMEOUT_TOPIC, TIMEOUT_TAG, messageBody, delayMillis);
 
-        log.info("订单超时延时消息发送成功，orderId: {}, orderType: {}, delayLevel: {}",
-            orderId, orderType, delayLevel);
+        log.info("订单超时延时消息发送成功，orderId: {}, orderType: {}, merchantId: {}, delayLevel: {}",
+            orderId, orderType, merchantId, delayLevel);
     }
 
     /** 发送订单超时延时消息（默认 5 分钟，delayLevel = 9） */
-    public void sendOrderTimeoutMessage(Long orderId, Long userId, Long productId,
+    public void sendOrderTimeoutMessage(Long orderId, Long userId, Long merchantId, Long productId,
                                          Integer quantity, String orderType, Long activityId) {
-        sendOrderTimeoutMessage(orderId, userId, productId, quantity, orderType, activityId, 9);
+        sendOrderTimeoutMessage(orderId, userId, merchantId, productId, quantity, orderType, activityId, 9);
     }
 }

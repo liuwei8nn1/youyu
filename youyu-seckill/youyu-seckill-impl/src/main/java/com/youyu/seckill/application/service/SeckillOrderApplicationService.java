@@ -2,8 +2,10 @@ package com.youyu.seckill.application.service;
 
 import java.math.BigDecimal;
 
+import com.youyu.common.i18n.I18N;
 import com.youyu.common.model.Result;
 import com.youyu.seckill.application.dto.SeckillOrderResponse;
+import com.youyu.seckill.constant.SeckillI18nKey;
 import com.youyu.seckill.domain.model.SeckillActivity;
 import com.youyu.seckill.domain.service.SeckillStockDomainService;
 import com.youyu.seckill.infrastructure.messaging.SeckillOrderMessageProducer;
@@ -62,7 +64,7 @@ public class SeckillOrderApplicationService {
 
         // 1. 用户级别限流
         if (!stockDomainService.checkUserFrequencyLimit(userId, productId)) {
-            return Result.error("操作过于频繁，请稍后重试");
+            return Result.error(I18N.msg(SeckillI18nKey.SECKILL_FREQUENCY_LIMIT));
         }
 
         // 2. 获取活动并校验时间
@@ -71,20 +73,24 @@ public class SeckillOrderApplicationService {
 
         // 3. 获取秒杀价格（聚合根自校验）
         BigDecimal seckillPrice = activity.getValidatedSeckillPrice();
+        // 订单金额是「秒杀价 × 数量」：MQ 消息里的 amount 直接被订单服务当作订单金额使用，
+        // 只传单价会让 quantity > 1 的秒杀订单少收钱
+        BigDecimal amount = seckillPrice.multiply(BigDecimal.valueOf(quantity));
 
-        // 4. 原子扣减库存（失败由全局异常处理器统一转 Result）
-        stockDomainService.deductStockAndRecordPurchase(productId, userId, quantity, activity.getLimitPerUser());
+        // 4. 原子扣减库存（库存/限购 Key 的 TTL 取「活动结束 + 24h」，避免跨天活动限购重置）
+        stockDomainService.deductStockAndRecordPurchase(
+                productId, userId, quantity, activity.getLimitPerUser(), activity.getKeyTtlSeconds());
 
         // 5. 生成订单ID + 发送 MQ
         String orderId = messageProducer.generateOrderId();
         try {
-            messageProducer.send(orderId, userId, productId, quantity, seckillPrice, activity.getId());
+            messageProducer.send(orderId, userId, activity.getMerchantId(), productId, quantity, amount, activity.getId());
             log.info("秒杀订单消息发送成功，orderId: {}", orderId);
             return Result.success(SeckillOrderResponse.of(orderId, "排队中，请稍后查询结果"));
         } catch (Exception e) {
             log.error("秒杀订单消息发送失败，回滚库存，orderId: {}", orderId, e);
             stockDomainService.rollbackStockAndPurchase(productId, userId, quantity);
-            return Result.error("系统繁忙，请稍后重试");
+            return Result.error(I18N.msg(SeckillI18nKey.SECKILL_SYSTEM_BUSY));
         }
     }
 }

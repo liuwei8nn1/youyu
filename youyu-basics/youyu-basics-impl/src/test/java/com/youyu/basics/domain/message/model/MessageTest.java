@@ -4,10 +4,15 @@ import com.youyu.basics.domain.message.command.MessageCreateCmd;
 import com.youyu.basics.domain.message.command.MessageEditAudienceCmd;
 import com.youyu.basics.domain.message.command.MessageEditContentCmd;
 import com.youyu.common.exception.DomainException;
+import com.youyu.common.i18n.I18N;
+import org.junit.After;
+import org.junit.Before;
 import org.junit.Test;
+import org.springframework.context.support.ResourceBundleMessageSource;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Locale;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
@@ -16,6 +21,24 @@ import static org.junit.Assert.assertTrue;
  * 消息领域模型单测：只管状态机与必填约束，不碰 Spring / DB。
  */
 public class MessageTest {
+
+    /**
+     * 纯 POJO 测试没有 Spring 容器：I18N 未初始化时 {@code I18N.msg()} 会先抛
+     * IllegalStateException，让「应抛 DomainException」的断言看到环境错误。这里用真实资源文件兜底。
+     */
+    @Before
+    public void initI18n() {
+        ResourceBundleMessageSource source = new ResourceBundleMessageSource();
+        source.setBasenames("base", "messages");
+        source.setDefaultEncoding("UTF-8");
+        I18N.messageSource = source;
+        I18N.localeSupplier = () -> Locale.SIMPLIFIED_CHINESE;
+    }
+
+    @After
+    public void clearI18n() {
+        I18N.messageSource = null;
+    }
 
     @Test(expected = DomainException.class)
     public void draftShouldRejectBlankTitle() {

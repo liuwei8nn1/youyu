@@ -23,6 +23,9 @@ public class NormalStockRollbackMessage implements Serializable {
     /** 订单ID */
     private Long orderId;
 
+    /** 订单号（商品侧库存流水按它归集，便于对账） */
+    private String orderNo;
+
     /** 商品ID */
     private Long productId;
 

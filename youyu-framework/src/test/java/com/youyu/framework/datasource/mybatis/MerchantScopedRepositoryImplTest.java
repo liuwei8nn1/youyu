@@ -27,10 +27,11 @@ import static org.junit.jupiter.api.Assertions.fail;
  * 验证 {@link MerchantScopedRepositoryImpl} 的核心约定：
  * <ol>
  *     <li>商户员工的所有读写入口都被强制加上 {@code merchant_id = ?}</li>
- *     <li>平台员工（merchantId 为 0）与顾客不受限制，可见全平台数据</li>
+ *     <li>平台员工（merchantId 为 0）不受限制，可见全平台数据</li>
  *     <li>遇到不支持字符串列名的 wrapper 直接抛异常，绝不静默放行（fail closed）</li>
- *     <li><b>无登录上下文且未声明平台身份时直接抛异常</b>（fail closed）；
- *         异步入口必须用 {@link MerchantContextHolder#runAsPlatform(Runnable)} 显式声明</li>
+ *     <li><b>没有商户归属时直接抛异常</b>（fail closed）：异步线程必须用
+ *         {@link MerchantContextHolder#runAsPlatform(Runnable)} 等显式声明，
+ *         顾客则由业务层「先取回、再按 userId 判归属」</li>
  * </ol>
  * 纯 POJO 测试，不需要 Spring 容器 / 数据库 / Nacos。
  */
@@ -78,7 +79,7 @@ public class MerchantScopedRepositoryImplTest {
         assertEquals(2, count(sql, "merchant_id"), "两个 merchant_id 条件都应存在（业务条件 + 边界条件），SQL: " + sql);
     }
 
-    // ==================== 2. 平台员工 / 顾客：不受限制 ====================
+    // ==================== 2. 平台员工：不受限制；顾客：fail closed ====================
 
     @Test
     public void testPlatformStaffNotScoped() {
@@ -90,18 +91,48 @@ public class MerchantScopedRepositoryImplTest {
         assertFalse(repository.isMerchantScopedNow(), "平台员工的 isMerchantScoped 应为 false");
     }
 
+    /**
+     * 顾客没有商户归属：不能再凭「已登录」放行
+     * <p>
+     * 放行等于让任何顾客绕开商户过滤读到全平台数据。顾客要查自己的数据（如自己的订单），
+     * 应由业务层「先按主键取回、再按 userId 判归属」，或走仓储的显式无边界方法。
+     */
     @Test
-    public void testCustomerNotScoped() {
+    public void testCustomerFailsClosed() {
         // 顾客不属于任何商户
         UserContextHolder.setUserInfo(UserInfo.builder()
                 .userId(100L)
                 .userType(UserType.CUSTOMER.getValue())
                 .build());
+        MerchantContextHolder.setMerchantId(null);
 
-        String sql = repository.scopeSql(new SmartQueryWrapper<TestDO>().eq("status", 1));
+        try {
+            repository.scopeSql(new SmartQueryWrapper<TestDO>().eq("status", 1));
+            fail("顾客没有商户归属，访问受边界约束的数据必须 fail closed");
+        } catch (IllegalStateException e) {
+            assertTrue(e.getMessage().contains("没有商户归属"), "异常信息应说明缺少商户归属，实际: " + e.getMessage());
+        }
+    }
 
-        assertFalse(sql.contains("merchant_id"),
-                "顾客不受商户边界约束（他们本来就不属于任何商户），实际 SQL: " + sql);
+    /**
+     * 登录请求里也能再声明平台作用域：登录态商户号不等于「已声明作用域」
+     * <p>
+     * C 端顾客下单要按 productId 做跨商户的公开查询，商户员工在管理端预览同理。
+     * 若两个来源共用一个 ThreadLocal，这里会被误判成「嵌套声明」直接抛异常。
+     */
+    @Test
+    public void testRunAsPlatformInsideLoggedInRequest() {
+        loginAsMerchantStaff(10L);
+
+        String[] captured = new String[1];
+        MerchantContextHolder.runAsPlatform(
+                () -> captured[0] = repository.scopeSql(new SmartQueryWrapper<TestDO>().eq("status", 1)));
+
+        assertFalse(captured[0].contains("merchant_id"),
+                "显式平台作用域优先于登录态商户号，实际 SQL: " + captured[0]);
+        // 退出声明后登录态商户号仍在，边界重新生效
+        assertTrue(repository.scopeSql(new SmartQueryWrapper<TestDO>().eq("status", 1)).contains("merchant_id"),
+                "退出声明后应回到登录态商户的边界");
     }
 
     /**
@@ -138,6 +169,37 @@ public class MerchantScopedRepositoryImplTest {
 
         assertFalse(captured[0].contains("merchant_id"),
                 "显式平台作用域下不加商户条件，实际 SQL: " + captured[0]);
+    }
+
+    /**
+     * 无登录上下文时用 runAsMerchant 代表某个商户执行：边界仍然生效（加 merchant_id），
+     * 这比 runAsPlatform 更安全，MQ 消息带商户号时应该用它
+     */
+    @Test
+    public void testRunAsMerchantScopesWithoutLogin() {
+        UserContextHolder.clear();
+
+        String[] captured = new String[1];
+        boolean[] scoped = new boolean[1];
+        MerchantContextHolder.runAsMerchant(9L, () -> {
+            captured[0] = repository.scopeSql(new SmartQueryWrapper<TestDO>().eq("status", 1));
+            scoped[0] = repository.isMerchantScopedNow();
+        });
+
+        assertTrue(captured[0].contains("merchant_id"),
+                "runAsMerchant 必须继续加商户条件，否则异步链路等于放弃数据边界，实际 SQL: " + captured[0]);
+        assertTrue(scoped[0], "商户作用域下 isMerchantScoped 应为 true");
+    }
+
+    /**
+     * 商户作用域退出后必须清掉，否则线程池复用会把商户带到下一个任务
+     */
+    @Test
+    public void testRunAsMerchantClearedAfterExit() {
+        MerchantContextHolder.runAsMerchant(9L, () -> { });
+
+        assertNull(MerchantContextHolder.currentMerchantId(), "退出作用域后不应残留商户号");
+        assertFalse(MerchantContextHolder.hasScope(), "退出作用域后不应残留声明");
     }
 
     /**
@@ -251,6 +313,9 @@ public class MerchantScopedRepositoryImplTest {
                 .merchantId(merchantId)
                 .isOwner(true)
                 .build());
+        // 请求入口（UserContextUtils.extractAndSet）会同步商户号，测试里手工模拟这一步：
+        // 仓储只从 MerchantContextHolder 取商户号，不再回读 UserInfo
+        MerchantContextHolder.setMerchantId(merchantId);
         assertTrue(UserContextHolder.isMerchantScoped());
     }
 
@@ -260,6 +325,7 @@ public class MerchantScopedRepositoryImplTest {
                 .userType(UserType.STAFF.getValue())
                 .merchantId(null)
                 .build());
+        MerchantContextHolder.setMerchantId(MerchantContextHolder.PLATFORM_MERCHANT_ID);
     }
 
     private static int count(String haystack, String needle) {

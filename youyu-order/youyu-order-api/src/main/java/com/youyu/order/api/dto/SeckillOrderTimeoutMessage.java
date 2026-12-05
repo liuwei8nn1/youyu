@@ -22,6 +22,15 @@ public class SeckillOrderTimeoutMessage implements Serializable {
     /** 用户ID */
     private Long userId;
 
+    /**
+     * 所属商户ID
+     * <p>
+     * <b>生产时必填</b>：消费端据此用 {@code runAsMerchant} 恢复商户作用域，让仓储继续追加
+     * {@code merchant_id}。缺失即契约被破坏，消费端直接失败，不降级平台
+     * （降级等于在消费过程中放弃数据边界）。
+     */
+    private Long merchantId;
+
     /** 商品ID */
     private Long productId;
 

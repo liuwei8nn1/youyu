@@ -2,7 +2,9 @@ package com.youyu.product.domain.repository;
 
 import java.util.Optional;
 
+import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.product.domain.model.Product;
+import com.youyu.product.domain.query.ProductQuery;
 
 public interface ProductRepository {
 
@@ -11,6 +13,15 @@ public interface ProductRepository {
     Optional<Product> findById(Long productId);
 
     void update(Product product);
+
+    /**
+     * 分页查询商品（按商品ID倒序，商户边界由实现类控制）
+     *
+     * @param page  分页参数
+     * @param query 查询条件
+     * @return 商品分页结果
+     */
+    Page<Product> listPage(Page<?> page, ProductQuery query);
 
     boolean deductStock(Long productId, Integer quantity);
 

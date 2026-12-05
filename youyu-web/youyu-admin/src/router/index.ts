@@ -83,6 +83,7 @@ function generateRoutes(menus: MenuItem[]): any[] {
     'product/list/index': () => import('@/views/product/list/index.vue'),
     'product/category/index': () => import('@/views/product/category/index.vue'),
     'order/list/index': () => import('@/views/order/list/index.vue'),
+    'seckill/activity/index': () => import('@/views/seckill/activity/index.vue'),
     'enterprise/dept/index': () => import('@/views/enterprise/dept/index.vue'),
     'enterprise/employee/index': () => import('@/views/enterprise/employee/index.vue'),
     'enterprise/post/index': () => import('@/views/enterprise/post/index.vue'),

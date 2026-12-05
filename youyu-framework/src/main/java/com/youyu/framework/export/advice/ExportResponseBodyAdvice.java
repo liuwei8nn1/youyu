@@ -12,6 +12,7 @@ import java.util.stream.Collectors;
 import com.baomidou.mybatisplus.extension.plugins.pagination.PageDTO;
 import com.youyu.common.model.Result;
 import com.youyu.common.i18n.I18N;
+import com.youyu.framework.context.MerchantContextHolder;
 import com.youyu.framework.context.UserContextHolder;
 import com.youyu.framework.context.UserContextUtils;
 import com.youyu.common.context.UserInfo;
@@ -281,6 +282,8 @@ public class ExportResponseBodyAdvice implements ResponseBodyAdvice<Object> {
 
         Thread.startVirtualThread(() -> {
             UserContextHolder.setUserInfo(userInfo);
+            // 商户号同样要带过去：仓储从 MerchantContextHolder 读，缺了会 fail closed
+            MerchantContextHolder.setMerchantId(userInfo.getMerchantId());
             if (traceId != null) {
                 MDC.put(TraceIdGenerator.TRACE_ID, traceId);
             }
@@ -291,6 +294,7 @@ public class ExportResponseBodyAdvice implements ResponseBodyAdvice<Object> {
                     MDC.remove(TraceIdGenerator.TRACE_ID);
                 }
                 UserContextHolder.clear();
+                MerchantContextHolder.clear();
             }
         });
 

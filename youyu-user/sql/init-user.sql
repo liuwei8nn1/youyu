@@ -268,6 +268,12 @@ INSERT INTO `yy_user_profile` (`id`, `identity_id`, `username`, `nickname`, `ava
 (7, 7, 'merchant_admin', '星辰数码管理员', NULL, 'admin@xingchen.com', '13800000007', 0),
 (8, 8, 'merchant_staff', '星辰数码客服', NULL, 'staff@xingchen.com', '13800000008', 0);
 
+-- 顾客默认收货地址
+-- 秒杀/普通下单都会读默认地址（order → user 的 /internal/user/defaultAddress），
+-- 没有这条数据，MQ 消费建单会卡在「未找到默认收货地址」，秒杀链路看起来像丢单
+INSERT INTO `yy_address` (`id`, `user_id`, `receiver_name`, `receiver_phone`, `province`, `city`, `district`, `detail_address`, `zip_code`, `is_default`, `label`) VALUES
+(1, 3, '顾客01', '13800000003', '浙江省', '杭州市', '西湖区', '文一西路 100 号 1 幢 101 室', '310012', 1, '家');
+
 -- ============================================
 -- MQ 消息补偿表（发送失败兜底，由框架 MqCompensationTask 扫描重发）
 -- 与 youyu-framework/sql/mq-compensation-table.sql 保持一致，字段变更以框架脚本为准

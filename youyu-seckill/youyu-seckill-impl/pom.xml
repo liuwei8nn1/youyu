@@ -76,6 +76,12 @@
 			<artifactId>youyu-order-api</artifactId>
 		</dependency>
 
+		<!-- Product Service API（活动回源商品：继承商户归属 + 商品存在性校验） -->
+		<dependency>
+			<groupId>com.youyu</groupId>
+			<artifactId>youyu-product-api</artifactId>
+		</dependency>
+
 		<!-- MapStruct -->
 		<dependency>
 			<groupId>org.mapstruct</groupId>

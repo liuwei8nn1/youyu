@@ -8,11 +8,15 @@ import org.springframework.stereotype.Component;
 import jakarta.annotation.Resource;
 
 /**
- * 普通订单库存回滚消息生产者（基础设施层）
+ * 商品库存回补消息生产者（基础设施层）
  * <p>
  * 职责：
- * 1. 发送普通订单库存回滚消息到 MQ（使用 YouYuMqTemplate，框架内置补偿表兜底）
+ * 1. 发送商品库存回补消息到 MQ（使用 YouYuMqTemplate，框架内置补偿表兜底）
  * 2. 由 product-service 消费并回滚数据库库存
+ * <p>
+ * <b>普通订单与秒杀订单共用</b>：两条链路下单时都扣了 {@code yy_product.stock}，
+ * 超时关单都要补回，消息体与订单类型无关（秒杀只是多一步 Redis 配额回补）。
+ * 类名里的 Normal 是历史命名，别再据此判断只服务普通订单。
  */
 @Slf4j
 @Component
@@ -40,18 +44,19 @@ public class NormalStockRollbackMessageProducer {
      * 当普通订单超时未支付时，通知 product-service 回滚数据库中的库存
      *
      * @param orderId   订单ID
+     * @param orderNo   订单号（商品侧库存流水按它归集）
      * @param productId 商品ID
      * @param quantity  购买数量
      */
-    public void sendNormalStockRollbackMessage(Long orderId, Long productId, Integer quantity) {
+    public void sendNormalStockRollbackMessage(Long orderId, String orderNo, Long productId, Integer quantity) {
         NormalStockRollbackMessage rollbackMessage = new NormalStockRollbackMessage(
-            orderId, productId, quantity
+            orderId, orderNo, productId, quantity
         );
 
         String messageBody = JSON.toJSONString(rollbackMessage);
         youYuMqTemplate.send(STOCK_ROLLBACK_TOPIC, ROLLBACK_TAG, messageBody);
 
-        log.info("普通订单库存回滚消息发送成功，orderId: {}, productId: {}, quantity: {}", 
-            orderId, productId, quantity);
+        log.info("普通订单库存回滚消息发送成功，orderId: {}, orderNo: {}, productId: {}, quantity: {}",
+            orderId, orderNo, productId, quantity);
     }
 }

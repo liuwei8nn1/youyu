@@ -73,6 +73,7 @@ CREATE TABLE IF NOT EXISTS `yy_stock_flow` (
     `change_quantity` INT NOT NULL COMMENT '变更数量',
     `flow_type` VARCHAR(20) NOT NULL COMMENT '流水类型: IN-入库, OUT-出库',
     `order_no` VARCHAR(50) DEFAULT NULL COMMENT '关联订单号',
+    `revert_time` BIGINT NOT NULL DEFAULT 0 COMMENT '回补时间(毫秒,0-未回补:这笔变动仍生效)',
     `remark` VARCHAR(200) DEFAULT NULL COMMENT '备注',
     `operator` VARCHAR(50) DEFAULT NULL COMMENT '操作人',
     `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -82,5 +83,16 @@ CREATE TABLE IF NOT EXISTS `yy_stock_flow` (
     `delete_time` BIGINT NOT NULL DEFAULT 0 COMMENT '逻辑删除时间戳(0-未删除)',
     PRIMARY KEY (`id`),
     KEY `idx_merchant_product` (`merchant_id`, `product_id`),
-    KEY `idx_merchant_order_no` (`merchant_id`, `order_no`)
+    KEY `idx_merchant_order_no` (`merchant_id`, `order_no`),
+    UNIQUE KEY `uk_order_no_flow_revert` (`order_no`, `flow_type`, `revert_time`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='库存流水表';
+
+-- ============================================
+-- 初始化数据
+-- ============================================
+
+-- 种子商品：秒杀链路演示用（商户1 星辰数码旗舰店）
+-- 秒杀活动按 productId 绑定商品，管理端没有商品管理页时用它跑通「配活动 → 抢购 → 订单可见」
+INSERT INTO `yy_product` (`id`, `merchant_id`, `product_name`, `description`, `price`, `stock`, `status`, `seckill`) VALUES
+(1, 1, '星辰 X1 智能手表', '1.9 英寸 AMOLED 屏，支持心率/血氧监测', 1299.00, 100, 1, 0),
+(2, 2, '优品手冲咖啡礼盒', '中度烘焙，含滤杯与 20 包挂耳', 199.00, 50, 1, 0);

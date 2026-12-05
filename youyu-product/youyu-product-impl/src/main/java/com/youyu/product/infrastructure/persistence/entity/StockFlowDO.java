@@ -23,6 +23,10 @@ public class StockFlowDO extends LogicDeleteBaseDO implements MerchantScoped {
     private Integer changeQuantity;
     private String flowType;
     private String orderNo;
+
+    /** 回补时间（毫秒，0-未回补：这笔变动仍生效） */
+    private Long revertTime;
+
     private String remark;
     private String operator;
 
@@ -33,6 +37,7 @@ public class StockFlowDO extends LogicDeleteBaseDO implements MerchantScoped {
     public static final String CHANGE_QUANTITY = "change_quantity";
     public static final String FLOW_TYPE = "flow_type";
     public static final String ORDER_NO = "order_no";
+    public static final String REVERT_TIME = "revert_time";
     public static final String REMARK = "remark";
     public static final String OPERATOR = "operator";
 }

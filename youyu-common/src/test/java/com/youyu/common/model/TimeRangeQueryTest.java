@@ -8,9 +8,16 @@ import static org.junit.Assert.fail;
 import java.time.Duration;
 import java.time.Instant;
 
+import com.youyu.common.constant.BaseI18nKey;
 import com.youyu.common.enums.TimeRangeType;
+import com.youyu.common.i18n.I18N;
 
+import org.junit.After;
+import org.junit.Before;
 import org.junit.Test;
+import org.springframework.context.support.StaticMessageSource;
+
+import java.util.Locale;
 
 /**
  * {@link TimeRangeQuery} 解析规则测试
@@ -20,6 +27,26 @@ import org.junit.Test;
 public class TimeRangeQueryTest {
 
 	private static final Instant NOW = Instant.parse("2026-11-23T02:00:00Z");
+
+	/**
+	 * 纯 POJO 测试没有 Spring 容器：不初始化 I18N 的话，参数校验里的
+	 * {@code I18N.msg()} 会先抛 IllegalStateException，断言看到的是环境错误而不是业务错误
+	 */
+	@Before
+	public void initI18n() {
+		StaticMessageSource source = new StaticMessageSource();
+		source.addMessage(BaseI18nKey.RANGE_START_BEFORE_END, Locale.SIMPLIFIED_CHINESE,
+				"区间起点必须早于终点：{0} / {1}");
+		source.addMessage(BaseI18nKey.RANGE_CUSTOM_REQUIRES_BOUNDS, Locale.SIMPLIFIED_CHINESE,
+				"range=CUSTOM 时必须同时提供 startTime 与 endTime");
+		I18N.messageSource = source;
+		I18N.localeSupplier = () -> Locale.SIMPLIFIED_CHINESE;
+	}
+
+	@After
+	public void clearI18n() {
+		I18N.messageSource = null;
+	}
 
 	private static TimeRangeQuery range(TimeRangeType type) {
 		TimeRangeQuery query = new TimeRangeQuery();

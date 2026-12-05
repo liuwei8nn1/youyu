@@ -79,6 +79,7 @@ service:
   url:
     auth-service: http://localhost:9001
     basics-service: http://localhost:9000    # 操作日志写入（basics-sdk 的 OperLogFeignClient）
+    order-service: http://localhost:9002     # 删除商品前校验未完成订单（OrderFeignClient）
 
 # 日志配置（开发环境详细日志）
 logging:

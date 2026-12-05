@@ -3,12 +3,17 @@ package com.youyu.order.application.service;
 import com.youyu.common.exception.DomainException;
 import com.youyu.common.util.CheckDigitUtil;
 import com.youyu.common.i18n.I18N;
+import com.youyu.framework.context.MerchantContextHolder;
 import com.youyu.framework.context.UserContextHolder;
+import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.common.context.UserInfo;
 import com.youyu.order.api.dto.SeckillOrderTimeoutMessage;
+import com.youyu.order.application.dto.OrderQueryRequest;
+import com.youyu.order.constant.OrderI18nKey;
 import com.youyu.order.domain.command.SeckillOrderCreateCmd;
 import com.youyu.order.domain.model.Order;
 import com.youyu.order.domain.model.ShippingAddress;
+import com.youyu.order.domain.query.OrderQuery;
 import com.youyu.order.domain.repository.OrderRepository;
 import com.youyu.order.interfaces.converter.OrderConverter;
 import com.youyu.order.interfaces.vo.OrderVO;
@@ -21,8 +26,14 @@ import com.youyu.order.infrastructure.messaging.SeckillStockRollbackMessageProdu
 import com.youyu.product.api.dto.ProductDetailDTO;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
+import com.youyu.basics.api.operlog.dto.OperLogMessage;
+import com.youyu.basics.sdk.operlog.OperLogParams;
+import com.youyu.basics.sdk.operlog.OperLogPublisher;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,9 +42,6 @@ import jakarta.annotation.Resource;
 @Slf4j
 @Service
 public class OrderApplicationService {
-
-    /** 「无权查看」和「不存在」必须同一句，否则能用返回值枚举出哪些订单真实存在 */
-    private static final String ORDER_NOT_VISIBLE = "订单不存在或无权查看";
 
     @Resource
     private OrderDomainService orderDomainService;
@@ -49,6 +57,8 @@ public class OrderApplicationService {
     private UserRepository userRepository;      // ← 依赖领域层接口
     @Resource
     private ProductRepository productRepository; // ← 依赖领域层接口
+    @Resource
+    private OperLogPublisher operLogPublisher;
 
     /**
      * 创建普通订单（应用层编排）
@@ -71,30 +81,46 @@ public class OrderApplicationService {
 
         // 1. 查询商品详情
         ProductDetailDTO product = productRepository.findById(productId)
-            .orElseThrow(() -> new DomainException("商品不存在"));
+            .orElseThrow(() -> new DomainException(I18N.msg(OrderI18nKey.ORDER_PRODUCT_NOT_FOUND, productId)));
 
         // 2. 查询用户默认收货地址
         ShippingAddress shippingAddress = userRepository.findDefaultAddress(userId)
-            .orElseThrow(() -> new DomainException("未找到默认收货地址"));
+            .orElseThrow(() -> new DomainException(I18N.msg(OrderI18nKey.ORDER_ADDRESS_NOT_FOUND, userId)));
 
-        // 3. 调用领域服务创建订单
-        // 商户归属从商品继承：顾客不属于任何商户，登录上下文里没有 merchantId
+        // 3. 先生成订单（拿到订单号和 ID），再扣库存：
+        //    库存流水要记「哪一单扣的」，订单号必须先在手里；反过来先扣再建单，
+        //    流水只能留空 order_no，出了差异没法对账
         Order order = orderDomainService.createNormalOrder(
-            userId, productId, product.getMerchantId(), quantity, product.getPrice(), shippingAddress
+            userId, productId, product.getProductName(), product.getMerchantId(),
+            quantity, product.getPrice(), shippingAddress
         );
 
-        // 4. 保存订单到数据库
-        orderRepository.save(order);
+        // 4. 扣减商品库存（地址校验之后、落库之前：前置失败不该先把库存吃掉）
+        // 远程扣减不参与本地事务：后续落库失败只会「少卖」，不会出现负库存；
+        // 超时回滚会再加回来，所以必须扣
+        productRepository.deductStock(productId, quantity, order.getOrderNo());
 
-        // 5. 发送订单超时延时消息
-        orderTimeoutMessageProducer.sendOrderTimeoutMessage(
-            order.getId(),
-            userId,
-            productId,
-            quantity,
-            "NORMAL",
-            null
-        );
+        // 5. 落库 + 发超时消息：扣库存之后任何一步失败，都必须把刚扣的库存补回去
+        //    （落库失败要补，否则用户重试会再扣一次；超时消息发不出去也要补，
+        //     因为事务回滚后订单并不存在，扣掉的库存就成了永久差额）
+        try {
+            orderRepository.save(order);
+            // 带商户号：消费端据此恢复商户作用域
+            orderTimeoutMessageProducer.sendOrderTimeoutMessage(
+                order.getId(),
+                userId,
+                order.getMerchantId(),
+                productId,
+                quantity,
+                "NORMAL",
+                null
+            );
+        } catch (RuntimeException e) {
+            log.error("订单落库/发送超时消息失败，回补商品库存，productId: {}, orderNo: {}",
+                    productId, order.getOrderNo(), e);
+            productRepository.rollbackStock(productId, quantity, order.getOrderNo());
+            throw e;
+        }
 
         log.info("普通订单创建成功，orderId: {}, orderNo: {}, amount: {}", 
             order.getId(), order.getOrderNo(), order.getAmount());
@@ -105,53 +131,109 @@ public class OrderApplicationService {
      * 创建秒杀订单（供 MQ 消费者调用）
      * <p>
      * 职责：
-     * 1. 查询用户收货地址(HTTP同步调用 user-service)
-     * 2. 调用领域服务创建订单(价格已从 MQ 消息中获取)
-     * 3. 保存订单到数据库
-     * 4. 发送订单超时延时消息
+     * 1. 幂等：同一条消息重复消费直接返回已有订单
+     * 2. 查询用户收货地址(HTTP同步调用 user-service)
+     * 3. 回源商品补齐商户归属与名称快照(HTTP同步调用 product-service)
+     * 4. 调用领域服务创建订单(价格已从 MQ 消息中获取)
+     * 5. 扣减商品库存(yy_product.stock，与秒杀配额是两套账)
+     * 6. 保存订单到数据库
+     * 7. 发送订单超时延时消息
      *
-     * @param userId      用户ID
-     * @param productId   商品ID
-     * @param quantity    购买数量
-     * @param amount      订单金额(从 MQ 消息中获取)
-     * @param activityId  秒杀活动ID
+     * @param cmd 秒杀建单命令（{@code orderId} / {@code merchantId} 等必填字段由消息契约保证）
      * @return 订单聚合根
      */
     @Transactional(rollbackFor = Exception.class)
     public Order createSeckillOrder(SeckillOrderCreateCmd cmd) {
-        log.info("秒杀订单创建开始，userId: {}, productId: {}, activityId: {}",
-                cmd.userId(), cmd.productId(), cmd.activityId());
+        log.info("秒杀订单创建开始，orderId: {}, userId: {}, productId: {}, activityId: {}",
+                cmd.orderId(), cmd.userId(), cmd.productId(), cmd.activityId());
+
+        // 0. 幂等：订单ID由秒杀服务生成（也是返回给顾客的排队单号），重复消费同一条消息时直接返回已有订单，
+        //    不要重复查地址/商品，更不要重复发超时消息。
+        //    这里用无边界按主键查：消息里的 merchantId 万一与订单不一致，带边界会查不到，
+        //    进而判成「未落库」→ 回滚库存 → 订单在、货退回，超卖
+        Order existing = orderRepository.findByIdIgnoreScope(cmd.orderId()).orElse(null);
+        if (existing != null) {
+            log.info("秒杀订单已存在，跳过重复消费，orderId: {}", cmd.orderId());
+            return existing;
+        }
 
         // 1. 查询用户默认收货地址(通过仓储接口)
         ShippingAddress shippingAddress = userRepository.findDefaultAddress(cmd.userId())
-            .orElseThrow(() -> new RuntimeException("未找到默认收货地址，userId: " + cmd.userId()));
+            .orElseThrow(() -> new DomainException(
+                    I18N.msg(OrderI18nKey.ORDER_ADDRESS_NOT_FOUND, cmd.userId())));
 
-        // 2. 查商品拿商户归属（价格已从 MQ 消息中拿到，商户归属拿不到，只能再查一次）
-        Long merchantId = productRepository.findById(cmd.productId())
-            .map(ProductDetailDTO::getMerchantId)
-            .orElseThrow(() -> new DomainException("商品不存在，productId: " + cmd.productId()));
+        // 2. 查商品拿商户归属与名称（价格已从 MQ 消息中拿到，商户归属/名称拿不到，只能再查一次）
+        ProductDetailDTO product = productRepository.findById(cmd.productId())
+            .orElseThrow(() -> new DomainException(
+                    I18N.msg(OrderI18nKey.ORDER_PRODUCT_NOT_FOUND, cmd.productId())));
 
         // 3. 调用领域服务创建订单
         Order order = orderDomainService.createSeckillOrder(cmd.toBuilder()
-            .merchantId(merchantId)
+            .merchantId(product.getMerchantId())
+            .productName(product.getProductName())
+            // 秒杀单价 = 订单金额 / 数量（金额由秒杀服务按「秒杀价 × 数量」算出）
+            .productPrice(unitPrice(cmd.amount(), cmd.quantity()))
             .shippingAddress(shippingAddress)
             .build());
 
-        // 4. 保存订单到数据库
-        orderRepository.save(order);
+        // 4. 扣减商品库存
+        //    秒杀扣的是 Redis 里的「秒杀配额」，yy_product.stock 才是真实可发库存；
+        //    只扣前者的话商品库存永远不减，活动卖掉的货在商品侧仍算可售，会二次超卖。
+        //    库存不足（活动配额 > 实际库存）会抛 DomainException，由消费者回滚秒杀配额
+        productRepository.deductStock(cmd.productId(), cmd.quantity(), order.getOrderNo());
 
-        // 5. 发送订单超时延时消息（5分钟后检查是否支付）
-        orderTimeoutMessageProducer.sendOrderTimeoutMessage(
-            order.getId(),
-            cmd.userId(),
-            cmd.productId(),
-            cmd.quantity(),
-            "SECKILL",
-            cmd.activityId()
-        );
+        // 5. 落库 + 发超时消息：与普通下单一致，扣库存之后任何一步失败都要补回库存，
+        //    否则消息重试会再扣一次，商品库存越扣越少
+        try {
+            orderRepository.save(order);
+
+            // 发送订单超时延时消息（5分钟后检查是否支付）
+            orderTimeoutMessageProducer.sendOrderTimeoutMessage(
+                order.getId(),
+                cmd.userId(),
+                order.getMerchantId(),
+                cmd.productId(),
+                cmd.quantity(),
+                "SECKILL",
+                cmd.activityId()
+            );
+        } catch (RuntimeException e) {
+            log.error("秒杀订单落库/发送超时消息失败，回补商品库存，productId: {}, orderNo: {}",
+                    cmd.productId(), order.getOrderNo(), e);
+            productRepository.rollbackStock(cmd.productId(), cmd.quantity(), order.getOrderNo());
+            throw e;
+        }
 
         log.info("秒杀订单创建成功，orderId: {}, orderNo: {}", order.getId(), order.getOrderNo());
         return order;
+    }
+
+    /**
+     * 秒杀订单建单失败后，人工回滚 Redis 秒杀配额
+     * <p>
+     * <b>当前无调用方，预留给死信重放运维接口</b>：消费者不再捕获异常回滚（见
+     * {@code SeckillOrderConsumer}），失败消息重试耗尽进死信后，由运维判断是「重放」
+     * 还是「放弃并回滚配额」。本方法就是后者的人工入口。
+     * <p>
+     * 只在「订单确实没落库」时回滚：如果订单已经存在，再退配额就是订单在、货也退回，
+     * 直接超卖。因此重放前务必先确认订单状态，不要盲目回滚。
+     *
+     * @param cmd 秒杀建单命令（承载 orderId / userId / productId / quantity / activityId）
+     */
+    public void rollbackSeckillStockIfOrderAbsent(SeckillOrderCreateCmd cmd) {
+        if (orderRepository.findByIdIgnoreScope(cmd.orderId()).isPresent()) {
+            log.info("订单已落库，不回滚秒杀库存，orderId: {}", cmd.orderId());
+            return;
+        }
+        log.warn("秒杀订单创建失败且未落库，回滚 Redis 库存，orderId: {}, productId: {}",
+                cmd.orderId(), cmd.productId());
+        seckillStockRollbackMessageProducer.sendSeckillStockRollbackMessage(
+            cmd.orderId(),
+            cmd.userId(),
+            cmd.productId(),
+            cmd.quantity(),
+            cmd.activityId()
+        );
     }
 
     /**
@@ -188,11 +270,11 @@ public class OrderApplicationService {
      * <p>
      * 职责：
      * 1. 查询订单
-     * 2. 调用领域服务处理订单超时状态
-     * 3. 更新订单到数据库
-     * 4. 根据订单类型回滚库存：
-     *    - 普通订单：直接操作数据库回滚库存
-     *    - 秒杀订单：发送 MQ 消息给 seckill-service 回滚 Redis 库存
+     * 2. 非待支付状态直接跳过（已支付/已取消是正常现象）
+     * 3. 调用领域服务处理订单超时状态
+     * 4. 更新订单到数据库
+     * 5. 回补库存：商品库存（两种订单都扣过）一律回补，
+     *    秒杀订单额外回补 Redis 秒杀配额
      *
      * @param timeoutMessage 超时消息
      */
@@ -203,24 +285,47 @@ public class OrderApplicationService {
         
         // 1. 查询订单
         Order order = orderRepository.findById(timeoutMessage.getOrderId())
-            .orElseThrow(() -> new RuntimeException("订单不存在，orderId: " + timeoutMessage.getOrderId()));
-        
-        // 2. 调用领域服务处理订单超时（检查支付状态、标记超时）
+            .orElseThrow(() -> new DomainException(
+                    I18N.msg(OrderI18nKey.ORDER_NOT_FOUND, timeoutMessage.getOrderId())));
+
+        // 2. 已支付 / 已取消的订单收到超时消息是正常现象（延时消息在下单时就发出去了），
+        //    直接 ACK 返回：既不能重复取消，也不该让它重试进死信
+        if (!order.isPendingPay()) {
+            log.info("订单已不在待支付状态，跳过超时处理，orderId: {}, status: {}",
+                    order.getId(), order.getStatus());
+            return;
+        }
+
+        // 3. 调用领域服务处理订单超时（检查支付状态、标记超时）
         orderDomainService.handleOrderTimeout(order);
         
-        // 3. 更新订单到数据库
+        // 4. 更新订单到数据库
         orderRepository.update(order);
+
+        // 审计：超时关单是订单侧唯一由系统触发的状态变更，必须留痕。
+        // 消费线程没有登录上下文，操作人显式写 system（OperLogPublisher 只补空值）
+        operLogPublisher.publish(OperLogMessage.builder()
+                .module("order")
+                .operation("订单超时取消")
+                .merchantId(order.getMerchantId())
+                .operatorName("system")
+                .params(OperLogParams.of(Map.of(
+                        "orderId", String.valueOf(order.getId()),
+                        "orderNo", order.getOrderNo(),
+                        "orderType", order.getOrderType())))
+                .build());
         
-        // 4. 根据订单类型回滚库存（通过 MQ 异步通知商品服务）
-        if ("NORMAL".equals(timeoutMessage.getOrderType())) {
-            // 普通订单：发送 MQ 消息给 product-service 回滚数据库库存
-            rollbackNormalOrderStock(
-                timeoutMessage.getOrderId(),
-                timeoutMessage.getProductId(),
-                timeoutMessage.getQuantity()
-            );
-        } else if ("SECKILL".equals(timeoutMessage.getOrderType())) {
-            // 秒杀订单：发送 MQ 消息给 seckill-service 回滚 Redis 库存
+        // 5. 回补库存（通过 MQ 异步通知）：
+        //    两种订单下单时都扣了 yy_product.stock，这里都要回补；
+        //    秒杀订单额外扣过 Redis 秒杀配额，还要通知 seckill-service 加回去，
+        //    否则「货退回商品侧、秒杀配额却少一份」，活动余量越跑越少
+        rollbackProductStock(
+            timeoutMessage.getOrderId(),
+            order.getOrderNo(),
+            timeoutMessage.getProductId(),
+            timeoutMessage.getQuantity()
+        );
+        if ("SECKILL".equals(timeoutMessage.getOrderType())) {
             rollbackSeckillOrderStock(timeoutMessage);
         }
         
@@ -229,17 +334,18 @@ public class OrderApplicationService {
     }
 
     /**
-     * 回滚普通订单库存（发送 MQ 消息）
+     * 回补数据库商品库存（发送 MQ 消息，由 product-service 消费）
      *
      * @param orderId   订单ID
+     * @param orderNo   订单号（库存流水要对得上单号）
      * @param productId 商品ID
      * @param quantity  回滚数量
      */
-    private void rollbackNormalOrderStock(Long orderId, Long productId, Integer quantity) {
-        log.info("发送普通订单库存回滚消息，orderId: {}, productId: {}, quantity: {}", 
-            orderId, productId, quantity);
-        normalStockRollbackMessageProducer.sendNormalStockRollbackMessage(orderId, productId, quantity);
-        log.info("普通订单库存回滚消息发送成功，orderId: {}, productId: {}", orderId, productId);
+    private void rollbackProductStock(Long orderId, String orderNo, Long productId, Integer quantity) {
+        log.info("发送商品库存回补消息，orderId: {}, orderNo: {}, productId: {}, quantity: {}",
+            orderId, orderNo, productId, quantity);
+        normalStockRollbackMessageProducer.sendNormalStockRollbackMessage(orderId, orderNo, productId, quantity);
+        log.info("商品库存回补消息发送成功，orderId: {}, productId: {}", orderId, productId);
     }
 
     /**
@@ -261,14 +367,18 @@ public class OrderApplicationService {
 
     /**
      * 按订单ID查询订单
+     * <p>
+     * <b>先取回、再判归属</b>：顾客没有商户归属，走商户边界只会得到 fail closed 的 500，
+     * 而顾客看自己的订单本来就是合法请求。归属判定统一交给 {@link #canView}
+     * （平台全量 / 商户限本商户 / 顾客限本人），仓储边界只在有商户身份时继续兜一层。
      *
      * @throws DomainException 订单不存在或当前用户无权查看
      */
     public OrderVO getOrderById(Long orderId) {
-        return orderRepository.findById(orderId)
+        return findByIdForVisibility(orderId)
                 .filter(this::canView)
                 .map(OrderConverter.INSTANCE::toVO)
-                .orElseThrow(() -> new DomainException(ORDER_NOT_VISIBLE));
+                .orElseThrow(() -> new DomainException(I18N.msg(OrderI18nKey.ORDER_NOT_VISIBLE)));
     }
 
     /**
@@ -278,10 +388,61 @@ public class OrderApplicationService {
      */
     public OrderVO getOrderByOrderNo(String orderNo) {
         I18N.assertTrue(CheckDigitUtil.validate(orderNo));
-        return orderRepository.findByOrderNo(orderNo)
+        return findByOrderNoForVisibility(orderNo)
                 .filter(this::canView)
                 .map(OrderConverter.INSTANCE::toVO)
-                .orElseThrow(() -> new DomainException(ORDER_NOT_VISIBLE));
+                .orElseThrow(() -> new DomainException(I18N.msg(OrderI18nKey.ORDER_NOT_VISIBLE)));
+    }
+
+    /**
+     * 取订单用于可见性判定：有商户身份走带边界的查询，顾客（无商户归属）走显式无边界查询
+     */
+    private Optional<Order> findByIdForVisibility(Long orderId) {
+        return MerchantContextHolder.currentMerchantId() != null
+                ? orderRepository.findById(orderId)
+                : orderRepository.findByIdIgnoreScope(orderId);
+    }
+
+    /**
+     * 同 {@link #findByIdForVisibility}，按订单号取
+     */
+    private Optional<Order> findByOrderNoForVisibility(String orderNo) {
+        return MerchantContextHolder.currentMerchantId() != null
+                ? orderRepository.findByOrderNo(orderNo)
+                : orderRepository.findByOrderNoIgnoreScope(orderNo);
+    }
+
+    /**
+     * 分页查询订单（管理端列表）
+     * <p>
+     * 可见范围由仓储层按登录身份追加 {@code merchant_id}：平台员工看全量、
+     * 商户员工只看本商户。这里不再做二次过滤，避免两处口径不一致。
+     *
+     * @param page    分页参数
+     * @param request 查询条件
+     * @return 订单分页结果
+     */
+    public Page<OrderVO> listOrders(Page<?> page, OrderQueryRequest request) {
+        // 商户筛选只对平台身份开放；商户员工传了也不生效，可见范围永远由仓储基类按身份强制
+        Long merchantId = UserContextHolder.getUserInfo().isPlatformStaff() ? request.getMerchantId() : null;
+        OrderQuery query = new OrderQuery(
+                request.getOrderNo(),
+                request.getStatus(),
+                request.getOrderType(),
+                request.getStartTime(),
+                request.getEndTime(),
+                merchantId
+        );
+        return orderRepository.listPage(page, query).transform(OrderConverter.INSTANCE::toVO);
+    }
+
+    /**
+     * 统计某商品下未完成的订单数（商品删除前校验）
+     * <p>
+     * 系统级查询，调用方需声明平台作用域（内部接口用 {@code callAsPlatform} 包了）。
+     */
+    public long countUnfinishedOrdersByProduct(Long productId) {
+        return orderRepository.countUnfinishedByProduct(productId);
     }
 
     /**
@@ -298,5 +459,15 @@ public class OrderApplicationService {
             return Objects.equals(order.getMerchantId(), userInfo.getMerchantId());
         }
         return Objects.equals(order.getUserId(), userInfo.getUserId());
+    }
+
+    /**
+     * 秒杀单价 = 订单金额 / 数量（金额由秒杀服务按「秒杀价 × 数量」算出，能整除）
+     */
+    private BigDecimal unitPrice(BigDecimal amount, Integer quantity) {
+        if (amount == null || quantity == null || quantity <= 0) {
+            return amount;
+        }
+        return amount.divide(new BigDecimal(quantity), 2, RoundingMode.HALF_UP);
     }
 }

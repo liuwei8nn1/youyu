@@ -91,6 +91,9 @@ public class UserContextUtils {
     public static UserInfo extractAndSet(@Nullable HttpServletRequest request) {
         UserInfo userInfo = extract(request);
         UserContextHolder.setUserInfo(userInfo);
+        // 商户号同步一份到 MerchantContextHolder：仓储统一从那里读，
+        // 异步入口（runAsMerchant）与同步请求读同一个地方，不用去伪造 UserInfo
+        MerchantContextHolder.setMerchantId(userInfo.getMerchantId());
         return userInfo;
     }
 

@@ -94,6 +94,7 @@ service:
   url:
     auth-service: http://localhost:9001
     basics-service: http://localhost:9000    # 操作日志写入（OperLogFeignClient）
+    product-service: http://localhost:9003    # 活动创建/更新时回源商品（ProductFeignClient）
 
 # 日志配置（开发环境详细日志）
 logging:
@@ -109,6 +110,9 @@ logging:
 # backend=log_only：纯日志模式（无 Redis / 无 RocketMQ，零网络依赖）
 # ========================================
 youyu:
+  # 多实例活动缓存失效广播（单实例可关；开了才会加载 Handler 与消费者）
+  cache-sync:
+    enabled: true
   mq:
     enabled: true
     backend: redis_stream

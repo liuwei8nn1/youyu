@@ -365,3 +365,74 @@ export interface UnreadCount {
   notice: number
   message: number
 }
+
+/**
+ * 秒杀活动（对齐 SeckillActivityVO）
+ */
+export interface SeckillActivity {
+  id: string
+  /** 所属商户ID：0 表示平台 */
+  merchantId?: string
+  productId: string
+  startTime: string
+  endTime: string
+  /** 活动配置库存 */
+  stock: number
+  /** Redis 实时剩余库存（活动未预热时为 0） */
+  remainingStock?: number
+  limitPerUser: number
+  seckillPrice: number
+  createTime?: string
+  updateTime?: string
+}
+
+/**
+ * 商品（对齐 ProductVO）
+ */
+export interface Product {
+  id: string
+  /** 所属商户ID */
+  merchantId?: string
+  productName: string
+  description?: string
+  price: number
+  stock: number
+  /** 1-上架 0-下架 -1-已删除 */
+  status: number
+  seckill?: boolean
+  seckillStartTime?: string | null
+  seckillEndTime?: string | null
+}
+
+/**
+ * 订单（对齐 OrderVO）
+ */
+export interface Order {
+  id: string
+  orderNo: string
+  /** 所属商户ID：0 表示平台 */
+  merchantId?: string
+  userId: string
+  productId: string
+  /** 商品名称（下单时快照，商品改名后仍显示当时名称） */
+  productName?: string | null
+  /** 成交单价（下单时快照：普通=商品价，秒杀=秒杀价） */
+  productPrice?: number | null
+  quantity: number
+  amount: number
+  /** NORMAL-普通订单，SECKILL-秒杀订单 */
+  orderType: string
+  activityId?: string | null
+  receiverName?: string | null
+  receiverPhone?: string | null
+  province?: string | null
+  city?: string | null
+  district?: string | null
+  detailAddress?: string | null
+  zipCode?: string | null
+  payExpireTime?: string | null
+  /** 0-待支付 1-已支付 2-已发货 3-已完成 4-已取消 */
+  status: number
+  createTime?: string
+  updateTime?: string
+}

@@ -22,6 +22,7 @@ public interface StockFlowConverter {
             stockFlowDO.getChangeQuantity(),
             stockFlowDO.getFlowType(),
             stockFlowDO.getOrderNo(),
+            stockFlowDO.getRevertTime(),
             stockFlowDO.getRemark(),
             stockFlowDO.getOperator(),
             stockFlowDO.getCreateTime()

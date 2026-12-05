@@ -20,7 +20,6 @@ import com.baomidou.mybatisplus.extension.toolkit.SqlHelper;
 import com.youyu.common.util.Assert;
 import com.youyu.common.util.ObjUtil;
 import com.youyu.framework.context.MerchantContextHolder;
-import com.youyu.framework.context.UserContextHolder;
 
 /**
  * 带商户数据边界的仓储基类
@@ -35,6 +34,8 @@ import com.youyu.framework.context.UserContextHolder;
  * <b>null 与 0 的区别</b>：{@link #PLATFORM_MERCHANT_ID} 表示平台身份；
  * {@code null} 只表示「没有商户归属」（C 端顾客、无登录上下文的异步线程），
  * 后者一律 fail closed，必须显式 {@code runAsPlatform} 才能跳过边界。
+ * 「已登录」不是放行理由 —— 顾客凭登录态读到全平台数据属于越权，业务层的归属判定
+ * （如按 {@code userId} 校验）必须在取回数据之后单独做。
  * <p>
  * <b>为什么用继承而不是拦截器</b>：范围可控且编译期强制——只有明确继承本类的
  * Repository 才会被隔离；误用的代价是"查不到数据"（fail closed），
@@ -60,54 +61,58 @@ public abstract class MerchantScopedRepositoryImpl<T extends Bean<K> & MerchantS
         extends BaseRepositoryImpl<T, D, K> {
 
     /** 平台商户ID（平台自身是 0 号特殊商户） */
-    protected static final long PLATFORM_MERCHANT_ID = MerchantScoped.PLATFORM_MERCHANT_ID;
+    protected static final long PLATFORM_MERCHANT_ID = MerchantContextHolder.PLATFORM_MERCHANT_ID;
 
     /**
-     * 当前请求的商户ID
-     * @return 商户ID；平台为 0；顾客、未登录或异步线程无上下文时为 null
+     * 当前生效的商户ID
+     * <p>
+     * 统一从 {@link MerchantContextHolder} 取（它内部已优先读作用域声明、再回落登录上下文），
+     * 这样同步请求、MQ 消费（{@code runAsMerchant}）、定时任务读的是同一个地方。
+     *
+     * @return 商户ID；平台为 0；顾客、未登录或异步线程无声明时为 null
      */
     @Nullable
     public static Long currentMerchantId() {
-        return UserContextHolder.getMerchantId();
+        return MerchantContextHolder.currentMerchantId();
     }
 
     /**
-     * 当前请求是否受商户边界约束
+     * 当前是否受商户边界约束
      */
     public static boolean isMerchantScoped() {
-        return UserContextHolder.isMerchantScoped();
+        final Long merchantId = currentMerchantId();
+        return merchantId != null && merchantId != PLATFORM_MERCHANT_ID;
     }
 
     /**
-     * 判断当前是否允许跳过商户边界
+     * 判断当前是否允许访问受商户边界约束的数据
      * <p>
-     * 只有三种情况允许：
-     * <ol>
-     *   <li>当前上下文有非 0 的 {@code merchantId} —— 商户员工，正常限定，无需处理</li>
-     *   <li>已登录且 {@code merchantId == 0} —— 平台员工，本就该看全量</li>
-     *   <li>{@link MerchantContextHolder#isPlatformScope()} —— 异步入口用
-     *       {@code runAsPlatform} 显式声明的平台级操作</li>
-     * </ol>
-     * 其余情况（<b>完全没有登录上下文</b>，即 {@code UserInfo.EMPTY}）一律 fail closed 抛异常。
-     * 原来是「拿不到 merchantId 就放行」，那会让任何漏带上下文的异步入口
-     * （MQ 消费线程、定时任务）静默获得全表可见性 —— 属于隐式越权，且没有任何日志痕迹。
+     * 判据只有一个：{@link MerchantContextHolder#currentMerchantId()} 能不能给出商户号。
+     * <ul>
+     *   <li>{@code >0}：商户员工，调用方随后会追加 {@code merchant_id = ?}</li>
+     *   <li>{@code 0}：平台员工，不加条件（看全量）</li>
+     *   <li>{@code null}：没有商户归属——C 端顾客，或没声明作用域的异步线程</li>
+     * </ul>
+     * {@code null} 一律 fail closed 抛异常，不做任何兜底放行。
+     * <p>
+     * <b>这里不看登录状态</b>：登录与否属于认证层，数据边界只认商户归属。
+     * 顾客没有商户归属，凭「已登录」就放行等于允许任何顾客绕开商户过滤读到全平台数据；
+     * 顾客要查自己的数据时，应<b>先按主键取回、再在业务层判归属</b>
+     * （如 {@code OrderApplicationService#canView}），或走仓储的显式无边界方法
+     * （如 {@code findByIdIgnoreScope}）。异步入口则用 {@code runAsPlatform} /
+     * {@code runAsMerchant} 显式声明。
      */
     private void assertScopeAllowed(@Nullable Long merchantId) {
-        if (merchantId != null && merchantId != PLATFORM_MERCHANT_ID) {
-            return;
-        }
-        if (UserContextHolder.isLogin()) {
-            return;
-        }
-        if (MerchantContextHolder.isPlatformScope()) {
+        if (merchantId != null) {
             return;
         }
         throw new IllegalStateException(
-                "当前线程无登录上下文且未声明平台身份，禁止访问受商户边界约束的数据（"
+                "当前线程没有商户归属（顾客或异步线程），禁止访问受商户边界约束的数据（"
                         + "repository: " + repositoryName() + "）。"
-                        + "如确为与商户无关的系统级操作（如 MQ 消费、库存回滚、定时任务），"
+                        + "如确为与商户无关的系统级操作（如 MQ 消费、库存回滚、定时任务、顾客按业务键的公开查询），"
                         + "请用 MerchantContextHolder.runAsPlatform(...) 显式包装；"
-                        + "如为代某个商户执行，请显式传入该 merchantId 条件。");
+                        + "如是代表消息里的某个商户执行（如订单建单、超时关单），"
+                        + "请用 MerchantContextHolder.runAsMerchant(merchantId, ...) 让数据边界继续生效。");
     }
 
     /**
@@ -132,7 +137,8 @@ public abstract class MerchantScopedRepositoryImpl<T extends Bean<K> & MerchantS
         }
         final Long merchantId = currentMerchantId();
         assertScopeAllowed(merchantId);
-        if (merchantId == null || merchantId == PLATFORM_MERCHANT_ID) {
+        // 走到这里 merchantId 必定非空：0 = 平台，看全量；>0 = 商户，追加条件
+        if (merchantId == PLATFORM_MERCHANT_ID) {
             return wrapper;
         }
         if (wrapper instanceof SmartQueryWrapper<T> smart) {
@@ -153,7 +159,7 @@ public abstract class MerchantScopedRepositoryImpl<T extends Bean<K> & MerchantS
         final Long merchantId = currentMerchantId();
         assertScopeAllowed(merchantId);
         SmartQueryWrapper<T> wrapper = new SmartQueryWrapper<>();
-        return merchantId == null || merchantId == PLATFORM_MERCHANT_ID
+        return merchantId == PLATFORM_MERCHANT_ID
                 ? wrapper
                 : wrapper.eq(MerchantScoped.MERCHANT_ID, merchantId);
     }
@@ -346,7 +352,10 @@ public abstract class MerchantScopedRepositoryImpl<T extends Bean<K> & MerchantS
         if (list == null || list.isEmpty()) {
             return false;
         }
-        if (currentMerchantId() == null) {
+        final Long current = currentMerchantId();
+        // 没有商户归属时必须先拦截：本方法不经过 scope()，直接落到 super 就等于绕过数据边界
+        assertScopeAllowed(current);
+        if (current == PLATFORM_MERCHANT_ID) {
             return super.updateBatchById(list, batchSize);
         }
         // 商户员工逐条兜底：updateById 无法带条件，只能先校验归属
@@ -378,7 +387,10 @@ public abstract class MerchantScopedRepositoryImpl<T extends Bean<K> & MerchantS
         if (ids == null || ids.isEmpty()) {
             return 0;
         }
-        if (currentMerchantId() == null) {
+        final Long current = currentMerchantId();
+        // 同 updateBatchById：不带边界的批量删除必须先确认身份，否则等于无条件删全表
+        assertScopeAllowed(current);
+        if (current == PLATFORM_MERCHANT_ID) {
             return baseDao.deleteByIds(ids);
         }
         return baseDao.delete(scopeWrapper().in(BaseDO.ID, ids));

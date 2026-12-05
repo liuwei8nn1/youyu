@@ -1,0 +1,92 @@
+import request from '@/utils/request'
+import type { PageRequest, PageResponse, Product } from '@/types'
+
+export interface ProductQuery extends PageRequest {
+  /** 商品名称（模糊） */
+  productName?: string
+  /** 1-上架 0-下架 */
+  status?: number | null
+  /** 商户ID（仅平台身份生效） */
+  merchantId?: string
+}
+
+export interface ProductPayload {
+  productName: string
+  description?: string
+  price: number
+  stock: number
+}
+
+/**
+ * 分页查询商品
+ * <p>
+ * 商户身份由后端按登录上下文强制，平台身份可额外按商户筛选。
+ */
+export function getProductList(params: ProductQuery) {
+  return request<PageResponse<Product>>({
+    url: '/product/list',
+    method: 'get',
+    params
+  })
+}
+
+/**
+ * 创建商品（归属当前登录商户）
+ */
+export function createProduct(data: ProductPayload) {
+  return request<string>({
+    url: '/product/create',
+    method: 'post',
+    params: data
+  })
+}
+
+/**
+ * 更新商品基础信息（名称/描述/价格）
+ */
+export function updateProduct(productId: string, data: Omit<ProductPayload, 'stock'>) {
+  return request<void>({
+    url: '/product/update',
+    method: 'post',
+    params: { productId, ...data }
+  })
+}
+
+/** 上下架 */
+export function putProductOnShelf(productId: string) {
+  return request<void>({
+    url: '/product/putOnShelf',
+    method: 'post',
+    params: { productId }
+  })
+}
+
+/** 下架 */
+export function takeProductOffShelf(productId: string) {
+  return request<void>({
+    url: '/product/takeOffShelf',
+    method: 'post',
+    params: { productId }
+  })
+}
+
+/** 删除（逻辑删除） */
+export function deleteProduct(productId: string) {
+  return request<void>({
+    url: '/product/delete',
+    method: 'post',
+    params: { productId }
+  })
+}
+
+/**
+ * 调整库存（运营补货/盘点）
+ * @param delta 正数入库、负数出库，不能为 0
+ */
+export function adjustProductStock(productId: string, delta: number, remark?: string) {
+  return request<void>({
+    url: '/product/adjustStock',
+    method: 'post',
+    params: { productId, delta, remark }
+  })
+}

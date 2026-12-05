@@ -6,9 +6,15 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 import com.youyu.auth.domain.repository.PasswordHistoryRepository;
+import com.youyu.common.i18n.I18N;
 import com.youyu.common.util.PasswordUtil;
 import com.youyu.common.validator.ValidateException;
+import org.junit.After;
+import org.junit.Before;
 import org.junit.Test;
+import org.springframework.context.support.ResourceBundleMessageSource;
+
+import java.util.Locale;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
@@ -18,6 +24,21 @@ import static org.junit.Assert.fail;
  * {@link PasswordHistoryService} 的复用校验测试
  */
 public class PasswordHistoryServiceTest {
+
+    /** 纯 POJO 测试没有 Spring 容器：I18N 未初始化会先抛 IllegalStateException，与业务断言无关 */
+    @Before
+    public void initI18n() {
+        ResourceBundleMessageSource source = new ResourceBundleMessageSource();
+        source.setBasenames("base", "messages");
+        source.setDefaultEncoding("UTF-8");
+        I18N.messageSource = source;
+        I18N.localeSupplier = () -> Locale.SIMPLIFIED_CHINESE;
+    }
+
+    @After
+    public void clearI18n() {
+        I18N.messageSource = null;
+    }
 
     private static final String CURRENT_RAW = "Current@123";
 

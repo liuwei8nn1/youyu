@@ -1,97 +1,55 @@
 package com.youyu.product.domain.service;
 
-import java.util.Collections;
-import java.util.List;
-
-import com.youyu.framework.cache.redis.RedisUtil;
+import com.youyu.common.exception.DomainException;
 import com.youyu.common.i18n.I18N;
 import com.youyu.product.constant.ProductI18nKey;
-import com.youyu.product.domain.key.ProductRedisKey;
 import com.youyu.product.domain.model.Product;
 import com.youyu.product.domain.repository.ProductRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import jakarta.annotation.Resource;
 
+/**
+ * 商品领域服务
+ * <p>
+ * <b>商品库存在 {@code yy_product.stock}，只有一个真值来源</b>。历史上这里还有一套
+ * Redis 库存（Lua 扣减 / INCRBY 回补），但没有任何下单链路使用它，唯一读它的
+ * {@code /product/stock} 接口因此长期返回 0 或陈旧值，已整体移除——
+ * 秒杀库存走 seckill 自己的 Redis Key，与商品库存是两套配额，不要混。
+ */
 @Slf4j
 @Service
 public class ProductDomainService {
 
     @Resource
     private ProductRepository productRepository;
-    private static final String DEDUCT_STOCK_LUA_SCRIPT = """
-            local key = KEYS[1]
-            local quantity = tonumber(ARGV[1])
-            local current = tonumber(redis.call('GET', key) or '0')
-            if current >= quantity then
-                redis.call('DECRBY', key, quantity)
-                return current - quantity
-            else
-                return -1
-            end
-            """;
 
-    public void deductStock(Long productId, Integer quantity) {
-        log.info("开始扣减库存，productId: {}, quantity: {}", productId, quantity);
-
-        String stockKey = ProductRedisKey.calcStockKey(productId);
-        List<String> keys = Collections.singletonList(stockKey);
-        List<String> args = Collections.singletonList(quantity.toString());
-
-        Long remainingStock = RedisUtil.executeLuaScript(
-                DEDUCT_STOCK_LUA_SCRIPT,
-                keys,
-                args,
-                Long.class
-        );
-
-        if (remainingStock == null || remainingStock < 0) {
-            log.warn("库存不足，productId: {}, quantity: {}", productId, quantity);
-            throw new RuntimeException(I18N.msg(ProductI18nKey.PRODUCT_STOCK_INSUFFICIENT,
-                (remainingStock != null ? remainingStock + quantity : "未知"), quantity));
-        }
-
-        log.info("库存扣减成功，productId: {}, remainingStock: {}", productId, remainingStock);
-    }
-
-    public void rollbackStock(Long productId, Integer quantity) {
-        log.info("开始回滚库存，productId: {}, quantity: {}", productId, quantity);
-        String stockKey = ProductRedisKey.calcStockKey(productId);
-        RedisUtil.opsForValue().increment(stockKey, quantity);
-        log.info("库存回滚成功，productId: {}, quantity: {}", productId, quantity);
-    }
-
-    public Long getStock(Long productId) {
-        String stockKey = ProductRedisKey.calcStockKey(productId);
-        String stock = RedisUtil.opsForValue().get(stockKey);
-        return stock != null ? Long.parseLong(stock) : 0L;
-    }
-
-    public void initStock(Long productId, Long stock) {
-        String stockKey = ProductRedisKey.calcStockKey(productId);
-        RedisUtil.opsForValue().set(stockKey, stock.toString());
-        log.info("商品库存初始化成功，productId: {}, stock: {}", productId, stock);
-    }
-
-    public void deductStockFromDatabase(Long productId, Integer quantity) {
-        log.info("开始数据库扣减库存，productId: {}, quantity: {}", productId, quantity);
-
-        Product product = productRepository.findById(productId)
-            .orElseThrow(() -> new RuntimeException(I18N.msg(ProductI18nKey.PRODUCT_NOT_FOUND)));
+    /**
+     * 扣减数据库库存
+     * <p>
+     * 入参是调用方已经读到的商品（含商户归属与原库存）：调用方要先用它写「扣减凭证」，
+     * 所以不能在方法内部再读一次——两次读之间的差额会让流水里的 {@code before_stock} 失真。
+     * 真正的扣减仍由 {@code stock >= quantity} 的原子 SQL 保证不会扣成负数。
+     *
+     * @param product  扣减前的商品
+     * @param quantity 扣减数量
+     */
+    public void deductStockFromDatabase(Product product, Integer quantity) {
+        log.info("开始数据库扣减库存，productId: {}, quantity: {}", product.getId(), quantity);
 
         if (!product.isStockSufficient(quantity)) {
             log.warn("库存不足，productId: {}, quantity: {}, currentStock: {}",
-                productId, quantity, product.getStock());
-            throw new RuntimeException(I18N.msg(ProductI18nKey.PRODUCT_STOCK_INSUFFICIENT,
+                product.getId(), quantity, product.getStock());
+            throw new DomainException(I18N.msg(ProductI18nKey.PRODUCT_STOCK_INSUFFICIENT,
                 product.getStock(), quantity));
         }
 
-        boolean success = productRepository.deductStock(productId, quantity);
+        boolean success = productRepository.deductStock(product.getId(), quantity);
         if (!success) {
-            log.warn("数据库扣减失败（并发冲突），productId: {}, quantity: {}", productId, quantity);
-            throw new RuntimeException(I18N.msg(ProductI18nKey.PRODUCT_STOCK_DEDUCT_FAILED));
+            log.warn("数据库扣减失败（并发冲突），productId: {}, quantity: {}", product.getId(), quantity);
+            throw new DomainException(I18N.msg(ProductI18nKey.PRODUCT_STOCK_DEDUCT_FAILED));
         }
 
-        log.info("数据库库存扣减成功，productId: {}, quantity: {}", productId, quantity);
+        log.info("数据库库存扣减成功，productId: {}, quantity: {}", product.getId(), quantity);
     }
 }

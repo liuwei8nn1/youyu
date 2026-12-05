@@ -6,10 +6,15 @@ import lombok.Data;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+/**
+ * 秒杀活动视图对象
+ */
 @Data
 public class SeckillActivityVO {
     @Schema(description = "活动ID")
     private String id;
+    @Schema(description = "所属商户ID（0-平台）")
+    private String merchantId;
     @Schema(description = "商品ID")
     private String productId;
     @Schema(description = "秒杀开始时间")
@@ -18,6 +23,8 @@ public class SeckillActivityVO {
     private LocalDateTime endTime;
     @Schema(description = "秒杀库存")
     private Integer stock;
+    @Schema(description = "Redis 剩余库存（预热后的实时值，活动未预热时为 0）")
+    private Long remainingStock;
     @Schema(description = "每人限购数量")
     private Integer limitPerUser;
     @Schema(description = "秒杀价格")

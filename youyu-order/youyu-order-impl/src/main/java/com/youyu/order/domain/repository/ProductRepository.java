@@ -29,4 +29,25 @@ public interface ProductRepository {
      * @return 商品详情
      */
     Optional<ProductDetailDTO> findById(Long productId);
+
+    /**
+     * 扣减商品库存（下单用）
+     * <p>
+     * 由商品服务在数据库侧扣减，靠 {@code stock >= quantity} 保证不会扣成负数；
+     * 库存不足会抛业务异常，不允许静默失败。
+     *
+     * @param productId 商品ID
+     * @param quantity  扣减数量
+     * @param orderNo   订单号（商品侧库存流水按它归集）
+     */
+    void deductStock(Long productId, Integer quantity, String orderNo);
+
+    /**
+     * 回滚商品库存（下单落库失败、订单超时取消时回补）
+     *
+     * @param productId 商品ID
+     * @param quantity  回补数量
+     * @param orderNo   订单号（与扣减流水对应）
+     */
+    void rollbackStock(Long productId, Integer quantity, String orderNo);
 }

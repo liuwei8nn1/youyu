@@ -10,8 +10,13 @@ CREATE TABLE IF NOT EXISTS `yy_order` (
     `merchant_id` BIGINT NOT NULL COMMENT '所属商户ID(一单一商户，下单时从商品继承)',
     `user_id` BIGINT NOT NULL COMMENT '用户ID',
     `product_id` BIGINT NOT NULL COMMENT '商品ID',
+    `product_name` VARCHAR(200) DEFAULT NULL COMMENT '商品名称快照(商品改名/删除后历史订单仍可还原)',
+    `product_price` DECIMAL(10,2) DEFAULT NULL COMMENT '成交单价快照(普通=商品价，秒杀=秒杀价)',
     `quantity` INT NOT NULL COMMENT '购买数量',
     `amount` DECIMAL(10,2) NOT NULL COMMENT '订单金额',
+    `order_type` VARCHAR(16) NOT NULL DEFAULT 'NORMAL' COMMENT '订单类型: NORMAL-普通订单, SECKILL-秒杀订单',
+    `activity_id` BIGINT DEFAULT NULL COMMENT '关联秒杀活动ID(仅秒杀订单)',
+    `pay_expire_time` DATETIME DEFAULT NULL COMMENT '支付截止时间(超时未支付则取消并回滚库存)',
     `status` TINYINT NOT NULL DEFAULT 0 COMMENT '订单状态: 0-待支付, 1-已支付, 2-已发货, 3-已完成, 4-已取消',
     `receiver_info` JSON DEFAULT NULL COMMENT '收货信息快照(JSON)',
     `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -23,9 +28,12 @@ CREATE TABLE IF NOT EXISTS `yy_order` (
     UNIQUE KEY `uk_order_no_delete_time` (`order_no`, `delete_time`),
     KEY `idx_merchant_user` (`merchant_id`, `user_id`),
     KEY `idx_merchant_status` (`merchant_id`, `status`),
+    -- 管理端列表按「商户 + 类型 + 状态」筛选，秒杀订单排查也走这条索引
+    KEY `idx_merchant_type_status` (`merchant_id`, `order_type`, `status`),
     KEY `idx_user_id` (`user_id`),
     KEY `idx_product_id` (`product_id`),
-    KEY `idx_status` (`status`)
+    KEY `idx_status` (`status`),
+    KEY `idx_create_time` (`create_time`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='订单表';
 
 -- ============================================

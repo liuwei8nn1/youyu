@@ -52,6 +52,12 @@ public class Order implements Serializable {
     /** 商品ID */
     private Long productId;
 
+    /** 商品名称快照（商品改名/删除后仍可还原） */
+    private String productName;
+
+    /** 成交单价快照（普通=商品价，秒杀=秒杀价） */
+    private BigDecimal productPrice;
+
     /** 购买数量 */
     private Integer quantity;
 
@@ -134,17 +140,21 @@ public class Order implements Serializable {
      *
      * @param userId           用户ID
      * @param productId        商品ID
+     * @param productName      商品名称（下单时快照）
      * @param merchantId       所属商户ID（从商品继承，顾客本身无商户归属）
      * @param quantity         购买数量
      * @param price            商品单价
      * @param shippingAddress  收货地址快照
      * @return 订单聚合根
      */
-    public static Order createNormalOrder(Long userId, Long productId, Long merchantId, Integer quantity,
-                                                                       BigDecimal price, ShippingAddress shippingAddress) {
+    public static Order createNormalOrder(Long userId, Long productId, String productName, Long merchantId,
+                                                                       Integer quantity, BigDecimal price,
+                                                                       ShippingAddress shippingAddress) {
         Order order = new Order();
         order.userId = userId;
         order.productId = productId;
+        order.productName = productName;
+        order.productPrice = price;
         order.merchantId = merchantId;
         order.quantity = quantity;
         order.amount = price.multiply(new BigDecimal(quantity));
@@ -170,6 +180,8 @@ public class Order implements Serializable {
         Order order = new Order();
         order.userId = cmd.userId();
         order.productId = cmd.productId();
+        order.productName = cmd.productName();
+        order.productPrice = cmd.productPrice();
         order.merchantId = cmd.merchantId();
         order.quantity = cmd.quantity();
         order.amount = cmd.amount();
@@ -183,7 +195,8 @@ public class Order implements Serializable {
     /**
      * 从数据库恢复订单（用于查询）
      */
-    public static Order restore(Long id, String orderNo, Long userId, Long productId, Long merchantId,
+    public static Order restore(Long id, String orderNo, Long userId, Long productId, String productName,
+                                                             BigDecimal productPrice, Long merchantId,
                                                              Integer quantity, BigDecimal amount, String orderType,
                                                              Long activityId, LocalDateTime payExpireTime,
                                                              Integer status, LocalDateTime createTime, LocalDateTime updateTime) {
@@ -192,6 +205,8 @@ public class Order implements Serializable {
         order.orderNo = orderNo;
         order.userId = userId;
         order.productId = productId;
+        order.productName = productName;
+        order.productPrice = productPrice;
         order.merchantId = merchantId;
         order.quantity = quantity;
         order.amount = amount;
@@ -308,6 +323,15 @@ public class Order implements Serializable {
      */
     public boolean isPaid() {
         return status == STATUS_PAID;
+    }
+
+    /**
+     * 是否仍待支付
+     * <p>
+     * 超时消息是下单时预发的延时消息，到达时订单可能已经支付/取消——这是正常现象，不是异常。
+     */
+    public boolean isPendingPay() {
+        return status != null && status == STATUS_PENDING;
     }
 
     /**

@@ -1,7 +1,5 @@
 package com.youyu.order.domain.service;
 
-import com.youyu.common.i18n.I18N;
-import com.youyu.order.constant.OrderI18nKey;
 import com.youyu.order.domain.command.SeckillOrderCreateCmd;
 import com.youyu.order.domain.model.Order;
 import com.youyu.order.domain.model.ShippingAddress;
@@ -33,14 +31,16 @@ public class OrderDomainService {
      *
      * @param userId           用户ID
      * @param productId        商品ID
+     * @param productName      商品名称（下单时快照，商品改名后历史订单仍可还原）
      * @param merchantId       所属商户ID（从商品继承）
      * @param quantity         购买数量
      * @param price            商品单价
      * @param shippingAddress  收货地址快照
      * @return 订单聚合根
      */
-    public Order createNormalOrder(Long userId, Long productId, Long merchantId, Integer quantity,
-                                                                BigDecimal price, ShippingAddress shippingAddress) {
+    public Order createNormalOrder(Long userId, Long productId, String productName, Long merchantId,
+                                                                Integer quantity, BigDecimal price,
+                                                                ShippingAddress shippingAddress) {
         log.info("创建普通订单，userId: {}, productId: {}, merchantId: {}, quantity: {}",
                 userId, productId, merchantId, quantity);
 
@@ -49,7 +49,7 @@ public class OrderDomainService {
         LocalDateTime now = LocalDateTime.now();
         LocalDateTime payExpireTime = now.plusMinutes(Order.NORMAL_ORDER_PAY_TIMEOUT_MINUTES);
 
-        Order order = Order.createNormalOrder(userId, productId, merchantId, quantity, price, shippingAddress);
+        Order order = Order.createNormalOrder(userId, productId, productName, merchantId, quantity, price, shippingAddress);
         order.initialize(orderId, orderNo, payExpireTime);
         order.validate();
 
@@ -61,55 +61,25 @@ public class OrderDomainService {
     /**
      * 创建秒杀订单
      *
-     * @param userId           用户ID
-     * @param productId        商品ID
-     * @param merchantId       所属商户ID（从商品继承）
-     * @param quantity         购买数量
-     * @param amount           订单金额
-     * @param activityId       秒杀活动ID
-     * @param shippingAddress  收货地址快照
+     * @param cmd 秒杀建单命令（含商家归属与收货地址快照）
      * @return 订单聚合根
      */
     public Order createSeckillOrder(SeckillOrderCreateCmd cmd) {
-        log.info("创建秒杀订单，userId: {}, productId: {}, merchantId: {}, activityId: {}",
-                cmd.userId(), cmd.productId(), cmd.merchantId(), cmd.activityId());
+        log.info("创建秒杀订单，orderId: {}, userId: {}, productId: {}, merchantId: {}, activityId: {}",
+                cmd.orderId(), cmd.userId(), cmd.productId(), cmd.merchantId(), cmd.activityId());
 
-        Long orderId = snowflakeIdGenerator.nextId();
-        String orderNo = CheckDigitUtil.addCheckDigit(orderId);
-        LocalDateTime now = LocalDateTime.now();
-        LocalDateTime payExpireTime = now.plusMinutes(Order.SECKILL_ORDER_PAY_TIMEOUT_MINUTES);
+        // 订单ID必须沿用秒杀服务生成的「排队单号」：它是命令的必填项（构造器已校验），
+        // 这里再生成一个雪花ID会让顾客手里的号查不到订单
+        String orderNo = CheckDigitUtil.addCheckDigit(cmd.orderId());
+        LocalDateTime payExpireTime = LocalDateTime.now()
+                .plusMinutes(Order.SECKILL_ORDER_PAY_TIMEOUT_MINUTES);
 
         Order order = Order.createSeckillOrder(cmd);
-        order.initialize(orderId, orderNo, payExpireTime);
+        order.initialize(cmd.orderId(), orderNo, payExpireTime);
         order.validate();
 
-        log.info("秒杀订单创建成功，orderId: {}, orderNo: {}", orderId, orderNo);
+        log.info("秒杀订单创建成功，orderId: {}, orderNo: {}", cmd.orderId(), orderNo);
         return order;
-    }
-
-    /**
-     * 验证订单
-     *
-     * @param order 订单聚合根
-     */
-    public void validateOrder(Order order) {
-        if (order.getQuantity() <= 0) {
-            throw new IllegalArgumentException(I18N.msg(OrderI18nKey.ORDER_QUANTITY_INVALID));
-        }
-
-        if (order.getAmount().compareTo(BigDecimal.ZERO) < 0) {
-            throw new IllegalArgumentException(I18N.msg(OrderI18nKey.ORDER_AMOUNT_NON_NEGATIVE));
-        }
-
-        if (order.getUserId() == null) {
-            throw new IllegalArgumentException(I18N.msg(OrderI18nKey.ORDER_USER_ID_REQUIRED));
-        }
-
-        if (order.getProductId() == null) {
-            throw new IllegalArgumentException(I18N.msg(OrderI18nKey.ORDER_PRODUCT_ID_REQUIRED));
-        }
-
-        log.debug("订单验证通过，orderId: {}", order.getId());
     }
 
     /**
