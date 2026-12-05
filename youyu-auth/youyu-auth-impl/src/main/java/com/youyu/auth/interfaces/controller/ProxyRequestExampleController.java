@@ -1,5 +1,7 @@
 package com.youyu.auth.interfaces.controller;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import com.youyu.auth.api.model.Permission;
 import com.youyu.framework.context.web.resolver.ProxyRequest;
 import com.youyu.common.model.Result;
@@ -20,6 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
  * @since 2026/4/23
  */
 @Slf4j
+@Tag(name = "代理请求示例", description = "ProxyRequest 使用示例")
 @RestController
 @RequestMapping("/proxy-request")
 public class ProxyRequestExampleController {
@@ -27,6 +30,7 @@ public class ProxyRequestExampleController {
     /**
      * 示例1：基础用法 - 获取用户信息
      */
+    @Operation(summary = "示例1：基础用法 - 获取用户信息")
     @GetMapping("/user-info")
     @Permission(Permission.LOGIN)
     public Result<UserInfoVO> getUserInfo(ProxyRequest proxyRequest) {
@@ -47,6 +51,7 @@ public class ProxyRequestExampleController {
     /**
      * 示例2：获取请求信息
      */
+    @Operation(summary = "示例2：获取请求信息")
     @GetMapping("/request-info")
     @Permission(Permission.LOGIN)
     public Result<RequestInfoVO> getRequestInfo(ProxyRequest proxyRequest) {
@@ -65,6 +70,7 @@ public class ProxyRequestExampleController {
     /**
      * 示例3：与其他参数组合使用
      */
+    @Operation(summary = "示例3：与其他参数组合使用")
     @GetMapping("/list")
     @Permission(Permission.STAFF)
     public Result<String> platformList(ProxyRequest proxyRequest, @Validated QueryDTO query) {
@@ -84,6 +90,7 @@ public class ProxyRequestExampleController {
     /**
      * 示例4：权限控制示例
      */
+    @Operation(summary = "示例4：权限控制示例")
     @GetMapping("/protected-resource")
     @Permission(Permission.STAFF)
     public Result<String> accessProtectedResource(ProxyRequest proxyRequest) {

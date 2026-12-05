@@ -27,7 +27,7 @@ public class Post extends BaseDO implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    /** 所属商户ID（null = 平台岗位） */
+    /** 所属商户ID（0 = 平台岗位） */
     private Long merchantId;
 
     /** 岗位编码 */

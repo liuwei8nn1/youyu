@@ -1,5 +1,7 @@
 package com.youyu.auth.interfaces.controller;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import com.youyu.auth.constant.AuthI18nKey;
 import com.youyu.common.constant.ApiHeaderConstants;
 import com.youyu.auth.api.JwtTokenProvider;
@@ -34,6 +36,7 @@ import java.time.Duration;
 import java.util.List;
 
 @Slf4j
+@Tag(name = "认证登录", description = "登录 / 登出 / 令牌刷新 / 设备与在线状态")
 @RestController
 @RequestMapping("/sso")
 public class AuthController {
@@ -58,6 +61,7 @@ public class AuthController {
     @Value("${youyu.refresh-cookie.path:/api/auth/sso}")
     private String refreshCookiePath;
 
+    @Operation(summary = "用户登录（Web 场景 refresh token 走 HttpOnly Cookie）")
     @PostMapping("/login")
     @EncryptResponse
     @Permission(Permission.NONE)
@@ -74,6 +78,7 @@ public class AuthController {
         return Result.success(vo);
     }
 
+    @Operation(summary = "刷新令牌（App 走请求体，Web 走 Cookie）")
     @PostMapping("/refresh")
     @Permission(Permission.NONE)
     public Result<RefreshTokenVO> refreshToken(
@@ -97,6 +102,7 @@ public class AuthController {
         return Result.success(vo);
     }
 
+    @Operation(summary = "登出当前设备")
     @PostMapping("/logout")
     @Permission(Permission.LOGIN)
     public Result<Void> logout(ProxyRequest q, HttpServletResponse response) {
@@ -106,6 +112,7 @@ public class AuthController {
         return Result.success();
     }
 
+    @Operation(summary = "登出全部设备")
     @PostMapping("/logout-all")
     @Permission(Permission.LOGIN)
     public Result<Void> logoutAll(ProxyRequest q, HttpServletResponse response) {
@@ -115,6 +122,7 @@ public class AuthController {
         return Result.success();
     }
 
+    @Operation(summary = "查询我自己的在线设备列表")
     @GetMapping("/sessions")
     @Permission(Permission.LOGIN)
     public Result<List<DeviceInfoVO>> getSessions(ProxyRequest q) {
@@ -123,6 +131,7 @@ public class AuthController {
         return Result.success(devices);
     }
 
+    @Operation(summary = "踢下线我名下的指定设备")
     @PostMapping("kickSession")
     @Permission(Permission.LOGIN)
     public Result<Void> kickSession(ProxyRequest q, @RequestParam Long targetDeviceId) {
@@ -131,6 +140,7 @@ public class AuthController {
         return Result.success();
     }
 
+    @Operation(summary = "查询指定用户是否在线")
     @GetMapping("checkPresence")
     @Permission(Permission.STAFF)
     public Result<Boolean> checkPresence(@RequestParam(name = "userId") Long userId,
@@ -139,6 +149,7 @@ public class AuthController {
         return Result.success(online);
     }
 
+    @Operation(summary = "查询指定用户最后活跃时间")
     @GetMapping("getLastActiveTime")
     @Permission(Permission.STAFF)
     public Result<Long> getLastActiveTime(@RequestParam(name = "userId") Long userId,
@@ -146,6 +157,7 @@ public class AuthController {
         return Result.success(onlineUserService.getLastActiveTime(userId, userType));
     }
 
+    @Operation(summary = "查询指定用户在线状态详情")
     @GetMapping("getPresenceInfo")
     @Permission(Permission.STAFF)
     public Result<PresenceVO> getPresenceInfo(@RequestParam(name = "userId") Long userId,

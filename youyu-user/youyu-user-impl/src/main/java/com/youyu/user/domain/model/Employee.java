@@ -72,7 +72,7 @@ public class Employee extends BaseDO implements Serializable {
      * @param username   用户名
      * @param phone      手机号
      * @param email      邮箱
-     * @param merchantId 所属商户ID，null 表示平台员工
+     * @param merchantId 所属商户ID，0 表示平台员工
      * @param owner      是否商户主账号
      */
     public static Employee create(String username, String phone, String email,

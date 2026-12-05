@@ -1,5 +1,6 @@
 package com.youyu.auth.application.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.youyu.auth.constant.AuthI18nKey;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.validator.CheckForm;
@@ -15,13 +16,17 @@ import lombok.Data;
  */
 @Data
 @CheckForm(label = "强制下线")
+@Schema(description = "强制下线请求（管理端）")
 public class KickOnlineUserRequest implements Form {
 
     /** 用户身份ID */
+    @Schema(description = "用户身份ID")
     private Long identityId;
     /** 用户类型：1-顾客 2-员工 */
+    @Schema(description = "用户类型：1-顾客 2-员工", allowableValues = {"0", "1", "2"})
     private Integer userType;
     /** 设备记录ID（yy_user_device.id） */
+    @Schema(description = "设备记录ID（yy_user_device.id）")
     private Long deviceId;
 
     @Override

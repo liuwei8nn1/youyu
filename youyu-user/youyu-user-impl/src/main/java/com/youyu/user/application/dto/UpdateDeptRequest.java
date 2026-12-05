@@ -1,5 +1,6 @@
 package com.youyu.user.application.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
@@ -13,15 +14,24 @@ import lombok.Data;
  */
 @Data
 @CheckForm(label = "更新部门")
+@Schema(description = "更新部门请求")
 public class UpdateDeptRequest implements Form {
 
+    @Schema(description = "部门ID")
     private Long deptId;
+    @Schema(description = "部门名称")
     private String deptName;
+    @Schema(description = "部门编码（大写字母 / 数字 / 下划线）")
     private String deptCode;
+    @Schema(description = "负责人")
     private String leader;
+    @Schema(description = "联系电话")
     private String phone;
+    @Schema(description = "联系邮箱")
     private String email;
+    @Schema(description = "排序值")
     private Integer sortOrder;
+    @Schema(description = "启用状态（0-禁用 1-启用）", allowableValues = {"0", "1"})
     private Integer status;
 
     @Override

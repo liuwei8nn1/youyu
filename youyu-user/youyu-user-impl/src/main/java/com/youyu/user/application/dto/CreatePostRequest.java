@@ -1,5 +1,6 @@
 package com.youyu.user.application.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
@@ -10,11 +11,16 @@ import lombok.Data;
  */
 @Data
 @CheckForm(label = "创建岗位")
+@Schema(description = "创建岗位请求")
 public class CreatePostRequest implements Form {
 
+    @Schema(description = "岗位编码（字母 / 数字 / 下划线）")
     private String postCode;
+    @Schema(description = "岗位名称")
     private String postName;
+    @Schema(description = "排序值")
     private Integer sortOrder;
+    @Schema(description = "备注")
     private String remark;
 
     @Override

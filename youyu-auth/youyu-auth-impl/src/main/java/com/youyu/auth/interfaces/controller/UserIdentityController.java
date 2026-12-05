@@ -1,5 +1,7 @@
 package com.youyu.auth.interfaces.controller;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import com.youyu.auth.api.model.Permission;
 import com.youyu.auth.application.dto.ChangePasswordRequest;
 import com.youyu.auth.application.service.UserIdentityApplicationService;
@@ -27,6 +29,7 @@ import org.springframework.web.bind.annotation.RestController;
  * @since 2026/9/28
  */
 @Slf4j
+@Tag(name = "用户身份自助", description = "登录用户本人的自助操作（改密码）")
 @RestController
 @RequestMapping("/user")
 @Permission(Permission.LOGIN)
@@ -42,6 +45,7 @@ public class UserIdentityController {
      * 改密成功后「必须先改密」标记被清除，但当前 Token 仍然带着旧标记，
      * 所以前端改密成功后会引导重新登录一次换取新 Token。
      */
+    @Operation(summary = "修改自己的密码")
     @PostMapping("/changePassword")
     public Result<Void> changePassword(ProxyRequest q, @Valid @RequestBody ChangePasswordRequest request) {
         UserInfo userInfo = q.getUserInfo();

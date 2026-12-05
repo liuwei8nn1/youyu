@@ -1,5 +1,7 @@
 package com.youyu.auth.interfaces.controller;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import com.youyu.auth.constant.AuthI18nKey;
 import com.youyu.common.i18n.I18N;
 import com.youyu.framework.datasource.mybatis.Page;
@@ -29,6 +31,7 @@ import org.springframework.web.bind.annotation.RestController;
  * 这里查的是「全平台已登录设备」，并支持强制下线，因此仅平台员工可用。
  */
 @Slf4j
+@Tag(name = "在线用户", description = "全平台已登录设备查询与强制下线（平台员工专属）")
 @RestController
 @RequestMapping("/online")
 public class OnlineUserController {
@@ -42,6 +45,7 @@ public class OnlineUserController {
      * @param keyword    用户名模糊匹配
      * @param clientType 终端筛选：细类 code（{@code WEB_PC}）或大类 code（{@code WEB}）
      */
+    @Operation(summary = "分页查询已登录设备")
     @GetMapping("/list")
     @Permission(value = "online:view", userType = UserType.STAFF)
     public Result<Page<OnlineUserVO>> list(ProxyRequest q,
@@ -57,6 +61,7 @@ public class OnlineUserController {
      *
      * @param request 身份 / 用户类型 / 设备ID（都走请求体，遵循「POST 不把标识符放路径」的约定）
      */
+    @Operation(summary = "强制下线指定设备")
     @PostMapping("kick")
     @Permission(value = "online:kick", userType = UserType.STAFF)
     public Result<Void> kick(ProxyRequest q, @Valid @RequestBody KickOnlineUserRequest request) {

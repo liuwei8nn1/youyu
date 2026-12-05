@@ -32,7 +32,7 @@ public class Dept extends BaseDO implements Serializable {
 
     /**
      * 所属商户ID
-     * <p>null 表示平台部门；非 null 表示该商户的部门
+     * <p>0 表示平台部门；非 0 表示该商户的部门
      */
     private Long merchantId;
 

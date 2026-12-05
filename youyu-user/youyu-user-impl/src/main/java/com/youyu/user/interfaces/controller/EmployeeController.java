@@ -1,5 +1,7 @@
 package com.youyu.user.interfaces.controller;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.auth.api.model.Menu;
 import com.youyu.auth.api.model.Permission;
@@ -41,6 +43,7 @@ import jakarta.annotation.Resource;
  * 只写 {@code @Permission("employee:view")} 会丢掉员工身份校验。
  */
 @Slf4j
+@Tag(name = "员工管理", description = "员工管理")
 @RestController
 @RequestMapping("/employee")
 public class EmployeeController {
@@ -65,6 +68,7 @@ public class EmployeeController {
      * 逐行独立事务：返回「成功数 + 失败行号 / 原因」，不因一行失败整批回滚。
      * 权限与单个创建一致（按 {@code scene} 分流）。
      */
+    @Operation(summary = "批量导入员工（服务端只收 JSON，xls/xlsx 由前端解析成行）")
     @PostMapping("/import")
     @Permission(value = "employee:create", userType = UserType.STAFF,
             menus = {
@@ -83,6 +87,7 @@ public class EmployeeController {
      * 权限按入口分流：用户管理页带 {@code scene=system} 校验 {@code system:user:create}，
      * 员工管理页带 {@code scene=org}（或使用旧前端不带）校验 {@code employee:create}。
      */
+    @Operation(summary = "创建员工（同时创建登录账号）")
     @PostMapping("/create")
     @Permission(value = "employee:create", userType = UserType.STAFF,
             menus = {
@@ -100,6 +105,7 @@ public class EmployeeController {
      * <p>
      * 「禁用 / 启用」走 {@link #updateStatus}，与编辑共用同一权限码，不单独拆。
      */
+    @Operation(summary = "更新员工（编辑，含状态字段）")
     @PostMapping("/update")
     @Permission(value = "employee:update", userType = UserType.STAFF,
             menus = {
@@ -116,6 +122,7 @@ public class EmployeeController {
     /**
      * 删除员工
      */
+    @Operation(summary = "删除员工")
     @PostMapping("/delete")
     @Permission(value = "employee:delete", userType = UserType.STAFF,
             menus = {
@@ -132,6 +139,7 @@ public class EmployeeController {
     /**
      * 启用 / 禁用员工（复用「修改」权限）
      */
+    @Operation(summary = "启用 / 禁用员工（复用「修改」权限）")
     @PostMapping("updateStatus")
     @Permission(value = "employee:update", userType = UserType.STAFF,
             menus = {
@@ -150,6 +158,7 @@ public class EmployeeController {
      * <p>
      * 独立权限码：重置密码等同于接管账号，不能跟「编辑」合并授权。
      */
+    @Operation(summary = "重置员工密码")
     @PostMapping("resetPassword")
     @Permission(value = "employee:update", userType = UserType.STAFF,
             menus = {
@@ -178,6 +187,7 @@ public class EmployeeController {
      * 两个入口的查询权限本来就不同（这里是 {@code employee:view}，那里是 {@code system:user}），
      * 拆成两个方法后注解各写各的，不需要 {@code menus} + 入参匹配。
      */
+    @Operation(summary = "分页查询员工列表 / 导出员工列表（CSV）——「员工管理」入口（{@code /org/employee}）")
     @GetMapping("/list")
     @Permission(value = "employee:view", userType = UserType.STAFF, export = true)
     @Export(i18nPrefix = "export.employee.",
@@ -197,6 +207,7 @@ public class EmployeeController {
      * 导出追加为 {@code system:user:export}。
      * 这样「只给某人在用户管理里查看/导出」不需要连带授予组织架构下的 {@code employee:view}。
      */
+    @Operation(summary = "分页查询用户列表 / 导出用户列表（CSV）——「用户管理」入口（{@code /system/user}，平台专属）")
     @GetMapping("systemList")
     @Permission(value = "system:user", userType = UserType.STAFF, export = true)
     @Export(i18nPrefix = "export.employee.",
@@ -227,6 +238,7 @@ public class EmployeeController {
     /**
      * 获取员工详情
      */
+    @Operation(summary = "获取员工详情")
     @GetMapping("detail")
     @Permission(value = "employee:view", userType = UserType.STAFF,
             menus = @Menu(name = "用户管理-查看", args = {PARAM_SCENE, SCENE_SYSTEM},
@@ -241,6 +253,7 @@ public class EmployeeController {
      * 「用户管理」入口借道本接口读取角色，因此也按 {@code scene} 分流到 {@code system:user}，
      * 否则只授予用户管理权限的账号打开编辑弹窗会 403。
      */
+    @Operation(summary = "查询员工已分配的角色ID（编辑弹窗回显用）")
     @GetMapping("roles")
     @Permission(value = "employee:view", userType = UserType.STAFF,
             menus = @Menu(name = "用户管理-查看", args = {PARAM_SCENE, SCENE_SYSTEM},
@@ -252,6 +265,7 @@ public class EmployeeController {
     /**
      * 替换员工角色（幂等，传全量目标角色）
      */
+    @Operation(summary = "替换员工角色（幂等，传全量目标角色）")
     @PostMapping("replaceRoles")
     @Permission(value = "employee:assign_role", userType = UserType.STAFF,
             menus = {

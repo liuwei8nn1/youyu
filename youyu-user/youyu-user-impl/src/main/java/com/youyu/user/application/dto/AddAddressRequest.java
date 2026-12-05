@@ -1,5 +1,6 @@
 package com.youyu.user.application.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
@@ -13,16 +14,26 @@ import lombok.Data;
  */
 @Data
 @CheckForm(label = "添加收货地址")
+@Schema(description = "添加收货地址请求")
 public class AddAddressRequest implements Form {
 
+    @Schema(description = "收货人姓名")
     private String receiverName;
+    @Schema(description = "收货人电话")
     private String receiverPhone;
+    @Schema(description = "省份")
     private String province;
+    @Schema(description = "城市")
     private String city;
+    @Schema(description = "区/县")
     private String district;
+    @Schema(description = "详细地址")
     private String detailAddress;
+    @Schema(description = "邮政编码")
     private String zipCode;
+    @Schema(description = "是否默认地址（1-是 0-否）")
     private Integer isDefault;
+    @Schema(description = "地址标签（如「家」「公司」）")
     private String label;
 
     @Override

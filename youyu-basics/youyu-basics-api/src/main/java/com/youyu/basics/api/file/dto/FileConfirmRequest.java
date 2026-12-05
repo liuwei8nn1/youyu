@@ -1,5 +1,6 @@
 package com.youyu.basics.api.file.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
 /**
@@ -9,8 +10,10 @@ import lombok.Data;
  * 由服务端按 fileId 查 {@code yy_file} 的 PENDING 记录得到，不信任客户端声明的任何字段。
  */
 @Data
+@Schema(description = "上传确认请求")
 public class FileConfirmRequest {
 
     /** presign 返回的上传令牌 */
+    @Schema(description = "presign 返回的上传令牌")
     private String token;
 }

@@ -1,5 +1,7 @@
 package com.youyu.user.interfaces.controller;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import com.youyu.basics.api.operlog.dto.OperLogMessage;
 import com.youyu.basics.sdk.operlog.OperLogParams;
 import com.youyu.basics.sdk.operlog.OperLogPublisher;
@@ -14,6 +16,7 @@ import java.util.Map;
 /**
  * 用户服务的 MQ 补偿运维接口，路由与鉴权见基类。
  */
+@Tag(name = "MQ 补偿运维", description = "用户服务的 MQ 补偿运维接口（路由与鉴权见框架基类）")
 @RestController
 @RequestMapping("/mq-compensation")
 public class MqCompensationController extends AbstractMqCompensationController {

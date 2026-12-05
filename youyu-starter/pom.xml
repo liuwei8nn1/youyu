@@ -13,6 +13,13 @@
 	<description>Base module Spring Boot Starter - 自动配置模块</description>
 
 	<dependencies>
+		<!-- therapi 运行时库：springdoc 对其声明为 optional 不传递，须显式引入；
+		     配合根 pom 的 scribe 注解处理器，javadoc 描述自动进 /v3/api-docs -->
+		<dependency>
+			<groupId>com.github.therapi</groupId>
+			<artifactId>therapi-runtime-javadoc</artifactId>
+			<version>${therapi.version}</version>
+		</dependency>
 		<!-- 依赖 base 模块 -->
 		<dependency>
 			<groupId>com.youyu</groupId>

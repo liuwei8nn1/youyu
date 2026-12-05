@@ -1,5 +1,7 @@
 package com.youyu.product.interfaces.controller;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import com.youyu.auth.api.model.Permission;
 import com.youyu.common.model.Result;
 import com.youyu.product.application.service.ProductApplicationService;
@@ -22,6 +24,7 @@ import jakarta.annotation.Resource;
  * 路径约定见 {@code docs/规范/开发规范.md}「接口路径规范」。
  */
 @Slf4j
+@Tag(name = "库存", description = "库存接口（对外）")
 @RestController
 @RequestMapping("/stock")
 public class StockController {
@@ -30,6 +33,7 @@ public class StockController {
     private ProductApplicationService productApplicationService;
 
     @Permission(Permission.STAFF)
+    @Operation(summary = "初始化商品库存")
     @PostMapping("/init")
     public Result<Void> initStock(@RequestParam Long productId, @RequestParam Long stock) {
         productApplicationService.initProductStock(productId, stock);

@@ -1,5 +1,6 @@
 package com.youyu.seckill.application.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
@@ -16,14 +17,22 @@ import java.time.LocalDateTime;
  */
 @Data
 @CheckForm(label = "秒杀活动")
+@Schema(description = "秒杀活动请求（创建/更新）")
 public class SeckillActivityRequest implements Form {
 
+    @Schema(description = "活动ID（更新时必填）")
     private Long id;
+    @Schema(description = "商品ID")
     private Long productId;
+    @Schema(description = "秒杀开始时间")
     private LocalDateTime startTime;
+    @Schema(description = "秒杀结束时间")
     private LocalDateTime endTime;
+    @Schema(description = "秒杀库存")
     private Integer stock;
+    @Schema(description = "每人限购数量")
     private Integer limitPerUser;
+    @Schema(description = "秒杀价格")
     private BigDecimal seckillPrice;
 
     @Override

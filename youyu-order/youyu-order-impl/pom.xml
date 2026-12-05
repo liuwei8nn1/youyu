@@ -142,6 +142,12 @@ xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/x
 						<artifactId>lombok-mapstruct-binding</artifactId>
 						<version>0.2.0</version>
 					</path>
+					<!-- therapi scribe：编译期解析 javadoc 生成 __Javadoc.json 资源，供 springdoc 运行时读取 -->
+					<path>
+						<groupId>com.github.therapi</groupId>
+						<artifactId>therapi-runtime-javadoc-scribe</artifactId>
+						<version>${therapi.version}</version>
+					</path>
 				</annotationProcessorPaths>
 			</configuration>
 		</plugin>

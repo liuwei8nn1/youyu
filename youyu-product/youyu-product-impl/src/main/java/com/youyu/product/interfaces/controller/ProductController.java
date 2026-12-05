@@ -1,5 +1,7 @@
 package com.youyu.product.interfaces.controller;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import java.math.BigDecimal;
 import java.util.List;
 
@@ -26,18 +28,21 @@ import jakarta.annotation.Resource;
  * 路径约定见 {@code docs/规范/开发规范.md}「接口路径规范」：方法级单段、标识符走参数。
  */
 @Slf4j
+@Tag(name = "商品", description = "商品接口（对外）")
 @RestController
 public class ProductController {
 
     @Resource
     private ProductApplicationService productApplicationService;
     @Permission(Permission.STAFF)
+    @Operation(summary = "初始化商品库存")
     @PostMapping("/initStock")
     public Result<Void> initProductStock(@RequestParam Long productId, @RequestParam Long stock) {
         productApplicationService.initProductStock(productId, stock);
         return Result.success();
     }
 
+    @Operation(summary = "查询商品库存")
     @GetMapping("/stock")
     @Permission(Permission.NONE)
     public Result<Long> getProductStock(@RequestParam(name = "productId") Long productId) {
@@ -45,6 +50,7 @@ public class ProductController {
     }
 
     @Permission(value = "product:create", userType = UserType.STAFF)
+    @Operation(summary = "创建商品")
     @PostMapping("/create")
     public Result<Long> createProduct(@RequestParam("productName") String productName,
                                       @RequestParam(value = "description", required = false) String description,
@@ -55,6 +61,7 @@ public class ProductController {
     }
 
     @Permission(Permission.STAFF)
+    @Operation(summary = "更新商品")
     @PostMapping("/update")
     public Result<Void> updateProduct(@RequestParam Long productId,
                                       @RequestParam(value = "productName", required = false) String productName,
@@ -65,6 +72,7 @@ public class ProductController {
     }
 
     @Permission(Permission.STAFF)
+    @Operation(summary = "商品上架")
     @PostMapping("/putOnShelf")
     public Result<Void> putOnShelf(@RequestParam Long productId) {
         productApplicationService.putOnShelf(productId);
@@ -72,6 +80,7 @@ public class ProductController {
     }
 
     @Permission(Permission.STAFF)
+    @Operation(summary = "商品下架")
     @PostMapping("/takeOffShelf")
     public Result<Void> takeOffShelf(@RequestParam Long productId) {
         productApplicationService.takeOffShelf(productId);
@@ -79,6 +88,7 @@ public class ProductController {
     }
 
     @Permission(Permission.STAFF)
+    @Operation(summary = "删除商品")
     @PostMapping("/delete")
     public Result<Void> deleteProduct(@RequestParam Long productId) {
         productApplicationService.deleteProduct(productId);
@@ -86,6 +96,7 @@ public class ProductController {
     }
 
     @Permission(Permission.STAFF)
+    @Operation(summary = "创建商品分类")
     @PostMapping("/categoryCreate")
     public Result<Long> createCategory(@RequestParam(value = "categoryName") String categoryName,
                                        @RequestParam(value = "parentId", defaultValue = "0") Long parentId,
@@ -96,6 +107,7 @@ public class ProductController {
     }
 
     @Permission(Permission.LOGIN)
+    @Operation(summary = "商品分类树")
     @GetMapping("/categoryTree")
     public Result<List<Category>> getCategoryTree() {
         List<Category> tree = productApplicationService.getCategoryTree();
@@ -103,6 +115,7 @@ public class ProductController {
     }
 
     @Permission(Permission.LOGIN)
+    @Operation(summary = "商品价格变动历史")
     @GetMapping("/priceHistory")
     public Result<List<PriceHistory>> getPriceHistory(@RequestParam Long productId,
                                                       @RequestParam(value = "limit", defaultValue = "10") Integer limit) {
@@ -111,6 +124,7 @@ public class ProductController {
     }
 
     @Permission(Permission.LOGIN)
+    @Operation(summary = "商品库存流水")
     @GetMapping("/stockFlow")
     public Result<List<StockFlow>> getStockFlow(@RequestParam Long productId,
                                   @RequestParam(value = "limit", defaultValue = "10") Integer limit) {
@@ -124,6 +138,7 @@ public class ProductController {
      * @param productId 商品ID
      * @return 商品详情
      */
+    @Operation(summary = "根据商品ID查询商品详情（Feign 内部调用已迁到 {@code InternalProductController}）")
     @GetMapping("/detail")
     @Permission(Permission.LOGIN)
     public Result<ProductDetailDTO> getProductDetail(@RequestParam Long productId) {

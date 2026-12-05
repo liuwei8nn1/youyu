@@ -1,5 +1,6 @@
 package com.youyu.user.application.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
@@ -15,14 +16,22 @@ import java.time.LocalDate;
  */
 @Data
 @CheckForm(label = "保存用户资料")
+@Schema(description = "保存/更新用户资料请求")
 public class SaveUserProfileRequest implements Form {
 
+    @Schema(description = "昵称")
     private String nickname;
+    @Schema(description = "头像（文件服务 fileId）")
     private String avatar;
+    @Schema(description = "邮箱")
     private String email;
+    @Schema(description = "手机号")
     private String phone;
+    @Schema(description = "性别（0-未知 1-男 2-女）")
     private Integer gender;
+    @Schema(description = "生日（yyyy-MM-dd）")
     private LocalDate birthday; // 入参格式 yyyy-MM-dd
+    @Schema(description = "个性签名")
     private String signature;
 
     @Override

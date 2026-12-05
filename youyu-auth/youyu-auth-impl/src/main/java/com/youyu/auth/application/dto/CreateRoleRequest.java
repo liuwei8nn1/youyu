@@ -1,5 +1,6 @@
 package com.youyu.auth.application.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.youyu.auth.constant.AuthI18nKey;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.validator.CheckForm;
@@ -15,12 +16,18 @@ import lombok.Data;
  */
 @Data
 @CheckForm(label = "创建角色")
+@Schema(description = "创建角色入参")
 public class CreateRoleRequest implements Form {
+    @Schema(description = "角色编码")
     private String roleCode;
+    @Schema(description = "角色名称")
     private String roleName;
+    @Schema(description = "角色描述")
     private String description;
     /** 用户类型: 1-顾客, 2-员工（缺省 2） */
+    @Schema(description = "用户类型: 1-顾客, 2-员工（缺省 2）", allowableValues = {"0", "1", "2"})
     private Integer userType;
+    @Schema(description = "排序值")
     private Integer sortOrder;
 
     @Override

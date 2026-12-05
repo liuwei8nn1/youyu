@@ -182,6 +182,23 @@ AI 最高频的浪费是重写一个已经存在的东西。动手前按顺序�
 
 ---
 
+## 八、对外接口必须带文档注解
+
+**规则**：新增或修改 `interfaces/controller/` 下的对外接口时，同步补齐文档描述
+——没有描述的接口，doc.html 里只剩裸方法名，等于没写文档。
+
+分工（详见 [SpringDoc使用指南](./SpringDoc使用指南.md)，项目已接入 therapi）：
+
+- **DTO 类和字段：优先写 javadoc**（自动进文档），**不必逐个加 @Schema**；
+  @Schema 只在枚举字段标 `allowableValues`（**禁止 implementation**，会把 Integer 渲染成
+  string 枚举导致文档误导）、需要 example 或覆盖 javadoc 时用
+- **Controller 必须手工配** `@Tag` + `@Operation(summary)`（javadoc 不生成 summary）
+- `internal/` 包不用配
+
+**这是新增接口的一部分，不是可选项**：diff 里出现新端点而没有任何文档描述，视为没写完。
+
+---
+
 ## 自检清单
 
 提交前逐条过：
@@ -191,8 +208,9 @@ AI 最高频的浪费是重写一个已经存在的东西。动手前按顺序�
 - [ ] Controller 层没有 try-catch；所有 catch 都有明确目的，没有 `return null` / 只 log / 一把抓
 - [ ] 新增的工具类 / 方法仓库里确实没有，没有把派生值当独立入参
 - [ ] 改动只涉及需求相关的行，没有留下临时文件
+- [ ] 新增 / 修改的对外接口带齐文档描述（Controller 配 @Tag/@Operation；DTO 优先 javadoc，@Schema 按需），见 SpringDoc使用指南
 - [ ] 没有为「以后可能」加参数、开关、抽象层
 
 ---
 
-**最后更新**: 2026-12-04（新建）
+**最后更新**: 2026-12-05（新增八：对外接口文档描述；therapi 接入后 DTO 优先 javadoc）

@@ -1,5 +1,7 @@
 package com.youyu.basics.interfaces.message;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import com.youyu.auth.api.model.Permission;
 import com.youyu.basics.application.message.dto.MessageIdRequest;
 import com.youyu.basics.application.message.dto.MessageReadAllRequest;
@@ -25,6 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
  * <p>
  * 不挂业务权限码：商户员工靠 scope 拿不到平台菜单，若挂 message:view 会导致铃铛读接口 403。
  */
+@Tag(name = "我的消息", description = "「我的消息」接口（登录即可：B 端员工 / C 端顾客共用）")
 @RestController
 @RequestMapping("/my-message")
 public class MyMessageController {
@@ -33,6 +36,7 @@ public class MyMessageController {
     private MyMessageApplicationService myMessageApplicationService;
 
     /** 我的消息分页（不含正文） */
+    @Operation(summary = "我的消息分页（不含正文）")
     @PostMapping("/page")
     @Permission(Permission.LOGIN)
     public Result<Page<MessageVO>> page(ProxyRequest q, @RequestBody MyMessagePageRequest request) {
@@ -41,6 +45,7 @@ public class MyMessageController {
     }
 
     /** 未读数 */
+    @Operation(summary = "我的未读消息数")
     @PostMapping("/unread-count")
     @Permission(Permission.LOGIN)
     public Result<UnreadCountVO> unreadCount() {
@@ -53,6 +58,7 @@ public class MyMessageController {
     }
 
     /** 详情（含正文，自动置读） */
+    @Operation(summary = "我的消息详情（查看即标记已读）")
     @PostMapping("/detail")
     @Permission(Permission.LOGIN)
     public Result<MessageDetailVO> detail(@RequestBody MessageIdRequest request) {
@@ -61,6 +67,7 @@ public class MyMessageController {
     }
 
     /** 全部已读（可按消息类型限定） */
+    @Operation(summary = "全部标记已读")
     @PostMapping("/read-all")
     @Permission(Permission.LOGIN)
     public Result<Void> readAll(@RequestBody MessageReadAllRequest request) {

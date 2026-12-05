@@ -1,5 +1,7 @@
 package com.youyu.basics.interfaces.operlog;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import com.youyu.auth.api.model.Permission;
 import com.youyu.basics.application.operlog.service.OperLogApplicationService;
 import com.youyu.basics.application.operlog.dto.OperLogPageQuery;
@@ -26,6 +28,7 @@ import jakarta.annotation.Resource;
  * 平台员工看全平台，商户员工只能看本商户
  * （商户边界由仓储层的 {@code MerchantScopedRepositoryImpl} 强制追加）。
  */
+@Tag(name = "操作日志", description = "操作日志查询 / 导出（管理端）")
 @RestController
 @RequestMapping("/oper-logs")
 public class OperLogController {
@@ -39,6 +42,7 @@ public class OperLogController {
      * 权限码由 {@code operlog:view} 追加为 {@code operlog:view:export}，
      * 数据由 provider 分批取数并受框架行数上限保护。
      */
+    @Operation(summary = "操作日志分页查询 / 导出（CSV）")
     @PostMapping("/page")
     @Permission(value = "operlog:view", userType = UserType.STAFF, export = true)
     @Export(i18nPrefix = "export.operlog.", filename = "操作日志", type = "system", subType = "oper_log_export",

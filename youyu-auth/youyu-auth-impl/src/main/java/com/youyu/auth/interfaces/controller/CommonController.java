@@ -1,5 +1,7 @@
 package com.youyu.auth.interfaces.controller;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -35,6 +37,7 @@ import org.springframework.web.bind.annotation.RestController;
  * @author LiuWei
  * @since 2026/10/23
  */
+@Tag(name = "枚举元数据", description = "枚举元数据接口")
 @RestController
 @RequestMapping("/common")
 public class CommonController {
@@ -57,6 +60,7 @@ public class CommonController {
         return builder.build();
     }
 
+    @Operation(summary = "查询本服务的枚举元数据（下拉与状态翻译）")
     @GetMapping("/enums")
     @Permission(Permission.LOGIN)
     public Result<Map<String, List<EnumOption>>> enums(ProxyRequest q,

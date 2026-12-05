@@ -1,5 +1,7 @@
 package com.youyu.basics.interfaces.file;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import com.youyu.basics.constant.BasicsI18nKey;
 import com.youyu.common.i18n.I18N;
 import java.io.IOException;
@@ -53,6 +55,7 @@ import jakarta.annotation.Resource;
  * <b>上传与下载都不参与请求体摘要校验</b>：见 {@code RequestDigestFilter} / {@code ApiSignatureFilter}
  * 里 {@code isUploadPath} 与 {@code skipPaths} 的说明。
  */
+@Tag(name = "文件服务", description = "文件上传/下载接口")
 @RestController
 @RequestMapping("/file")
 public class FileController {
@@ -64,6 +67,7 @@ public class FileController {
     /**
      * 申请上传地址与上传令牌。
      */
+    @Operation(summary = "申请上传地址与上传令牌")
     @PostMapping("/presign")
     @Permission(Permission.LOGIN)
     public Result<FilePresignVO> presign(@RequestBody FilePresignRequest request) {
@@ -78,6 +82,7 @@ public class FileController {
      * 对象存储模式的直传地址仍由存储方决定（S3 预签名 PUT），与本项目无关。
      * 参数 {@code t} 是 presign 签发的上传令牌，服务端据此定位 PENDING 记录。
      */
+    @Operation(summary = "接收上传字节（本地模式）")
     @PostMapping("/put")
     @Permission(Permission.LOGIN)
     public Result<Void> put(@RequestParam("t") String token, HttpServletRequest request) {
@@ -94,6 +99,7 @@ public class FileController {
     /**
      * 确认上传：服务端校验并发布文件。
      */
+    @Operation(summary = "确认上传：服务端校验并发布文件")
     @PostMapping("/confirm")
     @Permission(Permission.LOGIN)
     public Result<FileUploadResponse> confirm(@RequestBody FileConfirmRequest request) {
@@ -104,6 +110,7 @@ public class FileController {
     /**
      * 换取单个文件的访问地址（带有效期令牌）。
      */
+    @Operation(summary = "换取单个文件的访问地址（带有效期令牌）")
     @GetMapping("/url")
     @Permission(Permission.LOGIN)
     public Result<FileUrlVO> url(@RequestParam("fileId") String fileId) {
@@ -114,6 +121,7 @@ public class FileController {
     /**
      * 批量换取访问地址（列表页/富文本回显）。
      */
+    @Operation(summary = "批量换取访问地址（列表页/富文本回显）")
     @PostMapping("/urls")
     @Permission(Permission.LOGIN)
     public Result<List<FileUrlVO>> urls(@RequestBody FileUrlBatchRequest request) {
@@ -138,6 +146,7 @@ public class FileController {
      * 都依赖它，否则 mp4 必须整段下载完才能播、拖动进度直接失效。多段范围按 RFC 7233
      * 允许的方式忽略（回整个文件）。令牌校验在 Range 之前，越权者拿不到任何字节。
      */
+    @Operation(summary = "下载文件")
     @GetMapping("/download")
     public void download(@RequestParam("t") String token,
                          @RequestHeader(value = HttpHeaders.RANGE, required = false) String rangeHeader,
@@ -211,6 +220,7 @@ public class FileController {
      * 不带签名、可永久有效，访问时由服务端 302 到短期签名地址；随时可撤销。
      * {@code ttlSeconds} 不传表示永久。
      */
+    @Operation(summary = "创建文件短链（长期稳定链接）")
     @PostMapping("/short-link")
     @Permission(Permission.LOGIN)
     public Result<ShortLinkVO> createShortLink(@RequestBody ShortLinkCreateRequest request) {
@@ -221,6 +231,7 @@ public class FileController {
     /**
      * 撤销短链（逻辑删除，立即失效，仅创建者可操作）。
      */
+    @Operation(summary = "撤销短链（逻辑删除，立即失效，仅创建者可操作）")
     @PostMapping("revokeShortLink")
     @Permission(Permission.LOGIN)
     public Result<Boolean> revokeShortLink(@RequestParam("code") String code) {
@@ -237,6 +248,7 @@ public class FileController {
      * <b>只在确认没有其他业务对象引用时调用</b>：典型场景是「换头像后释放旧图」这类
      * 一对一关系；一对多的附件不要随手删。
      */
+    @Operation(summary = "删除文件（逻辑删除，仅解除引用，<b>不删物理文件</b>）")
     @PostMapping
     @Permission(Permission.LOGIN)
     public Result<Void> delete(@RequestParam("fileId") String fileId) {

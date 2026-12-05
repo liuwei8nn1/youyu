@@ -1,5 +1,7 @@
 package com.youyu.seckill.interfaces.controller;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import com.alibaba.csp.sentinel.annotation.SentinelResource;
 import com.alibaba.csp.sentinel.slots.block.BlockException;
 import com.youyu.auth.api.model.Permission;
@@ -33,6 +35,7 @@ import jakarta.annotation.Resource;
  * 路径约定见 {@code docs/规范/开发规范.md}「接口路径规范」：方法级单段、标识符走参数。
  */
 @Slf4j
+@Tag(name = "秒杀", description = "秒杀接口（对外）")
 @RestController
 @Permission(Permission.LOGIN)
 public class SeckillController {
@@ -44,6 +47,7 @@ public class SeckillController {
     /**
      * 查询所有秒杀活动
      */
+    @Operation(summary = "查询所有秒杀活动")
     @GetMapping("/list")
     public Result<List<SeckillActivityVO>> listAll() {
         return Result.success(activityApplicationService.listAll());
@@ -52,6 +56,7 @@ public class SeckillController {
     /**
      * 查询秒杀活动详情
      */
+    @Operation(summary = "查询秒杀活动详情")
     @GetMapping("/detail")
     public Result<SeckillActivityVO> getById(@RequestParam Long id) {
         if (id <= 0) {
@@ -68,6 +73,7 @@ public class SeckillController {
      * 创建秒杀活动
      */
     @Permission(Permission.STAFF)
+    @Operation(summary = "创建秒杀活动")
     @PostMapping("/save")
     public Result<Void> save(@Valid @RequestBody SeckillActivityRequest request) {
         return activityApplicationService.createActivity(request);
@@ -77,6 +83,7 @@ public class SeckillController {
      * 更新秒杀活动
      */
     @Permission(Permission.STAFF)
+    @Operation(summary = "更新秒杀活动")
     @PostMapping("/update")
     public Result<Void> update(@Valid @RequestBody SeckillActivityRequest request) {
         return activityApplicationService.updateActivity(request);
@@ -86,6 +93,7 @@ public class SeckillController {
      * 删除秒杀活动
      */
     @Permission(Permission.STAFF)
+    @Operation(summary = "删除秒杀活动")
     @PostMapping("/delete")
     public Result<Void> delete(@RequestParam Long id) {
         if (id <= 0) {
@@ -102,6 +110,7 @@ public class SeckillController {
      * @param userId    用户ID（从请求头获取）
      * @return 秒杀结果
      */
+    @Operation(summary = "发起秒杀")
     @PostMapping("/seckill")
     @SentinelResource(value = "seckill", blockHandler = "seckillBlockHandler")
     public Result<SeckillOrderResponse> seckill(@RequestParam Long productId,

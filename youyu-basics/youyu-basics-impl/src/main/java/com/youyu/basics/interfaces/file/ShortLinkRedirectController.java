@@ -1,5 +1,7 @@
 package com.youyu.basics.interfaces.file;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import java.net.URI;
 
 import com.youyu.basics.application.file.service.FileShortLinkApplicationService;
@@ -25,6 +27,7 @@ import jakarta.annotation.Resource;
  * <b>不要求登录，也不参与网关验签</b>：短码本身就是凭证，安全性由
  * 「随机不可枚举 + 可撤销 + 访问可审计」保证，而不是靠登录态。
  */
+@Tag(name = "短链跳转", description = "短链跳转端点（对外公开）")
 @RestController
 @RequestMapping("/f")
 public class ShortLinkRedirectController {
@@ -36,6 +39,7 @@ public class ShortLinkRedirectController {
      *
      * @param code 短码
      */
+    @Operation(summary = "跳转到文件的短期访问地址")
     @GetMapping("/{code}")
     public ResponseEntity<Void> redirect(@PathVariable("code") String code) {
         String target = fileShortLinkApplicationService.resolveRedirect(code);

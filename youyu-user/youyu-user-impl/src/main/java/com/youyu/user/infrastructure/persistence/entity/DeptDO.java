@@ -14,7 +14,7 @@ import java.time.LocalDateTime;
 
 /**
  * 部门数据对象
- * <p>平台部门与商户部门同表，用 merchantId 区分（null = 平台部门）
+ * <p>平台部门与商户部门同表，用 merchantId 区分（0 = 平台部门）
  */
 @Data
 @TableName("yy_sys_dept")
@@ -27,7 +27,7 @@ public class DeptDO implements Bean<Long>, MerchantScoped, Serializable {
     @TableId(type = IdType.AUTO)
     private Long id;
 
-    /** 所属商户ID（null = 平台部门） */
+    /** 所属商户ID（0 = 平台部门） */
     private Long merchantId;
 
     /** 父部门ID */

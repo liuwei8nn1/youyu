@@ -1,5 +1,6 @@
 package com.youyu.user.application.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
@@ -20,30 +21,43 @@ import lombok.Data;
  */
 @Data
 @CheckForm(label = "开通商户")
+@Schema(description = "开通商户请求")
 public class CreateMerchantRequest implements Form {
 
+    @Schema(description = "商户名称（店铺名）")
     private String merchantName;
+    @Schema(description = "商户编码（大写字母 / 数字 / 下划线，全局唯一）")
     private String merchantCode;
+    @Schema(description = "店铺 Logo URL")
     private String logo;
+    @Schema(description = "店铺横幅 URL")
     private String banner;
+    @Schema(description = "店铺简介")
     private String description;
+    @Schema(description = "联系人")
     private String contactName;
+    @Schema(description = "联系电话")
     private String contactPhone;
 
     /**
      * 状态: 0-停业, 1-营业；不传默认营业
      */
+    @Schema(description = "营业状态（0-停业 1-营业，不传默认营业）")
     private Integer status;
 
     // ==================== 主账号 ====================
 
     /** 主账号登录名（全局唯一） */
+    @Schema(description = "主账号登录名（全局唯一）")
     private String ownerUsername;
     /** 主账号初始密码（首次登录会被强制修改） */
+    @Schema(description = "主账号初始密码（首次登录会被强制修改）")
     private String ownerPassword;
     /** 主账号手机号 */
+    @Schema(description = "主账号手机号")
     private String ownerPhone;
     /** 主账号邮箱 */
+    @Schema(description = "主账号邮箱")
     private String ownerEmail;
 
     @Override

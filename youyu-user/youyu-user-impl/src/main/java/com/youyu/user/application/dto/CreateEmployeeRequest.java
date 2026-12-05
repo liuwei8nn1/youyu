@@ -1,5 +1,6 @@
 package com.youyu.user.application.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
@@ -15,17 +16,26 @@ import lombok.Data;
  */
 @Data
 @CheckForm(label = "创建员工")
+@Schema(description = "创建员工请求")
 public class CreateEmployeeRequest implements Form {
 
+    @Schema(description = "登录用户名（全局唯一）")
     private String username;
+    @Schema(description = "初始密码")
     private String password;
+    @Schema(description = "手机号")
     private String phone;
+    @Schema(description = "邮箱")
     private String email;
+    @Schema(description = "部门ID")
     private Long deptId;
+    @Schema(description = "岗位ID")
     private Long postId;
+    @Schema(description = "启用状态（0-禁用 1-启用）")
     private Integer status;
 
     /** 初始角色；创建成功后按差集写入 */
+    @Schema(description = "角色ID列表")
     private java.util.List<Long> roleIds;
 
     @Override

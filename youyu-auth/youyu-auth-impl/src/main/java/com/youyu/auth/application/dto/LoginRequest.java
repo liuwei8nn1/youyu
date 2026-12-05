@@ -1,5 +1,6 @@
 package com.youyu.auth.application.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.youyu.auth.constant.AuthI18nKey;
 import com.youyu.common.enums.TerminalType;
 import com.youyu.common.validator.CheckForm;
@@ -21,9 +22,11 @@ import lombok.Data;
  */
 @Data
 @CheckForm(label = "用户登录")
+@Schema(description = "登录请求")
 public class LoginRequest implements Form {
 
     /** 设备唯一id */
+    @Schema(description = "设备唯一ID")
     private String deviceUniqueId;
 
     /**
@@ -36,18 +39,23 @@ public class LoginRequest implements Form {
      * {@code YY-Client-Scene} 交叉校验（当前未做）。取值 {@code WEB_PC} / {@code WEB_H5} /
      * {@code APP_IOS} / {@code APP_ANDROID} / {@code MINI_WECHAT} / {@code MINI_ALIPAY}。
      */
+    @Schema(description = "终端类型 code（WEB_PC / WEB_H5 / APP_IOS / APP_ANDROID / MINI_WECHAT / MINI_ALIPAY）")
     private String clientType;
 
     /** 登录类型：USERNAME / PHONE / EMAIL */
+    @Schema(description = "登录类型（USERNAME / PHONE / EMAIL）")
     private String loginType;
 
     /** 凭证（用户名/手机号/邮箱） */
+    @Schema(description = "登录凭证（用户名 / 手机号 / 邮箱）")
     private String credential;
 
     /** 密码（仅用户名登录需要） */
+    @Schema(description = "密码（用户名登录时必填）")
     private String password;
 
     /** 验证码（仅手机/邮箱登录需要） */
+    @Schema(description = "验证码（手机 / 邮箱登录时必填）")
     private String verifyCode;
 
     /**
@@ -55,6 +63,7 @@ public class LoginRequest implements Form {
      *
      * @see UserType
      */
+    @Schema(description = "用户类型：1-user, 2-merchant（0-未知 1-顾客 2-员工）", allowableValues = {"0", "1", "2"})
     private Integer userType;
 
     /**
@@ -63,6 +72,7 @@ public class LoginRequest implements Form {
      * true=签发长有效期 refresh token（并下发持久 Cookie）；false=签发会话级 refresh token。
      * 不传按 false 处理。
      */
+    @Schema(description = "是否记住登录（true 签发长有效期 refresh token）")
     private Boolean rememberMe;
 
     @Override

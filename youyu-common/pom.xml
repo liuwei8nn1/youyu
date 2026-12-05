@@ -12,6 +12,14 @@
 	<artifactId>youyu-common</artifactId>
 
 	<dependencies>
+		<!-- OpenAPI 注解（@Schema 等）：*-api 模块经 youyu-common 传递获得，用于 DTO 文档注解。
+		     版本对齐 springdoc 3.1.1 实际解析的 swagger-core 2.2.55 -->
+		<dependency>
+			<groupId>io.swagger.core.v3</groupId>
+			<artifactId>swagger-annotations-jakarta</artifactId>
+			<version>2.2.55</version>
+		</dependency>
+
 		<!-- Lombok -->
 		<dependency>
 			<groupId>org.projectlombok</groupId>

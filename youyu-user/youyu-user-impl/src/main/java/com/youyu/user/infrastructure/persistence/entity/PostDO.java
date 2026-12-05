@@ -14,7 +14,7 @@ import java.time.LocalDateTime;
 
 /**
  * 岗位数据对象
- * <p>平台岗位与商户岗位同表，用 merchantId 区分（null = 平台岗位）
+ * <p>平台岗位与商户岗位同表，用 merchantId 区分（0 = 平台岗位）
  */
 @Data
 @TableName("yy_sys_post")
@@ -27,7 +27,7 @@ public class PostDO implements Bean<Long>, MerchantScoped, Serializable {
     @TableId(type = IdType.AUTO)
     private Long id;
 
-    /** 所属商户ID（null = 平台岗位） */
+    /** 所属商户ID（0 = 平台岗位） */
     private Long merchantId;
 
     /** 岗位编码 */

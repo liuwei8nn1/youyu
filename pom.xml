@@ -36,6 +36,9 @@
 		<spring-cloud.version>2025.1.0</spring-cloud.version>
 		<spring-cloud-alibaba.version>2025.1.0.0</spring-cloud-alibaba.version>
 		<lombok.version>1.18.42</lombok.version>
+		<!-- therapi：编译期把 javadoc 嵌入 class 文件，springdoc 运行时读取，
+		     javadoc 即文档描述（@Schema 注解优先于 javadoc） -->
+		<therapi.version>0.15.0</therapi.version>
 		<mybatis-plus.version>3.5.15</mybatis-plus.version>
 		<redisson.version>4.3.1</redisson.version>
 		<mapstruct.version>1.6.3</mapstruct.version>
@@ -415,6 +418,12 @@
 							<groupId>org.projectlombok</groupId>
 							<artifactId>lombok-mapstruct-binding</artifactId>
 							<version>0.2.0</version>
+						</path>
+						<!-- therapi scribe：编译期解析 javadoc 并嵌入 class，供 springdoc 运行时读取 -->
+						<path>
+							<groupId>com.github.therapi</groupId>
+							<artifactId>therapi-runtime-javadoc-scribe</artifactId>
+							<version>${therapi.version}</version>
 						</path>
 					</annotationProcessorPaths>
 				</configuration>

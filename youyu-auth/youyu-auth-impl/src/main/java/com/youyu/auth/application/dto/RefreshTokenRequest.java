@@ -1,5 +1,6 @@
 package com.youyu.auth.application.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
 /**
@@ -9,8 +10,10 @@ import lombok.Data;
  * Web：refreshToken 在 HttpOnly Cookie 中，请求体可以为空。
  */
 @Data
+@Schema(description = "刷新 Token 请求")
 public class RefreshTokenRequest {
 
     /** 刷新令牌（Web 场景为空，从 Cookie 读取） */
+    @Schema(description = "刷新令牌（Web 场景为空，从 Cookie 读取）")
     private String refreshToken;
 }

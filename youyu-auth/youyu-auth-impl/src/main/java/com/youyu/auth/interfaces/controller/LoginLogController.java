@@ -1,5 +1,7 @@
 package com.youyu.auth.interfaces.controller;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import com.youyu.auth.api.model.Permission;
 import com.youyu.auth.application.dto.LoginLogQueryRequest;
 import com.youyu.auth.application.service.LoginLogService;
@@ -29,6 +31,7 @@ import org.springframework.web.bind.annotation.RestController;
  * 商户员工即便被误配了 {@code loginlog:view} 也不能看到别人的登录轨迹。
  */
 @Slf4j
+@Tag(name = "登录日志", description = "登录日志查询（管理端）")
 @RestController
 @RequestMapping("/login-log")
 public class LoginLogController {
@@ -39,6 +42,7 @@ public class LoginLogController {
     /**
      * 分页查询登录日志
      */
+    @Operation(summary = "分页查询登录日志")
     @GetMapping("/list")
     @Permission(value = "loginlog:view", userType = UserType.STAFF)
     public Result<Page<LoginLogVO>> list(ProxyRequest q, LoginLogQueryRequest request) {

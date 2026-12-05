@@ -1,5 +1,7 @@
 package com.youyu.order.interfaces.controller;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import com.youyu.auth.api.model.Permission;
 import com.youyu.framework.mq.core.SendRequest;
 import com.youyu.framework.mq.core.YouYuMqTemplate;
@@ -24,6 +26,7 @@ import java.util.Set;
  * {@code docs/规范/开发规范.md}「接口路径规范」不符）。
  */
 @Slf4j
+@Tag(name = "MQ 验证（dev）", description = "MQ 组件验证（仅 dev 环境）")
 @RestController
 @RequestMapping("/mq-test")
 @Profile("dev")
@@ -50,6 +53,7 @@ public class MqTestController {
     }
 
     /** 发一条立即消息到 order-timeout-topic + timeout tag */
+    @Operation(summary = "发一条立即消息到 order-timeout-topic + timeout tag")
     @PostMapping("/immediate")
     public Map<String, Object> sendImmediate(
             @RequestParam(value = "msg", defaultValue = "hello") String msg,
@@ -66,6 +70,7 @@ public class MqTestController {
     }
 
     /** 发一条立即消息到 seckill-order-topic + create-order tag */
+    @Operation(summary = "发一条立即消息到秒杀 topic")
     @PostMapping("/immediate-seckill")
     public Map<String, Object> sendImmediateSeckill(
             @RequestParam(value = "msg", defaultValue = "seckill-hello") String msg) {
@@ -77,6 +82,7 @@ public class MqTestController {
     }
 
     /** 发 N 条消息到 batch-test-topic，验证批量消费（batchSize=10 整批回调） */
+    @Operation(summary = "批量发送消息")
     @PostMapping("/batch")
     public Map<String, Object> sendBatch(
             @RequestParam(value = "count", defaultValue = "15") int count) {
@@ -89,6 +95,7 @@ public class MqTestController {
     }
 
     /** 发一条延时消息（默认 10 秒后投递） */
+    @Operation(summary = "发送延迟消息")
     @PostMapping("/delay")
     public Map<String, Object> sendDelay(
             @RequestParam(value = "delayMs", defaultValue = "10000") long delayMs,
@@ -106,6 +113,7 @@ public class MqTestController {
     }
 
     /** 发一条会触发消费失败的立即消息（验证重试→死信链路：重试 2 次后进 yy_mq_dead_letter 表） */
+    @Operation(summary = "模拟消费失败（验证重试与补偿）")
     @PostMapping("/fail-consume")
     public Map<String, Object> sendFailConsume(
             @RequestParam(value = "msg", defaultValue = "boom") String msg) {
@@ -118,6 +126,7 @@ public class MqTestController {
     }
 
     /** 查询死信表 yy_mq_dead_letter（验证重试→死信链路是否写入） */
+    @Operation(summary = "查询死信")
     @GetMapping("/dead-letter")
     public Map<String, Object> deadLetters() {
         Map<String, Object> r = new HashMap<>();
@@ -128,6 +137,7 @@ public class MqTestController {
     }
 
     /** 看 Redis Stream / ZSet 里当前有啥 */
+    @Operation(summary = "查询补偿任务状态")
     @GetMapping("/status")
     public Map<String, Object> status() {
         Map<String, Object> result = new HashMap<>();
@@ -153,6 +163,7 @@ public class MqTestController {
     }
 
     /** 清空所有 MQ 相关 Redis key（Stream + ZSet + activeKeys Set） */
+    @Operation(summary = "重置测试数据")
     @PostMapping("/reset")
     public Map<String, Object> reset() {
         String[] keys = {

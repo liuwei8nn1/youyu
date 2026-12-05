@@ -15,7 +15,7 @@ import lombok.EqualsAndHashCode;
 @TableName("yy_category")
 public class CategoryDO extends LogicDeleteBaseDO implements MerchantScoped {
 
-    /** 所属商户ID，null 表示平台公共分类 */
+    /** 所属商户ID，0 表示平台公共分类 */
     private Long merchantId;
 
     private String categoryName;

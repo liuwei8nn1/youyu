@@ -1,5 +1,6 @@
 package com.youyu.auth.application.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.youyu.auth.constant.AuthI18nKey;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.validator.CheckForm;
@@ -16,9 +17,12 @@ import lombok.Data;
  */
 @Data
 @CheckForm(label = "修改密码")
+@Schema(description = "修改密码请求")
 public class ChangePasswordRequest implements Form {
 
+    @Schema(description = "原密码")
     private String oldPassword;
+    @Schema(description = "新密码")
     private String newPassword;
 
     @Override

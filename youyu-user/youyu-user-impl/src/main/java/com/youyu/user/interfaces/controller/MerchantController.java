@@ -1,5 +1,7 @@
 package com.youyu.user.interfaces.controller;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.auth.api.model.Permission;
 import com.youyu.common.model.Result;
@@ -32,6 +34,7 @@ import jakarta.annotation.Resource;
  * </ol>
  */
 @Slf4j
+@Tag(name = "商户管理", description = "商户管理")
 @RestController
 @RequestMapping("/merchant")
 public class MerchantController {
@@ -45,6 +48,7 @@ public class MerchantController {
      *
      * @return merchantId / employeeId / identityId / deptId / postId
      */
+    @Operation(summary = "开通商户（建商户 + 初始化主账号 / 默认部门 / 默认岗位 / MERCHANT_OWNER 角色）")
     @PostMapping("/create")
     @Permission("merchant:create")
     public Result<Map<String, Long>> createMerchant(@Valid @RequestBody CreateMerchantRequest request) {
@@ -54,6 +58,7 @@ public class MerchantController {
     /**
      * 修改商户资料
      */
+    @Operation(summary = "修改商户资料")
     @PostMapping("/update")
     @Permission("merchant:update")
     public Result<Void> updateMerchant(@Valid @RequestBody UpdateMerchantRequest request) {
@@ -66,6 +71,7 @@ public class MerchantController {
      * <p>
      * 独立于「修改资料」：停业是平台的处罚手段，不能由商户自己操作。
      */
+    @Operation(summary = "变更营业状态（停业 / 恢复营业）")
     @PostMapping("/changeStatus")
     @Permission("merchant:update")
     public Result<Void> changeStatus(@RequestParam Long merchantId, @RequestParam Integer status) {
@@ -76,6 +82,7 @@ public class MerchantController {
     /**
      * 删除商户
      */
+    @Operation(summary = "删除商户")
     @PostMapping("/delete")
     @Permission("merchant:delete")
     public Result<Boolean> deleteMerchant(@RequestParam Long merchantId) {
@@ -89,6 +96,7 @@ public class MerchantController {
      * <p>
      * 商户员工调用时只会拿到自己那一个商户。
      */
+    @Operation(summary = "分页查询商户")
     @GetMapping("/list")
     @Permission("merchant:view")
     public Result<Page<MerchantVO>> listMerchants(
@@ -101,6 +109,7 @@ public class MerchantController {
     /**
      * 商户详情
      */
+    @Operation(summary = "商户详情")
     @GetMapping("detail")
     @Permission("merchant:view")
     public Result<MerchantVO> getMerchant(@RequestParam("merchantId") Long merchantId) {
@@ -113,6 +122,7 @@ public class MerchantController {
      * 商户后台首页用这个，不需要前端传 merchantId——从 token 里取，
      * 前端传了也拿不到别人的数据。
      */
+    @Operation(summary = "当前登录者自己所属的商户")
     @GetMapping("/mine")
     @Permission(Permission.STAFF)
     public Result<MerchantVO> getMyMerchant() {
@@ -129,6 +139,7 @@ public class MerchantController {
      * 当前网关 {@code user-service} 路由要求登录态，所以这里是「已登录顾客可访问」；
      * 若后续要做到完全免登录，需要在网关上单独为店铺页开一条放行路由。
      */
+    @Operation(summary = "C 端店铺主页")
     @GetMapping("shop")
     @Permission(Permission.LOGIN)
     public Result<ShopVO> getShop(@RequestParam("merchantId") Long merchantId) {

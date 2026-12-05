@@ -1,5 +1,7 @@
 package com.youyu.auth.interfaces.controller;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import com.youyu.auth.api.dto.RegisterRequest;
 import com.youyu.auth.api.dto.RegisterResponse;
 import com.youyu.auth.api.model.Permission;
@@ -23,12 +25,14 @@ import org.springframework.web.bind.annotation.RestController;
  * 服务标识层由网关负责，Controller 只声明业务层。
  */
 @Slf4j
+@Tag(name = "注册", description = "注册接口")
 @RestController
 public class RegisterController {
 
     @Resource
     private RegisterApplicationService registerApplicationService;
 
+    @Operation(summary = "用户注册")
     @PostMapping("/register")
     @Permission(Permission.NONE)
     public Result<RegisterVO> register(@Valid @RequestBody RegisterRequest request) {

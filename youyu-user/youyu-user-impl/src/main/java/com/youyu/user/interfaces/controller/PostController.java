@@ -1,5 +1,7 @@
 package com.youyu.user.interfaces.controller;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.auth.api.model.Permission;
 import com.youyu.common.model.Result;
@@ -30,12 +32,14 @@ import jakarta.annotation.Resource;
  * 只写 {@code @Permission("post:view")} 会丢掉员工身份校验。
  */
 @Slf4j
+@Tag(name = "岗位管理", description = "岗位管理")
 @RestController
 @RequestMapping("/post")
 public class PostController {
 
     @Resource
     private PostApplicationService postApplicationService;
+    @Operation(summary = "分页查询岗位")
     @GetMapping("/list")
     @Permission(value = "post:view", userType = UserType.STAFF)
     public Result<Page<PostVO>> listPosts(ProxyRequest q, PostQueryRequest query) {
@@ -43,24 +47,28 @@ public class PostController {
         return Result.success(postApplicationService.listPosts(page, query));
     }
 
+    @Operation(summary = "全量岗位列表")
     @GetMapping("/all")
     @Permission(value = "post:view", userType = UserType.STAFF)
     public Result<List<PostVO>> listAllPosts() {
         return Result.success(postApplicationService.listAllPosts());
     }
 
+    @Operation(summary = "岗位详情")
     @GetMapping("detail")
     @Permission(value = "post:view", userType = UserType.STAFF)
     public Result<PostVO> getPost(@RequestParam("id") Long id) {
         return Result.success(postApplicationService.getPost(id));
     }
 
+    @Operation(summary = "创建岗位")
     @PostMapping("/create")
     @Permission(value = "post:create", userType = UserType.STAFF)
     public Result<Long> createPost(@Valid @RequestBody CreatePostRequest request) {
         return Result.success(postApplicationService.createPost(request));
     }
 
+    @Operation(summary = "更新岗位")
     @PostMapping("/update")
     @Permission(value = "post:update", userType = UserType.STAFF)
     public Result<Void> updatePost(@Valid @RequestBody UpdatePostRequest request) {
@@ -68,6 +76,7 @@ public class PostController {
         return Result.success();
     }
 
+    @Operation(summary = "删除岗位")
     @PostMapping("/delete")
     @Permission(value = "post:delete", userType = UserType.STAFF)
     public Result<Void> deletePost(@RequestParam(name = "postId") Long postId) {

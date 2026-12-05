@@ -1,5 +1,7 @@
 package com.youyu.basics.interfaces.common;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import com.youyu.auth.api.model.Permission;
 import com.youyu.basics.domain.message.enums.ActionType;
 import com.youyu.basics.domain.message.enums.AudienceType;
@@ -26,6 +28,7 @@ import java.util.Map;
  * 对外入口：{@code GET /api/basics/common/enums?types=messageKind,messageStatus}。
  * key 统一小驼峰，与 {@code EnumRegistry.options()} 的精确匹配一致。
  */
+@Tag(name = "枚举元数据", description = "枚举元数据接口（basics 服务）")
 @RestController
 @RequestMapping("/common")
 public class CommonController {
@@ -47,6 +50,7 @@ public class CommonController {
         return builder.build();
     }
 
+    @Operation(summary = "查询本服务的枚举元数据（下拉与状态翻译）")
     @GetMapping("/enums")
     @Permission(Permission.LOGIN)
     public Result<Map<String, List<EnumOption>>> enums(ProxyRequest q,

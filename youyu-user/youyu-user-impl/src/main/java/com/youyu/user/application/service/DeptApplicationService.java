@@ -40,7 +40,7 @@ import java.util.stream.Collectors;
  * <p>
  * <b>缓存 key 是 merchantId</b>：{@code listAll()} 返回的是「当前身份可见的全部部门」，
  * 商户员工只看到本商户，平台员工看到全量 —— 同一份缓存不能跨身份复用。
- * 平台用 {@code 0} 占位（{@link UserContextHolder#getMerchantId()} 返回 null 表示平台）。
+ * 平台用 {@code 0} 占位（{@link UserContextHolder#getMerchantId()} 返回 0 表示平台；返回 null 仅出现在顾客上下文）。
  */
 @Slf4j
 @Service

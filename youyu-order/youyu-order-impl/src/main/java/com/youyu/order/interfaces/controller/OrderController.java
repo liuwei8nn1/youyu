@@ -1,5 +1,7 @@
 package com.youyu.order.interfaces.controller;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import com.youyu.auth.api.model.Permission;
 import com.youyu.common.model.Result;
 import com.youyu.framework.context.UserContextHolder;
@@ -25,6 +27,7 @@ import jakarta.annotation.Resource;
  * {@code OrderApplicationService} 判定。
  */
 @Slf4j
+@Tag(name = "订单", description = "订单接口（对外）")
 @RestController
 @Permission(Permission.LOGIN)
 public class OrderController {
@@ -38,6 +41,7 @@ public class OrderController {
      * @param quantity  购买数量
      * @return 订单信息
      */
+    @Operation(summary = "创建普通订单")
     @PostMapping("/create")
     public Result<OrderVO> createOrder(@RequestParam Long productId,
                                         @RequestParam Integer quantity) {
@@ -52,6 +56,7 @@ public class OrderController {
      * @param orderId 订单ID
      * @return 订单信息
      */
+    @Operation(summary = "根据订单ID查询订单")
     @GetMapping("/detail")
     public Result<OrderVO> getOrderById(@RequestParam Long orderId) {
         log.debug("查询订单，orderId: {}", orderId);
@@ -65,6 +70,7 @@ public class OrderController {
      * @param orderNo 订单号
      * @return 订单信息
      */
+    @Operation(summary = "根据订单号查询订单")
     @GetMapping("/detailByNo")
     public Result<OrderVO> getOrderByOrderNo(@RequestParam String orderNo) {
         log.debug("查询订单，orderNo: {}", orderNo);

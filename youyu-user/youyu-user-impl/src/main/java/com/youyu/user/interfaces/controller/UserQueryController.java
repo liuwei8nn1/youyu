@@ -1,5 +1,7 @@
 package com.youyu.user.interfaces.controller;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import com.youyu.auth.api.model.Permission;
 import com.youyu.common.model.Result;
 import com.youyu.framework.context.web.resolver.ProxyRequest;
@@ -33,6 +35,7 @@ import jakarta.annotation.Resource;
  * @since 2026/4/23
  */
 @Slf4j
+@Tag(name = "用户列表查询", description = "用户列表查询（对外）")
 @RestController
 @RequestMapping("/user")
 @Permission(Permission.STAFF)
@@ -49,6 +52,7 @@ public class UserQueryController {
      * 导出请求下业务只登记数据源 {@link com.youyu.framework.export.provider.ExportDataProvider}，
      * 由框架代管 count 上限检查 + 分批取数，不再全量查询占内存。
      */
+    @Operation(summary = "用户列表查询")
     @GetMapping("/list")
     @Export(i18nPrefix = "export.userProfile.", filename = "用户资料", type = "user",
             value = "username,nickname,phone,email,gender,birthday",

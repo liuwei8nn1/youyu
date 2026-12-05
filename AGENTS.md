@@ -52,6 +52,7 @@
 | 🏗️ **启动 / 运行项目** | `docs/agents/AGENTS-启动运维.md` |
 | ✍️ **编写 / 修改代码** | `docs/agents/AGENTS-编码速查.md` + `docs/规范/开发规范.md` |
 | 🌏 **写异常文案 / 提示语** | `docs/规范/国际化规范.md`（key 命名、常量类位置、中英文两份文案） |
+| 🖊️ **写接口文档描述（@Tag/@Operation/javadoc）** | `docs/规范/SpringDoc使用指南.md`（therapi 已接入：DTO 优先 javadoc，@Schema 按需；Controller 必配 @Tag/@Operation；排错清单） |
 | 🧰 **找现成的工具类（判空 / 集合 / 日期 / JSON / 金额）** | `docs/速查/公共工具类清单.md`（**写之前先扫，别重复实现**） |
 | 🤖 **AI 写代码 / 约束 AI 行为** | `docs/规范/AI开发规范.md`（校验边界、过度设计、try-catch、复用优先） |
 | 🧪 **写 / 改测试** | `docs/规范/测试规范.md`（默认不启动服务，先看改动分级） |

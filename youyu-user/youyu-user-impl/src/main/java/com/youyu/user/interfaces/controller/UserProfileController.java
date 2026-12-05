@@ -1,5 +1,7 @@
 package com.youyu.user.interfaces.controller;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import com.youyu.auth.api.model.Permission;
 import com.youyu.common.model.Result;
 import com.youyu.framework.context.UserContextHolder;
@@ -30,6 +32,7 @@ import jakarta.annotation.Resource;
  * 主键区别：资料按身份ID（{@link UserContextHolder#requireSid()}）存，
  * 收货地址按 userId（{@link UserContextHolder#requireUserId()}）存。
  */
+@Tag(name = "用户资料与收货地址", description = "用户资料与收货地址（对外）")
 @RestController
 @RequestMapping("/profile")
 @Permission(Permission.LOGIN)
@@ -40,6 +43,7 @@ public class UserProfileController {
     /**
      * 获取当前登录用户的资料
      */
+    @Operation(summary = "获取当前登录用户的资料")
     @GetMapping
     public Result<UserProfileVO> getUserProfile() {
         UserProfileVO profile = userProfileApplicationService.getUserProfile(UserContextHolder.requireSid());
@@ -49,6 +53,7 @@ public class UserProfileController {
     /**
      * 保存或更新当前登录用户的资料
      */
+    @Operation(summary = "保存或更新当前登录用户的资料")
     @PostMapping
     public Result<Void> saveOrUpdateUserProfile(@Valid @RequestBody SaveUserProfileRequest request) {
         userProfileApplicationService.saveOrUpdateUserProfile(request);
@@ -58,6 +63,7 @@ public class UserProfileController {
     /**
      * 获取当前登录用户的地址列表
      */
+    @Operation(summary = "获取当前登录用户的地址列表")
     @GetMapping("/address")
     public Result<List<AddressVO>> getUserAddresses() {
         List<AddressVO> addresses = userProfileApplicationService.getUserAddresses(UserContextHolder.requireUserId());
@@ -67,6 +73,7 @@ public class UserProfileController {
     /**
      * 添加当前登录用户的收货地址
      */
+    @Operation(summary = "添加当前登录用户的收货地址")
     @PostMapping("/address")
     public Result<String> addAddress(@Valid @RequestBody AddAddressRequest request) {
         Long addressId = userProfileApplicationService.addAddress(request);
@@ -76,6 +83,7 @@ public class UserProfileController {
     /**
      * 更新当前登录用户的收货地址
      */
+    @Operation(summary = "更新当前登录用户的收货地址")
     @PostMapping("updateAddress")
     public Result<Void> updateAddress(@Valid @RequestBody UpdateAddressRequest request) {
         userProfileApplicationService.updateAddress(request);
@@ -85,6 +93,7 @@ public class UserProfileController {
     /**
      * 删除当前登录用户的收货地址
      */
+    @Operation(summary = "删除当前登录用户的收货地址")
     @PostMapping("deleteAddress")
     public Result<Void> deleteAddress(@RequestParam("addressId") Long addressId) {
         userProfileApplicationService.deleteAddress(addressId, UserContextHolder.requireUserId());
@@ -94,6 +103,7 @@ public class UserProfileController {
     /**
      * 设置当前登录用户的默认地址
      */
+    @Operation(summary = "设置当前登录用户的默认地址")
     @PostMapping("setDefaultAddress")
     public Result<Void> setDefaultAddress(@RequestParam("addressId") Long addressId) {
         userProfileApplicationService.setDefaultAddress(addressId, UserContextHolder.requireUserId());
