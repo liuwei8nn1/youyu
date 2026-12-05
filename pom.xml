@@ -65,8 +65,9 @@
 		<!-- Basics Service Versions -->
 		<basics-api.version>0.0.1-SNAPSHOT</basics-api.version>
 		<basics-sdk.version>0.0.1-SNAPSHOT</basics-sdk.version>
-		<knife4j.version>4.4.0</knife4j.version>
-		<springdoc-openapi.version>3.0.3</springdoc-openapi.version>
+		<!-- knife4j-next（com.baizhukui，Boot4 兼容线）：官方 xiaoymin 4.x 线已断更（2024 年中），
+		     且网关聚合代码在 Framework 7 下不兼容（HttpHeaders Map 方法被移除），全仓库统一用 fork -->
+		<knife4j.version>5.9.2</knife4j.version>
 		<!-- Spring AI 版本 - 最新稳定版 -->
 		<spring-ai.version>1.1.5</spring-ai.version>
 		<spring-ai-alibaba.version>1.1.2.0</spring-ai-alibaba.version>
@@ -355,25 +356,19 @@
 				<artifactId>jjwt-jackson</artifactId>
 				<version>${jjwt.verrsion}</version>
 			</dependency>
+			<!-- 业务服务文档：knife4j-next Boot4 线，内部管理 springdoc 3.1.1（Boot 4 兼容），
+			     无需再单独声明 springdoc，也不需要 exclusion -->
 			<dependency>
-				<groupId>com.github.xiaoymin</groupId>
-				<artifactId>knife4j-openapi3-jakarta-spring-boot-starter</artifactId>
+				<groupId>com.baizhukui</groupId>
+				<artifactId>knife4j-openapi3-boot4-spring-boot-starter</artifactId>
 				<version>${knife4j.version}</version>
-				<exclusions>
-					<exclusion>
-						<artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
-						<groupId>org.springdoc</groupId>
-					</exclusion>
-				</exclusions>
 			</dependency>
+			<!-- 网关聚合：原版 knife4j-gateway-spring-boot-starter 4.x 在 Spring Boot 4 / Framework 7 下
+			     抛 NoSuchMethodError（HttpHeaders.get 已移除），改用社区维护的 Boot4 线 fork（knife4j-next），
+			     配置 key（knife4j.gateway.*）与原版保持一致 -->
 			<dependency>
-				<groupId>org.springdoc</groupId>
-				<artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
-				<version>${springdoc-openapi.version}</version>
-			</dependency>
-			<dependency>
-				<groupId>com.github.xiaoymin</groupId>
-				<artifactId>knife4j-gateway-spring-boot-starter</artifactId>
+				<groupId>com.baizhukui</groupId>
+				<artifactId>knife4j-gateway-boot4-spring-boot-starter</artifactId>
 				<version>${knife4j.version}</version>
 			</dependency>
 			<!-- Spring AI BOM - 统一管理所有 Spring AI 模块版本 -->

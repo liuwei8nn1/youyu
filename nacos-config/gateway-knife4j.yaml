@@ -1,7 +1,7 @@
 # ========================================
 # Knife4j 网关聚合配置（Nacos 备份 / 参考）
 # ========================================
-# 键名以 knife4j-gateway-spring-boot-starter 4.4.0 为准：
+# 键名以 com.baizhukui:knife4j-gateway-boot4-spring-boot-starter（knife4j-next）为准：
 #   knife4j.gateway.enabled / strategy / routes
 # 不是 resources（旧写法，4.x 不识别）。
 #
@@ -14,37 +14,55 @@
 #
 # 同步提醒：本文件与
 # youyu-gateway/youyu-gateway-bootstrap/src/main/resources/gateway-knife4j.yaml 保持一致。
+#
+# ⚠️ 开关（knife4j.enable / knife4j.gateway.enabled）不写在本文件：
+# spring.config.import 导入的内容优先级高于声明导入的 application-dev.yml，
+# 在这里写 false 会把 dev 里的 true 静默盖掉（曾因此导致聚合端点 404）。
+# 开关一律由导入方声明：dev=true，测试环境在 Nacos 合并时声明，prod 不导入本文件。
+
 knife4j:
-  enable: false
   gateway:
-    enabled: false
     strategy: manual
     routes:
       - name: youyu-auth
         service-name: auth-service
         url: /api/auth/v3/api-docs
+        # 浏览器经网关访问业务 API 的前缀（doc.html 调试器用）
+        context-path: /api/auth
         order: 1
       - name: youyu-user
         service-name: user-service
         url: /api/user/v3/api-docs
+        # 浏览器经网关访问业务 API 的前缀（doc.html 调试器用）
+        context-path: /api/user
         order: 2
       - name: youyu-product
         service-name: product-service
         url: /api/product/v3/api-docs
+        # 浏览器经网关访问业务 API 的前缀（doc.html 调试器用）
+        context-path: /api/product
         order: 3
       - name: youyu-order
         service-name: order-service
         url: /api/orders/v3/api-docs
+        # 浏览器经网关访问业务 API 的前缀（doc.html 调试器用）
+        context-path: /api/orders
         order: 4
       - name: youyu-seckill
         service-name: youyu-seckill
         url: /api/seckill/v3/api-docs
+        # 浏览器经网关访问业务 API 的前缀（doc.html 调试器用）
+        context-path: /api/seckill
         order: 5
       - name: youyu-basics
         service-name: basics-service
         url: /api/basics/v3/api-docs
+        # 浏览器经网关访问业务 API 的前缀（doc.html 调试器用）
+        context-path: /api/basics
         order: 6
       - name: youyu-ai
         service-name: ai-service
         url: /api/ai/v3/api-docs
+        # 浏览器经网关访问业务 API 的前缀（doc.html 调试器用）
+        context-path: /api/ai
         order: 7

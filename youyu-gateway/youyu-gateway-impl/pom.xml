@@ -127,10 +127,10 @@
 			</exclusions>
 		</dependency>
 		
-		<!-- Knife4j Gateway Aggregation (WebFlux) -->
+		<!-- Knife4j Gateway Aggregation (WebFlux / Boot4 线，见根 pom 说明) -->
 		<dependency>
-			<groupId>com.github.xiaoymin</groupId>
-			<artifactId>knife4j-gateway-spring-boot-starter</artifactId>
+			<groupId>com.baizhukui</groupId>
+			<artifactId>knife4j-gateway-boot4-spring-boot-starter</artifactId>
 		</dependency>
 
 		<!--

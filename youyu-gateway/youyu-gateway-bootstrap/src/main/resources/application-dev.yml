@@ -337,7 +337,9 @@ youyu:
     server-time-header-enabled: true
 
 # API 文档聚合（仅 dev 开启；uat/prod 关闭，测试环境在 Nacos 覆盖）
-# 配置主体来自 gateway-knife4j.yaml，这里只打开开关
+# 配置主体（strategy/routes）来自 gateway-knife4j.yaml。
+# ⚠️ 开关只能写在这里：spring.config.import 导入内容优先级更高，
+#    gateway-knife4j.yaml 里不能出现这两个开关（写 false 会盖掉这里的 true）。
 knife4j:
   enable: true
   gateway:

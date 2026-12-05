@@ -87,20 +87,11 @@
 				</exclusion>
 			</exclusions>
 		</dependency>
-		<!-- SpringDoc OpenAPI + Knife4j UI (仅微服务使用) -->
+		<!-- SpringDoc OpenAPI + Knife4j UI (仅微服务使用)
+		     knife4j-next Boot4 线，内部管理 springdoc 3.1.1，无需单独声明 springdoc -->
 		<dependency>
-			<groupId>com.github.xiaoymin</groupId>
-			<artifactId>knife4j-openapi3-jakarta-spring-boot-starter</artifactId>
-			<exclusions>
-				<exclusion>
-					<artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
-					<groupId>org.springdoc</groupId>
-				</exclusion>
-			</exclusions>
-		</dependency>
-		<dependency>
-			<groupId>org.springdoc</groupId>
-			<artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+			<groupId>com.baizhukui</groupId>
+			<artifactId>knife4j-openapi3-boot4-spring-boot-starter</artifactId>
 		</dependency>
 	</dependencies>
 
