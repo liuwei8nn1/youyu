@@ -77,7 +77,7 @@ public class SeckillController {
      * 更新秒杀活动
      */
     @Permission(Permission.STAFF)
-    @PutMapping("/update")
+    @PostMapping("/update")
     public Result<Void> update(@Valid @RequestBody SeckillActivityRequest request) {
         return activityApplicationService.updateActivity(request);
     }
@@ -86,7 +86,7 @@ public class SeckillController {
      * 删除秒杀活动
      */
     @Permission(Permission.STAFF)
-    @DeleteMapping("/delete")
+    @PostMapping("/delete")
     public Result<Void> delete(@RequestParam Long id) {
         if (id <= 0) {
             throw new IllegalArgumentException(I18N.msg(SeckillI18nKey.SECKILL_ACTIVITY_ID_INVALID));

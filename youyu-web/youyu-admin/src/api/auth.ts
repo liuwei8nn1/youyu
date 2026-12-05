@@ -56,7 +56,7 @@ export function getMyPermissions() {
 export function changePassword(oldPassword: string, newPassword: string) {
   return request<void>({
     url: '/auth/user/changePassword',
-    method: 'put',
+    method: 'post',
     data: { oldPassword, newPassword }
   })
 }

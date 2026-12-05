@@ -160,7 +160,7 @@ public class FileApplicationService {
         vo.setFileId(String.valueOf(fileId));
         vo.setToken(token);
         vo.setUploadUrl(slot.uploadUrl());
-        vo.setMethod("PUT");
+        vo.setMethod(slot.method());
         vo.setContentType(contentType);
         vo.setDirect(slot.direct());
         vo.setExpireAt(file.getExpireAt());

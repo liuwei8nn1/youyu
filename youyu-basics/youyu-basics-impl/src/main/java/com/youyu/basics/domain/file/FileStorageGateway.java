@@ -8,7 +8,7 @@ import java.io.InputStream;
  * <p>
  * 三段式上传的存储侧能力拆成四步，本地与对象存储各实现一遍：
  * <ol>
- *   <li>{@link #createUploadSlot}：给客户端一个可 PUT 的地址（本地拼网关 URL / 对象存储签预签名）；</li>
+ *   <li>{@link #createUploadSlot}：给客户端一个可上传的地址（本地 POST 中转走网关 / 对象存储签预签名 PUT 直传）；</li>
  *   <li>{@link #receive}：本地实现流式落临时区；对象存储直连时不经过此步；</li>
  *   <li>{@link #verifyAndPublish}：校验大小与文件头，通过后转正式可访问状态；</li>
  *   <li>{@link #discard}：失败或放弃时清理临时产物。</li>

@@ -66,7 +66,7 @@ public class LocalFileStorageGateway implements FileStorageGateway {
     @Override
     public UploadSlot createUploadSlot(Long fileId, String uploadToken) {
         String uploadUrl = baseUrl() + "/api/basics/file/put?" + TOKEN_PARAM + "=" + uploadToken;
-        return new UploadSlot(fileId, uploadUrl, false);
+        return new UploadSlot(fileId, uploadUrl, false, "POST");
     }
 
     /**

@@ -4,7 +4,6 @@ import com.youyu.auth.api.dto.ResetIdentityPasswordRequest;
 import com.youyu.auth.api.dto.UpdateIdentityStatusRequest;
 import com.youyu.common.model.Result;
 import org.springframework.cloud.openfeign.FeignClient;
-import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -34,6 +33,6 @@ public interface AuthAccountFeignClient {
     /**
      * 删除身份（创建员工失败时的补偿动作）
      */
-    @DeleteMapping("/delete")
+    @PostMapping("/delete")
     Result<Void> deleteIdentity(@RequestParam("identityId") Long identityId);
 }

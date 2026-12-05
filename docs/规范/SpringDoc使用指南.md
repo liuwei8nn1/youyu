@@ -34,8 +34,8 @@ public Result<UserVO> getUserById(
     @ApiResponse(responseCode = "200", description = "删除成功"),
     @ApiResponse(responseCode = "404", description = "用户不存在")
 })
-@DeleteMapping("/{id}")
-public Result<Void> deleteUser(@PathVariable Long id) { }
+@PostMapping("delete")
+public Result<Void> deleteUser(@RequestParam("id") Long id) { }
 ```
 
 ### @Schema - 数据模型描述

@@ -76,7 +76,7 @@ public class UserProfileController {
     /**
      * 更新当前登录用户的收货地址
      */
-    @PutMapping("updateAddress")
+    @PostMapping("updateAddress")
     public Result<Void> updateAddress(@Valid @RequestBody UpdateAddressRequest request) {
         userProfileApplicationService.updateAddress(request);
         return Result.success();
@@ -85,7 +85,7 @@ public class UserProfileController {
     /**
      * 删除当前登录用户的收货地址
      */
-    @DeleteMapping("deleteAddress")
+    @PostMapping("deleteAddress")
     public Result<Void> deleteAddress(@RequestParam("addressId") Long addressId) {
         userProfileApplicationService.deleteAddress(addressId, UserContextHolder.requireUserId());
         return Result.success();
@@ -94,7 +94,7 @@ public class UserProfileController {
     /**
      * 设置当前登录用户的默认地址
      */
-    @PutMapping("setDefaultAddress")
+    @PostMapping("setDefaultAddress")
     public Result<Void> setDefaultAddress(@RequestParam("addressId") Long addressId) {
         userProfileApplicationService.setDefaultAddress(addressId, UserContextHolder.requireUserId());
         return Result.success();

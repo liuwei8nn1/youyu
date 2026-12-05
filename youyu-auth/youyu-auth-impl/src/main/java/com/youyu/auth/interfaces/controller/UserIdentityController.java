@@ -9,7 +9,7 @@ import com.youyu.framework.context.web.resolver.ProxyRequest;
 import jakarta.annotation.Resource;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -42,7 +42,7 @@ public class UserIdentityController {
      * 改密成功后「必须先改密」标记被清除，但当前 Token 仍然带着旧标记，
      * 所以前端改密成功后会引导重新登录一次换取新 Token。
      */
-    @PutMapping("/changePassword")
+    @PostMapping("/changePassword")
     public Result<Void> changePassword(ProxyRequest q, @Valid @RequestBody ChangePasswordRequest request) {
         UserInfo userInfo = q.getUserInfo();
         userIdentityApplicationService.changePassword(

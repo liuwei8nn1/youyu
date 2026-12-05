@@ -24,7 +24,6 @@ import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -253,7 +252,7 @@ public class EmployeeController {
     /**
      * 替换员工角色（幂等，传全量目标角色）
      */
-    @PutMapping("replaceRoles")
+    @PostMapping("replaceRoles")
     @Permission(value = "employee:assign_role", userType = UserType.STAFF,
             menus = {
                     @Menu(name = "用户管理-分配角色", args = {PARAM_SCENE, SCENE_SYSTEM},

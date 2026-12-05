@@ -55,7 +55,7 @@ public class ProductController {
     }
 
     @Permission(Permission.STAFF)
-    @PutMapping("/update")
+    @PostMapping("/update")
     public Result<Void> updateProduct(@RequestParam Long productId,
                                       @RequestParam(value = "productName", required = false) String productName,
                                       @RequestParam(value = "description", required = false) String description,
@@ -79,7 +79,7 @@ public class ProductController {
     }
 
     @Permission(Permission.STAFF)
-    @DeleteMapping("/delete")
+    @PostMapping("/delete")
     public Result<Void> deleteProduct(@RequestParam Long productId) {
         productApplicationService.deleteProduct(productId);
         return Result.success();

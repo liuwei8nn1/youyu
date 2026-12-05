@@ -159,7 +159,7 @@ export function getEmployeeRoles(id: number, scene: EmployeeScene) {
 export function replaceEmployeeRoles(id: number, roleIds: number[], scene: EmployeeScene) {
   return request<void>({
     url: '/user/employee/replaceRoles',
-    method: 'put',
+    method: 'post',
     params: { scene },
     data: { id, roleIds }
   })

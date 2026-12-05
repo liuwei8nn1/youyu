@@ -73,11 +73,12 @@ export function getFileUrls(fileIds: string[]) {
  * 一对多的附件（相册、多图详情）不要顺手删。
  */
 export function deleteFile(fileId: string) {
-  return request<void>({ url: '/basics/file', method: 'delete', params: { fileId } })
+  return request<void>({ url: '/basics/file', method: 'post', params: { fileId } })
 }
 
 /**
- * 上传文件：presign → PUT → confirm，返回文件信息（含 fileId 与访问地址）。
+ * 上传文件：presign → 上传字节 → confirm，返回文件信息（含 fileId 与访问地址）。
+ * 上传动作由 presign 返回的 method 决定（本地中转 POST / 对象存储直传 PUT）。
  *
  * @param file         浏览器 File（来自 input 或拖拽）
  * @param businessType 业务类型，同时作为存储目录（avatar / product / export ...）
@@ -107,7 +108,7 @@ export async function uploadFile(file: File, businessType: string): Promise<File
     // timeout 置 0 —— 默认 15s 对大文件必然超时。
     await request<void>({
       url: slot.uploadUrl,
-      method: slot.method || 'PUT',
+      method: slot.method || 'POST',
       data: file,
       headers: { 'Content-Type': slot.contentType },
       baseURL: '',

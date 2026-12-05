@@ -111,7 +111,7 @@ public class S3FileStorageGateway implements FileStorageGateway, AutoCloseable {
         PresignedPutObjectRequest presigned = browserPresigner.presignPutObject(b -> b
                 .signatureDuration(Duration.ofSeconds(properties.getUploadTtlSeconds()))
                 .putObjectRequest(request));
-        return new UploadSlot(fileId, presigned.url().toString(), true);
+        return new UploadSlot(fileId, presigned.url().toString(), true, "PUT");
     }
 
     /**

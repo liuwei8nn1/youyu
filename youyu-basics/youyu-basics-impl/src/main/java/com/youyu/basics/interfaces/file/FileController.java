@@ -29,10 +29,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -43,7 +41,7 @@ import jakarta.annotation.Resource;
 /**
  * 文件上传/下载 REST 接口。
  * <p>
- * <b>三段式上传</b>：{@code presign} 建会话（落库 PENDING）→ {@code PUT} 传字节 → {@code confirm} 校验发布。
+ * <b>三段式上传</b>：{@code presign} 建会话（落库 PENDING）→ 传字节（本地 POST 中转 / S3 预签名 PUT 直传）→ {@code confirm} 校验发布。
  * 本地与对象存储共用同一套调用顺序，客户端只按 presign 返回的 {@code method / headers / uploadUrl} 发请求。
  * <p>
  * <b>fileId 对外一律是字符串</b>：内部是雪花 BIGINT（19 位），超出 JS 安全整数范围，
@@ -76,10 +74,11 @@ public class FileController {
     /**
      * 接收上传字节（本地模式）。
      * <p>
-     * 只允许 PUT：与对象存储直传保持同一动作，客户端不需要区分存储介质。
+     * 项目 HTTP 方法规范统一为 GET/POST，本地中转上传用 POST 承载字节流；
+     * 对象存储模式的直传地址仍由存储方决定（S3 预签名 PUT），与本项目无关。
      * 参数 {@code t} 是 presign 签发的上传令牌，服务端据此定位 PENDING 记录。
      */
-    @PutMapping("/put")
+    @PostMapping("/put")
     @Permission(Permission.LOGIN)
     public Result<Void> put(@RequestParam("t") String token, HttpServletRequest request) {
         long contentLength = request.getContentLengthLong();
@@ -222,7 +221,7 @@ public class FileController {
     /**
      * 撤销短链（逻辑删除，立即失效，仅创建者可操作）。
      */
-    @DeleteMapping("/short-link")
+    @PostMapping("revokeShortLink")
     @Permission(Permission.LOGIN)
     public Result<Boolean> revokeShortLink(@RequestParam("code") String code) {
         return Result.success(fileShortLinkApplicationService.revoke(code,
@@ -238,7 +237,7 @@ public class FileController {
      * <b>只在确认没有其他业务对象引用时调用</b>：典型场景是「换头像后释放旧图」这类
      * 一对一关系；一对多的附件不要随手删。
      */
-    @DeleteMapping
+    @PostMapping
     @Permission(Permission.LOGIN)
     public Result<Void> delete(@RequestParam("fileId") String fileId) {
         fileApplicationService.deleteFile(parseFileId(fileId), UserContextHolder.requireUserId());

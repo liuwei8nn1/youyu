@@ -4,7 +4,7 @@ import com.youyu.auth.api.dto.ReplaceUserRolesRequest;
 import com.youyu.common.model.Result;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 
@@ -20,7 +20,7 @@ public interface AuthUserRoleFeignClient {
     /**
      * 幂等替换用户角色（差集增删 + 提交后失效权限缓存）
      */
-    @PutMapping("/replace")
+    @PostMapping("/replace")
     Result<Void> replaceRoles(@RequestBody ReplaceUserRolesRequest request);
 
     /**
