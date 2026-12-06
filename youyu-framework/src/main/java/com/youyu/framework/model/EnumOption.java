@@ -3,9 +3,9 @@ package com.youyu.framework.model;
 import java.io.Serializable;
 import java.util.*;
 
+import com.youyu.common.enums.LabelI18nProxy;
 import com.youyu.common.enums.ValueEnum;
 import com.youyu.common.i18n.I18N;
-import com.youyu.framework.context.LabelI18nProxy;
 
 /**
  * 枚举元数据项

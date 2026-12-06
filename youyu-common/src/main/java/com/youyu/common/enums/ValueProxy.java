@@ -1,4 +1,4 @@
-package com.youyu.framework.context;
+package com.youyu.common.enums;
 
 import java.io.Serializable;
 

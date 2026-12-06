@@ -120,6 +120,10 @@ public class BasicsI18nKey extends BaseI18nKey {
     /** 下载记录已成功，不允许标记失败 */
     public static final String DOWNLOAD_RECORD_SUCCESS_FAIL_NOT_ALLOWED = "download.record.success.fail.not.allowed";
 
+    // ==================== 通用配置（meta） ====================
+    /** 不支持的配置领域 */
+    public static final String META_DOMAIN_INVALID = "meta.domain.invalid";
+
     // ==================== 消息：通用 ====================
     /** 消息ID不能为空 */
     public static final String MESSAGE_ID_REQUIRED = "message.id.required";
@@ -201,5 +205,33 @@ public class BasicsI18nKey extends BaseI18nKey {
     public static final String MESSAGE_FIELD_TITLE = "message.field.title";
     /** 字段名：跳转地址 */
     public static final String MESSAGE_FIELD_LINK_URL = "message.field.link.url";
+
+    // ==================== 通用配置（meta） ====================
+    /** 配置类型不能为空 */
+    public static final String META_TYPE_REQUIRED = "meta.type.required";
+    /** 不支持的配置类型 */
+    public static final String META_TYPE_UNSUPPORTED = "meta.type.unsupported";
+    /** 配置名称不能为空 */
+    public static final String META_NAME_REQUIRED = "meta.name.required";
+    /** 配置值不能为空 */
+    public static final String META_VALUE_REQUIRED = "meta.value.required";
+    /** 配置值必须是合法 JSON */
+    public static final String META_VALUE_INVALID = "meta.value.invalid";
+    /** 配置值超过大小上限 */
+    public static final String META_VALUE_TOO_LARGE = "meta.value.too.large";
+    /** 配置状态非法 */
+    public static final String META_STATUS_INVALID = "meta.status.invalid";
+    /** 配置不存在 */
+    public static final String META_NOT_FOUND = "meta.not.found";
+    /** 同商户下配置类型已存在 */
+    public static final String META_ALREADY_EXISTS = "meta.already.exists";
+    /** 配置ID不能为空 */
+    public static final String META_ID_REQUIRED = "meta.id.required";
+    /** 配置更新失败 */
+    public static final String META_UPDATE_FAILED = "meta.update.failed";
+    /** 配置删除失败 */
+    public static final String META_DELETE_FAILED = "meta.delete.failed";
+    /** 读取配置时商户ID不能为空 */
+    public static final String META_MERCHANT_REQUIRED = "meta.merchant.required";
 
 }

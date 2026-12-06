@@ -1,0 +1,43 @@
+package com.youyu.basics.api.meta.model;
+
+import com.youyu.basics.api.meta.MetaI18nKey;
+import com.youyu.basics.api.meta.MetaValue;
+import com.youyu.common.i18n.I18N;
+import com.youyu.common.util.StringUtil;
+import lombok.Data;
+
+/**
+ * 客服联系方式配置值（{@code customer.service}）。
+ * <p>
+ * 示例配置值的落库形态（JSON）：
+ * <pre>{@code
+ * {
+ *   "phone": "400-000-0000",
+ *   "email": "support@example.com",
+ *   "workingHours": "09:00-18:00",
+ *   "wechat": "youyu-support"
+ * }
+ * }</pre>
+ */
+@Data
+public class CustomerServiceConfig implements MetaValue {
+
+    /** 客服电话 */
+    private String phone;
+
+    /** 客服邮箱 */
+    private String email;
+
+    /** 服务时间，如 09:00-18:00 */
+    private String workingHours;
+
+    /** 客服微信 */
+    private String wechat;
+
+    @Override
+    public void validate() {
+        if (StringUtil.isBlank(phone) && StringUtil.isBlank(email) && StringUtil.isBlank(wechat)) {
+            throw new IllegalArgumentException(I18N.msg(MetaI18nKey.TYPE_CUSTOMER_SERVICE_CONTACT_REQUIRED));
+        }
+    }
+}

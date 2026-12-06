@@ -4,10 +4,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+import com.youyu.common.enums.LabelI18nProxy;
 import com.youyu.common.enums.ValueEnum;
+import com.youyu.common.enums.ValueProxy;
 import com.youyu.common.i18n.I18N;
-import com.youyu.framework.context.LabelI18nProxy;
-import com.youyu.framework.context.ValueProxy;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;

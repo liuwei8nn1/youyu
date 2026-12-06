@@ -3,6 +3,8 @@ package com.youyu.basics.interfaces.common;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import com.youyu.auth.api.model.Permission;
+import com.youyu.basics.api.meta.MetaDomain;
+import com.youyu.basics.api.meta.MetaType;
 import com.youyu.basics.domain.message.enums.ActionType;
 import com.youyu.basics.domain.message.enums.AudienceType;
 import com.youyu.basics.domain.message.enums.MessageCategory;
@@ -46,6 +48,8 @@ public class CommonController {
             builder.register(locale, "sourceType", SourceType.CACHE);
             builder.register(locale, "audienceType", AudienceType.CACHE);
             builder.register(locale, "actionType", ActionType.CACHE);
+            builder.register(locale, "metaType", MetaType.CACHE);
+            builder.register(locale, "metaDomain", MetaDomain.CACHE);
         }
         return builder.build();
     }

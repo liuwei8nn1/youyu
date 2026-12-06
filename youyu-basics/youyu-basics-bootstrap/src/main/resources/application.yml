@@ -27,6 +27,11 @@ spring:
 # 文件存储配置（三段式上传）
 # ========================================
 youyu:
+  # 缓存广播：meta 配置等服务端本地缓存靠它跨实例失效。
+  # basics 本身依赖 Redis（MQ backend=redis_stream / common-redis），这里默认开启；
+  # 使用 basics-sdk 的 MetaClient 的服务也必须开启，否则 SDK 会启动失败（避免多实例长期读旧配置）。
+  cache-sync:
+    enabled: true
   file:
     storage-type: local            # local / s3
     local-dir: ./upload            # 正式目录；临时目录固定为其下 tmp/
