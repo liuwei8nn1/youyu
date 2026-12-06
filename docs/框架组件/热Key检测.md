@@ -2,7 +2,9 @@
 
 ## 一、功能说明
 
-单机应用中，少量热点 key 占据绝大部分请求，每次都穿透到 Redis，拉高 RT 并把压力集中到单个分片。本组件提供**本地热 key 探测**：按固定窗口统计每个 key 的访问次数，达到阈值后返回「热」判定，调用方据此把 value 升级到 JVM 本地缓存（Caffeine），同时通过 Micrometer 暴露热 key 状态，供 Prometheus 采集。
+「热 key」指单位时间内被访问频次异常高的 key，**它和背后是 Redis 还是 DB 无关**——危害在于会把承载它的那一层的单点打满（Redis 单分片 CPU、DB 连接池 / 行锁）。本组件只做一件事：在 JVM 内按固定窗口统计每个 key 的访问次数，达到阈值后返回「热」判定；调用方据此把 value 升级到 JVM 本地缓存（Caffeine），并通过 Micrometer 暴露热 key 状态，供 Prometheus 采集。
+
+探测点放在哪一层，由业务决定（组件本身不认识 Redis / DB）：把 `read` 的 `cacheLoader` / `sourceLoader` 指向哪一层，就测哪一段流量、保护哪一层。推荐落点见「三种方式怎么选」。
 
 探测与计数能力在 `youyu-framework`，自动装配在 `youyu-starter`；**JVM 本地缓存由业务自行组织**，组件不提供统一缓存 Bean。
 
@@ -37,7 +39,7 @@ public class UserService {
 }
 ```
 
-> 装配条件：`youyu.hotkey.enabled=true` 且容器存在 `MeterRegistry`（actuator 提供）。未引 actuator 的服务会自动跳过装配、不会启动失败；此时若手动注入 `HotKeyDetector` 会因 Bean 缺失而报错，需自行保证该依赖。
+> 装配条件：`youyu.hotkey.enabled=true` 且容器存在 `MeterRegistry`（actuator 提供）。自动配置已声明 `@AutoConfigureAfter(MetricsAutoConfiguration.class)`，不会因自动配置顺序被误跳过。未引 actuator 的服务会自动跳过装配、不会启动失败；此时若手动注入 `HotKeyDetector` 会因 Bean 缺失而报错，需自行保证该依赖。
 
 ## 三、业务侧使用
 
@@ -111,7 +113,9 @@ public Object get(String key) {
 ```
 
 - 收益：冷 key 不占 Redis，省一次往返、省内存
-- 代价：热 key 升热后的**第一次 Redis 查询必 miss**（冷期从未写入），第二次才命中
+- 代价：
+  - 热 key 升热后的**第一次 Redis 查询必 miss**（冷期从未写入），第二次才命中
+  - **冷 key 完全不读 Redis，直接回源 DB**。只有「Redis 只存热数据、冷数据本来就不在 Redis」时这才是收益；若 Redis 里本来就有全量 / 冷数据，该策略会让冷 key 绕过 Redis 直接压 DB，反而放大最脆弱那一层的压力。用前先确认 Redis 的定位，否则请改用 `RECORD_ALWAYS`。
 
 ### 三种方式怎么选
 
@@ -124,9 +128,19 @@ public Object get(String key) {
 
 三种方式的差别本质是「探测点放在哪」：方式一测穿透压力，方式二/三测总访问热度。组件**不绑定 JVM 缓存**——挂在 JVM→Redis 之间保护 Redis，挂在 Redis→DB 之间保护 DB；想保护哪一层，就把 `read` 的 cacheLoader / sourceLoader 分别指向那一层的缓存与底层。
 
+**推荐落点（按优先级）：**
+
+| 优先级 | 拦在哪一段 | 策略 | 适用场景 |
+| --- | --- | --- | --- |
+| **默认首选** | JVM 本地缓存 → Redis | `HIT_SHORT_CIRCUIT` | 常规业务读链路。热 key 最典型的杀伤是 Redis 单分片热点，本地缓存是最便宜、最有效的第一道防线 |
+| 次选 | Redis → DB | `RECORD_ALWAYS` | Redis 作为二级缓存、大量 key 仍会穿透到 DB；同时想看 key 的总访问热度 |
+| 谨慎使用 | Redis → DB（Redis 只存热数据） | `SELECTIVE_CACHE` | 仅当 Redis 的定位就是「热数据二级缓存」、冷数据不在 Redis 时；否则冷 key 会绕过 Redis 直接打 DB |
+
+判断口径：先想清楚「这条链路最怕谁被打满」——怕 Redis，就拦在本地缓存→Redis；怕 DB，才拦在 Redis→DB。绝大多数业务默认落在第一档。
+
 ### 三条必须遵守的约定
 
-1. **方式一**的本地缓存 TTL **必须 ≤ 窗口长度**（示例 3s ≤ 5s）——否则计数器会在缓存有效期内静默过期重建，缓存过期后 count 归零、要重新爬坡，出现一段不必要的 Redis 穿透
+1. **方式一**的本地缓存 TTL **必须 ≤ 窗口长度**（示例 3s ≤ 5s）。计数器自身 TTL 约为 `2 × 窗口 + 5s`：若缓存 TTL 更长，缓存有效期内命中不计数、计数器会先过期回收，缓存失效后 count 从零重来，导致该 key 再也升不了热、本地缓存失效后持续穿透 Redis
 2. **写操作必须主动 `invalidate`** 本地缓存，否则写后最多读到 TTL 时长的旧值
 3. 空值不写缓存：`read` 模板内部已保证 `value != null` 才调用 cacheWriter，不会把空值打进缓存
 
