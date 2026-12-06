@@ -23,6 +23,7 @@ import com.youyu.product.domain.repository.*;
 import com.youyu.product.domain.service.ProductDomainService;
 import com.youyu.product.interfaces.converter.ProductConverter;
 import com.youyu.product.interfaces.vo.ProductVO;
+import com.youyu.product.interfaces.vo.PublicProductVO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -56,6 +57,24 @@ public class ProductApplicationService {
         Long merchantId = UserContextHolder.getUserInfo().isPlatformStaff() ? request.getMerchantId() : null;
         ProductQuery query = new ProductQuery(request.getProductName(), request.getStatus(), merchantId);
         return productRepository.listPage(page, query).transform(ProductConverter.INSTANCE::toVO);
+    }
+
+    /**
+     * C 端商品列表：只返回上架商品，不追加商户边界（公开数据）
+     *
+     * @param page    分页参数
+     * @param keyword 商品名称关键词（模糊，可为空）
+     */
+    public Page<PublicProductVO> listPublicPage(Page<?> page, String keyword) {
+        return productRepository.listPublicPage(page, keyword).transform(product -> {
+            PublicProductVO vo = new PublicProductVO();
+            vo.setId(product.getId() == null ? null : String.valueOf(product.getId()));
+            vo.setProductName(product.getProductName());
+            vo.setDescription(product.getDescription());
+            vo.setPrice(product.getPrice());
+            vo.setStock(product.getStock());
+            return vo;
+        });
     }
 
     public Product getProduct(Long productId) {

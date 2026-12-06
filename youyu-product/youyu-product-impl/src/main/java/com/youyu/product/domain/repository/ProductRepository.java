@@ -23,6 +23,18 @@ public interface ProductRepository {
      */
     Page<Product> listPage(Page<?> page, ProductQuery query);
 
+    /**
+     * 分页查询上架商品（C 端公开数据，越过商户边界）
+     * <p>
+     * 顾客没有商户归属，走带边界的查询会 fail closed；上架商品本身就是跨商户的公开数据，
+     * 因此直接查库，不追加 {@code merchant_id} 条件。
+     *
+     * @param page    分页参数
+     * @param keyword 商品名称关键词（模糊，可为空）
+     * @return 上架商品分页结果
+     */
+    Page<Product> listPublicPage(Page<?> page, String keyword);
+
     boolean deductStock(Long productId, Integer quantity);
 
     /**

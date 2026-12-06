@@ -183,6 +183,16 @@ spring:
                     requiredUserType: LOGIN
                 - StripPrefix=2
 
+            # ---- 公开商品接口（C 端，匿名）----
+            # 必须排在 product-service 宽路由之前，否则会被 LOGIN 级 PermissionFilter 拦掉
+            - id: product-public
+              uri: http://localhost:9003
+              predicates:
+                - Path=/api/product/public/**
+                - NotInternal=
+              filters:
+                - StripPrefix=2
+
             # ---- product-service (9003) ----
             - id: product-service
               uri: http://localhost:9003
@@ -193,6 +203,16 @@ spring:
                 - name: PermissionFilter
                   args:
                     requiredUserType: LOGIN
+                - StripPrefix=2
+
+            # ---- 公开秒杀接口（C 端，匿名）----
+            # 必须排在 seckill-service 宽路由之前，否则会被 LOGIN 级 PermissionFilter 拦掉
+            - id: seckill-public
+              uri: http://localhost:9004
+              predicates:
+                - Path=/api/seckill/public/**
+                - NotInternal=
+              filters:
                 - StripPrefix=2
 
             # ---- youyu-seckill (9004) ----
@@ -322,6 +342,9 @@ youyu:
     skip-paths:
       - /api/basics/file/download
       - /f/**
+      # C 端公开浏览接口：浏览器直接访问，不携带 YY-* 签名头
+      - /api/product/public/**
+      - /api/seckill/public/**
       # Knife4j 聚合文档（dev）：文档页面与各服务 api-docs 都不带签名头
       - /doc.html
       - /webjars/**

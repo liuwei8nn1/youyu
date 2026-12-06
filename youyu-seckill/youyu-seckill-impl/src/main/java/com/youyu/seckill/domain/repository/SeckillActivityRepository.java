@@ -3,6 +3,9 @@ package com.youyu.seckill.domain.repository;
 import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.seckill.domain.model.SeckillActivity;
 
+import java.time.LocalDateTime;
+import java.util.List;
+
 /**
  * 秒杀活动仓储接口（领域层）
  */
@@ -31,6 +34,16 @@ public interface SeckillActivityRepository {
      * 分页查询活动（按活动ID倒序，商户边界由实现类控制）
      */
     Page<SeckillActivity> listPage(Page<?> page);
+
+    /**
+     * 查询进行中 / 即将开始的活动（C 端公开数据，越过商户边界）
+     * <p>
+     * 筛选条件：{@code end_time > now}，按开始时间正序，最多返回 {@code limit} 条。
+     *
+     * @param now   当前时间
+     * @param limit 最大条数
+     */
+    List<SeckillActivity> listPublic(LocalDateTime now, int limit);
 
     /**
      * 保存活动

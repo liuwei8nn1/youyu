@@ -16,6 +16,7 @@ import com.youyu.seckill.domain.repository.ProductRepository;
 import com.youyu.seckill.domain.repository.SeckillActivityRepository;
 import com.youyu.seckill.domain.service.SeckillStockDomainService;
 import com.youyu.seckill.interfaces.converter.SeckillActivityConverter;
+import com.youyu.seckill.interfaces.vo.PublicSeckillActivityVO;
 import com.youyu.seckill.interfaces.vo.SeckillActivityVO;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -43,6 +44,9 @@ import java.util.Objects;
 @Slf4j
 @Service
 public class SeckillActivityApplicationService {
+
+    /** C 端秒杀列表最大返回条数 */
+    private static final int PUBLIC_LIST_LIMIT = 20;
 
     @Resource
     private SeckillActivityRepository activityRepository;
@@ -72,6 +76,30 @@ public class SeckillActivityApplicationService {
             vo.setRemainingStock(stockMap.getOrDefault(activity.getProductId(), 0L));
             return vo;
         });
+    }
+
+    /**
+     * C 端秒杀列表：进行中 + 即将开始的活动
+     * <p>
+     * 只返回活动本身，商品名称等展示字段由前端用 {@code productId} 与商品列表拼接，
+     * 避免这里逐条回源商品造成 N+1。
+     */
+    public List<PublicSeckillActivityVO> listPublic() {
+        List<SeckillActivity> activities = activityRepository.listPublic(LocalDateTime.now(), PUBLIC_LIST_LIMIT);
+        List<Long> productIds = CollectionUtil.toList(activities, SeckillActivity::getProductId);
+        Map<Long, Long> stockMap = stockDomainService.getStocks(productIds);
+        return activities.stream().map(activity -> {
+            PublicSeckillActivityVO vo = new PublicSeckillActivityVO();
+            vo.setId(String.valueOf(activity.getId()));
+            vo.setProductId(String.valueOf(activity.getProductId()));
+            vo.setStartTime(activity.getStartTime());
+            vo.setEndTime(activity.getEndTime());
+            vo.setStock(activity.getStock());
+            vo.setRemainingStock(stockMap.getOrDefault(activity.getProductId(), 0L));
+            vo.setLimitPerUser(activity.getLimitPerUser());
+            vo.setSeckillPrice(activity.getSeckillPrice());
+            return vo;
+        }).toList();
     }
 
     public SeckillActivityVO getById(Long id) {

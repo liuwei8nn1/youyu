@@ -72,7 +72,7 @@ youyu:
     # 仅开发环境使用；生产必须通过环境变量 FILE_TOKEN_SECRET 注入，缺失会直接启动失败。
     # 一旦生成过下载地址，改动此值会让已发出的地址全部失效（这是预期行为）。
     token-secret: dev-only-file-token-secret
-    storage-type: s3            # local / s3
+    storage-type: local         # local / s3（本地调试无需 S3 凭据）
     public-base-url: http://localhost:3000
     s3:
       endpoint: https://ad46c44df411f3853a1f81ae9a4a8d31.r2.cloudflarestorage.com      # R2: https://<accountId>.r2.cloudflarestorage.com

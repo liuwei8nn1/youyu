@@ -11,6 +11,9 @@ import com.youyu.seckill.infrastructure.persistence.mapper.SeckillActivityMapper
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDateTime;
+import java.util.List;
+
 /**
  * 秒杀活动仓储实现（基础设施层）
  * <p>
@@ -53,6 +56,19 @@ public class SeckillActivityRepositoryImpl
         SmartQueryWrapper<SeckillActivityDO> wrapper = new SmartQueryWrapper<SeckillActivityDO>()
                 .orderByDesc(SeckillActivityDO.ID);
         return selectPage(page, wrapper).transform(SeckillActivityConverter.INSTANCE::toDomain);
+    }
+
+    @Override
+    public List<SeckillActivity> listPublic(LocalDateTime now, int limit) {
+        int safeLimit = Math.max(1, Math.min(limit, 50));
+        SmartQueryWrapper<SeckillActivityDO> wrapper = new SmartQueryWrapper<SeckillActivityDO>()
+                .gt(SeckillActivityDO.END_TIME, now)
+                .orderByAsc(SeckillActivityDO.START_TIME)
+                .last("LIMIT " + safeLimit);
+        // C 端公开数据：顾客没有商户归属，直接走 baseDao，不经过 scope()
+        return baseDao.selectList(wrapper).stream()
+                .map(SeckillActivityConverter.INSTANCE::toDomain)
+                .toList();
     }
 
     @Override

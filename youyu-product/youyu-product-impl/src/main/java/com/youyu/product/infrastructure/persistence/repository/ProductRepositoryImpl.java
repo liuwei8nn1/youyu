@@ -1,5 +1,6 @@
 package com.youyu.product.infrastructure.persistence.repository;
 
+import com.youyu.common.util.ObjUtil;
 import com.youyu.framework.datasource.mybatis.MerchantScopedRepositoryImpl;
 import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.framework.datasource.mybatis.SmartQueryWrapper;
@@ -65,6 +66,19 @@ public class ProductRepositoryImpl extends MerchantScopedRepositoryImpl<ProductD
         }
         wrapper.orderByDesc(ProductDO.ID);
         return selectPage(page, wrapper).transform(ProductConverter.INSTANCE::toProduct);
+    }
+
+    @Override
+    public Page<Product> listPublicPage(Page<?> page, String keyword) {
+        SmartQueryWrapper<ProductDO> wrapper = new SmartQueryWrapper<ProductDO>()
+                .eq(ProductDO.STATUS, 1);
+        if (StringUtils.hasText(keyword)) {
+            wrapper.like(ProductDO.PRODUCT_NAME, keyword.trim());
+        }
+        wrapper.orderByDesc(ProductDO.ID);
+        // C 端公开数据：顾客没有商户归属，直接走 baseDao，不经过 scope()
+        Page<ProductDO> productPage = baseDao.selectPage(ObjUtil.castType(page), wrapper);
+        return productPage.transform(ProductConverter.INSTANCE::toProduct);
     }
 
     @Override
