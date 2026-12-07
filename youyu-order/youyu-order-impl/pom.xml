@@ -118,6 +118,12 @@ xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/x
 		<artifactId>spring-boot-starter-test</artifactId>
 		<scope>test</scope>
 	</dependency>
+	<!-- ArchUnit：domain 不得依赖 infrastructure 的分层守卫 -->
+	<dependency>
+		<groupId>com.tngtech.archunit</groupId>
+		<artifactId>archunit-junit5</artifactId>
+		<scope>test</scope>
+	</dependency>
 </dependencies>
 
 <build>

@@ -102,6 +102,7 @@ docker compose -f docker-compose.yml -f docker-compose.app.yml down
 - 本机 3306 / 6379 已被占用时，先停本机 MySQL/Redis；或复用宿主机中间件：
   `DB_HOST=host.docker.internal REDIS_HOST=host.docker.internal docker compose -f docker-compose.app.yml up -d --build --no-deps ...`
 - 首次构建镜像较慢；之后只改业务代码时需重新 `mvn install` + `--build`，只改前端则重新构建对应前端镜像
+- 不提供额外启动脚本：先 `mvn install` 再 compose，两步由使用者执行；需要本机 JDK 25 + Maven
 
 ## 数据库管理
 
