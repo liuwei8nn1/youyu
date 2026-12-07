@@ -113,6 +113,13 @@ public class UserInternalController implements UserFeignClient {
                 .orElseGet(() -> Result.error("未找到默认收货地址"));
     }
 
+    /** 查询用户选定的地址，归属不匹配与不存在使用相同结果。 */
+    @GetMapping("/address")
+    public Result<AddressDTO> getAddress(@RequestParam("userId") Long userId,
+                                         @RequestParam("addressId") Long addressId) {
+        return Result.success(userQueryApplicationService.findAddress(userId, addressId).orElse(null));
+    }
+
     /**
      * 检查用户名是否存在
      */

@@ -52,6 +52,14 @@ public class SeckillI18nKey extends BaseI18nKey {
     public static final String SECKILL_PRICE_NOT_CONFIGURED = "seckill.price.not.configured";
 
     // ==================== 秒杀执行 ====================
+    /** 购买数量必须大于0 */
+    public static final String SECKILL_QUANTITY_POSITIVE = "seckill.quantity.positive";
+    /** 请选择收货地址 */
+    public static final String SECKILL_ADDRESS_REQUIRED = "seckill.address.required";
+    /** 所选地址不存在或不属于当前用户 */
+    public static final String SECKILL_ADDRESS_NOT_FOUND = "seckill.address.not.found";
+    /** 排队中，请稍后查询结果 */
+    public static final String SECKILL_QUEUED = "seckill.queued";
     /** 秒杀活动已结束 */
     public static final String SECKILL_ENDED = "seckill.ended";
     /** 秒杀活动未开始 */

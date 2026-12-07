@@ -3,6 +3,7 @@ package com.youyu.order.domain.model;
 import com.youyu.common.i18n.I18N;
 import com.youyu.order.constant.OrderI18nKey;
 import lombok.Getter;
+import lombok.Builder;
 
 import java.io.Serial;
 import java.io.Serializable;
@@ -32,6 +33,7 @@ public class ShippingAddress implements Serializable {
     /**
      * 创建收货地址值对象
      */
+    @Builder
     public static ShippingAddress create(String receiverName, String receiverPhone,
                                         String province, String city, String district,
                                         String detailAddress, String zipCode) {

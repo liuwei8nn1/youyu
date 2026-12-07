@@ -4,6 +4,7 @@ import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.order.domain.model.Order;
 import com.youyu.order.domain.query.OrderQuery;
 
+import java.time.LocalDateTime;
 import java.util.Optional;
 
 public interface OrderRepository {
@@ -11,6 +12,25 @@ public interface OrderRepository {
     void save(Order order);
 
     void update(Order order);
+
+    /**
+     * 条件支付：仅当订单仍为「待支付」时更新为已支付
+     * <p>
+     * 与超时关单并发时，谁先更新成功谁生效。返回 {@code false} 表示订单已不是待支付状态，
+     * 调用方不得再写支付字段。
+     *
+     * @return 是否更新成功（影响 1 行）
+     */
+    boolean markPaidIfPending(Long orderId, String payChannel, String payNo, LocalDateTime payTime);
+
+    /**
+     * 条件超时：仅当订单仍为「待支付」时更新为已取消
+     * <p>
+     * 支付成功后的超时消息必须影响 0 行，从而跳过库存回补。
+     *
+     * @return 是否更新成功（影响 1 行）
+     */
+    boolean markTimeoutIfPending(Long orderId);
 
     Optional<Order> findById(Long orderId);
 

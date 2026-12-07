@@ -9,14 +9,18 @@ import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.common.context.UserInfo;
 import com.youyu.order.api.dto.SeckillOrderTimeoutMessage;
 import com.youyu.order.application.dto.OrderQueryRequest;
+import com.youyu.order.application.dto.CreateOrderRequest;
 import com.youyu.order.constant.OrderI18nKey;
 import com.youyu.order.domain.command.SeckillOrderCreateCmd;
 import com.youyu.order.domain.model.Order;
+import com.youyu.order.domain.model.PayResult;
 import com.youyu.order.domain.model.ShippingAddress;
 import com.youyu.order.domain.query.OrderQuery;
 import com.youyu.order.domain.repository.OrderRepository;
+import com.youyu.order.domain.repository.PaymentGateway;
 import com.youyu.order.interfaces.converter.OrderConverter;
 import com.youyu.order.interfaces.vo.OrderVO;
+import com.youyu.order.interfaces.vo.PayResultVO;
 import com.youyu.order.domain.repository.ProductRepository;
 import com.youyu.order.domain.repository.UserRepository;
 import com.youyu.order.domain.service.OrderDomainService;
@@ -58,6 +62,8 @@ public class OrderApplicationService {
     @Resource
     private ProductRepository productRepository; // ← 依赖领域层接口
     @Resource
+    private PaymentGateway paymentGateway;
+    @Resource
     private OperLogPublisher operLogPublisher;
 
     /**
@@ -71,20 +77,21 @@ public class OrderApplicationService {
      * 5. 发送订单超时延时消息
      *
      * @param userId    用户ID
-     * @param productId 商品ID
-     * @param quantity  购买数量
+     * @param request 商品、数量和选定的收货地址
      * @return 订单视图对象
      */
     @Transactional(rollbackFor = Exception.class)
-    public OrderVO createOrder(Long userId, Long productId, Integer quantity) {
+    public OrderVO createOrder(Long userId, CreateOrderRequest request) {
+        Long productId = request.getProductId();
+        Integer quantity = request.getQuantity();
         log.info("普通订单创建开始，userId: {}, productId: {}, quantity: {}", userId, productId, quantity);
 
         // 1. 查询商品详情
         ProductDetailDTO product = productRepository.findById(productId)
             .orElseThrow(() -> new DomainException(I18N.msg(OrderI18nKey.ORDER_PRODUCT_NOT_FOUND, productId)));
 
-        // 2. 查询用户默认收货地址
-        ShippingAddress shippingAddress = userRepository.findDefaultAddress(userId)
+        // 2. 查询本人选定的收货地址，固定本次订单的地址快照
+        ShippingAddress shippingAddress = userRepository.findAddress(userId, request.getAddressId())
             .orElseThrow(() -> new DomainException(I18N.msg(OrderI18nKey.ORDER_ADDRESS_NOT_FOUND, userId)));
 
         // 3. 先生成订单（拿到订单号和 ID），再扣库存：
@@ -132,7 +139,7 @@ public class OrderApplicationService {
      * <p>
      * 职责：
      * 1. 幂等：同一条消息重复消费直接返回已有订单
-     * 2. 查询用户收货地址(HTTP同步调用 user-service)
+     * 2. 使用秒杀提交时随消息传入的地址快照
      * 3. 回源商品补齐商户归属与名称快照(HTTP同步调用 product-service)
      * 4. 调用领域服务创建订单(价格已从 MQ 消息中获取)
      * 5. 扣减商品库存(yy_product.stock，与秒杀配额是两套账)
@@ -157,11 +164,6 @@ public class OrderApplicationService {
             return existing;
         }
 
-        // 1. 查询用户默认收货地址(通过仓储接口)
-        ShippingAddress shippingAddress = userRepository.findDefaultAddress(cmd.userId())
-            .orElseThrow(() -> new DomainException(
-                    I18N.msg(OrderI18nKey.ORDER_ADDRESS_NOT_FOUND, cmd.userId())));
-
         // 2. 查商品拿商户归属与名称（价格已从 MQ 消息中拿到，商户归属/名称拿不到，只能再查一次）
         ProductDetailDTO product = productRepository.findById(cmd.productId())
             .orElseThrow(() -> new DomainException(
@@ -173,7 +175,6 @@ public class OrderApplicationService {
             .productName(product.getProductName())
             // 秒杀单价 = 订单金额 / 数量（金额由秒杀服务按「秒杀价 × 数量」算出）
             .productPrice(unitPrice(cmd.amount(), cmd.quantity()))
-            .shippingAddress(shippingAddress)
             .build());
 
         // 4. 扣减商品库存
@@ -271,9 +272,8 @@ public class OrderApplicationService {
      * 职责：
      * 1. 查询订单
      * 2. 非待支付状态直接跳过（已支付/已取消是正常现象）
-     * 3. 调用领域服务处理订单超时状态
-     * 4. 更新订单到数据库
-     * 5. 回补库存：商品库存（两种订单都扣过）一律回补，
+     * 3. 条件更新为已取消（仅当仍为待支付）
+     * 4. 回补库存：商品库存（两种订单都扣过）一律回补，
      *    秒杀订单额外回补 Redis 秒杀配额
      *
      * @param timeoutMessage 超时消息
@@ -296,11 +296,12 @@ public class OrderApplicationService {
             return;
         }
 
-        // 3. 调用领域服务处理订单超时（检查支付状态、标记超时）
-        orderDomainService.handleOrderTimeout(order);
-        
-        // 4. 更新订单到数据库
-        orderRepository.update(order);
+        // 3. 条件更新为已取消：支付与超时并发时只有一个条件更新能成功。
+        //    0 行说明支付刚刚抢先成功，直接跳过，绝不能回补库存
+        if (!orderRepository.markTimeoutIfPending(order.getId())) {
+            log.info("订单已被支付或取消，跳过超时处理，orderId: {}", order.getId());
+            return;
+        }
 
         // 审计：超时关单是订单侧唯一由系统触发的状态变更，必须留痕。
         // 消费线程没有登录上下文，操作人显式写 system（OperLogPublisher 只补空值）
@@ -392,6 +393,84 @@ public class OrderApplicationService {
                 .filter(this::canView)
                 .map(OrderConverter.INSTANCE::toVO)
                 .orElseThrow(() -> new DomainException(I18N.msg(OrderI18nKey.ORDER_NOT_VISIBLE)));
+    }
+
+    /**
+     * 支付订单（Mock）
+     * <p>
+     * 规则：订单号尾数为奇数则成功、偶数则失败（见 {@code MockPaymentGateway}）。
+     * 支付成功是业务结果，失败也是业务结果（不改订单状态），二者都正常返回；
+     * 订单不存在 / 非本人 / 已取消 / 已超时才走异常。
+     * <p>
+     * 支付更新走条件更新：只有仍为「待支付」的订单才能改为已支付，
+     * 与超时关单并发时谁先更新成功谁生效，避免互相覆盖。
+     *
+     * @param orderId 订单ID
+     * @param userId  当前登录用户ID（只允许支付本人订单）
+     * @return 支付结果
+     */
+    public PayResultVO payOrder(Long orderId, Long userId) {
+        Order order = findByIdForVisibility(orderId)
+                .filter(o -> Objects.equals(o.getUserId(), userId))
+                .orElseThrow(() -> new DomainException(I18N.msg(OrderI18nKey.ORDER_NOT_VISIBLE)));
+
+        // 已支付：幂等返回，不重复写流水
+        if (order.isPaid()) {
+            return buildPayResultVO(order, true, null);
+        }
+        if (Objects.equals(order.getStatus(), Order.STATUS_CANCELLED)) {
+            throw new DomainException(I18N.msg(OrderI18nKey.ORDER_PAY_CANCELLED));
+        }
+        if (order.isExpired()) {
+            throw new DomainException(I18N.msg(OrderI18nKey.ORDER_PAY_EXPIRED));
+        }
+
+        PayResult result = paymentGateway.pay(order);
+        if (!result.success()) {
+            // 模拟失败：不改状态、不写支付字段，等超时自动取消
+            return buildPayResultVO(order, false, result.failureReason());
+        }
+
+        if (!orderRepository.markPaidIfPending(orderId, result.payChannel(), result.payNo(), result.payTime())) {
+            // 并发：支付前订单刚被超时关单或已被另一笔支付成功。重读确认最终状态
+            Order latest = findByIdForVisibility(orderId)
+                    .orElseThrow(() -> new DomainException(I18N.msg(OrderI18nKey.ORDER_NOT_FOUND, orderId)));
+            if (latest.isPaid()) {
+                return buildPayResultVO(latest, true, null);
+            }
+            if (Objects.equals(latest.getStatus(), Order.STATUS_CANCELLED)) {
+                throw new DomainException(I18N.msg(OrderI18nKey.ORDER_PAY_CANCELLED));
+            }
+            throw new DomainException(I18N.msg(OrderI18nKey.ORDER_PAY_EXPIRED));
+        }
+
+        PayResultVO vo = new PayResultVO();
+        vo.setSuccess(true);
+        vo.setOrderId(String.valueOf(order.getId()));
+        vo.setOrderNo(order.getOrderNo());
+        vo.setStatus(Order.STATUS_PAID);
+        vo.setPayChannel(result.payChannel());
+        vo.setPayNo(result.payNo());
+        vo.setPayTime(result.payTime());
+        log.info("订单支付成功，orderId: {}, orderNo: {}, payNo: {}",
+                order.getId(), order.getOrderNo(), result.payNo());
+        return vo;
+    }
+
+    /**
+     * 组装支付结果视图对象
+     */
+    private PayResultVO buildPayResultVO(Order order, boolean success, String failureReason) {
+        PayResultVO vo = new PayResultVO();
+        vo.setSuccess(success);
+        vo.setOrderId(String.valueOf(order.getId()));
+        vo.setOrderNo(order.getOrderNo());
+        vo.setStatus(order.getStatus());
+        vo.setPayChannel(order.getPayChannel());
+        vo.setPayNo(order.getPayNo());
+        vo.setPayTime(order.getPayTime());
+        vo.setFailureReason(failureReason);
+        return vo;
     }
 
     /**

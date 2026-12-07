@@ -51,6 +51,15 @@ public class OrderDO extends LogicDeleteBaseDO implements MerchantScoped {
     /** 订单状态：0-待支付, 1-已支付, 2-已发货, 3-已完成, 4-已取消 */
     private Integer status;
 
+    /** 支付渠道（当前仅 MOCK） */
+    private String payChannel;
+
+    /** 支付流水号（模拟支付生成） */
+    private String payNo;
+
+    /** 支付时间 */
+    private LocalDateTime payTime;
+
     /** 收货信息快照（JSON 字符串，列类型 JSON） */
     private String receiverInfo;
 
@@ -67,5 +76,8 @@ public class OrderDO extends LogicDeleteBaseDO implements MerchantScoped {
     public static final String ACTIVITY_ID = "activity_id";
     public static final String PAY_EXPIRE_TIME = "pay_expire_time";
     public static final String STATUS = "status";
+    public static final String PAY_CHANNEL = "pay_channel";
+    public static final String PAY_NO = "pay_no";
+    public static final String PAY_TIME = "pay_time";
     public static final String CREATE_TIME = "create_time";
 }

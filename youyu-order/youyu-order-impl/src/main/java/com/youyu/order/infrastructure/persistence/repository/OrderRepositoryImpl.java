@@ -1,5 +1,7 @@
 package com.youyu.order.infrastructure.persistence.repository;
 
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
+import com.youyu.framework.datasource.mybatis.BaseDO;
 import com.youyu.framework.datasource.mybatis.MerchantScopedRepositoryImpl;
 import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.framework.datasource.mybatis.SmartQueryWrapper;
@@ -13,6 +15,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Repository;
 import org.springframework.util.StringUtils;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -47,6 +50,38 @@ public class OrderRepositoryImpl extends MerchantScopedRepositoryImpl<OrderDO, O
         OrderDO orderDO = OrderConverter.INSTANCE.toDO(order);
         super.update(orderDO);
         log.info("订单更新成功，orderId: {}", orderDO.getId());
+    }
+
+    /**
+     * 条件支付：走 baseDao，不追加商户边界
+     * <p>
+     * 顾客没有商户归属，带边界会 fail closed；订单归属已由应用层按 {@code userId} 判定，
+     * 因此这里只按主键 + 状态做条件更新。
+     */
+    @Override
+    public boolean markPaidIfPending(Long orderId, String payChannel, String payNo, LocalDateTime payTime) {
+        OrderDO patch = new OrderDO();
+        patch.setStatus(Order.STATUS_PAID);
+        patch.setPayChannel(payChannel);
+        patch.setPayNo(payNo);
+        patch.setPayTime(payTime);
+        UpdateWrapper<OrderDO> wrapper = new UpdateWrapper<OrderDO>()
+                .eq(BaseDO.ID, orderId)
+                .eq(OrderDO.STATUS, Order.STATUS_PENDING);
+        return baseDao.update(patch, wrapper) > 0;
+    }
+
+    /**
+     * 条件超时：同样走 baseDao，只按主键 + 状态更新，避免与支付并发时互相覆盖
+     */
+    @Override
+    public boolean markTimeoutIfPending(Long orderId) {
+        OrderDO patch = new OrderDO();
+        patch.setStatus(Order.STATUS_CANCELLED);
+        UpdateWrapper<OrderDO> wrapper = new UpdateWrapper<OrderDO>()
+                .eq(BaseDO.ID, orderId)
+                .eq(OrderDO.STATUS, Order.STATUS_PENDING);
+        return baseDao.update(patch, wrapper) > 0;
     }
 
     @Override

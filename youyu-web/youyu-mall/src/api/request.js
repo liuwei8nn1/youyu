@@ -1,0 +1,198 @@
+import axios from 'axios'
+import router from '@/router'
+import { getAccessToken, saveTokens, clearTokens } from '@/store/session'
+export { getAccessToken, saveTokens, clearTokens } from '@/store/session'
+import { toast } from '@/utils/toast'
+import {
+  buildSignatureHeaders,
+  contentDigest,
+  paramDigest,
+  serializeRequestBody,
+  stringifyParams,
+  getAppSecret,
+  syncServerTime,
+  decryptData
+} from './sign'
+
+const BASE_URL = '/api'
+
+// 公开浏览接口在网关是验签豁免路径，直接跳过签名：
+// 这样局域网 http 访问（非安全上下文，Web Crypto 不可用）也能正常浏览商品与秒杀
+const PUBLIC_PATHS = ['/product/public/', '/seckill/public/']
+
+const service = axios.create({ baseURL: BASE_URL, timeout: 15000 })
+const authClient = axios.create({ baseURL: BASE_URL, timeout: 15000 })
+
+let refreshPromise = null
+
+function resolveRequestPath(config) {
+  let relativeUrl = config.url || ''
+  const params = config.params
+  if (params) {
+    const query =
+      params instanceof URLSearchParams
+        ? params.toString()
+        : stringifyParams(params)
+    if (query) {
+      relativeUrl += (relativeUrl.includes('?') ? '&' : '?') + query
+    }
+    config.params = undefined
+  }
+  config.url = relativeUrl
+
+  const base = config.baseURL || ''
+  if (/^https?:\/\//i.test(relativeUrl)) {
+    const url = new URL(relativeUrl)
+    return url.pathname + url.search
+  }
+  return (
+    base.replace(/\/+$/, '') + '/' + relativeUrl.replace(/^\/+/, '')
+  )
+}
+
+function isPublicPath(url) {
+  if (!url) return false
+  return PUBLIC_PATHS.some((prefix) => url.startsWith(prefix))
+}
+
+async function signRequest(config) {
+  if (isPublicPath(config.url)) {
+    return config
+  }
+
+  const serialized = serializeRequestBody(config.data)
+  if (serialized.body !== undefined) {
+    config.data = serialized.body
+    if (serialized.isJson) {
+      config.headers.set('Content-Type', 'application/json')
+    }
+  }
+
+  const path = resolveRequestPath(config)
+  const contentType = String(config.headers.get('Content-Type') || '').toLowerCase()
+  const isForm =
+    serialized.isForm ||
+    (typeof serialized.body === 'string' &&
+      contentType.includes('application/x-www-form-urlencoded'))
+  if (isForm && !contentType) {
+    config.headers.set('Content-Type', 'application/x-www-form-urlencoded')
+  }
+
+  let digest = ''
+  if (serialized.bodyBytes && serialized.bodyBytes.length > 0) {
+    digest =
+      isForm && typeof serialized.body === 'string'
+        ? await paramDigest(path, serialized.body)
+        : await contentDigest(serialized.bodyBytes)
+  }
+
+  const headers = await buildSignatureHeaders(config.method || 'GET', path, digest)
+  Object.entries(headers).forEach(([name, value]) => config.headers.set(name, value))
+  return config
+}
+
+service.interceptors.request.use((config) => {
+  const token = getAccessToken()
+  if (token) {
+    config.headers.set('Authorization', `Bearer ${token}`)
+  }
+  return config
+})
+service.interceptors.request.use(signRequest)
+authClient.interceptors.request.use(signRequest)
+
+function goLogin() {
+  const current = router.currentRoute.value
+  if (current.path !== '/login') {
+    router.push({ path: '/login', query: { redirect: current.fullPath } })
+  }
+}
+
+async function refreshToken() {
+  const response = await authClient.post('/auth/sso/refresh')
+  const body = response.data
+  if (String(body.code) === '200' && body.data?.accessToken) {
+    saveTokens(body.data.accessToken)
+    return body.data.accessToken
+  }
+  throw new Error(body.message || '登录已过期')
+}
+
+service.interceptors.response.use(
+  async (response) => {
+    syncServerTime(response.headers)
+
+    const res = response.data
+    if (String(res.code) !== '200') {
+      if (!response.config?.silent) {
+        toast(res.message || '服务开小差了，请稍后再试')
+      }
+      if (String(res.code) === '401') {
+        clearTokens()
+        goLogin()
+      }
+      return Promise.reject(new Error(res.message || '请求失败'))
+    }
+
+    if (response.headers['yy-encrypted'] === '1' && typeof res.data === 'string') {
+      try {
+        res.data = JSON.parse(await decryptData(res.data, getAppSecret()))
+      } catch (e) {
+        toast('响应数据解密失败')
+        return Promise.reject(new Error('响应数据解密失败'))
+      }
+    }
+    return res.data
+  },
+  async (error) => {
+    const originalRequest = error.config
+    // 时钟偏差会让 YY-Timestamp 落在网关 60 秒窗口外。用本次响应头校正后重签一次，
+    // 只重试一次；密钥配错时 offset≈0 不会重试，避免循环
+    if (error.response?.data?.code === 'SIGN_ERROR') {
+      const adjusted = syncServerTime(error.response?.headers)
+      if (adjusted && originalRequest && !originalRequest._signRetry) {
+        originalRequest._signRetry = true
+        return service(originalRequest)
+      }
+      if (!originalRequest?.silent) {
+        toast('请求签名失败，请检查本机时间是否准确或签名配置')
+      }
+      return Promise.reject(error)
+    }
+
+    if (error.response?.status === 401 && originalRequest) {
+      const currentToken = getAccessToken()
+      if (originalRequest._retry || !currentToken) {
+        clearTokens()
+        goLogin()
+        return Promise.reject(error)
+      }
+      originalRequest._retry = true
+      // 迟到的 401 可能仍属于旧 token，直接使用已经续期的 token 重试。
+      if (originalRequest.headers.get('Authorization') !== `Bearer ${currentToken}`) {
+        return service(originalRequest)
+      }
+      if (!refreshPromise) {
+        refreshPromise = refreshToken().catch((refreshError) => {
+          clearTokens()
+          toast('登录已过期，请重新登录')
+          goLogin()
+          throw refreshError
+        }).finally(() => {
+          refreshPromise = null
+        })
+      }
+      await refreshPromise
+      return service(originalRequest)
+    }
+
+    const message =
+      error.response?.data?.message || error.message || '网络异常，请稍后再试'
+    if (!originalRequest?.silent) {
+      toast(message)
+    }
+    return Promise.reject(new Error(message))
+  }
+)
+
+export default service

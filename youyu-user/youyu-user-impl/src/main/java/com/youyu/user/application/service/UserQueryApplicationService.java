@@ -96,6 +96,13 @@ public class UserQueryApplicationService {
                 .map(this::convertToAddressDTO);
     }
 
+    /** 查询指定用户拥有的地址，供普通订单和秒杀在提交时固定快照。 */
+    public Optional<AddressDTO> findAddress(Long userId, Long addressId) {
+        return addressRepository.findById(addressId)
+                .filter(address -> address.getUserId().equals(userId))
+                .map(this::convertToAddressDTO);
+    }
+
     /**
      * 转换为登录信息 DTO
      * <p>

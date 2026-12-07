@@ -48,6 +48,12 @@ public class OrderVO {
 
     @Schema(description = "支付截止时间")
     private LocalDateTime payExpireTime;
+    @Schema(description = "支付渠道（MOCK）")
+    private String payChannel;
+    @Schema(description = "支付流水号")
+    private String payNo;
+    @Schema(description = "支付时间")
+    private LocalDateTime payTime;
     @Schema(description = "订单状态")
     private Integer status;
     @Schema(description = "创建时间")

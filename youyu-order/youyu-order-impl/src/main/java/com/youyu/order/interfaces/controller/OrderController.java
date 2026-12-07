@@ -9,8 +9,11 @@ import com.youyu.framework.context.UserContextHolder;
 import com.youyu.framework.context.web.resolver.ProxyRequest;
 import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.order.application.dto.OrderQueryRequest;
+import com.youyu.order.application.dto.CreateOrderRequest;
+import jakarta.validation.Valid;
 import com.youyu.order.application.service.OrderApplicationService;
 import com.youyu.order.interfaces.vo.OrderVO;
+import com.youyu.order.interfaces.vo.PayResultVO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
 import jakarta.annotation.Resource;
@@ -58,16 +61,14 @@ public class OrderController {
     /**
      * 创建普通订单
      *
-     * @param productId 商品ID
-     * @param quantity  购买数量
+     * @param request 商品、数量和选定的收货地址
      * @return 订单信息
      */
-    @Operation(summary = "创建普通订单")
+    @Operation(summary = "创建普通订单", description = "校验所选地址归属，并保存提交时的收货地址快照")
     @PostMapping("/create")
-    public Result<OrderVO> createOrder(@RequestParam Long productId,
-                                        @RequestParam Integer quantity) {
+    public Result<OrderVO> createOrder(@Valid @RequestBody CreateOrderRequest request) {
         Long userId = UserContextHolder.requireUserId();
-        OrderVO order = orderApplicationService.createOrder(userId, productId, quantity);
+        OrderVO order = orderApplicationService.createOrder(userId, request);
         return Result.success(order);
     }
 
@@ -83,6 +84,22 @@ public class OrderController {
         log.debug("查询订单，orderId: {}", orderId);
 
         return Result.success(orderApplicationService.getOrderById(orderId));
+    }
+
+    /**
+     * 支付订单（Mock）
+     * <p>
+     * 订单号尾数为奇数则支付成功、偶数则模拟失败；失败不改订单状态。
+     * 只允许订单所属顾客支付本人订单。
+     *
+     * @param orderId 订单ID
+     * @return 支付结果
+     */
+    @Operation(summary = "支付订单（模拟）")
+    @PostMapping("/pay")
+    public Result<PayResultVO> pay(@RequestParam Long orderId) {
+        Long userId = UserContextHolder.requireUserId();
+        return Result.success(orderApplicationService.payOrder(orderId, userId));
     }
 
     /**

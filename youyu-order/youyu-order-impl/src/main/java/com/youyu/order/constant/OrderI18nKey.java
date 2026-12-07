@@ -38,6 +38,8 @@ public class OrderI18nKey extends BaseI18nKey {
     public static final String ORDER_TIMEOUT_PENDING_ONLY = "order.timeout.pending.only";
 
     // ==================== 收货地址 ====================
+    /** 请选择收货地址 */
+    public static final String ORDER_ADDRESS_REQUIRED = "order.address.required";
     /** 收货人姓名不能为空 */
     public static final String ORDER_RECEIVER_REQUIRED = "order.receiver.required";
     /** 收货人手机号格式不正确 */
@@ -54,7 +56,7 @@ public class OrderI18nKey extends BaseI18nKey {
     // ==================== 外部调用 ====================
     /** 商品不存在 */
     public static final String ORDER_PRODUCT_NOT_FOUND = "order.product.not.found";
-    /** 未找到默认收货地址 */
+    /** 所选地址不存在或不属于当前用户 */
     public static final String ORDER_ADDRESS_NOT_FOUND = "order.address.not.found";
     /** 商品库存不足 / 扣减失败 */
     public static final String ORDER_STOCK_INSUFFICIENT = "order.stock.insufficient";
@@ -62,5 +64,13 @@ public class OrderI18nKey extends BaseI18nKey {
     public static final String ORDER_NOT_FOUND = "order.not.found";
     /** 订单不存在或无权查看（「不存在」与「无权」必须同一句，防止枚举订单是否存在） */
     public static final String ORDER_NOT_VISIBLE = "order.not.visible";
+
+    // ==================== 支付 ====================
+    /** 模拟支付失败：订单号尾数为偶数 */
+    public static final String ORDER_PAY_MOCK_FAILED = "order.pay.mock.failed";
+    /** 订单已取消，无法支付 */
+    public static final String ORDER_PAY_CANCELLED = "order.pay.cancelled";
+    /** 订单已超时，无法支付 */
+    public static final String ORDER_PAY_EXPIRED = "order.pay.expired";
 
 }

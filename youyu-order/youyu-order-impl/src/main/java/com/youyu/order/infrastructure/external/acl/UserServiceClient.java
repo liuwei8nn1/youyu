@@ -34,7 +34,7 @@ import jakarta.annotation.Resource;
  * 纯 HTTP 直连」的示范实现，用于说明 ACL 该怎么写。
  * <p>
  * <b>路径约定</b>：目标端点为 user 服务的内部接口
- * {@code GET /internal/user/defaultAddress?userId=}，
+ * {@code GET /internal/user/address?userId=}，
  * 标识符走 query 参数而非路径变量，见 {@code docs/规范/开发规范.md}「接口路径规范」。
  */
 @Slf4j
@@ -85,9 +85,9 @@ public class UserServiceClient {
     }
 
     /**
-     * 查询用户默认地址
+     * 查询用户选定地址
      * <p>
-     * 调用外部服务的 API: {@code GET /internal/user/defaultAddress?userId=}
+     * 调用外部服务的 API: {@code GET /internal/user/address?userId=}
      * <p>
      * 示例说明:
      * - 当对方服务提供 HTTP REST API 但没有 Java SDK 时使用
@@ -98,10 +98,10 @@ public class UserServiceClient {
      * @param userId 用户ID
      * @return 地址响应,如果失败返回 null
      */
-    public AddressResponse getDefaultAddress(Long userId) {
-        String url = baseUrl + "/internal/user/defaultAddress?userId=" + userId;
+    public AddressResponse getAddress(Long userId, Long addressId) {
+        String url = baseUrl + "/internal/user/address?userId=" + userId + "&addressId=" + addressId;
 
-        log.info("调用用户服务查询默认地址，userId: {}, url: {}", userId, url);
+        log.info("调用用户服务查询选定地址，userId: {}, url: {}", userId, url);
 
         try {
             // 1. 发起 HTTP GET 请求
@@ -124,7 +124,7 @@ public class UserServiceClient {
             // 4. 解析 JSON 响应为 Java 对象（外层是 Result 包装，data 才是地址）
             AddressResult result = JSON.parseObject(body, AddressResult.class);
             if (result == null || result.getData() == null) {
-                log.warn("用户服务未返回默认地址，userId: {}, code: {}, message: {}",
+                log.warn("用户服务未返回选定地址，userId: {}, code: {}, message: {}",
                     userId, result == null ? null : result.getCode(),
                     result == null ? null : result.getMessage());
                 return null;

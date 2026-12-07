@@ -7,7 +7,6 @@ import com.youyu.order.api.dto.SeckillOrderMessage;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
-import java.math.BigDecimal;
 import jakarta.annotation.Resource;
 
 /**
@@ -56,21 +55,12 @@ public class SeckillOrderMessageProducer {
      * 这种「发送失败」调用方感知不到，也不会回滚 Redis 库存（消息最终会到）。
      * 只有连补偿记录都写不进去时才会抛异常，此时消息确实没出去，调用方才回滚库存。
      *
-     * @param orderId    订单ID（同时是顾客手上的排队单号，消费端拿它当订单主键做幂等）
-     * @param userId     用户ID
-     * @param merchantId 活动所属商户ID（消费端据此恢复商户作用域）
-     * @param productId  商品ID
-     * @param quantity   购买数量
-     * @param amount     订单总金额（秒杀价 × 数量），下游直接落成订单 amount
-     * @param activityId 活动ID
+     * @param message 订单信息及接受抢购时固定的地址快照
      */
-    public void send(String orderId, Long userId, Long merchantId, Long productId,
-                     Integer quantity, BigDecimal amount, Long activityId) {
-        SeckillOrderMessage message = new SeckillOrderMessage(
-                orderId, userId, merchantId, productId, quantity, amount, activityId);
+    public void send(SeckillOrderMessage message) {
         String messageBody = JSON.toJSONString(message);
 
         youYuMqTemplate.send(TOPIC, TAG, messageBody);
-        log.info("秒杀订单消息发送成功，orderId: {}, activityId: {}", orderId, activityId);
+        log.info("秒杀订单消息发送成功，orderId: {}, activityId: {}", message.getOrderId(), message.getActivityId());
     }
 }

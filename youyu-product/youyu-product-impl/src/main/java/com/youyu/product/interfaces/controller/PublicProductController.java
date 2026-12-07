@@ -38,4 +38,14 @@ public class PublicProductController {
                                               @RequestParam(value = "keyword", required = false) String keyword) {
         return Result.success(productApplicationService.listPublicPage(q.getPage(), keyword));
     }
+
+    /**
+     * 查询上架商品详情
+     */
+    @Operation(summary = "C 端商品详情")
+    @GetMapping("/detail")
+    @Permission(Permission.NONE)
+    public Result<PublicProductVO> detail(@RequestParam("productId") Long productId) {
+        return Result.success(productApplicationService.getPublicProductDetail(productId));
+    }
 }

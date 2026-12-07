@@ -3,6 +3,11 @@ package com.youyu.seckill.application.service;
 import java.math.BigDecimal;
 
 import com.youyu.common.i18n.I18N;
+import com.youyu.common.exception.DomainException;
+import com.youyu.order.api.dto.SeckillOrderMessage;
+import com.youyu.seckill.application.converter.ShippingAddressConverter;
+import com.youyu.seckill.application.dto.SeckillOrderRequest;
+import com.youyu.seckill.domain.repository.UserRepository;
 import com.youyu.common.model.Result;
 import com.youyu.seckill.application.dto.SeckillOrderResponse;
 import com.youyu.seckill.constant.SeckillI18nKey;
@@ -19,7 +24,7 @@ import org.springframework.stereotype.Service;
  * 职责：
  * 1. 处理秒杀商品的下单流程
  * 2. 使用 Redis Lua 脚本原子扣减库存（同步）
- * 3. Feign 同步调用订单服务创建订单
+ * 3. 提交时校验并固定地址，MQ 异步创建订单
  * 4. 适用于高并发秒杀场景，注重性能和快速响应
  */
 @Slf4j
@@ -30,6 +35,8 @@ public class SeckillOrderApplicationService {
     private SeckillStockDomainService stockDomainService;
     @Resource
     private SeckillOrderMessageProducer messageProducer;
+    @Resource
+    private UserRepository userRepository;
 
     /**
      * 秒杀商品下单（Redis + MQ 异步）
@@ -37,7 +44,7 @@ public class SeckillOrderApplicationService {
      * 核心流程：
      * 1. 用户级别限流检查（防止重复点击）
      * 2. 查询秒杀活动并校验
-     * 3. 缓存秒杀价格到 Redis（供订单消费者使用）
+     * 3. 查询本人所选地址，固定地址快照与秒杀价格
      * 4. Redis Lua 脚本原子扣减库存（同步，快速失败）
      * 5. 记录用户购买数量
      * 6. 生成订单ID
@@ -55,11 +62,12 @@ public class SeckillOrderApplicationService {
      * - 需要补偿机制：处理 MQ 消费失败的情况
      *
      * @param userId     用户ID
-     * @param productId  商品ID
-     * @param quantity   购买数量
+     * @param request    商品、数量和选定的收货地址
      * @return 秒杀订单响应（包含订单ID和状态）
      */
-    public Result<SeckillOrderResponse> createSeckillOrder(Long userId, Long productId, Integer quantity) {
+    public Result<SeckillOrderResponse> createSeckillOrder(Long userId, SeckillOrderRequest request) {
+        Long productId = request.getProductId();
+        Integer quantity = request.getQuantity();
         log.info("秒杀订单创建开始，userId: {}, productId: {}, quantity: {}", userId, productId, quantity);
 
         // 1. 用户级别限流
@@ -77,6 +85,10 @@ public class SeckillOrderApplicationService {
         // 只传单价会让 quantity > 1 的秒杀订单少收钱
         BigDecimal amount = seckillPrice.multiply(BigDecimal.valueOf(quantity));
 
+        var address = userRepository.findAddress(userId, request.getAddressId())
+                .orElseThrow(() -> new DomainException(I18N.msg(SeckillI18nKey.SECKILL_ADDRESS_NOT_FOUND)));
+        var shippingAddress = ShippingAddressConverter.INSTANCE.toSnapshot(address);
+
         // 4. 原子扣减库存（库存/限购 Key 的 TTL 取「活动结束 + 24h」，避免跨天活动限购重置）
         stockDomainService.deductStockAndRecordPurchase(
                 productId, userId, quantity, activity.getLimitPerUser(), activity.getKeyTtlSeconds());
@@ -84,9 +96,10 @@ public class SeckillOrderApplicationService {
         // 5. 生成订单ID + 发送 MQ
         String orderId = messageProducer.generateOrderId();
         try {
-            messageProducer.send(orderId, userId, activity.getMerchantId(), productId, quantity, amount, activity.getId());
+            messageProducer.send(new SeckillOrderMessage(orderId, userId, activity.getMerchantId(),
+                    productId, quantity, amount, activity.getId(), shippingAddress));
             log.info("秒杀订单消息发送成功，orderId: {}", orderId);
-            return Result.success(SeckillOrderResponse.of(orderId, "排队中，请稍后查询结果"));
+            return Result.success(SeckillOrderResponse.of(orderId, I18N.msg(SeckillI18nKey.SECKILL_QUEUED)));
         } catch (Exception e) {
             log.error("秒杀订单消息发送失败，回滚库存，orderId: {}", orderId, e);
             stockDomainService.rollbackStockAndPurchase(productId, userId, quantity);

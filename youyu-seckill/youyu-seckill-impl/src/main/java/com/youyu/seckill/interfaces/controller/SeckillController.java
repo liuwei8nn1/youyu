@@ -8,11 +8,12 @@ import com.youyu.auth.api.model.Permission;
 import com.youyu.common.context.UserType;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.model.Result;
-import com.youyu.framework.context.UserContextUtils;
+import com.youyu.framework.context.UserContextHolder;
 import com.youyu.framework.context.web.resolver.ProxyRequest;
 import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.seckill.application.dto.SeckillActivityRequest;
 import com.youyu.seckill.application.dto.SeckillOrderResponse;
+import com.youyu.seckill.application.dto.SeckillOrderRequest;
 import com.youyu.seckill.application.service.SeckillActivityApplicationService;
 import com.youyu.seckill.application.service.SeckillOrderApplicationService;
 import com.youyu.seckill.constant.SeckillI18nKey;
@@ -111,37 +112,21 @@ public class SeckillController {
     /**
      * 发起秒杀
      *
-     * @param productId 商品ID
-     * @param userId    用户ID（从请求头获取）
+     * @param request 商品、数量和选定的收货地址
      * @return 秒杀结果
      */
-    @Operation(summary = "发起秒杀")
+    @Operation(summary = "发起秒杀", description = "占用配额前校验所选地址归属，并将提交时的地址快照传入订单消息")
     @PostMapping("/seckill")
     @SentinelResource(value = "seckill", blockHandler = "seckillBlockHandler")
-    public Result<SeckillOrderResponse> seckill(@RequestParam Long productId,
-                                                @RequestHeader(UserContextUtils.USER_ID_HEADER) String userId,
-                                                @RequestParam(value = "quantity", defaultValue = "1") Integer quantity) {
-        // productId / userId / quantity 都是必填参数（@RequestParam 或 @RequestHeader），
-        // 缺失时 Spring 已抛 MissingServletRequestParameterException，这里只校验取值范围
-        I18N.assertFalse(productId <= 0);
-        I18N.assertFalse(userId.isBlank());
-        I18N.assertFalse(quantity <= 0);
-
-        long uid;
-        try {
-            uid = Long.parseLong(userId);
-        } catch (NumberFormatException e) {
-            throw new IllegalArgumentException(I18N.msg(SeckillI18nKey.SECKILL_USER_ID_FORMAT_INVALID));
-        }
-        return seckillOrderService.createSeckillOrder(uid, productId, quantity);
+    public Result<SeckillOrderResponse> seckill(@Valid @RequestBody SeckillOrderRequest request) {
+        return seckillOrderService.createSeckillOrder(UserContextHolder.requireUserId(), request);
     }
 
     /**
      * 秒杀接口限流处理
      */
-    public Result<SeckillOrderResponse> seckillBlockHandler(Long productId, String userId,
-                                                             Integer quantity, BlockException ex) {
-        log.warn("秒杀接口被限流，productId: {}, userId: {}", productId, userId);
+    public Result<SeckillOrderResponse> seckillBlockHandler(SeckillOrderRequest request, BlockException ex) {
+        log.warn("秒杀接口被限流，productId: {}", request.getProductId());
         // 429 Too Many Requests：限流不是服务端故障，用 500 会让前端误判为系统崩溃并触发重试
         return Result.error(Result.TOO_MANY_REQUESTS, I18N.msg(SeckillI18nKey.SECKILL_SYSTEM_BUSY));
     }

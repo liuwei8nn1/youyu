@@ -1,6 +1,7 @@
 import axios, { type AxiosInstance, type AxiosRequestConfig, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios'
 import { ElMessage } from 'element-plus'
 import router from '@/router'
+import { useUserStore } from '@/stores/user'
 import type { ApiResponse } from '@/types'
 import {
   buildSignatureHeaders,
@@ -27,9 +28,7 @@ const authClient: AxiosInstance = axios.create({
   timeout: 15000
 })
 
-// 是否正在刷新 token
-let isRefreshing = false
-let requests: Array<(token: string) => void> = []
+let refreshPromise: Promise<string> | null = null
 
 const getAccessToken = (): string | null => localStorage.getItem('accessToken')
 
@@ -132,22 +131,24 @@ service.interceptors.request.use(signRequest)
 authClient.interceptors.request.use(signRequest)
 
 const refreshTokenFn = async (): Promise<string> => {
-  try {
-    // 必须走签名客户端：开启网关验签后，裸 axios 的刷新请求会被拒绝
-    // Web 端 refreshToken 存在 HttpOnly Cookie 里，浏览器自动携带（同源 /api），前端不传也不落盘
-    const response = await authClient.post<ApiResponse<{ accessToken: string }>>(
-      '/auth/sso/refresh'
-    )
-    if (response.data.code === '200' && response.data.data) {
-      const { accessToken } = response.data.data
-      saveTokens(accessToken)
-      return accessToken
-    }
-    throw new Error(response.data.message || 'Token refresh failed')
-  } catch (error) {
-    clearTokens()
+  // 必须走签名客户端：开启网关验签后，裸 axios 的刷新请求会被拒绝
+  // Web 端 refreshToken 存在 HttpOnly Cookie 里，浏览器自动携带（同源 /api），前端不传也不落盘
+  const response = await authClient.post<ApiResponse<{ accessToken: string }>>(
+    '/auth/sso/refresh'
+  )
+  if (response.data.code === '200' && response.data.data?.accessToken) {
+    const { accessToken } = response.data.data
+    saveTokens(accessToken)
+    useUserStore().token = accessToken
+    return accessToken
+  }
+  throw new Error(response.data.message || 'Token refresh failed')
+}
+
+function invalidateSession(): void {
+  useUserStore().resetUserState()
+  if (router.currentRoute.value.path !== '/login') {
     router.push('/login')
-    throw error
   }
 }
 
@@ -164,8 +165,7 @@ service.interceptors.response.use(
     if (res.code !== '200') {
       ElMessage.error(res.message || 'Error')
       if (res.code === '401') {
-        clearTokens()
-        router.push('/login')
+        invalidateSession()
       }
       return Promise.reject(new Error(res.message || 'Error'))
     }
@@ -218,30 +218,27 @@ service.interceptors.response.use(
     }
 
     const originalRequest = error.config as InternalAxiosRequestConfig & { _retry?: boolean }
-    if (error.response?.status === 401 && originalRequest && !originalRequest._retry) {
-      if (isRefreshing) {
-        return new Promise((resolve) => {
-          requests.push((token: string) => {
-            originalRequest.headers.set('Authorization', `Bearer ${token}`)
-            resolve(service(originalRequest))
-          })
-        })
+    if (error.response?.status === 401 && originalRequest) {
+      const currentToken = getAccessToken()
+      if (originalRequest._retry || !currentToken) {
+        invalidateSession()
+        return Promise.reject(error)
       }
       originalRequest._retry = true
-      isRefreshing = true
-      try {
-        const newToken = await refreshTokenFn()
-        isRefreshing = false
-        requests.forEach((cb) => cb(newToken))
-        requests = []
-        originalRequest.headers.set('Authorization', `Bearer ${newToken}`)
+      if (originalRequest.headers.get('Authorization') !== `Bearer ${currentToken}`) {
         return service(originalRequest)
-      } catch (refreshError) {
-        isRefreshing = false
-        requests = []
-        ElMessage.error('登录已过期，请重新登录')
-        return Promise.reject(refreshError)
       }
+      if (!refreshPromise) {
+        refreshPromise = refreshTokenFn().catch((refreshError) => {
+          invalidateSession()
+          ElMessage.error('登录已过期，请重新登录')
+          throw refreshError
+        }).finally(() => {
+          refreshPromise = null
+        })
+      }
+      await refreshPromise
+      return service(originalRequest)
     }
     ElMessage.error(error.message || 'Network Error')
     return Promise.reject(error)

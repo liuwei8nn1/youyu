@@ -84,6 +84,35 @@ a {
   padding-bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom, 0px) + 28px);
 }
 
+.app-main.no-tab {
+  padding-bottom: 28px;
+}
+
+/* ---------- 轻提示 ---------- */
+.yy-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 96px;
+  z-index: 200;
+  max-width: min(80vw, 340px);
+  padding: 10px 16px;
+  border-radius: 999px;
+  background: rgba(27, 42, 35, 0.92);
+  color: #fff5e7;
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
+  opacity: 0;
+  transform: translate(-50%, 10px);
+  pointer-events: none;
+  transition: opacity 0.22s ease, transform 0.22s ease;
+}
+
+.yy-toast.show {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
 /* ---------- 区块标题 ---------- */
 .section {
   padding: 0 18px;

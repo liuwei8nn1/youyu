@@ -19,10 +19,10 @@ import java.util.Optional;
 public interface UserRepository {
     
     /**
-     * 查询用户默认收货地址
+     * 查询用户选定的本人收货地址
      *
      * @param userId 用户ID
      * @return 收货地址值对象
      */
-    Optional<ShippingAddress> findDefaultAddress(Long userId);
+    Optional<ShippingAddress> findAddress(Long userId, Long addressId);
 }

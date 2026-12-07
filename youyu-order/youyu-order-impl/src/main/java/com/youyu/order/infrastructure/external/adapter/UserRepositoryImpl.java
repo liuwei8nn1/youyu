@@ -3,6 +3,7 @@ package com.youyu.order.infrastructure.external.adapter;
 import com.alibaba.csp.sentinel.annotation.SentinelResource;
 import com.youyu.common.model.Result;
 import com.youyu.order.domain.model.ShippingAddress;
+import com.youyu.order.infrastructure.external.converter.ShippingAddressConverter;
 import com.youyu.order.domain.repository.UserRepository;
 import com.youyu.user.api.client.UserFeignClient;
 import com.youyu.user.api.dto.AddressDTO;
@@ -34,7 +35,7 @@ import jakarta.annotation.Resource;
  *    - 目的: 当远程服务异常比例过高或流量过大时，快速失败，保护 Order 服务核心业务。
  * <p>
  * 3. 降级策略 (Fallback):
- *    - 由本类中的 fallback4findDefaultAddress 方法定义。
+ *    - 由本类中的 fallback4findAddress 方法定义。
  *    - 目的: 决定当外部服务不可用时，Order 业务是返回空值、使用缓存还是提示用户。
  * <p>
  * 【常见问题说明】
@@ -51,7 +52,7 @@ public class UserRepositoryImpl implements UserRepository {
     @Resource
     private UserFeignClient userFeignClient;
     /**
-     * 查询用户默认收货地址
+     * 查询用户选定的收货地址
      * <p>
      * 通过 Sentinel 保护该外部调用。如果触发限流或发生异常，将进入 fallback 逻辑。
      * 即使不配置 fallback，Sentinel 也会拦截请求并抛出 BlockException，防止系统因等待超时而挂起。
@@ -62,32 +63,24 @@ public class UserRepositoryImpl implements UserRepository {
             fallback = "fallback"      // 处理业务异常（如超时、网络错误）
     )
     @Override
-    public Optional<ShippingAddress> findDefaultAddress(Long userId) {
-        log.info("查询用户默认收货地址，userId: {}", userId);
+    public Optional<ShippingAddress> findAddress(Long userId, Long addressId) {
+        log.info("查询用户选定的收货地址，userId: {}", userId);
 
         // 1. 调用 Feign Client (超时时间由 yml 中的 connectTimeout/readTimeout 控制)
-        Result<AddressDTO> result = userFeignClient.getDefaultAddress(userId);
+        Result<AddressDTO> result = userFeignClient.getAddress(userId, addressId);
 
         // 2. 检查结果
         if (result == null || !result.isSuccess() || result.getData() == null) {
-            log.warn("未找到用户默认收货地址，userId: {}", userId);
+            log.warn("未找到用户选定的收货地址，userId: {}", userId);
             return Optional.empty();
         }
 
         AddressDTO addressDTO = result.getData();
 
         // 3. 转换为领域层的值对象
-        ShippingAddress shippingAddress = ShippingAddress.create(
-                addressDTO.getReceiverName(),
-                addressDTO.getReceiverPhone(),
-                addressDTO.getProvince(),
-                addressDTO.getCity(),
-                addressDTO.getDistrict(),
-                addressDTO.getDetailAddress(),
-                addressDTO.getZipCode()
-        );
+        ShippingAddress shippingAddress = ShippingAddressConverter.INSTANCE.toDomain(addressDTO);
 
-        log.info("查询用户默认收货地址成功，userId: {}, receiverName: {}",
+        log.info("查询用户选定的收货地址成功，userId: {}, receiverName: {}",
                 userId, addressDTO.getReceiverName());
 
         return Optional.of(shippingAddress);
@@ -103,7 +96,7 @@ public class UserRepositoryImpl implements UserRepository {
      * @param e      触发的异常信息
      * @return 降级后的结果（此处选择返回空，让上层业务感知并提示用户）
      */
-    public Optional<ShippingAddress> fallback(Long userId, Throwable e) {
+    public Optional<ShippingAddress> fallback(Long userId, Long addressId, Throwable e) {
         // 区分是 Sentinel 主动限流/熔断，还是底层发生的真实异常（如 SocketTimeout）
         if (e instanceof com.alibaba.csp.sentinel.slots.block.BlockException) {
             log.warn("查询用户地址被 Sentinel 限流/熔断，userId: {}", userId);

@@ -73,7 +73,9 @@ public class SeckillActivityApplicationService {
         Map<Long, Long> stockMap = stockDomainService.getStocks(productIds);
         return activityPage.transform(activity -> {
             SeckillActivityVO vo = SeckillActivityConverter.INSTANCE.toVO(activity);
-            vo.setRemainingStock(stockMap.getOrDefault(activity.getProductId(), 0L));
+            // 未预热（Redis 无库存 Key）时按活动配置库存展示，真实扣减仍以 Redis 为准
+            vo.setRemainingStock(stockMap.getOrDefault(activity.getProductId(),
+                    activity.getStock().longValue()));
             return vo;
         });
     }
@@ -95,7 +97,8 @@ public class SeckillActivityApplicationService {
             vo.setStartTime(activity.getStartTime());
             vo.setEndTime(activity.getEndTime());
             vo.setStock(activity.getStock());
-            vo.setRemainingStock(stockMap.getOrDefault(activity.getProductId(), 0L));
+            vo.setRemainingStock(stockMap.getOrDefault(activity.getProductId(),
+                    activity.getStock().longValue()));
             vo.setLimitPerUser(activity.getLimitPerUser());
             vo.setSeckillPrice(activity.getSeckillPrice());
             return vo;

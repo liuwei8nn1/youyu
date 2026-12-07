@@ -95,6 +95,7 @@ service:
     auth-service: http://localhost:9001
     basics-service: http://localhost:9000    # 操作日志写入（OperLogFeignClient）
     product-service: http://localhost:9003    # 活动创建/更新时回源商品（ProductFeignClient）
+    user-service: http://localhost:9005       # 抢购前校验所选地址（UserFeignClient）
 
 # 日志配置（开发环境详细日志）
 logging:

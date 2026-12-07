@@ -222,7 +222,7 @@ public class SeckillStockDomainService implements CacheCleanHandler {
      * <p>
      * 列表页逐条 {@link #getStock} 会放大 Redis 往返（一页 20 条就是 20 次 RTT）。
      * MGET 在 Redis 侧一次取完，返回顺序与传入 key 顺序一致；
-     * 不存在的 Key 返回 null，按库存 0 处理（与单条查询口径一致）。
+     * 不存在的 Key（活动未预热）不放入结果，由调用方按活动配置库存兜底展示。
      *
      * @param productIds 商品ID集合
      * @return productId → 剩余库存；入参为空时返回空 Map
@@ -247,7 +247,9 @@ public class SeckillStockDomainService implements CacheCleanHandler {
         int index = 0;
         for (Long productId : productIdByKey.values()) {
             String value = values == null || index >= values.size() ? null : values.get(index);
-            stocks.put(productId, value != null ? Long.parseLong(value) : 0L);
+            if (value != null) {
+                stocks.put(productId, Long.parseLong(value));
+            }
             index++;
         }
         return stocks;
@@ -458,7 +460,8 @@ public class SeckillStockDomainService implements CacheCleanHandler {
                 throw new IllegalArgumentException(I18N.msg(SeckillI18nKey.SECKILL_ACTIVITY_NOT_FOUND));
             }
             // 缓存到 Redis；库存 Key 只在缺失时补建，快照过期回源不能把已售库存覆盖回配置库存
-            this.cacheActivity(activity);
+            // get 的加载回调返回后会自动写入本地缓存，不能在回调内对同一 Key 再次 put
+            RedisUtil.opsForValue().set(activityKey, JSON.toJSONString(activity), 86400, TimeUnit.SECONDS);
             this.initStockIfAbsent(activity);
             return activity;
         });

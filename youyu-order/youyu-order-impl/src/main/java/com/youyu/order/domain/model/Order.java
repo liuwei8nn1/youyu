@@ -76,6 +76,15 @@ public class Order implements Serializable {
     /** 订单状态：0-待支付, 1-已支付, 2-已发货, 3-已完成, 4-已取消 */
     private Integer status;
 
+    /** 支付渠道（当前仅 MOCK） */
+    private String payChannel;
+
+    /** 支付流水号（模拟支付生成） */
+    private String payNo;
+
+    /** 支付时间 */
+    private LocalDateTime payTime;
+
     /** 创建时间 */
     private LocalDateTime createTime;
 
@@ -199,7 +208,9 @@ public class Order implements Serializable {
                                                              BigDecimal productPrice, Long merchantId,
                                                              Integer quantity, BigDecimal amount, String orderType,
                                                              Long activityId, LocalDateTime payExpireTime,
-                                                             Integer status, LocalDateTime createTime, LocalDateTime updateTime) {
+                                                             Integer status, String payChannel, String payNo,
+                                                             LocalDateTime payTime,
+                                                             LocalDateTime createTime, LocalDateTime updateTime) {
         Order order = new Order();
         order.id = id;
         order.orderNo = orderNo;
@@ -214,6 +225,9 @@ public class Order implements Serializable {
         order.activityId = activityId;
         order.payExpireTime = payExpireTime;
         order.status = status;
+        order.payChannel = payChannel;
+        order.payNo = payNo;
+        order.payTime = payTime;
         order.createTime = createTime;
         order.updateTime = updateTime;
         return order;
@@ -297,13 +311,16 @@ public class Order implements Serializable {
     }
 
     /**
-     * 标记订单为已支付
+     * 标记订单为已支付（记录支付渠道、流水号与支付时间）
      */
-    public void markAsPaid() {
+    public void markAsPaid(String payChannel, String payNo, LocalDateTime payTime) {
         if (status != STATUS_PENDING) {
             throw new DomainException(I18N.msg(OrderI18nKey.ORDER_PAY_PENDING_ONLY));
         }
         this.status = STATUS_PAID;
+        this.payChannel = payChannel;
+        this.payNo = payNo;
+        this.payTime = payTime;
         this.updateTime = LocalDateTime.now();
     }
 

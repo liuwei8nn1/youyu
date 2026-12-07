@@ -9,7 +9,7 @@ import lombok.Builder;
 /**
  * 秒杀订单创建参数。
  * <p>
- * 应用层补齐 {@code merchantId} 与收货地址后交给领域服务，构造订单本身不再依赖外部查询。
+ * 地址由消息入口传入提交时的快照，应用层补齐商品信息后交给领域服务。
  * <p>
  * {@code orderId} 由秒杀服务在扣减库存时生成（也是返回给顾客的「排队单号」），
  * 订单服务直接拿它当订单主键：顾客用排队单号就能查到订单，重复消费同一条消息也不会建出第二单。
@@ -19,7 +19,7 @@ import lombok.Builder;
  * 必填校验放在 record 的构造器里：{@code builder()} 也走这里，所以校验发生在出口，
  * 领域服务与建单代码里不必再写一遍判空。
  * <p>
- * {@code merchantId} / {@code productName} / {@code productPrice} / {@code shippingAddress}
+ * {@code merchantId} / {@code productName} / {@code productPrice}
  * 是应用层回源后补齐的，构造时还不存在，故不在此校验。
  */
 @Builder(toBuilder = true)

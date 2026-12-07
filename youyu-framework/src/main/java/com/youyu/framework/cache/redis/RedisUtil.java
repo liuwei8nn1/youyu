@@ -1077,7 +1077,7 @@ public abstract class RedisUtil {
 	public static <T> T executeLuaScript(String script, List<String> keys, List<String> args, Class<T> resultType) {
 		DefaultRedisScript<T> redisScript =
 				new DefaultRedisScript<>(script, resultType);
-		return stringRedisTemplate.execute(redisScript, keys, (Object) args.toArray(new String[0]));
+		return stringRedisTemplate.execute(redisScript, keys, args.toArray());
 	}
 
 }

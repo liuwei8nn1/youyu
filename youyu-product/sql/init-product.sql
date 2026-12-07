@@ -95,4 +95,5 @@ CREATE TABLE IF NOT EXISTS `yy_stock_flow` (
 -- 秒杀活动按 productId 绑定商品，管理端没有商品管理页时用它跑通「配活动 → 抢购 → 订单可见」
 INSERT INTO `yy_product` (`id`, `merchant_id`, `product_name`, `description`, `price`, `stock`, `status`, `seckill`) VALUES
 (1, 1, '星辰 X1 智能手表', '1.9 英寸 AMOLED 屏，支持心率/血氧监测', 1299.00, 100, 1, 0),
-(2, 2, '优品手冲咖啡礼盒', '中度烘焙，含滤杯与 20 包挂耳', 199.00, 50, 1, 0);
+(2, 2, '优品手冲咖啡礼盒', '中度烘焙，含滤杯与 20 包挂耳', 199.00, 50, 1, 0),
+(3, 2, '轻氧保温随行杯', '316 不锈钢内胆，12 小时保温，通勤随行', 89.00, 200, 1, 0);

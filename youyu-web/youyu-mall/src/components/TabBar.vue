@@ -10,14 +10,9 @@ const tabs = [
     icon: 'M3 10.6 12 3l9 7.6V21h-6v-6H9v6H3V10.6Z'
   },
   {
-    path: '/category',
-    label: '分类',
-    icon: 'M4 4h6v6H4V4Zm10 0h6v6h-6V4ZM4 14h6v6H4v-6Zm10 0h6v6h-6v-6Z'
-  },
-  {
-    path: '/cart',
-    label: '购物车',
-    icon: 'M3 4h2.2l2.3 10.2a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 1.9-1.4L21 7H6'
+    path: '/seckill',
+    label: '秒杀',
+    icon: 'M12 3v4m0 10v4M3 12h4m10 0h4M5.6 5.6l2.8 2.8m7.2 7.2 2.8 2.8m0-12.8-2.8 2.8M8.4 15.6l-2.8 2.8M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z'
   },
   {
     path: '/profile',

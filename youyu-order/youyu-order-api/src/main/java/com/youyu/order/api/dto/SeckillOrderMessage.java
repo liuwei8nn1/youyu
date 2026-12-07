@@ -47,4 +47,7 @@ public class SeckillOrderMessage implements Serializable {
 
     /** 秒杀活动ID */
     private Long activityId;
+
+    /** 接受抢购时固定的收货地址，必填；消费时不再查询用户默认地址。 */
+    private ShippingAddressDTO shippingAddress;
 }

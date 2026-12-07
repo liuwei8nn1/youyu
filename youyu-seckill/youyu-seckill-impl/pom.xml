@@ -13,6 +13,15 @@
 	<description>seckill-service Implementation - DDD Domain Logic</description>
 
 	<dependencies>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-test</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>com.youyu</groupId>
+			<artifactId>youyu-user-sdk</artifactId>
+		</dependency>
 		<!-- Auth Service SDK（@Permission 切面 + AuthServiceClient 权限判定） -->
 		<!-- 不引这个依赖，方法上的 @Permission 就是纯装饰、一行都不执行 -->
 		<dependency>

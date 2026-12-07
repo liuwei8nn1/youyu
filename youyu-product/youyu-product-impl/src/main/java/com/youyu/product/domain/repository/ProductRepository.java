@@ -35,6 +35,14 @@ public interface ProductRepository {
      */
     Page<Product> listPublicPage(Page<?> page, String keyword);
 
+    /**
+     * 按主键查询上架商品（C 端公开数据，越过商户边界）
+     *
+     * @param productId 商品ID
+     * @return 上架商品；不存在或已下架时为空
+     */
+    Optional<Product> findPublicById(Long productId);
+
     boolean deductStock(Long productId, Integer quantity);
 
     /**

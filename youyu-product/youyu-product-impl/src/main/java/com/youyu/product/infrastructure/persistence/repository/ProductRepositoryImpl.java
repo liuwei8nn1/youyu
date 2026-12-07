@@ -82,6 +82,15 @@ public class ProductRepositoryImpl extends MerchantScopedRepositoryImpl<ProductD
     }
 
     @Override
+    public Optional<Product> findPublicById(Long productId) {
+        // C 端公开数据：不经过 scope()，只认「上架」状态
+        SmartQueryWrapper<ProductDO> wrapper = new SmartQueryWrapper<ProductDO>()
+                .eq("id", productId)
+                .eq(ProductDO.STATUS, 1);
+        return Optional.ofNullable(ProductConverter.INSTANCE.toProduct(baseDao.selectOne(wrapper)));
+    }
+
+    @Override
     public void update(Product product) {
         ProductDO productDO = ProductConverter.INSTANCE.toDO(product);
         super.update(productDO);

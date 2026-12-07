@@ -36,17 +36,17 @@ public class HttpUserRepositoryImpl implements UserRepository {
     @Resource
     private UserServiceClient userServiceClient;
     @Override
-    public Optional<ShippingAddress> findDefaultAddress(Long userId) {
-        log.info("通过 HTTP 服务查询用户默认收货地址，userId: {}", userId);
+    public Optional<ShippingAddress> findAddress(Long userId, Long addressId) {
+        log.info("通过 HTTP 服务查询用户选定的收货地址，userId: {}", userId);
         
         try {
             // 1. 调用 HTTP 客户端(ACL层)
             UserServiceClient.AddressResponse response =
-                userServiceClient.getDefaultAddress(userId);
+                userServiceClient.getAddress(userId, addressId);
             
             // 2. 检查结果
             if (response == null) {
-                log.warn("HTTP 服务未返回用户默认收货地址，userId: {}", userId);
+                log.warn("HTTP 服务未返回用户选定的收货地址，userId: {}", userId);
                 return Optional.empty();
             }
             
@@ -61,13 +61,13 @@ public class HttpUserRepositoryImpl implements UserRepository {
                 response.getZipCode()
             );
             
-            log.info("通过 HTTP 服务查询用户默认收货地址成功，userId: {}, receiverName: {}", 
+            log.info("通过 HTTP 服务查询用户选定的收货地址成功，userId: {}, receiverName: {}",
                 userId, response.getReceiverName());
             
             return Optional.of(shippingAddress);
             
         } catch (Exception e) {
-            log.error("通过 HTTP 服务查询用户默认收货地址失败，userId: {}", userId, e);
+            log.error("通过 HTTP 服务查询用户选定的收货地址失败，userId: {}", userId, e);
             return Optional.empty();
         }
     }

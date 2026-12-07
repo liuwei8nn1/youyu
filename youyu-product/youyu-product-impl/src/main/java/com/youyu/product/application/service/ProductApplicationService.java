@@ -66,15 +66,27 @@ public class ProductApplicationService {
      * @param keyword 商品名称关键词（模糊，可为空）
      */
     public Page<PublicProductVO> listPublicPage(Page<?> page, String keyword) {
-        return productRepository.listPublicPage(page, keyword).transform(product -> {
-            PublicProductVO vo = new PublicProductVO();
-            vo.setId(product.getId() == null ? null : String.valueOf(product.getId()));
-            vo.setProductName(product.getProductName());
-            vo.setDescription(product.getDescription());
-            vo.setPrice(product.getPrice());
-            vo.setStock(product.getStock());
-            return vo;
-        });
+        return productRepository.listPublicPage(page, keyword).transform(this::toPublicVO);
+    }
+
+    /**
+     * C 端商品详情：不存在或已下架统一按「商品不存在」返回
+     */
+    public PublicProductVO getPublicProductDetail(Long productId) {
+        return productRepository.findPublicById(productId)
+                .map(this::toPublicVO)
+                .orElseThrow(() -> new DomainException(
+                        I18N.msg(ProductI18nKey.PRODUCT_NOT_FOUND, productId)));
+    }
+
+    private PublicProductVO toPublicVO(Product product) {
+        PublicProductVO vo = new PublicProductVO();
+        vo.setId(product.getId() == null ? null : String.valueOf(product.getId()));
+        vo.setProductName(product.getProductName());
+        vo.setDescription(product.getDescription());
+        vo.setPrice(product.getPrice());
+        vo.setStock(product.getStock());
+        return vo;
     }
 
     public Product getProduct(Long productId) {

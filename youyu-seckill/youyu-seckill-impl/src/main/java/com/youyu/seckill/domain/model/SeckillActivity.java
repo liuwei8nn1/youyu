@@ -5,6 +5,8 @@ import com.youyu.seckill.constant.SeckillI18nKey;
 import lombok.Getter;
 
 import com.youyu.common.exception.DomainException;
+import lombok.Setter;
+
 import java.io.Serial;
 import java.io.Serializable;
 import java.math.BigDecimal;
@@ -20,6 +22,7 @@ import java.time.LocalDateTime;
  * 3. 提供活动状态判断方法
  */
 @Getter
+@Setter
 public class SeckillActivity implements Serializable {
 
     @Serial

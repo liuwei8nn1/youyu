@@ -1,9 +1,11 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { fetchProducts, fetchSeckills } from '@/api/mall'
 import { formatCountdown, formatPrice, parseDateTime } from '@/utils/format'
 import ProductCard from '@/components/ProductCard.vue'
 
+const router = useRouter()
 const products = ref([])
 const activities = ref([])
 const keyword = ref('')
@@ -241,7 +243,7 @@ onUnmounted(() => {
               <span>剩 {{ heroItem.remaining }} 件</span>
             </div>
             <div class="hero-actions">
-              <button class="hero-cta" type="button">
+              <button class="hero-cta" type="button" @click="router.push('/seckill')">
                 立即抢购
                 <span>→</span>
               </button>
@@ -289,7 +291,12 @@ onUnmounted(() => {
         </div>
 
         <div v-if="dealItems.length" class="deal-scroll">
-          <article v-for="item in dealItems" :key="item.id" class="deal-card">
+          <article
+            v-for="item in dealItems"
+            :key="item.id"
+            class="deal-card"
+            @click="router.push(`/product/${item.productId}`)"
+          >
             <div
               class="deal-thumb"
               :style="{ background: `linear-gradient(145deg, ${item.tone[0]}, ${item.tone[1]})` }"
@@ -338,12 +345,17 @@ onUnmounted(() => {
         </div>
 
         <div v-if="products.length" class="product-grid">
-          <ProductCard
+          <router-link
             v-for="product in products"
             :key="product.id"
-            :product="product"
-            :seckill="seckillByProduct.get(String(product.id))"
-          />
+            :to="`/product/${product.id}`"
+            class="product-link"
+          >
+            <ProductCard
+              :product="product"
+              :seckill="seckillByProduct.get(String(product.id))"
+            />
+          </router-link>
         </div>
 
         <div v-else class="state-card small">
@@ -761,6 +773,7 @@ onUnmounted(() => {
 .deal-card {
   flex: 0 0 138px;
   scroll-snap-align: start;
+  cursor: pointer;
   padding: 10px 10px 11px;
   border-radius: 18px;
   border: 1px solid var(--line);
@@ -863,6 +876,11 @@ onUnmounted(() => {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 11px;
+}
+
+.product-link {
+  display: block;
+  min-width: 0;
 }
 
 .home-footer {

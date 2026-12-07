@@ -45,6 +45,9 @@ public interface OrderConverter {
                 orderDO.getActivityId(),
                 orderDO.getPayExpireTime(),
                 orderDO.getStatus(),
+                orderDO.getPayChannel(),
+                orderDO.getPayNo(),
+                orderDO.getPayTime(),
                 orderDO.getCreateTime(),
                 orderDO.getUpdateTime()
         );
@@ -73,6 +76,9 @@ public interface OrderConverter {
         orderDO.setActivityId(order.getActivityId());
         orderDO.setPayExpireTime(order.getPayExpireTime());
         orderDO.setStatus(order.getStatus());
+        orderDO.setPayChannel(order.getPayChannel());
+        orderDO.setPayNo(order.getPayNo());
+        orderDO.setPayTime(order.getPayTime());
         orderDO.setReceiverInfo(toReceiverInfo(order.getShippingAddress()));
         return orderDO;
     }

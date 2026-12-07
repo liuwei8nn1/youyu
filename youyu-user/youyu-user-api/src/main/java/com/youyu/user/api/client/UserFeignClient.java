@@ -75,6 +75,11 @@ public interface UserFeignClient {
     @GetMapping("/defaultAddress")
     Result<AddressDTO> getDefaultAddress(@RequestParam("userId") Long userId);
 
+    /** 查询用户选定的地址，不存在或非本人地址返回空数据。 */
+    @GetMapping("/address")
+    Result<AddressDTO> getAddress(@RequestParam("userId") Long userId,
+                                  @RequestParam("addressId") Long addressId);
+
     /**
      * 检查用户名是否存在
      */
