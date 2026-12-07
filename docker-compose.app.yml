@@ -1,0 +1,187 @@
+# ==============================================================================
+#  YouYu 后端服务容器编排（叠加在 docker-compose.yml 之上）
+# ==============================================================================
+#  全栈容器化：7 个后端 + 2 个前端（nginx 托管静态资源并反代 /api 到网关）。
+#  dev profile 不依赖 Nacos/RocketMQ。
+#
+#  ── 前提 ────────────────────────────────────────────────────────────────────
+#    1. 宿主机先完成全量编译（后端镜像直接 COPY bootstrap 的可执行 JAR）：
+#         mvn clean install -DskipTests
+#    2. Docker Desktop 已启动
+#
+#  ── 启动（中间件 + 后端 + 前端，一条命令）──────────────────────────────────
+#    docker compose -f docker-compose.yml -f docker-compose.app.yml \
+#      up -d --build mysql redis youyu-basics youyu-auth youyu-user \
+#      youyu-product youyu-order youyu-seckill youyu-gateway youyu-admin youyu-mall
+#
+#    启动后：
+#      http://localhost:3000   管理后台（platform_admin / Admin123）
+#      http://localhost:3100   C 端商城（customer01 / Admin123）
+#      http://localhost:9006   网关
+#
+#  ── 复用宿主机 MySQL/Redis（不想起容器中间件时）─────────────────────────────
+#    DB_HOST=host.docker.internal REDIS_HOST=host.docker.internal \
+#    docker compose -f docker-compose.app.yml up -d --build --no-deps \
+#      youyu-basics youyu-auth youyu-user youyu-product youyu-order youyu-seckill youyu-gateway youyu-admin youyu-mall
+#
+#  ── 注意 ────────────────────────────────────────────────────────────────────
+#    - 宿主机只映射 9006（网关）/ 3000（admin）/ 3100（mall）；服务间走容器网络
+#    - 默认使用 docker-compose.yml 的 mysql / redis；本机 3306/6379 被占用时先停本机服务
+#    - 秒杀库存首次读取活动时自动预热到 Redis，无需额外初始化脚本
+#    - 前端签名标识在构建期注入（VITE_APP_SIGN_*），演示默认 web-app / web-secret-key
+# ==============================================================================
+
+name: youyu
+
+x-app-env: &app-env
+  SPRING_PROFILES_ACTIVE: dev
+  SPRING_DATASOURCE_URL: "jdbc:mysql://${DB_HOST:-mysql}:${DB_PORT:-3306}/youyu_db?useUnicode=true&characterEncoding=utf-8&useSSL=true&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true"
+  SPRING_DATASOURCE_USERNAME: ${DB_USERNAME:-root}
+  SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:-Xyz123456}
+  SPRING_DATA_REDIS_HOST: ${REDIS_HOST:-redis}
+  SPRING_DATA_REDIS_PORT: ${REDIS_PORT:-6379}
+  # dev 机器内存有限，统一压低堆；需要压测时再通过环境变量覆盖
+  JAVA_OPTS: "-Xms128m -Xmx512m -XX:MaxMetaspaceSize=256m -XX:+ExitOnOutOfMemoryError -Dfile.encoding=UTF-8"
+
+services:
+  youyu-basics:
+    build:
+      context: ./youyu-basics/youyu-basics-bootstrap
+    image: youyu-basics:0.0.1-SNAPSHOT
+    container_name: youyu-basics
+    environment:
+      <<: *app-env
+      SPRING_APPLICATION_JSON: '{"service":{"url":{"auth-service":"http://${AUTH_HOST:-youyu-auth}:9001"}}}'
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  youyu-auth:
+    build:
+      context: ./youyu-auth/youyu-auth-bootstrap
+    image: youyu-auth:0.0.1-SNAPSHOT
+    container_name: youyu-auth
+    environment:
+      <<: *app-env
+      SPRING_APPLICATION_JSON: '{"service":{"url":{"user-service":"http://${USER_HOST:-youyu-user}:9005","basics-service":"http://${BASICS_HOST:-youyu-basics}:9000"}}}'
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  youyu-user:
+    build:
+      context: ./youyu-user/youyu-user-bootstrap
+    image: youyu-user:0.0.1-SNAPSHOT
+    container_name: youyu-user
+    environment:
+      <<: *app-env
+      SPRING_APPLICATION_JSON: '{"service":{"url":{"auth-service":"http://${AUTH_HOST:-youyu-auth}:9001","basics-service":"http://${BASICS_HOST:-youyu-basics}:9000"}}}'
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  youyu-product:
+    build:
+      context: ./youyu-product/youyu-product-bootstrap
+    image: youyu-product:0.0.1-SNAPSHOT
+    container_name: youyu-product
+    environment:
+      <<: *app-env
+      SPRING_APPLICATION_JSON: '{"service":{"url":{"auth-service":"http://${AUTH_HOST:-youyu-auth}:9001","basics-service":"http://${BASICS_HOST:-youyu-basics}:9000","order-service":"http://${ORDER_HOST:-youyu-order}:9002"}}}'
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  youyu-order:
+    build:
+      context: ./youyu-order/youyu-order-bootstrap
+    image: youyu-order:0.0.1-SNAPSHOT
+    container_name: youyu-order
+    environment:
+      <<: *app-env
+      SPRING_APPLICATION_JSON: '{"service":{"url":{"user-service":"http://${USER_HOST:-youyu-user}:9005","auth-service":"http://${AUTH_HOST:-youyu-auth}:9001","basics-service":"http://${BASICS_HOST:-youyu-basics}:9000","product-service":"http://${PRODUCT_HOST:-youyu-product}:9003"}}}'
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  youyu-seckill:
+    build:
+      context: ./youyu-seckill/youyu-seckill-bootstrap
+    image: youyu-seckill:0.0.1-SNAPSHOT
+    container_name: youyu-seckill
+    environment:
+      <<: *app-env
+      SPRING_APPLICATION_JSON: '{"service":{"url":{"auth-service":"http://${AUTH_HOST:-youyu-auth}:9001","basics-service":"http://${BASICS_HOST:-youyu-basics}:9000","product-service":"http://${PRODUCT_HOST:-youyu-product}:9003","user-service":"http://${USER_HOST:-youyu-user}:9005"}}}'
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  youyu-gateway:
+    build:
+      context: ./youyu-gateway/youyu-gateway-bootstrap
+    image: youyu-gateway:0.0.1-SNAPSHOT
+    container_name: youyu-gateway
+    ports:
+      - "9006:9006"
+    environment:
+      <<: *app-env
+      AUTH_HOST: ${AUTH_HOST:-youyu-auth}
+      USER_HOST: ${USER_HOST:-youyu-user}
+      PRODUCT_HOST: ${PRODUCT_HOST:-youyu-product}
+      ORDER_HOST: ${ORDER_HOST:-youyu-order}
+      SECKILL_HOST: ${SECKILL_HOST:-youyu-seckill}
+      BASICS_HOST: ${BASICS_HOST:-youyu-basics}
+    depends_on:
+      - youyu-auth
+      - youyu-user
+      - youyu-product
+      - youyu-order
+      - youyu-seckill
+      - youyu-basics
+    restart: unless-stopped
+
+  youyu-admin:
+    build:
+      context: ./youyu-web/youyu-admin
+      args:
+        VITE_APP_SIGN_APP_ID: ${WEB_APP_ID:-web-app}
+        VITE_APP_SIGN_SECRET: ${WEB_APP_SECRET:-web-secret-key}
+    image: youyu-admin:0.0.1-SNAPSHOT
+    container_name: youyu-admin
+    ports:
+      - "3000:80"
+    depends_on:
+      - youyu-gateway
+    restart: unless-stopped
+
+  youyu-mall:
+    build:
+      context: ./youyu-web/youyu-mall
+      args:
+        VITE_APP_SIGN_APP_ID: ${WEB_APP_ID:-web-app}
+        VITE_APP_SIGN_SECRET: ${WEB_APP_SECRET:-web-secret-key}
+    image: youyu-mall:0.0.1-SNAPSHOT
+    container_name: youyu-mall
+    ports:
+      - "3100:80"
+    depends_on:
+      - youyu-gateway
+    restart: unless-stopped

@@ -65,8 +65,43 @@ cd youyu-web/youyu-mall && npm run dev
 | 3000 | admin 前端（dev） |
 | 3100 | mall 前端（dev） |
 
-秒杀库存不在 SQL 里初始化：活动创建/更新时写 Redis，Redis 被清空后需重新预热，
-否则 Lua 扣减读到 0 会直接返回「库存不足」。
+秒杀库存不在 SQL 里初始化：首次读取活动时会按活动配置自动预热到 Redis
+（`getCachedActivity` → `initStockIfAbsent`），Redis 被清空后无需手工补库存。
+
+### 全栈容器化（可选）
+
+7 个后端服务都有 `*-bootstrap/Dockerfile`（镜像直接 COPY 已构建的 JAR，不在镜像内编译）；
+两个前端 `youyu-web/*/Dockerfile` 使用多阶段构建，Vite 产物交给 nginx，并把 `/api` 反代到网关。
+叠加 `docker-compose.app.yml` 可一条命令起全栈。
+
+```bash
+# 1) 先构建 JAR（后端镜像依赖 target 下的可执行 JAR）
+mvn clean install -DskipTests
+
+# 2) 中间件 + 7 个后端 + 2 个前端
+docker compose -f docker-compose.yml -f docker-compose.app.yml \
+  up -d --build mysql redis youyu-basics youyu-auth youyu-user \
+  youyu-product youyu-order youyu-seckill youyu-gateway youyu-admin youyu-mall
+
+# 3) 访问
+#    http://localhost:3000   管理后台
+#    http://localhost:3100   C 端商城
+
+# 停止（保留数据卷）
+docker compose -f docker-compose.yml -f docker-compose.app.yml down
+```
+
+要点：
+
+- 容器里跑的是 **dev profile**，DB/Redis 指向 compose 的 `mysql` / `redis`，MQ 走 Redis Stream
+- 服务间 Feign 地址通过 `SPRING_APPLICATION_JSON` 注入为容器名；网关路由的 host 通过
+  `AUTH_HOST` / `USER_HOST` / `PRODUCT_HOST` / `ORDER_HOST` / `SECKILL_HOST` / `BASICS_HOST` 注入
+  （dev 默认仍是 `localhost`，本机 `java -jar` 启动方式不受影响）
+- 前端 nginx 把 `/api` 反代到 `youyu-gateway:9006`，浏览器同源访问，不依赖 CORS；签名标识在构建期
+  通过 `VITE_APP_SIGN_APP_ID` / `VITE_APP_SIGN_SECRET` 注入，演示默认 `web-app` / `web-secret-key`
+- 本机 3306 / 6379 已被占用时，先停本机 MySQL/Redis；或复用宿主机中间件：
+  `DB_HOST=host.docker.internal REDIS_HOST=host.docker.internal docker compose -f docker-compose.app.yml up -d --build --no-deps ...`
+- 首次构建镜像较慢；之后只改业务代码时需重新 `mvn install` + `--build`，只改前端则重新构建对应前端镜像
 
 ## 数据库管理
 

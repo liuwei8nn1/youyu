@@ -87,42 +87,42 @@ spring:
             # 文案请求不带 token / YY-* 签名头，故单独走窄路由并跳过验签。
             # 顺序必须在各服务宽路由之前。
             - id: auth-api-docs
-              uri: http://localhost:9001
+              uri: http://${AUTH_HOST:localhost}:9001
               predicates:
                 - Path=/api/auth/v3/api-docs
                 - NotInternal=
               filters:
                 - StripPrefix=2
             - id: user-api-docs
-              uri: http://localhost:9005
+              uri: http://${USER_HOST:localhost}:9005
               predicates:
                 - Path=/api/user/v3/api-docs
                 - NotInternal=
               filters:
                 - StripPrefix=2
             - id: product-api-docs
-              uri: http://localhost:9003
+              uri: http://${PRODUCT_HOST:localhost}:9003
               predicates:
                 - Path=/api/product/v3/api-docs
                 - NotInternal=
               filters:
                 - StripPrefix=2
             - id: order-api-docs
-              uri: http://localhost:9002
+              uri: http://${ORDER_HOST:localhost}:9002
               predicates:
                 - Path=/api/orders/v3/api-docs
                 - NotInternal=
               filters:
                 - StripPrefix=2
             - id: seckill-api-docs
-              uri: http://localhost:9004
+              uri: http://${SECKILL_HOST:localhost}:9004
               predicates:
                 - Path=/api/seckill/v3/api-docs
                 - NotInternal=
               filters:
                 - StripPrefix=2
             - id: basics-api-docs
-              uri: http://localhost:9000
+              uri: http://${BASICS_HOST:localhost}:9000
               predicates:
                 - Path=/api/basics/v3/api-docs
                 - NotInternal=
@@ -139,7 +139,7 @@ spring:
             # ---- auth-service (9001) ----
             # 公开：登录 / 刷新 Token / 注册
             - id: auth-public
-              uri: http://localhost:9001
+              uri: http://${AUTH_HOST:localhost}:9001
               predicates:
                 - Path=/api/auth/sso/login,/api/auth/sso/refresh,/api/auth/register
                 - NotInternal=
@@ -149,7 +149,7 @@ spring:
             # B 端：角色权限 / 用户角色分配 / 商户功能权限（仅平台员工 + 商户员工）
             # 必须排在 auth-protected 之前，否则会被 LOGIN 级路由先匹配掉
             - id: auth-staff
-              uri: http://localhost:9001
+              uri: http://${AUTH_HOST:localhost}:9001
               predicates:
                 - Path=/api/auth/role-permission/**,/api/auth/user-role/**,/api/auth/merchant-menu/**
                 - NotInternal=
@@ -161,7 +161,7 @@ spring:
 
             # 其余 auth 接口：登出、设备管理、在线状态等，只需登录
             - id: auth-protected
-              uri: http://localhost:9001
+              uri: http://${AUTH_HOST:localhost}:9001
               predicates:
                 - Path=/api/auth/**
                 - NotInternal=
@@ -173,7 +173,7 @@ spring:
 
             # ---- order-service (9002) ----
             - id: order-service
-              uri: http://localhost:9002
+              uri: http://${ORDER_HOST:localhost}:9002
               predicates:
                 - Path=/api/orders/**
                 - NotInternal=
@@ -186,7 +186,7 @@ spring:
             # ---- 公开商品接口（C 端，匿名）----
             # 必须排在 product-service 宽路由之前，否则会被 LOGIN 级 PermissionFilter 拦掉
             - id: product-public
-              uri: http://localhost:9003
+              uri: http://${PRODUCT_HOST:localhost}:9003
               predicates:
                 - Path=/api/product/public/**
                 - NotInternal=
@@ -195,7 +195,7 @@ spring:
 
             # ---- product-service (9003) ----
             - id: product-service
-              uri: http://localhost:9003
+              uri: http://${PRODUCT_HOST:localhost}:9003
               predicates:
                 - Path=/api/product/**
                 - NotInternal=
@@ -208,7 +208,7 @@ spring:
             # ---- 公开秒杀接口（C 端，匿名）----
             # 必须排在 seckill-service 宽路由之前，否则会被 LOGIN 级 PermissionFilter 拦掉
             - id: seckill-public
-              uri: http://localhost:9004
+              uri: http://${SECKILL_HOST:localhost}:9004
               predicates:
                 - Path=/api/seckill/public/**
                 - NotInternal=
@@ -217,7 +217,7 @@ spring:
 
             # ---- youyu-seckill (9004) ----
             - id: seckill-service
-              uri: http://localhost:9004
+              uri: http://${SECKILL_HOST:localhost}:9004
               predicates:
                 - Path=/api/seckill/**
                 - NotInternal=
@@ -229,7 +229,7 @@ spring:
 
             # ---- user-service (9005) ----
             - id: user-service
-              uri: http://localhost:9005
+              uri: http://${USER_HOST:localhost}:9005
               predicates:
                 - Path=/api/user/**
                 - NotInternal=
@@ -244,7 +244,7 @@ spring:
             # 由浏览器 / IM / 二维码直接打开，带不了 Authorization 与 YY-* 头。
             # 匿名 + 可无限请求 → 按 IP 限流（值偏宽松，只为拦住跑量）
             - id: basics-short-link
-              uri: http://localhost:9000
+              uri: http://${BASICS_HOST:localhost}:9000
               predicates:
                 - Path=/f/**
                 - NotInternal=
@@ -262,7 +262,7 @@ spring:
             # 这样 <img src> / <a href> 这类无法附加 Authorization 的场景能直接引用。
             # 阈值比短链高：一个列表页会并发拉多张图
             - id: basics-file-download
-              uri: http://localhost:9000
+              uri: http://${BASICS_HOST:localhost}:9000
               predicates:
                 - Path=/api/basics/file/download
                 - NotInternal=
@@ -277,7 +277,7 @@ spring:
 
             # basics 与其他服务同构：对外 /api/basics/**，Controller 只写业务段（/file、/oper-logs）
             - id: basics-service
-              uri: http://localhost:9000
+              uri: http://${BASICS_HOST:localhost}:9000
               predicates:
                 - Path=/api/basics/**
                 - NotInternal=

@@ -1,3 +1,5 @@
+SET NAMES utf8mb4;
+
 -- ============================================
 -- Seckill Service - 秒杀模块 DDL
 -- ============================================
@@ -26,10 +28,10 @@ CREATE TABLE IF NOT EXISTS `yy_seckill_activity` (
 -- ============================================
 -- 初始化数据
 -- 种子秒杀活动：绑定商品 1（星辰 X1 智能手表），用于 C 端秒杀链路演示
--- 活动时间取「当前时间前后」，重新建库时立即可抢购；库存首次访问时按配置自动预热到 Redis,默认是0，因为不会去init redis，所以得手动去加下库存才行
+-- 活动时间取「当前时间前后」，重新建库时立即可抢购；库存首次读取活动时自动预热到 Redis
 -- ============================================
 INSERT INTO `yy_seckill_activity` (`merchant_id`, `product_id`, `start_time`, `end_time`, `stock`, `limit_per_user`, `seckill_price`)
-VALUES (1, 1, DATE_SUB(NOW(), INTERVAL 1 HOUR), DATE_ADD(NOW(), INTERVAL 1 DAY), 0, 1, 999.00);
+VALUES (1, 1, DATE_SUB(NOW(), INTERVAL 1 HOUR), DATE_ADD(NOW(), INTERVAL 1 DAY), 30, 1, 999.00);
 
 -- ============================================
 -- MQ 消息补偿表
@@ -44,5 +46,5 @@ VALUES (1, 1, DATE_SUB(NOW(), INTERVAL 1 HOUR), DATE_ADD(NOW(), INTERVAL 1 DAY),
 -- 说明
 -- ============================================
 -- 1. seckill_price 必须落库：Redis 活动快照与「缓存未命中回源」都依赖它，缺失会让下单报「价格未配置」
--- 2. 活动保存时把 stock 写入 Redis（seckill:stock:{productId}），扣减走 Lua 原子脚本
+-- 2. 活动创建/更新时写 stock 到 Redis（seckill:stock:{productId}）；缓存回源时缺失的库存 Key 按活动配置补建，扣减走 Lua 原子脚本
 -- 3. 活动不建逻辑删除列：秒杀活动删除即物理删除，同时清 Redis 活动与库存 Key

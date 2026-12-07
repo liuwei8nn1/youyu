@@ -2,7 +2,7 @@
 
 基于 **Java 25 + Spring Boot 4 + Spring Cloud 2025 + Spring Cloud Alibaba** 的微服务脚手架，采用 DDD 分层，内置一条可运行的 C 端商城闭环（商品 → 登录 → 下单 → Mock 支付 → 秒杀）。
 
-> 目标不是再堆一个 Demo：认证、权限、多租户数据边界、网关签名、可靠 MQ、缓存一致性、秒杀防超卖都按生产约束实现，并且能一键跑起来。
+> 认证、权限、多租户数据边界、网关签名、可靠 MQ、缓存一致性、秒杀防超卖均按生产约束实现，并保留一条可运行的 C 端商城闭环。
 
 ## 演示
 
@@ -231,7 +231,23 @@ cd youyu-web/youyu-admin && npm run dev     # http://localhost:3000
 | 3100 | mall 前端 |
 
 > 必须使用 JDK 25。接口文档聚合入口：`http://localhost:9006/doc.html`（需各服务已启动）。
-> 秒杀库存不在 SQL 中初始化，活动创建/更新时写入 Redis；Redis 被清空后需重新预热，否则抢购会直接返回库存不足。
+> 秒杀库存首次读取活动时自动预热到 Redis，Redis 清空后无需手工补库存。
+
+### 全栈容器化（可选）
+
+7 个后端服务带 `*-bootstrap/Dockerfile`，两个前端带多阶段构建（Vite + nginx，`/api` 反代网关）：
+
+```bash
+mvn clean install -DskipTests
+docker compose -f docker-compose.yml -f docker-compose.app.yml \
+  up -d --build mysql redis youyu-basics youyu-auth youyu-user \
+  youyu-product youyu-order youyu-seckill youyu-gateway youyu-admin youyu-mall
+```
+
+启动后访问 `http://localhost:3000`（管理后台）与 `http://localhost:3100`（商城）。
+容器内跑 dev profile，DB/Redis 指向 compose 服务，服务间地址自动注入。
+本机 3306/6379 被占用时先停本机中间件，或用 `DB_HOST=host.docker.internal REDIS_HOST=host.docker.internal` 复用宿主机。
+
 
 ## Demo 账号
 

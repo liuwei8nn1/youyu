@@ -1,8 +1,10 @@
 # ==============================================================================
 #  YouYu 本地依赖编排
 # ==============================================================================
-#  只起中间件，业务服务仍从 IDE 启动：
-#    dev profile 不连 Nacos，数据库 / Redis 直连 localhost，MQ 默认走 Redis Stream。
+#  只起中间件。业务服务有两种本地运行方式：
+#    1. IDE / java -jar 启动（dev profile 走本机 MySQL、Redis，MQ 默认 Redis Stream）
+#    2. 容器化：叠加 docker-compose.app.yml 后一条 compose 命令起 7 个后端 + 2 个前端
+#       详见 docs/agents/AGENTS-启动运维.md 的「后端容器化」一节
 #
 #  用法：
 #    docker compose up -d                  # 起全部中间件
