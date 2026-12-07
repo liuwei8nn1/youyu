@@ -31,6 +31,43 @@ docker compose up -d
 6. youyu-auth-bootstrap
 7. 其他业务服务
 
+### dev 最小启动（不依赖 Nacos / RocketMQ）
+
+dev profile 已关闭 Nacos 注册与配置，MQ 走 `redis_stream`，**只需本机 MySQL(3306) + Redis(6379)**。
+Nacos / RocketMQ 仅在切到其它 profile 或验证真实 Broker 时才需要。
+
+```bash
+# 1) 全量构建
+mvn clean install -DskipTests
+
+# 2) 依次起 7 个 bootstrap（可并行，网关不依赖下游启动顺序）
+java -jar youyu-basics/youyu-basics-bootstrap/target/youyu-basics-bootstrap.jar
+java -jar youyu-auth/youyu-auth-bootstrap/target/youyu-auth-bootstrap.jar
+java -jar youyu-user/youyu-user-bootstrap/target/youyu-user-bootstrap.jar
+java -jar youyu-product/youyu-product-bootstrap/target/youyu-product-bootstrap.jar
+java -jar youyu-order/youyu-order-bootstrap/target/youyu-order-bootstrap.jar
+java -jar youyu-seckill/youyu-seckill-bootstrap/target/youyu-seckill-bootstrap.jar
+java -jar youyu-gateway/youyu-gateway-bootstrap/target/youyu-gateway-bootstrap.jar
+
+# 3) C 端商城（可选）
+cd youyu-web/youyu-mall && npm run dev
+```
+
+| 端口 | 服务 |
+|------|------|
+| 9000 | basics |
+| 9001 | auth |
+| 9002 | order |
+| 9003 | product |
+| 9004 | seckill |
+| 9005 | user |
+| 9006 | gateway（对外入口） |
+| 3000 | admin 前端（dev） |
+| 3100 | mall 前端（dev） |
+
+秒杀库存不在 SQL 里初始化：活动创建/更新时写 Redis，Redis 被清空后需重新预热，
+否则 Lua 扣减读到 0 会直接返回「库存不足」。
+
 ## 数据库管理
 
 每个模块独立管理 SQL 脚本，位于 `模块/sql/init-*.sql`。完整顺序、种子账号与清库步骤见 [部署与初始化](../部署文档/部署与初始化.md)。
@@ -139,3 +176,6 @@ CONFIG_ENCRYPT_KEY='生产密钥' java -cp youyu-framework/target/classes \
 - 类上写了 `@Permission` 不代表方法生效：只要类里有任一个方法级注解，类级就不再生效，必须逐方法显式标注
 - 角色变更后需清权限缓存，靠 `CacheSyncPublisher.publishCacheClean("auth","permission", userId+":"+userType)`，且必须在事务提交后发
 - 网关路由有两份：`application-dev.yml`（本地）与 `nacos-config/gateway-service.yaml`（Nacos），改一处必须同步另一处
+- 浏览器 POST 会带 `Origin`：`youyu.cors.allowed-origins` 未包含前端地址时 `CorsWebFilter` 直接 403，
+  而且请求**不会出现在网关访问日志**（CORS 过滤先于网关全局过滤器）。dev 已在网关
+  `application-dev.yml` 配好 `localhost:3000`（admin）与 `localhost:3100`（mall）；换端口要同步改

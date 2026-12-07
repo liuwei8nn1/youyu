@@ -355,6 +355,10 @@ youyu:
       - /api/seckill/v3/api-docs
       - /api/basics/v3/api-docs
       - /api/ai/v3/api-docs
+  # CORS 白名单（dev）：管理端 3000 + 商城 3100。
+  # 浏览器 POST 会带 Origin，不在白名单会被 CorsWebFilter 直接 403（不进网关日志）。
+  cors:
+    allowed-origins: http://localhost:3000,http://127.0.0.1:3000,http://localhost:3100,http://127.0.0.1:3100
   gateway:
     # 每个响应注入 X-Server-Time（epoch 毫秒），供前端校正本机时钟偏差；开销不到 1μs/请求
     server-time-header-enabled: true
