@@ -18,7 +18,7 @@ import java.util.List;
  * <b>框架不内置 HTTP 入口</b>：需要管理页面时，在业务服务里包一层 Controller
  * （鉴权、菜单、路由权限由业务侧统一处理）。
  * <p>
- * 框架默认由 {@code JdbcMessageCompensationRepository} 实现，
+ * 框架默认由 {@code MybatisMessageCompensationRepository} 实现，
  * 自动配置类返回的是具体类型，因此可以按本接口类型直接注入。
  * <p>
  * 带 {@code serviceName} 的方法用于「多服务共用一张补偿表」的场景：

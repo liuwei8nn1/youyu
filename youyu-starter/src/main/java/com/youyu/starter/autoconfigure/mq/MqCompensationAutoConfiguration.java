@@ -1,15 +1,21 @@
 package com.youyu.starter.autoconfigure.mq;
 
+import com.baomidou.mybatisplus.autoconfigure.MybatisPlusAutoConfiguration;
 import com.youyu.framework.cache.lock.DistributedLock;
+import com.youyu.framework.datasource.mybatis.DynamicTableNameRegistry;
 import com.youyu.framework.mq.compensation.admin.MqCompensationAdminService;
 import com.youyu.framework.mq.compensation.application.service.MessageCompensationService;
 import com.youyu.framework.mq.compensation.config.MqCompensationProperties;
 import com.youyu.framework.mq.compensation.domain.repository.MessageCompensationAdminRepository;
 import com.youyu.framework.mq.compensation.domain.repository.MessageCompensationRepository;
-import com.youyu.framework.mq.compensation.infrastructure.persistence.repository.JdbcMessageCompensationRepository;
+import com.youyu.framework.mq.compensation.infrastructure.persistence.entity.MessageCompensationDO;
+import com.youyu.framework.mq.compensation.infrastructure.persistence.mapper.MessageCompensationMapper;
+import com.youyu.framework.mq.compensation.infrastructure.persistence.repository.MybatisMessageCompensationRepository;
 import com.youyu.framework.mq.compensation.infrastructure.task.MqCompensationTask;
 import com.youyu.framework.mq.core.YouYuMqTemplate;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.ibatis.session.SqlSessionFactory;
+import org.mybatis.spring.mapper.MapperFactoryBean;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfigureAfter;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
@@ -20,7 +26,6 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
 /**
@@ -40,9 +45,9 @@ import org.springframework.scheduling.annotation.EnableScheduling;
  * <p>
  * 装配条件：
  * <ul>
- *   <li>类路径存在 {@link RocketMQTemplate}（网关等不依赖 MQ 的服务不会装配任何东西）</li>
+ *   <li>类路径存在 {@code RocketMQTemplate}（网关等不依赖 MQ 的服务不会装配任何东西）</li>
  *   <li>{@code youyu.mq.compensation.enabled=true}（默认 true）</li>
- *   <li>需要 {@link JdbcTemplate}，即集成方提供了 DataSource，且库里已建补偿表</li>
+ *   <li>需要 {@link SqlSessionFactory}（即集成方提供了 DataSource 且 MyBatis-Plus 已装配，库里已建补偿表）</li>
  * </ul>
  * <p>
  * 关于 {@code @ConditionalOnBean}：只能出现在自动配置类中（本类满足），且只能用来判断
@@ -56,25 +61,44 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @ConditionalOnProperty(name = "youyu.mq.compensation.enabled", havingValue = "true", matchIfMissing = true)
 @EnableConfigurationProperties(MqCompensationProperties.class)
 @AutoConfigureAfter({
-        com.youyu.starter.autoconfigure.mq.YouYuMqAutoConfiguration.class
+        com.youyu.starter.autoconfigure.mq.YouYuMqAutoConfiguration.class,
+        com.youyu.starter.autoconfigure.data.DataAutoConfiguration.class,
+        MybatisPlusAutoConfiguration.class
 })
 public class MqCompensationAutoConfiguration {
 
     /**
-     * 自动配置默认的 Repository 实现（JdbcTemplate）
+     * 自动配置默认的补偿表 Mapper
+     * <p>
+     * 框架的 Mapper 不在业务服务的 {@code @MapperScan} 扫描范围内，用 MapperFactoryBean 显式注册。
+     */
+    @Bean
+    @ConditionalOnMissingBean(MessageCompensationMapper.class)
+    public MapperFactoryBean<MessageCompensationMapper> messageCompensationMapper(
+            SqlSessionFactory sqlSessionFactory) {
+        MapperFactoryBean<MessageCompensationMapper> factoryBean =
+                new MapperFactoryBean<>(MessageCompensationMapper.class);
+        factoryBean.setSqlSessionFactory(sqlSessionFactory);
+        return factoryBean;
+    }
+
+    /**
+     * 自动配置默认的 Repository 实现（MyBatis-Plus）
      * <p>
      * 注意：
      * 1. 只有在业务方没有自定义 Repository 时才创建
      * 2. 返回具体类型，使 {@code MessageCompensationAdminRepository}（统计/分页查询/重置）
      *    也能按接口类型被业务 Controller 注入；若返回接口类型，就只能注入到主接口
-     * 3. 支持通过配置文件自定义表名
+     * 3. 支持通过配置文件自定义表名（注册进动态表名映射，配置值做白名单校验）
      */
     @Bean
     @ConditionalOnMissingBean(MessageCompensationRepository.class)
-    public JdbcMessageCompensationRepository messageCompensationRepository(
-            JdbcTemplate jdbcTemplate,
-            MqCompensationProperties properties) {
-        return new JdbcMessageCompensationRepository(jdbcTemplate, properties.getTableName());
+    public MybatisMessageCompensationRepository messageCompensationRepository(
+            MessageCompensationMapper mapper,
+            MqCompensationProperties properties,
+            DynamicTableNameRegistry tableNameRegistry) {
+        tableNameRegistry.register(MessageCompensationDO.TABLE_NAME, properties.getTableName());
+        return new MybatisMessageCompensationRepository(mapper);
     }
 
     /**

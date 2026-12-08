@@ -525,10 +525,10 @@ MqConsumerScanner              持有 MqConsumerAdapter + RetryEnhancer + Idempo
     ↓
 DelayMessageDispatcher（Redis ZSet 虚拟线程轮询）
 RetryEnhancer + RetryPolicy
-DeadLetterService + DeadLetterRepository（JdbcTemplate）
+DeadLetterService + DeadLetterRepository（MyBatis-Plus）
 IdempotentInterceptor
 MessageConverter（Jackson）
-MessageCompensationService（JdbcMessageCompensationRepository + MessageCompensationTask）
+MessageCompensationService（MybatisMessageCompensationRepository + MessageCompensationTask）
     ↓
 业务 Bean 注入 YouYuMqTemplate / 标注 @MqConsumer
 ```
@@ -562,27 +562,15 @@ MessageCompensationService（JdbcMessageCompensationRepository + MessageCompensa
 
 ---
 
-## 十三、这次修复的 Bug 清单
-
-在整理文档过程中发现并修复了以下历史 Bug：
-
-| # | Bug | 修复 |
-|---|-----|------|
-| 1 | **MessageCompensationService 重发漏 key**：`destination = "topic:tag"` + `send(destination, body)` 完全没传 key，违反三概念分离 | 改 `SendRequest.delayed(topic, tag, messageKey, body, delay)` |
-| 2 | **三个 Consumer Adapter 没接 tag 参数**：`start(topic, group, ...)` 签名缺 tag，消费者永远订阅全 tag | 加 tag 参数；RocketMQ 原生 filter，Redis Stream 应用层比对 |
-| 3 | **MqConsumerScanner 没传 `ann.tag()`** | 补传 |
-| 4 | **DelayMessageDispatcher buildAutoDeliverer 漏 tag**：只恢复了 key，`doSend` 只传 2 参数 | 读 `__tag__`，`doSend(msg, tag, key)` 3 参数 |
-| 5 | **JdbcMessageCompensationRepository.save() 缺 `}`**：历史 typo，导致编译失败 | 补括号 |
-| 6 | **RocketMqConsumerAdapter.ConsumeFromWhere 包路径错误**：4.x 在 `client.enums`，5.x 在 `common.consumer` | 改为 `org.apache.rocketmq.common.consumer.ConsumeFromWhere` |
-
----
-
-## 十四、演进路线
+## 十三、演进路线
 
 | 待办 | 说明 | 优先级 |
 |------|------|--------|
 | **Kafka 适配器** | 实现 `MqProducerAdapter` + `MqConsumerAdapter`，业务代码零改动 | 中 |
 | **Transactional Outbox** | 补偿表只兜底发送失败，不解决本地事务回滚。需要事件与业务在同一本地事务内写入 | 高 |
 | **Micrometer 埋点** | 积压数 / 消费延迟 / DLQ 写入数 / 补偿任务执行时间 | 中 |
-| **运维 Controller Starter** | 补偿 + 死信统计 / 重放 HTTP 接口内置，不用每个业务自己包 | 低 |
 | **批量消费单条精细重试** | 目前重试粒度是整批，批量里哪条失败了整批重来 | 低 |
+
+> 运维 HTTP 接口（补偿 + 死信的统计 / 分页 / 重放）已内置抽象基类
+> `AbstractMqCompensationController` / `AbstractDeadLetterController`，
+> 业务接入只需一个 `@RestController` 空子类，不需要 starter 统一注册。

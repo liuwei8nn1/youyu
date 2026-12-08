@@ -3,6 +3,8 @@ package com.youyu.starter.autoconfigure.data;
 import com.baomidou.mybatisplus.annotation.DbType;
 import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerInterceptor;
+import com.youyu.framework.datasource.mybatis.DynamicTableNameRegistry;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -14,6 +16,8 @@ import org.springframework.context.annotation.Import;
  * 职责：
  * 1. MyBatis Plus 元数据处理器
  * 2. MyBatis Plus 分页插件
+ * 3. 动态表名注册表（框架内置表支持自定义表名，如 youyu.mq.compensation.table-name；
+ *    动态表名拦截器由注册表在确有映射时惰性安装，没配置自定义表名的服务不注册）
  */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnClass(name = "com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor")
@@ -21,6 +25,19 @@ import org.springframework.context.annotation.Import;
 		com.youyu.framework.datasource.mybatis.MybatisPlusMetaObjectHandler.class
 })
 public class DataAutoConfiguration {
+
+	/**
+	 * 动态表名映射注册表
+	 * <p>
+	 * 框架能力（如 MQ 补偿 / 死信）的自动配置把自己的「默认表名 → 配置表名」映射注册进来；
+	 * 注册表在所有单例初始化完成后检查确有映射，才把 {@code DynamicTableNameInnerInterceptor}
+	 * 安装到全局拦截器（惰性注册，见 {@link DynamicTableNameRegistry}）。
+	 */
+	@Bean
+	public DynamicTableNameRegistry dynamicTableNameRegistry(
+			ObjectProvider<MybatisPlusInterceptor> interceptorProvider) {
+		return new DynamicTableNameRegistry(interceptorProvider);
+	}
 
 	/**
 	 * 配置 MyBatis-Plus 分页插件
@@ -32,7 +49,7 @@ public class DataAutoConfiguration {
 	public MybatisPlusInterceptor mybatisPlusInterceptor() {
 		MybatisPlusInterceptor interceptor = new MybatisPlusInterceptor();
 
-		// 添加分页插件，指定数据库类型为 MySQL
+		// 分页插件，指定数据库类型为 MySQL
 		PaginationInnerInterceptor paginationInterceptor = new PaginationInnerInterceptor(DbType.MYSQL);
 
 		// 设置最大单页限制数量，默认 500 条，-1 不受限制

@@ -32,7 +32,7 @@ MQ 消息补偿机制用于保证消息的最终一致性：当 MQ 消息**发�
 2. **重发要显式开启**：生产用 XXL-Job Handler `mqCompensationJob`（starter 已内置）；本地想自动重发时写 `youyu.mq.compensation.schedule.enabled=true` 使用带分布式锁的内置任务（XXL-Job 开启时内置任务自动让位）
 3. **重试策略可配**：表名、最大重试次数、退避基准值、批大小、扫描间隔、回收阈值均可配；退避按 `base * 2^(n-1)` 递增
 4. **可观测与可运维**：`MessageCompensationService.execute()` 返回本轮执行结果；统计 / 分页查询 / 重置以 `MessageCompensationAdminRepository` Bean 提供，要页面自己包 Controller
-5. **轻量级依赖**：基于 JdbcTemplate 实现，不强制依赖 MyBatis-Plus；因此**依赖集成方提供 DataSource**
+5. **持久层**：基于 MyBatis-Plus 实现（`MybatisMessageCompensationRepository`）；依赖集成方提供 DataSource，且库中已建补偿表
 
 ---
 
@@ -65,7 +65,7 @@ CREATE TABLE IF NOT EXISTS `yy_mq_message_compensation` (
 
 **建表注意（容易踩）：**
 
-- 补偿表走 `JdbcTemplate`，用的是**集成方服务自己的数据源**。哪个服务会用到 `YouYuMqTemplate`，就必须在**哪个服务的库**里建这张表，否则发送失败时会因表不存在而抛异常（消息 + 补偿记录双丢）。
+- 补偿表走 MyBatis-Plus，用的是**集成方服务自己的数据源**。哪个服务会用到 `YouYuMqTemplate`，就必须在**哪个服务的库**里建这张表，否则发送失败时会因表不存在而抛异常（消息 + 补偿记录双丢）。
 - 索引使用**联合索引**：扫描条件是 `(status=0 AND next_retry_time<=now) OR (status=1 AND update_time<=now-阈值)`，两个分支各用一个联合索引才能走 index merge（脚本已按此建好）。
 - 唯一索引 `uk_message_id_topic_tag` 仍是**可选**（脚本里注释着）。注意 `tag` 为 NULL 时 MySQL 认为 NULL 互不相等，唯一约束会失效，因此只有保证 tag 非空才建议放开；**默认语义是"至少一次投递"，消费端必须自己做幂等**（见「五、能力边界」）。
 
@@ -138,7 +138,7 @@ rocketmq:
 
 - Mock 的触发条件是**显式配置 `rocketmq.mock: true`**（`RocketMQMockConfig` 上是 `@ConditionalOnProperty(name = "rocketmq.mock", havingValue = "true")`）。**不是**"不配 name-server 就自动 Mock"——不配又会走真实 RocketMQ 自动配置，生产环境缺少 name-server 会启动失败。
 - 即使配了 `rocketmq.mock: true`，Bean 方法内部还会二次校验当前环境，只有 `local` / `dev` 才返回 Mock 实现，否则抛 `IllegalStateException`。
-- **只有 `RocketMQTemplate` 被 Mock**，没有 "Mock YouYuMqTemplate" 这种东西。`YouYuMqTemplate` / `MessageCompensationService` / `JdbcMessageCompensationRepository` 依然是真实 Bean，只是底下的发送动作变成打日志。
+- **只有 `RocketMQTemplate` 被 Mock**，没有 "Mock YouYuMqTemplate" 这种东西。`YouYuMqTemplate` / `MessageCompensationService` / `MybatisMessageCompensationRepository` 依然是真实 Bean，只是底下的发送动作变成打日志。
 - 因为 Mock 情况下发送永远"成功"，所以**本地开发永远不会产生补偿记录**，补偿链路必须靠单测或连真实 RocketMQ 时才能验证。
 - 秒杀服务 `application-dev.yml` 里已配 `rocketmq.mock: true`，可作为参照。
 
@@ -346,7 +346,7 @@ public class CustomMessageCompensationRepository implements MessageCompensationR
 }
 ```
 
-框架检测到自定义 Bean 后不会再创建默认的 JdbcTemplate 实现。几点注意：
+框架检测到自定义 Bean 后不会再创建默认的 MyBatis-Plus 实现。几点注意：
 
 1. **`markAsProcessing(id, expectedStatus)` 是并发防重的最后一道屏障，必须真实实现成 CAS**（`UPDATE ... SET status = 1 WHERE id = ? AND status = ?`）。
    写成“先查后改”或直接 `return true`，多实例下就会同一条消息重发两次。
@@ -462,9 +462,9 @@ messageProducer.sendAsync(
 
 ## 六、常见问题
 
-### Q1: 为什么不用 MyBatis-Plus？
+### Q1: 补偿仓储用什么持久层？
 
-A: 框架层使用 JdbcTemplate 是为了降低集成方的依赖负担。集成方只需提供 DataSource 即可使用补偿机制，无需引入 MyBatis-Plus。如果集成方想使用 MyBatis-Plus，可以自定义 Repository 实现。
+A: 框架默认实现基于 MyBatis-Plus（`MybatisMessageCompensationRepository`），与业务服务共用同一套 MyBatis-Plus 环境，依赖集成方提供 DataSource；表名可用 `youyu.mq.compensation.table-name` 自定义（经动态表名拦截器替换，未配置时不启用）。无 MyBatis-Plus 环境时请自定义 Repository 实现——业务方自定义 `MessageCompensationRepository` Bean（如基于 JdbcTemplate）即可完全替换默认实现。
 
 ### Q2: 补偿任务执行频率多少合适？
 
@@ -532,11 +532,11 @@ Spring Boot 启动
                                    │ 是 → 全部不装配
                                    否
                                    ↓
-                     需要 JdbcTemplate（即集成方有 DataSource）
+                     需要 SqlSessionFactory（即集成方有 DataSource 且 MyBatis-Plus 已装配）
                                    │
                                    ↓
         ┌──────────────────────────────────────────┐
-        │ JdbcMessageCompensationRepository         │  ← @ConditionalOnMissingBean（返回具体类型；构造时校验表名）
+        │ MybatisMessageCompensationRepository      │  ← @ConditionalOnMissingBean（返回具体类型；自定义表名经动态表名拦截器替换）
         │ MessageCompensationService                │  ← 需存在 RocketMQTemplate
         │ YouYuMqTemplate（DefaultYouYuMqTemplate） │  ← 需存在 RocketMQTemplate
         └──────────────────────────────────────────┘
@@ -702,27 +702,3 @@ SELECT COUNT(*) FROM yy_mq_message_compensation WHERE status = 2;
 
 > 自己包了运维 Controller 后，上面这些可以用 `adminService.stats()` 与 `pageQuery(status=3)` 代替（见「二.5 方式3」）。
 
----
-
-## 九、更新日志
-
-### v1.1.0 (2026-09-21)
-
-本版总体取向：**框架只给能力 Bean，不给"看不见的默认行为"**。
-
-- ✅ 新增框架内置重发任务 `MqCompensationTask`（`DistributedLock` 抢占 + 异常隔离），由 starter 装配；`schedule.enabled` **默认 false**，要自动重发必须显式打开
-- ✅ 重发失败区分"可重试（回到 status=0 + 指数退避）"与"达上限（status=3）"；单条状态回写异常不再阻断整批
-- ✅ 并发防重双层：分布式锁控制“谁跑这一轮”（不传租约，默认由 Redisson watchdog 续期）+ 逐条 CAS 抢占（`markAsProcessing(id, expectedStatus)`）保证同一条记录只被一个实例重发
-- ✅ 表名拼接 SQL 前做白名单校验（字母/数字/下划线），非法值启动即失败；`requeueFailed` 的 UPDATE 带状态守卫；`findByMessageId` 按主键确定排序
-- ✅ 新增配置：`enabled`（总开关）、`processing-timeout-seconds`（处理中超时回收）、`schedule.*`（扫描间隔 / 首次延迟 / 锁租约，默认 0 即交给 watchdog）
-- ✅ `execute()` 返回 `CompensationResult`；新增 `MessageCompensationAdminRepository`（统计 / 按状态分页 / 重置），管理入口由业务自己包 Controller
-- ✅ SQL 脚本按扫描条件建联合索引，并附可选唯一索引、`status=3` 重放与成功记录清理语句
-- ✅ `YouYuMqTemplate` 提供 `sendAsync(SendRequest)`；新增单测 `MessageCompensationServiceTest`、`MqCompensationTaskTest`
-- ⚠️ 语义仍为"至少一次"，消费端幂等由业务保证；不提供 Transactional Outbox（见「五、能力边界」）
-
-### v1.0.0 (2026-04-28)
-
-- ✅ 基于 JdbcTemplate 实现，移除 MyBatis-Plus 依赖
-- ✅ 支持自定义表名
-- ✅ 添加 synchronized 保证单机线程安全
-- ✅ 完善分布式环境下的使用说明
