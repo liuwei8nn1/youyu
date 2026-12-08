@@ -210,4 +210,63 @@ public class MessageCompensationService {
             log.error("【严重】补偿记录状态回写失败，messageId: {}", record.getMessageId(), updateException);
         }
     }
+
+    // ==================== 严格模式（事务内预写，提交后发送） ====================
+
+    /**
+     * 严格模式第一步：在业务<b>当前事务内</b>落一条预写记录
+     * <p>
+     * 由 {@code DefaultYouYuMqTemplate#sendStrict} 在校验"存在活动事务"后调用。
+     * 记录与业务变更同事务：业务回滚记录随之消失（不产生幽灵记录），提交后才可见。
+     * 记录的 {@code record_type=1}、{@code next_retry_time = now + strict-grace-seconds}，
+     * 宽限期内补偿扫描器不会接管（见 {@link MessageCompensationRecord#createStrict}）。
+     *
+     * @return 已落库的记录（含生成的主键 id），供注册 afterCommit 钩子使用
+     */
+    public MessageCompensationRecord prepareStrict(String messageId, String topic, String tag,
+                                                   String messageKey, String messageBody, long delayMillis) {
+        MessageCompensationRecord record = MessageCompensationRecord.createStrict(
+                messageId, topic, tag, messageKey, messageBody,
+                properties.getMaxRetryCount(), delayMillis, properties.getStrictGraceSeconds());
+        record.setServiceName(serviceName);
+        compensationRepository.save(record);
+        return record;
+    }
+
+    /**
+     * 严格模式第二步：事务提交后的发送钩子（afterCommit，由模板注册，业务无感）
+     * <p>
+     * 状态推进与普通补偿完全同构，只是成功动作不同：
+     * <ol>
+     *   <li>CAS 抢占（与补偿任务同一道防重关卡）——抢不到说明宽限期已过且扫描器已接管，直接跳过；</li>
+     *   <li>按记录字段重建 {@link SendRequest} 重发（与扫描器重发路径完全一致，含延时消息）；</li>
+     *   <li>成功 → 物理删除记录（严格模式的成功不留痕）；</li>
+     *   <li>失败 → 复用 {@link #handleFailure}：未达上限回 PENDING 退避，达到上限转人工（status=3）。</li>
+     * </ol>
+     * 崩溃窗口分析：钩子执行前崩溃 → 记录仍在 PENDING，宽限期后由扫描器接管；
+     * 抢占后崩溃 → status=1 由 processing-timeout 回收。两个窗口都已关闭，
+     * 这正是严格模式相对"提交后发送"的核心收益。
+     */
+    public void deliverStrict(MessageCompensationRecord record) {
+        String messageId = record.getMessageId();
+        try {
+            if (!compensationRepository.markAsProcessing(record.getId(), MessageCompensationRecord.STATUS_PENDING)) {
+                log.info("严格模式记录已被补偿任务接管，本线程跳过发送，messageId: {}", messageId);
+                return;
+            }
+            record.markAsProcessing();
+
+            long delayMillis = record.getDelayMillis() != null ? record.getDelayMillis() : 0L;
+            SendRequest request = SendRequest.delayed(record.getTopic(), record.getTag(),
+                    record.getMessageKey(), record.getMessageBody(), delayMillis);
+            youYuMqTemplate.sendWithoutCompensation(request);
+
+            compensationRepository.deleteById(record.getId());
+            log.info("严格模式发送成功，预写记录已删除：messageId={}, topic={}, tag={}",
+                    messageId, record.getTopic(), record.getTag());
+        } catch (Exception e) {
+            log.warn("严格模式发送失败，转入补偿状态机推进，messageId: {}", messageId, e);
+            handleFailure(record, e.getMessage());
+        }
+    }
 }

@@ -1,6 +1,7 @@
 package com.youyu.framework.mq.adapter.impl;
 
 import com.youyu.framework.mq.adapter.MqProducerAdapter;
+import com.youyu.framework.mq.compensation.application.service.MessageCompensationService;
 import com.youyu.framework.mq.compensation.domain.model.MessageCompensationRecord;
 import com.youyu.framework.mq.compensation.domain.repository.MessageCompensationRepository;
 import com.youyu.framework.mq.core.MqBackend;
@@ -13,6 +14,8 @@ import com.youyu.framework.mq.enhancer.DelayMessageDispatcher;
 import com.youyu.framework.mq.enhancer.MessageConverter;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -26,7 +29,7 @@ import java.util.concurrent.CompletableFuture;
  * <ul>
  *   <li>{@code topic} — 一级分类</li>
  *   <li>{@code tag}   — 二级过滤（RocketMQ 原生 setTag；其他底层写 headers["__tag__"]）</li>
- *   <li>{@code key}   — 业务唯一标识 / 分区键</li>
+ *   <li>{@code key}   — 业务 Key（排查反查用，无唯一性）</li>
  * </ul>
  * <p>
  * 发送链路：
@@ -49,6 +52,12 @@ public class DefaultYouYuMqTemplate implements YouYuMqTemplate {
     private final MessageConverter converter;
     private final ObjectProvider<DelayMessageDispatcher> delayDispatcherProvider;
     private final ObjectProvider<MessageCompensationRepository> compensationRepoProvider;
+    /**
+     * 严格模式（{@code sendStrict}）需要补偿应用服务承担"预写落表 + 提交后发送"两步；
+     * 用 ObjectProvider 惰性解析，避免模板与服务的构造期循环依赖
+     * （服务构造需要模板，模板构造只持有 Provider 不立即解析）。
+     */
+    private final ObjectProvider<MessageCompensationService> compensationServiceProvider;
     /** 生产者服务名，落补偿记录时用于区分多服务共用一张表的情况 */
     private final String serviceName;
     /** 落补偿记录时的最大重试次数（来自 youyu.mq.compensation.max-retry-count） */
@@ -58,12 +67,14 @@ public class DefaultYouYuMqTemplate implements YouYuMqTemplate {
                                    MessageConverter converter,
                                    ObjectProvider<DelayMessageDispatcher> delayDispatcherProvider,
                                    ObjectProvider<MessageCompensationRepository> compensationRepoProvider,
+                                   ObjectProvider<MessageCompensationService> compensationServiceProvider,
                                    String serviceName,
                                    int maxCompensationRetryCount) {
         this.adapter = adapter;
         this.converter = converter;
         this.delayDispatcherProvider = delayDispatcherProvider;
         this.compensationRepoProvider = compensationRepoProvider;
+        this.compensationServiceProvider = compensationServiceProvider;
         this.serviceName = serviceName;
         this.maxCompensationRetryCount = maxCompensationRetryCount;
     }
@@ -168,6 +179,47 @@ public class DefaultYouYuMqTemplate implements YouYuMqTemplate {
                     log.error("MQ异步发送失败，topic={}", request.topic(), ex);
                     return null;
                 });
+    }
+
+    // ==================== 严格模式（事务内预写，提交后发送） ====================
+
+    /**
+     * 严格模式发送：两步都委托给 {@link MessageCompensationService}，
+     * 本方法只负责调用前置校验与"当前事务"的锚定：
+     * <ol>
+     *   <li>校验存在活动事务（无事务 = 调用方式错误，直接抛 IllegalArgumentException）；</li>
+     *   <li>生成 messageId + JSON 序列化（与普通发送同一套转换），委托 service 在当前事务内
+     *       落预写记录（record_type=1，next_retry_time = now + 宽限期）；</li>
+     *   <li>注册 {@code afterCommit} 钩子：提交后 CAS 抢占 → 发送 → 成功删记录 / 失败走补偿状态机。</li>
+     * </ol>
+     * 事务回滚时预写记录随事务一起消失，钩子根本不会注册，天然无幽灵消息。
+     */
+    @Override
+    public void sendStrict(SendRequest request) {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalArgumentException(
+                    "sendStrict 必须在业务事务内调用（@Transactional）：预写记录要与业务变更同一事务落库");
+        }
+        MessageCompensationService compensationService = compensationServiceProvider.getIfAvailable();
+        if (compensationService == null) {
+            throw new IllegalStateException(
+                    "sendStrict 需要 MQ 补偿机制（youyu.mq.compensation.enabled 默认 true，且需 DataSource + 补偿表）");
+        }
+
+        String messageId = UUID.randomUUID().toString().replace("-", "");
+        String payloadJson = converter.toJson(request.payload());
+        MessageCompensationRecord record = compensationService.prepareStrict(
+                messageId, request.topic(), request.tag(), request.key(), payloadJson, request.delayMillis());
+
+        // afterCommit 与业务代码同线程执行：此时 MDC 的 TraceId 仍在，消息可延续调用链追踪
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                compensationService.deliverStrict(record);
+            }
+        });
+        log.debug("严格模式预写记录已落表，待事务提交后发送：messageId={}, topic={}, tag={}",
+                messageId, request.topic(), request.tag());
     }
 
     /**

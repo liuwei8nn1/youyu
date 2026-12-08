@@ -36,7 +36,7 @@ public class MybatisMessageCompensationRepository implements MessageCompensation
     /** 分页列表不取 message_body：单个消息体可能很大，详情页再按需加载 */
     private static final String[] LIST_COLUMNS = {
         ID, MESSAGE_ID, SERVICE_NAME, TOPIC, TAG, MESSAGE_KEY,
-        RETRY_COUNT, MAX_RETRY_COUNT, STATUS, DELAY_MILLIS, ERROR_MESSAGE,
+        RETRY_COUNT, MAX_RETRY_COUNT, STATUS, RECORD_TYPE, DELAY_MILLIS, ERROR_MESSAGE,
         NEXT_RETRY_TIME, CREATE_TIME, UPDATE_TIME
     };
 
@@ -47,6 +47,14 @@ public class MybatisMessageCompensationRepository implements MessageCompensation
     @Override
     public void save(MessageCompensationRecord record) {
         mapper.insert(toDO(record));
+    }
+
+    /**
+     * 严格模式发送成功后的物理删除（{@code BaseMapper.deleteById} 按主键 DELETE）
+     */
+    @Override
+    public void deleteById(Long id) {
+        mapper.deleteById(id);
     }
 
     /**

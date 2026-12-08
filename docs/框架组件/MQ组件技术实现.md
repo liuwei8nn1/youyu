@@ -399,7 +399,9 @@ RocketMQ 消费端是 `subscribe(topic, tagExpression)`，只传 topic + payload
 
 `DefaultYouYuMqTemplate.handleSendFailure()` 发送失败兜底——**只在 adapter.doSend() 抛异常时写**，不是发送前写。
 
-这是"发送失败才落库"的兜底补偿，**不是 Transactional Outbox**。能救"MQ 不可用"，但不救"本地事务回滚"。
+这是"发送失败才落库"的兜底补偿（普通 send 路径），能救"MQ 不可用"，但不救"提交后、发送前崩溃"的丢失窗口。
+事务级可靠由严格模式 `sendStrict` 提供（见 MQ消息补偿.md「三.4 严格模式」）：事务内预写 `record_type=1`，
+提交后自动发送，成功即删。
 
 ### 8.2 字段
 
@@ -558,6 +560,7 @@ MessageCompensationService（MybatisMessageCompensationRepository + MessageCompe
 | `youyu.mq.idempotent.enabled` | `true` | 幂等检查开关 |
 | `youyu.mq.idempotent.ttl-seconds` | `3600` | 幂等 key 过期时间 |
 | `youyu.mq.compensation.enabled` | `true` | 补偿总开关 |
+| `youyu.mq.compensation.strict-grace-seconds` | `5` | 严格模式预写记录宽限期（宽限期内补偿扫描器不接管，见 MQ消息补偿.md「三.4」） |
 | `youyu.mq.compensation.schedule.enabled` | **`false`** | **补偿定时任务开关，默认不装配** |
 
 ---
@@ -567,10 +570,11 @@ MessageCompensationService（MybatisMessageCompensationRepository + MessageCompe
 | 待办 | 说明 | 优先级 |
 |------|------|--------|
 | **Kafka 适配器** | 实现 `MqProducerAdapter` + `MqConsumerAdapter`，业务代码零改动 | 中 |
-| **Transactional Outbox** | 补偿表只兜底发送失败，不解决本地事务回滚。需要事件与业务在同一本地事务内写入 | 高 |
 | **Micrometer 埋点** | 积压数 / 消费延迟 / DLQ 写入数 / 补偿任务执行时间 | 中 |
 | **批量消费单条精细重试** | 目前重试粒度是整批，批量里哪条失败了整批重来 | 低 |
 
+> Transactional Outbox 已通过严格模式 `sendStrict` 落地（复用补偿表：事务内预写 `record_type=1`、
+> 提交后发送、成功即删），用法见 MQ消息补偿.md「三.4 严格模式」。
 > 运维 HTTP 接口（补偿 + 死信的统计 / 分页 / 重放）已内置抽象基类
 > `AbstractMqCompensationController` / `AbstractDeadLetterController`，
 > 业务接入只需一个 `@RestController` 空子类，不需要 starter 统一注册。

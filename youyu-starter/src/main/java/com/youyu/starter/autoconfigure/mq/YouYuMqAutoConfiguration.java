@@ -4,9 +4,12 @@ import com.youyu.framework.cache.lock.DistributedLock;
 import com.youyu.framework.mq.adapter.MqConsumerAdapter;
 import com.youyu.framework.mq.adapter.MqProducerAdapter;
 import com.youyu.framework.mq.adapter.impl.*;
+import com.youyu.framework.mq.compensation.application.service.MessageCompensationService;
+import com.youyu.framework.mq.compensation.domain.repository.MessageCompensationRepository;
 import com.youyu.framework.mq.config.YouYuMqProperties;
 import com.youyu.framework.mq.consumer.MqConsumerScanner;
 import com.youyu.framework.mq.core.MqBackend;
+import com.youyu.framework.mq.core.handler.ConsumeFailHandler;
 import com.youyu.framework.mq.enhancer.*;
 import com.youyu.common.util.JacksonJsonUtil;
 import tools.jackson.databind.json.JsonMapper;
@@ -122,7 +125,7 @@ public class YouYuMqAutoConfiguration {
     public RetryEnhancer retryEnhancer(ObjectProvider<DelayMessageDispatcher> dispatcherProvider,
                                         YouYuMqProperties properties,
                                         ObjectProvider<DeadLetterService> dlqProvider,
-                                        ObjectProvider<com.youyu.framework.mq.core.handler.ConsumeFailHandler> failHandlerProvider) {
+                                        ObjectProvider<ConsumeFailHandler> failHandlerProvider) {
         return new RetryEnhancer(dispatcherProvider, properties, dlqProvider, failHandlerProvider);
     }
 
@@ -139,9 +142,11 @@ public class YouYuMqAutoConfiguration {
     public DefaultYouYuMqTemplate defaultYouYuMqTemplate(MqProducerAdapter adapter,
                                                           MessageConverter converter,
                                                           ObjectProvider<DelayMessageDispatcher> delayDispatcherProvider,
-                                                          ObjectProvider<com.youyu.framework.mq.compensation.domain.repository.MessageCompensationRepository> compensationRepoProvider,
+                                                          ObjectProvider<MessageCompensationRepository> compensationRepoProvider,
+                                                          ObjectProvider<MessageCompensationService> compensationServiceProvider,
                                                           Environment environment) {
         return new DefaultYouYuMqTemplate(adapter, converter, delayDispatcherProvider, compensationRepoProvider,
+                compensationServiceProvider,
                 environment.getProperty("spring.application.name", "unknown"),
                 environment.getProperty("youyu.mq.compensation.max-retry-count", Integer.class, 3));
     }
@@ -151,7 +156,7 @@ public class YouYuMqAutoConfiguration {
     public MqConsumerScanner mqConsumerScanner(Map<String, MqConsumerAdapter> adaptersByName,
                                                 RetryEnhancer retryEnhancer,
                                                 ObjectProvider<IdempotentInterceptor> idempotentProvider,
-                                                ObjectProvider<com.youyu.framework.mq.core.handler.ConsumeFailHandler> failHandlerProvider,
+                                                ObjectProvider<ConsumeFailHandler> failHandlerProvider,
                                                 MqBackend backend) {
         IdempotentInterceptor idempotent = idempotentProvider.getIfAvailable();
         // 按 backend 过滤出正确的 adapter（Map 里可能有多个候选）

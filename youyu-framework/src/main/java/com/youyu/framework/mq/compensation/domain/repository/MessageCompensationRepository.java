@@ -85,4 +85,15 @@ public interface MessageCompensationRepository {
      * @return 补偿记录，不存在返回 null；极端脏数据下取多条中最早的一条，保证结果确定
      */
     MessageCompensationRecord findByMessageId(String messageId);
+
+    /**
+     * 按主键物理删除记录
+     * <p>
+     * 严格模式（{@code sendStrict}）发送成功后调用：预写记录使命完成即删，
+     * 不像普通补偿记录那样标记 status=2 保留。物理删除意味着严格模式的
+     * "发送成功"不可追溯（追溯靠应用日志 / broker 侧记录）。
+     *
+     * @param id 记录主键
+     */
+    void deleteById(Long id);
 }

@@ -6,7 +6,7 @@ import com.youyu.framework.mq.core.YouYuMqMessage;
 /**
  * MQ 生产者适配器 — 底层可插拔。
  * <p>
- * 三个路由概念独立：topic（一级分类）/ tag（二级过滤）/ key（业务标识/分区键）。
+ * 三个路由概念独立：topic（一级分类）/ tag（二级过滤）/ key（业务 Key，排查反查用）。
  * 各底层实现负责把 tag/key 映射到自己的原生能力上：
  * <ul>
  *   <li>RocketMQ — tag → {@code Message.setTag()}；key → {@code Message.setKeys()}</li>
@@ -21,7 +21,7 @@ public interface MqProducerAdapter {
      *
      * @param message  消息体
      * @param tag      消息标签（RocketMQ 原生 broker 端过滤；其他底层写 headers）
-     * @param key      业务唯一标识 / 分区键 / 局部有序（可留空）
+     * @param key      业务 Key，排查反查用（可留空）
      */
     void doSend(YouYuMqMessage message, String tag, String key);
 

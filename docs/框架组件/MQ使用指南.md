@@ -510,6 +510,8 @@ public class MqDeadLetterController extends AbstractDeadLetterController {
 | 待办 | 说明 |
 |------|------|
 | **Kafka 适配器** | 实现 `MqProducerAdapter` + `MqConsumerAdapter`，业务代码零改动，加 `backend: kafka` 配置即可切 |
-| **Transactional Outbox** | 补偿表是"发送失败才落库"的兜底，不解决本地事务回滚问题。真正的事务一致性需要事件与业务在同一本地事务内写入 |
 | **Micrometer 埋点** | 消息积压、消费延迟、DLQ 写入数、补偿任务执行时间等 Metric |
-| **运维 Controller Starter** | 补偿/死信统计 + 重放 HTTP 接口内置，不用每个业务自己写 |
+
+> 已落地的原待办：Transactional Outbox → 严格模式 `sendStrict`（事务内预写补偿表、提交后发送、成功即删，
+> 仅适合低频高价值消息）；运维 Controller Starter → 框架内置抽象基类
+> `AbstractMqCompensationController` / `AbstractDeadLetterController`，业务一个 `@RestController` 空子类接入。

@@ -4,7 +4,7 @@ CREATE TABLE IF NOT EXISTS `yy_mq_dead_letter` (
     `service_name`        VARCHAR(64)   NOT NULL DEFAULT '' COMMENT '消费者服务名(spring.application.name)，多服务共用一张表时用于区分来源',
     `topic`               VARCHAR(128)  NOT NULL COMMENT '原始Topic',
     `tag`                 VARCHAR(128)  NULL     COMMENT '原始Tag（重放必须带上，否则按 tag 订阅的消费者收不到）',
-    `message_key`         VARCHAR(128)  NULL     COMMENT '原始Key（业务唯一标识/分区键）',
+    `message_key`         VARCHAR(128)  NULL     COMMENT '业务Key（排查反查用，无唯一性约束，内容由业务自定义）',
     `consumer_group`      VARCHAR(128)  NOT NULL COMMENT '消费者组',
     `payload`             TEXT          NOT NULL COMMENT '原始消息体',
     `headers_json`        JSON          NULL     COMMENT '原始headers(JSON格式)',

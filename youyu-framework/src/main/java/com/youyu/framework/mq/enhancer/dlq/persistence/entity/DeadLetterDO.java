@@ -36,7 +36,7 @@ public class DeadLetterDO {
     /** 原始 Tag：重放必须带上，否则按 tag 订阅的消费者收不到 */
     private String tag;
 
-    /** 原始 Key：业务唯一标识 / 分区键 */
+    /** 原始 Key：业务 Key，排查反查用，无唯一性 */
     private String messageKey;
 
     /** 消费者组 */

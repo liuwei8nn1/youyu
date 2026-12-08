@@ -271,4 +271,90 @@ class MessageCompensationServiceTest {
         ));
         assertEquals(MessageCompensationRecord.STATUS_SUCCESS, record.getStatus());
     }
+
+    // ==================== 严格模式：预写落表 + 提交后发送 ====================
+
+    /**
+     * prepareStrict 必须落一条 record_type=1 的预写记录，
+     * next_retry_time = now + graceSeconds（宽限期内补偿扫描器不会接管）
+     */
+    @Test
+    void prepareStrict_shouldSaveStrictRecordWithGrace() {
+        LocalDateTime before = LocalDateTime.now();
+
+        MessageCompensationRecord record = service.prepareStrict(
+                "msg-strict-001", "order-topic", "created", "ORDER_CREATED_1",
+                "{\"orderId\":1}", 0L);
+
+        verify(repository).save(any(MessageCompensationRecord.class));
+        assertEquals(MessageCompensationRecord.TYPE_STRICT_PREWRITE, record.getRecordType());
+        assertEquals(MessageCompensationRecord.STATUS_PENDING, record.getStatus());
+        assertEquals("msg-strict-001", record.getMessageId());
+        // 宽限期：next_retry_time 落在 [now, now + grace + 1s) 区间
+        assertFalse(record.getNextRetryTime().isBefore(before));
+        assertTrue(record.getNextRetryTime().isBefore(before.plusSeconds(properties.getStrictGraceSeconds() + 1L)));
+    }
+
+    /** 严格模式发送成功：CAS 抢占 → 重发 → 物理删除（不走 status=2 保留路径） */
+    @Test
+    void deliverStrict_success_shouldSendAndDelete() {
+        MessageCompensationRecord record = newStrictRecord();
+        when(repository.markAsProcessing(1L, MessageCompensationRecord.STATUS_PENDING)).thenReturn(true);
+
+        service.deliverStrict(record);
+
+        verify(mqTemplate).sendWithoutCompensation(any(SendRequest.class));
+        verify(repository).deleteById(1L);
+        verify(repository, never()).update(any());
+    }
+
+    /** 抢占失败（宽限期后扫描器已接管）：本线程必须跳过，不能双发 */
+    @Test
+    void deliverStrict_claimFailed_shouldSkipSend() {
+        MessageCompensationRecord record = newStrictRecord();
+        when(repository.markAsProcessing(1L, MessageCompensationRecord.STATUS_PENDING)).thenReturn(false);
+
+        service.deliverStrict(record);
+
+        verify(mqTemplate, never()).sendWithoutCompensation(any());
+        verify(repository, never()).deleteById(anyLong());
+    }
+
+    /** 发送失败且未达上限：复用补偿状态机，回 PENDING 退避，不删除记录 */
+    @Test
+    void deliverStrict_sendFailure_canRetry_shouldRequeue() {
+        MessageCompensationRecord record = newStrictRecord();
+        doThrow(new RuntimeException("broker down")).when(mqTemplate).sendWithoutCompensation(any());
+
+        service.deliverStrict(record);
+
+        verify(repository, never()).deleteById(anyLong());
+        verify(repository).update(any(MessageCompensationRecord.class));
+        assertEquals(MessageCompensationRecord.STATUS_PENDING, record.getStatus());
+        assertEquals(1, record.getRetryCount());
+    }
+
+    /** 发送失败且已达上限：转人工（status=3），记录保留 */
+    @Test
+    void deliverStrict_sendFailure_exhausted_shouldMarkFailed() {
+        MessageCompensationRecord record = newStrictRecord();
+        record.setRetryCount(record.getMaxRetryCount());
+        doThrow(new RuntimeException("broker down")).when(mqTemplate).sendWithoutCompensation(any());
+
+        service.deliverStrict(record);
+
+        verify(repository).update(any(MessageCompensationRecord.class));
+        verify(repository, never()).deleteById(anyLong());
+        assertEquals(MessageCompensationRecord.STATUS_FAILED, record.getStatus());
+    }
+
+    /** 严格模式预写记录：record_type=1、id=1、无延时 */
+    private MessageCompensationRecord newStrictRecord() {
+        MessageCompensationRecord record = MessageCompensationRecord.createStrict(
+                "msg-strict-001", "order-topic", "created", "ORDER_CREATED_1",
+                "{\"orderId\":1}", 3, 0L, 5);
+        record.setId(1L);
+        record.setServiceName("youyu-order");
+        return record;
+    }
 }

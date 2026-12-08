@@ -38,7 +38,7 @@ public class MessageCompensationDO {
     /** Tag（消息子分类，可留空） */
     private String tag;
 
-    /** Key（业务唯一标识 / 分区键 / 局部有序，可留空） */
+    /** Key（业务 Key：排查反查用，无唯一性约束，内容由业务自定义，可留空） */
     private String messageKey;
 
     /** 消息体（JSON字符串） */
@@ -52,6 +52,9 @@ public class MessageCompensationDO {
 
     /** 状态: 0=待处理 1=处理中 2=成功 3=失败(需人工介入) */
     private Integer status;
+
+    /** 记录类型: 0=发送失败补偿, 1=严格模式预写(事务内落表,提交后发送,成功即删) */
+    private Integer recordType;
 
     /** 原始延时毫秒数（0=无延时，重发时原样保留） */
     private Long delayMillis;
@@ -79,6 +82,7 @@ public class MessageCompensationDO {
     public static final String RETRY_COUNT = "retry_count";
     public static final String MAX_RETRY_COUNT = "max_retry_count";
     public static final String STATUS = "status";
+    public static final String RECORD_TYPE = "record_type";
     public static final String DELAY_MILLIS = "delay_millis";
     public static final String ERROR_MESSAGE = "error_message";
     public static final String NEXT_RETRY_TIME = "next_retry_time";

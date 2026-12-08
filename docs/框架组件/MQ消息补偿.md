@@ -24,7 +24,7 @@ MQ 消息补偿机制用于保证消息的最终一致性：当 MQ 消息**发�
 | 总开关 | `youyu.mq.compensation.enabled`（默认 true） | ✅ 是 | 置 false 后 Repository/Service/Producer/任务全部不装配 |
 | 运维能力（统计 / 分页查询 / 手动补偿 / 重置） | `MqCompensationAdminService`（starter 装配）+ `MessageCompensationService.execute()` | ✅ 是 | 按 `spring.application.name` 自动隔离；业务只需继承 `AbstractMqCompensationController`（见「二.5 方式3」），重放动作写操作日志 |
 | 服务归属 | `yy_mq_message_compensation.service_name` | ✅ 是 | 多服务共用一张表时也能区分记录来源，写入由 `DefaultYouYuMqTemplate` 自动补全 |
-| 事务级可靠（Transactional Outbox） | ❌ 不提供 | — | 本机制不救"消息发出但本地事务回滚"，见「五、能力边界」 |
+| 事务级可靠（Transactional Outbox） | `sendStrict` 严格模式（复用补偿表） | ⚠️ 低频场景提供 | 事务内预写 `record_type=1`、提交后自动发送、成功即删；仅适合低频高价值消息（见「三.4 严格模式」） |
 
 ### 核心特性
 
@@ -389,6 +389,64 @@ messageProducer.sendAsync(
 );
 ```
 
+### 4. 严格模式（sendStrict）：事务内预写，提交后发送
+
+#### 解决什么问题
+
+普通发送（事务提交后调用）有一个理论丢失窗口：**事务提交后、`send()` 执行前进程崩溃**——
+订单落库成功但消息没发、补偿记录也没写，双丢。该窗口是"毫秒级窗口 × 进程崩溃率"，概率极低；
+但对支付结果、库存变更这类绝对不能丢的消息，可以用严格模式把窗口彻底关掉。
+
+#### 用法：在事务内把 `send` 换成 `sendStrict`
+
+```java
+@Service
+@RequiredArgsConstructor
+public class PaymentService {
+
+    private final YouYuMqTemplate youYuMqTemplate;
+
+    @Transactional
+    public void paySuccess(Long orderId) {
+        paymentRepository.markPaid(orderId);            // 业务变更
+
+        // 预写记录与业务变更同一事务落库；事务提交后自动发送，发送成功物理删除记录
+        youYuMqTemplate.sendStrict(
+            SendRequest.of("payment-topic", "success", "PAYMENT_SUCCESS_" + orderId, paymentVO));
+    }
+}
+```
+
+#### 它是怎么工作的
+
+1. **事务内**：框架生成 `messageId`、序列化 payload，往补偿表写一条 `record_type=1` 的预写记录，
+   `next_retry_time = now + strict-grace-seconds`（默认 5 秒）。业务回滚 → 记录随事务消失，天然无幽灵消息；
+2. **提交后**：框架注册的 `afterCommit` 钩子自动执行——CAS 抢占（与补偿任务同一道防重关卡）→ 发送 →
+   成功**物理删除**记录；失败复用补偿状态机（未达上限回 PENDING 退避，达到上限 status=3 转人工）；
+3. **崩溃兜底**：钩子执行前崩溃 → 记录留在 PENDING，宽限期后由补偿扫描器接管；
+   抢占后崩溃 → status=1 由 processing-timeout 回收。两个丢失窗口都被关闭；
+   发送严格发生在提交之后，"消费者比事务快、查不到数据"的竞态天然不存在。
+
+#### 使用约束（重要）
+
+- **必须在 `@Transactional` 内调用**，无事务直接抛 `IllegalArgumentException`（API 误用）；
+- 每条消息多一次 insert + 一次 delete，且 insert 在业务事务内会**拉长持锁时间**——
+  只用于低频高价值消息（支付结果、库存变更），高并发场景用普通 send，别拿它扛吞吐；
+- 成功记录被物理删除，"发送成功"不可从补偿表追溯（追溯靠应用日志 / broker 记录）；
+- 消费端语义不变：仍是"至少一次"（钩子发送成功、删除失败等极端时序仍可能重复），消费端幂等照做。
+
+#### 配置
+
+| 配置 | 默认 | 说明 |
+|------|------|------|
+| `youyu.mq.compensation.strict-grace-seconds` | `5` | 预写记录宽限期：`next_retry_time = 提交时刻 + 该值`，宽限期内补偿扫描器不接管，给业务线程"提交后立即发送并删除"留窗口。正确性由 CAS 抢占兜底，该值只减少竞争，不是防重依据 |
+
+#### messageKey 建议
+
+- `message_key` 在补偿表/死信表里**无唯一性约束**，业务想存什么存什么——排查反查时用它定位记录 ID；
+- 若消费端用 key 做幂等判重，建议按「事件类型 + 业务ID」粒度生成（`PAYMENT_SUCCESS_123`），
+  两个不同事件撞 key 会被消费端误杀；多数场景存业务 ID 即可（topic / tag 已能定位业务）。
+
 ---
 
 ## 四、注意事项
@@ -452,11 +510,14 @@ messageProducer.sendAsync(
 - **消费端必须自己按 `messageId` / 业务主键做幂等**。
 - 想放开库级唯一键有两个前提：`tag` 保证非空（MySQL 认为 NULL 互不相等，tag 为 NULL 时唯一约束形同虚设）；能接受重复消息被 `INSERT IGNORE` 静默丢弃。注意唯一索引只能防“落库重复”，防不了上面那种重发。
 
-### 2. 它是"发送失败才落库"的补偿，不是 Transactional Outbox
+### 2. 普通发送是"发送失败才落库"的补偿；事务性发送请用严格模式 `sendStrict`
 
-- `YouYuMqTemplate` 先直接 `syncSend` / `asyncSend`，**只在抛异常时**写补偿表。
-- 它能救"MQ 不可用"，但不救"消息已发出、本地事务却回滚了"，也不救"发送前应用就挂了"。**不要把本机制当作事务性消息使用。**
-- 真正的事务一致性需要 Outbox：事件与业务在**同一本地事务**内写入发件箱表，再由中继（定时轮询 / binlog）投递并标记。该演进与事件总线 `YyEventBus` 合并评估，本版本不做（见 `docs/待办清单.md`）。
+- 普通发送：`YouYuMqTemplate` 先直接 `syncSend` / `asyncSend`，**只在抛异常时**写补偿表。
+- 普通发送能救"MQ 不可用"，但不救"提交后、发送前应用崩溃"——这是毫秒级窗口 × 进程崩溃率的极端场景，
+  默认接受不设防。**不要把普通 send 当作事务性消息使用。**
+- 对绝对不能丢的低频消息（支付结果、库存变更），用 `sendStrict`（见「三.4 严格模式」）：
+  预写记录与业务**同一本地事务**落库，提交后自动发送，成功即删——等价于用补偿表实现的 Transactional Outbox，
+  发送丢失窗口被彻底关闭。
 
 ---
 

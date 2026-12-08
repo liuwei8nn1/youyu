@@ -9,7 +9,7 @@ import java.util.Map;
  * <ul>
  *   <li>{@code topic} — 一级分类（必填）</li>
  *   <li>{@code tag}   — 二级分类 / 消费端过滤（可选，RocketMQ 原生 broker 端过滤）</li>
- *   <li>{@code key}   — 业务唯一标识 / 分区键 / 局部有序（可选）</li>
+ *   <li>{@code key}   — 业务 Key：排查反查用，无唯一性（可选）</li>
  * </ul>
  * <p>
  * 不要把 topic 和 tag 拼成 "topic:tag" 塞进 topic 字段——tag 有独立语义，补偿表也需要分别落库。

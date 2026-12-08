@@ -54,6 +54,16 @@ public class MqCompensationProperties {
      */
     private int processingTimeoutSeconds = 300;
 
+    /**
+     * 严格模式（{@code sendStrict}）预写记录的宽限期（秒，默认 5）
+     * <p>
+     * 预写记录的 next_retry_time = 事务提交时刻 + 本值，而补偿任务的扫描条件是
+     * {@code status=0 AND next_retry_time <= now}——宽限期内扫描器天然不会接管，
+     * 给业务线程"提交后立即发送并删除记录"留出窗口。
+     * 正确性由逐条 CAS 抢占兜底（谁抢到谁发），宽限期只减少无谓竞争，不是防重的依据。
+     */
+    private int strictGraceSeconds = 5;
+
     /** 定时补偿任务配置 */
     private Schedule schedule = new Schedule();
 
