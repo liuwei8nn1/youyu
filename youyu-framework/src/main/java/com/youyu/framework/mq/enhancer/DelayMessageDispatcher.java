@@ -72,12 +72,11 @@ public class DelayMessageDispatcher implements DisposableBean {
     public DelayMessageDispatcher(StringRedisTemplate stringRedisTemplate,
                                    DistributedLock distributedLock,
                                    YouYuMqProperties properties,
-                                   MqBackend backend,
                                    ObjectProvider<MqProducerAdapter> producerAdapterProvider) {
         this.stringRedisTemplate = stringRedisTemplate;
         this.distributedLock = distributedLock;
         this.properties = properties;
-        this.backend = backend;
+        this.backend = properties.getBackend();
         this.producerAdapterProvider = producerAdapterProvider;
         this.activeKeysSetKey = RedisKeys.MQ_PREFIX + ":active_keys:" + backend.name().toLowerCase();
         startDispatcher();

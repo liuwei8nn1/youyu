@@ -25,11 +25,10 @@ public class IdempotentInterceptor {
     private final MqBackend backend;
 
     public IdempotentInterceptor(StringRedisTemplate stringRedisTemplate,
-                                 YouYuMqProperties properties,
-                                 MqBackend backend) {
+                                 YouYuMqProperties properties) {
         this.stringRedisTemplate = stringRedisTemplate;
         this.properties = properties;
-        this.backend = backend;
+        this.backend = properties.getBackend();
     }
 
     /**

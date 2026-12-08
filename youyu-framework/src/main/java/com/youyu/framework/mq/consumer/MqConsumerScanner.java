@@ -2,7 +2,6 @@ package com.youyu.framework.mq.consumer;
 
 import com.youyu.framework.mq.adapter.MqConsumerAdapter;
 import com.youyu.framework.mq.adapter.MqMessageListener;
-import com.youyu.framework.mq.core.MqBackend;
 import com.youyu.framework.mq.core.YouYuMqMessage;
 import com.youyu.framework.mq.core.annotation.MqConsumer;
 import com.youyu.framework.mq.core.annotation.MqHandler;
@@ -32,7 +31,6 @@ import org.springframework.util.StringValueResolver;
 import java.lang.reflect.Method;
 import java.lang.reflect.Type;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -49,7 +47,7 @@ public class MqConsumerScanner implements SmartInitializingSingleton, Applicatio
 
     private ApplicationContext applicationContext;
     private StringValueResolver valueResolver;
-    private final Map<MqBackend, MqConsumerAdapter> adapters;
+    private final MqConsumerAdapter adapter;
     private final RetryEnhancer retryEnhancer;
     @Nullable private final IdempotentInterceptor idempotentInterceptor;
     private final ObjectProvider<ConsumeFailHandler> failHandlerProvider;
@@ -62,12 +60,12 @@ public class MqConsumerScanner implements SmartInitializingSingleton, Applicatio
     /** MessageConverter 懒拿，避免循环依赖 */
     private MessageConverter converter;
 
-    public MqConsumerScanner(Map<MqBackend, MqConsumerAdapter> adapters,
+    public MqConsumerScanner(MqConsumerAdapter adapter,
                               RetryEnhancer retryEnhancer,
                               @Nullable IdempotentInterceptor idempotentInterceptor,
                               ObjectProvider<ConsumeFailHandler> failHandlerProvider,
                               @Nullable MeterRegistry meterRegistry) {
-        this.adapters = adapters;
+        this.adapter = adapter;
         this.retryEnhancer = retryEnhancer;
         this.idempotentInterceptor = idempotentInterceptor;
         this.failHandlerProvider = failHandlerProvider;
@@ -99,13 +97,6 @@ public class MqConsumerScanner implements SmartInitializingSingleton, Applicatio
             return;
         }
 
-        MqBackend backend = applicationContext.getBean(MqBackend.class);
-        MqConsumerAdapter adapter = adapters.get(backend);
-        if (adapter == null) {
-            log.warn("未找到 MqConsumerAdapter for backend={}，跳过消费者注册", backend);
-            return;
-        }
-
         for (Map.Entry<String, Object> entry : consumerBeans.entrySet()) {
             String beanName = entry.getKey();
             Object bean = entry.getValue();
@@ -120,7 +111,7 @@ public class MqConsumerScanner implements SmartInitializingSingleton, Applicatio
 
             for (Method handlerMethod : handlerMethods) {
                 MqHandler handlerAnn = handlerMethod.getAnnotation(MqHandler.class);
-                registerConsumer(bean, handlerMethod, consumerAnn, handlerAnn, adapter, backend);
+                registerConsumer(bean, handlerMethod, consumerAnn, handlerAnn);
             }
         }
     }
@@ -138,8 +129,7 @@ public class MqConsumerScanner implements SmartInitializingSingleton, Applicatio
         return handlerMethods;
     }
 
-    private void registerConsumer(Object bean, Method handlerMethod, MqConsumer ann, MqHandler handlerAnn,
-                                   MqConsumerAdapter adapter, MqBackend backend) {
+    private void registerConsumer(Object bean, Method handlerMethod, MqConsumer ann, MqHandler handlerAnn) {
 
         // @MqConsumer.retry=false 时：不重试，直接走 failStrategy 的非重试分支。
         // 通过 maxAttempts=0 让 RetryPolicy.canRetry() 恒为 false（最小侵入，不改 RetryEnhancer 签名）。
@@ -268,7 +258,7 @@ public class MqConsumerScanner implements SmartInitializingSingleton, Applicatio
 
         adapter.start(topic, tag, group, listener, ann.concurrency(), ann.model(), ann.batchSize());
         log.info("注册 MQ 消费者：topic={}, tag={}, group={}, backend={}, bean={}, batchSize={}, payloadType={}",
-                topic, tag, group, backend.name(), bean.getClass().getSimpleName(),
+                topic, tag, group, adapter.backend().name(), bean.getClass().getSimpleName(),
                 ann.batchSize(), payloadType != null ? payloadType.getSimpleName() : "String");
     }
 

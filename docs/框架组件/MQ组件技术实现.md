@@ -158,13 +158,16 @@ public interface MqConsumerAdapter {
 
 ### 3.3 Adapter 注册机制
 
-`MqProducerAdapter` 和 `MqConsumerAdapter` 都是 `@ConditionalOnProperty(name = "youyu.mq.backend", havingValue = "...")` 装配的。Auto-configuration 在 `com.youyu.framework.mq.config` 包下。
+`MqProducerAdapter` 和 `MqConsumerAdapter` 都是 `@ConditionalOnProperty(name = "youyu.mq.backend", havingValue = "...")` 装配的，三个条件互斥，同一时刻只装配一个实现。Auto-configuration 在 `com.youyu.starter.autoconfigure.mq` 包下。
 
 装配顺序：
 1. `@ConfigurationProperties(prefix = "youyu.mq")` → `YouYuMqProperties`
 2. 根据 `backend` 值装配对应 Adapter
 3. 装配 `DefaultYouYuMqTemplate`（持有 `MqProducerAdapter`）
 4. 装配 `MqConsumerScanner`（持有 `MqConsumerAdapter`，实现 `SmartInitializingSingleton`，Bean 创建后自动扫 `@MqConsumer`）
+
+> 生产者 / 消费者两侧都通过 `ObjectProvider<MqXxxAdapter>` 取当前 Adapter：取不到时先 `log.error` 打印 `youyu.mq.backend`，再抛 `IllegalStateException`，启动直接失败。
+> 典型场景是配了枚举里存在但没有实现的 `kafka`——不再静默跳过消费者，避免「服务正常启动但消息无人消费」。
 
 ---
 
@@ -509,7 +512,7 @@ try {
 ```
 Spring Boot 启动
     ↓
-Auto-Configuration（com.youyu.framework.mq.config.*）
+Auto-Configuration（com.youyu.starter.autoconfigure.mq）
     ↓
 @ConfigurationProperties("youyu.mq") → YouYuMqProperties
     ↓
@@ -535,10 +538,11 @@ MessageCompensationService（MybatisMessageCompensationRepository + MessageCompe
 业务 Bean 注入 YouYuMqTemplate / 标注 @MqConsumer
 ```
 
-两个条件装配顺序约束：
+条件装配约束：
 
 1. `youyu.mq.backend` 决定 Adapter，Adapter 决定 DefaultYouYuMqTemplate 构造器
 2. 补偿表（`mq.message_compensation.enabled`）和死信表（`youyu.mq.dlq.enabled`）独立，互不依赖
+3. `MqProducerAdapter` / `MqConsumerAdapter` 按 backend 互斥装配；缺失时启动失败（明确报错），不会静默跳过消费者
 
 ---
 
@@ -547,7 +551,7 @@ MessageCompensationService（MybatisMessageCompensationRepository + MessageCompe
 | 配置 | 默认 | 说明 |
 |------|------|------|
 | `youyu.mq.enabled` | `true` | MQ 组件总开关 |
-| `youyu.mq.backend` | `log_only` | `rocketmq` / `redis_stream` / `log_only` |
+| `youyu.mq.backend` | `log_only` | `rocketmq` / `redis_stream` / `log_only`；其他值（含枚举中未实现的 `kafka`）启动失败 |
 | `youyu.mq.delay.enabled` | `true` | 延时消息总开关 |
 | `youyu.mq.delay.ttl-buffer-seconds` | `432000` | Hash TTL = ZSet score + 缓冲秒数（最小 60） |
 | `youyu.mq.delay.poll-timeout-ms` | `300` | ZSet 轮询间隔 |
