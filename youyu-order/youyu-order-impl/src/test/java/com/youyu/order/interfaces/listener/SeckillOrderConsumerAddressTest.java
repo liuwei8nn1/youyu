@@ -5,6 +5,7 @@ import com.youyu.order.api.dto.SeckillOrderMessage;
 import com.youyu.order.api.dto.ShippingAddressDTO;
 import com.youyu.order.application.service.OrderApplicationService;
 import com.youyu.order.domain.command.SeckillOrderCreateCmd;
+import com.youyu.order.infrastructure.metrics.OrderMetrics;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -21,6 +22,7 @@ import static org.mockito.Mockito.*;
 class SeckillOrderConsumerAddressTest {
 
     @Mock private OrderApplicationService orderApplicationService;
+    @Mock private OrderMetrics orderMetrics;
     @InjectMocks private SeckillOrderConsumer consumer;
 
     @Test

@@ -22,7 +22,11 @@ import org.springframework.core.env.MapPropertySource;
  *       （Dockerfile 已设置 {@code STOPSIGNAL SIGTERM}）</li>
  *   <li>{@code management.endpoints.web.exposure.include}：暴露 Prometheus 抓取端点</li>
  *   <li>{@code management.endpoint.health.probes.enabled}：开启
- *       {@code /actuator/health/liveness} 与 {@code /actuator/health/readiness}</li>
+ *       {@code /actuator/health/liveness} 与 {@code /actuator/health/readiness}；</li>
+ *   <li>{@code management.metrics.tags.application}：全部指标统一打上
+ *       {@code application="服务名"} 标签，Grafana 按服务过滤不用逐面板配；</li>
+ *   <li>{@code management.metrics.distribution.percentiles-histogram.http.server.requests}：
+ *       HTTP 耗时直方图，PromQL 的 {@code histogram_quantile} 才能算 P95/P99。</li>
  * </ul>
  * 本地 {@code application.yml} 与 Nacos 中的显式配置优先级更高，可逐项覆盖。
  */
@@ -43,6 +47,8 @@ public class ManagementDefaultsEnvironmentPostProcessor implements EnvironmentPo
 		defaults.put("spring.lifecycle.timeout-per-shutdown-phase", "30s");
 		defaults.put("management.endpoints.web.exposure.include", "health,info,prometheus");
 		defaults.put("management.endpoint.health.probes.enabled", "true");
+		defaults.put("management.metrics.tags.application", "${spring.application.name}");
+		defaults.put("management.metrics.distribution.percentiles-histogram.http.server.requests", "true");
 		environment.getPropertySources().addLast(new MapPropertySource(PROPERTY_SOURCE_NAME, defaults));
 	}
 }

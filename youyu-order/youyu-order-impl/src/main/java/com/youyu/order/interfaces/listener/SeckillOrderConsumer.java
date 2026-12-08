@@ -9,6 +9,7 @@ import com.youyu.order.api.dto.SeckillOrderMessage;
 import com.youyu.order.application.service.OrderApplicationService;
 import com.youyu.order.domain.command.SeckillOrderCreateCmd;
 import com.youyu.order.infrastructure.external.converter.ShippingAddressConverter;
+import com.youyu.order.infrastructure.metrics.OrderMetrics;
 import java.util.Objects;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -42,6 +43,9 @@ public class SeckillOrderConsumer {
 
     @Resource
     private OrderApplicationService orderApplicationService;
+    /** 订单漏斗指标（建单成功计数） */
+    @Resource
+    private OrderMetrics orderMetrics;
 
     @MqHandler(topic = "seckill-order-topic", tag = "create-order")
     public void handle(String message) {
@@ -76,6 +80,9 @@ public class SeckillOrderConsumer {
             .build();
 
         orderApplicationService.createSeckillOrder(cmd);
+
+        // MQ 建单成功打点（订单漏斗第一环）
+        orderMetrics.onOrderCreated();
 
         log.info("秒杀订单创建成功，orderId: {}", seckillMessage.getOrderId());
     }

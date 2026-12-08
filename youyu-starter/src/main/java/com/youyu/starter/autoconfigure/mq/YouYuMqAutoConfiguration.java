@@ -1,30 +1,33 @@
 package com.youyu.starter.autoconfigure.mq;
 
+import java.util.HashMap;
+import java.util.Map;
+
+import com.youyu.common.util.JacksonJsonUtil;
 import com.youyu.framework.cache.lock.DistributedLock;
 import com.youyu.framework.mq.adapter.MqConsumerAdapter;
 import com.youyu.framework.mq.adapter.MqProducerAdapter;
 import com.youyu.framework.mq.adapter.impl.*;
 import com.youyu.framework.mq.compensation.application.service.MessageCompensationService;
+import com.youyu.framework.mq.compensation.domain.repository.MessageCompensationAdminRepository;
 import com.youyu.framework.mq.compensation.domain.repository.MessageCompensationRepository;
 import com.youyu.framework.mq.config.YouYuMqProperties;
 import com.youyu.framework.mq.consumer.MqConsumerScanner;
 import com.youyu.framework.mq.core.MqBackend;
 import com.youyu.framework.mq.core.handler.ConsumeFailHandler;
 import com.youyu.framework.mq.enhancer.*;
-import com.youyu.common.util.JacksonJsonUtil;
-import tools.jackson.databind.json.JsonMapper;
+import com.youyu.framework.mq.enhancer.dlq.DeadLetterRepository;
+import com.youyu.framework.mq.metrics.MqBacklogMetrics;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.apache.rocketmq.spring.core.RocketMQTemplate;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.boot.autoconfigure.AutoConfigureAfter;
 import org.springframework.boot.autoconfigure.condition.*;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
 import org.springframework.data.redis.core.StringRedisTemplate;
-
-import java.util.HashMap;
-import java.util.Map;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * YouYu MQ 组件自动配置
@@ -144,11 +147,13 @@ public class YouYuMqAutoConfiguration {
                                                           ObjectProvider<DelayMessageDispatcher> delayDispatcherProvider,
                                                           ObjectProvider<MessageCompensationRepository> compensationRepoProvider,
                                                           ObjectProvider<MessageCompensationService> compensationServiceProvider,
+                                                          ObjectProvider<MeterRegistry> meterRegistryProvider,
                                                           Environment environment) {
         return new DefaultYouYuMqTemplate(adapter, converter, delayDispatcherProvider, compensationRepoProvider,
                 compensationServiceProvider,
                 environment.getProperty("spring.application.name", "unknown"),
-                environment.getProperty("youyu.mq.compensation.max-retry-count", Integer.class, 3));
+                environment.getProperty("youyu.mq.compensation.max-retry-count", Integer.class, 3),
+                meterRegistryProvider.getIfAvailable());
     }
 
     // ==================== 消费者扫描器 ====================
@@ -157,6 +162,7 @@ public class YouYuMqAutoConfiguration {
                                                 RetryEnhancer retryEnhancer,
                                                 ObjectProvider<IdempotentInterceptor> idempotentProvider,
                                                 ObjectProvider<ConsumeFailHandler> failHandlerProvider,
+                                                ObjectProvider<MeterRegistry> meterRegistryProvider,
                                                 MqBackend backend) {
         IdempotentInterceptor idempotent = idempotentProvider.getIfAvailable();
         // 按 backend 过滤出正确的 adapter（Map 里可能有多个候选）
@@ -164,6 +170,24 @@ public class YouYuMqAutoConfiguration {
         for (MqConsumerAdapter a : adaptersByName.values()) {
             adapters.put(a.backend(), a);
         }
-        return new MqConsumerScanner(adapters, retryEnhancer, idempotent, failHandlerProvider);
+        return new MqConsumerScanner(adapters, retryEnhancer, idempotent, failHandlerProvider,
+                meterRegistryProvider.getIfAvailable());
+    }
+
+    // ==================== 补偿/死信积压指标 ====================
+    /**
+     * MQ 积压指标（{@code yy_mq_compensation_pending} / {@code yy_mq_dead_letter_total}）。
+     * <p>
+     * 无条件注册：内部用 ObjectProvider 惰性取仓储，任一仓储未装配时对应 Gauge 不采集；
+     * 未装配 Actuator（无 MeterRegistry）时 bindTo 不会被调用，查询也不会启动。
+     */
+    @Bean
+    @ConditionalOnMissingBean(MqBacklogMetrics.class)
+    public MqBacklogMetrics mqBacklogMetrics(
+            ObjectProvider<MessageCompensationAdminRepository> compensationRepoProvider,
+            ObjectProvider<DeadLetterRepository> deadLetterRepoProvider,
+            Environment environment) {
+        return new MqBacklogMetrics(compensationRepoProvider, deadLetterRepoProvider,
+                environment.getProperty("spring.application.name", "unknown"));
     }
 }

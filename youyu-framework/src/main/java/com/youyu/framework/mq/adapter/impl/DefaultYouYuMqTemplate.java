@@ -12,6 +12,10 @@ import com.youyu.framework.mq.core.context.MqTraceSupport;
 import com.youyu.framework.mq.core.exception.MqSendException;
 import com.youyu.framework.mq.enhancer.DelayMessageDispatcher;
 import com.youyu.framework.mq.enhancer.MessageConverter;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
+import jakarta.annotation.Nullable;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -21,6 +25,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * YouYuMqTemplate 默认实现。
@@ -62,6 +67,12 @@ public class DefaultYouYuMqTemplate implements YouYuMqTemplate {
     private final String serviceName;
     /** 落补偿记录时的最大重试次数（来自 youyu.mq.compensation.max-retry-count） */
     private final int maxCompensationRetryCount;
+    /**
+     * 可选的指标注册中心：未装配 Actuator 时为 null，指标静默降级为不采集。
+     * 指标口径：{@code mq.send.duration}（耗时，topic/result 标签）+ {@code mq.send.fail}（失败次数），
+     * Prometheus 暴露为 {@code mq_send_duration_*} / {@code mq_send_fail_total}。
+     */
+    private final @Nullable MeterRegistry meterRegistry;
 
     public DefaultYouYuMqTemplate(MqProducerAdapter adapter,
                                    MessageConverter converter,
@@ -69,7 +80,8 @@ public class DefaultYouYuMqTemplate implements YouYuMqTemplate {
                                    ObjectProvider<MessageCompensationRepository> compensationRepoProvider,
                                    ObjectProvider<MessageCompensationService> compensationServiceProvider,
                                    String serviceName,
-                                   int maxCompensationRetryCount) {
+                                   int maxCompensationRetryCount,
+                                   @Nullable MeterRegistry meterRegistry) {
         this.adapter = adapter;
         this.converter = converter;
         this.delayDispatcherProvider = delayDispatcherProvider;
@@ -77,6 +89,7 @@ public class DefaultYouYuMqTemplate implements YouYuMqTemplate {
         this.compensationServiceProvider = compensationServiceProvider;
         this.serviceName = serviceName;
         this.maxCompensationRetryCount = maxCompensationRetryCount;
+        this.meterRegistry = meterRegistry;
     }
 
     // ==================== 便捷方法 ====================
@@ -141,7 +154,8 @@ public class DefaultYouYuMqTemplate implements YouYuMqTemplate {
                 details.put("__message_id__", messageId);
                 details.putAll(enrichedHeaders); // headers 里已经包含 tag / key / TraceId
                 try {
-                    dispatcher.dispatch(adapter.backend(), request.topic(), details, request.delayMillis());
+                    timedSend(request.topic(), () ->
+                            dispatcher.dispatch(adapter.backend(), request.topic(), details, request.delayMillis()));
                     return;
                 } catch (Exception e) {
                     // Redis 不可用等也要走补偿，否则延时消息会直接丢
@@ -162,7 +176,7 @@ public class DefaultYouYuMqTemplate implements YouYuMqTemplate {
         YouYuMqMessage.StringPayload message = new YouYuMqMessage.StringPayload(
                 messageId, request.topic(), enrichedHeaders, payloadJson);
         try {
-            adapter.doSend(message, request.tag(), request.key());
+            timedSend(request.topic(), () -> adapter.doSend(message, request.tag(), request.key()));
         } catch (Exception e) {
             if (!compensateOnFailure) {
                 // 补偿重发：失败必须抛出，让补偿任务按重试/退避推进原记录，而不是再落一条新记录
@@ -179,6 +193,48 @@ public class DefaultYouYuMqTemplate implements YouYuMqTemplate {
                     log.error("MQ异步发送失败，topic={}", request.topic(), ex);
                     return null;
                 });
+    }
+
+    // ==================== 发送指标 ====================
+
+    /**
+     * 按 topic 缓存发送指标：topic 是代码里的常量，数量有界，
+     * 缓存后每条消息只做一次 map 查找，不再重复构造 meter id + 查注册表。
+     */
+    private final Map<String, Timer> sendOkTimers = new ConcurrentHashMap<>();
+    private final Map<String, Timer> sendFailTimers = new ConcurrentHashMap<>();
+    private final Map<String, Counter> sendFailCounters = new ConcurrentHashMap<>();
+
+    /**
+     * 计时包装一次底层发送：成功/失败都记耗时，失败额外累加 {@code mq.send.fail}。
+     * 未装配 MeterRegistry 时直接透传，零开销。
+     */
+    private void timedSend(String topic, Runnable sendAction) {
+        if (meterRegistry == null) {
+            sendAction.run();
+            return;
+        }
+        Timer.Sample sample = Timer.start(meterRegistry);
+        try {
+            sendAction.run();
+            sample.stop(sendOkTimers.computeIfAbsent(topic, t -> Timer.builder("mq.send.duration")
+                    .description("MQ 消息发送耗时")
+                    .tag("topic", t)
+                    .tag("result", "ok")
+                    .register(meterRegistry)));
+        } catch (Exception e) {
+            sample.stop(sendFailTimers.computeIfAbsent(topic, t -> Timer.builder("mq.send.duration")
+                    .description("MQ 消息发送耗时")
+                    .tag("topic", t)
+                    .tag("result", "fail")
+                    .register(meterRegistry)));
+            sendFailCounters.computeIfAbsent(topic, t -> Counter.builder("mq.send.fail")
+                            .description("MQ 消息发送失败次数（含落补偿表的消息）")
+                            .tag("topic", t)
+                            .register(meterRegistry))
+                    .increment();
+            throw e;
+        }
     }
 
     // ==================== 严格模式（事务内预写，提交后发送） ====================

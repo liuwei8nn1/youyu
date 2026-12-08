@@ -15,6 +15,9 @@ import com.youyu.framework.mq.enhancer.MessageConverter;
 import com.youyu.framework.mq.enhancer.IdempotentInterceptor;
 import com.youyu.framework.mq.enhancer.RetryEnhancer;
 import com.youyu.framework.mq.enhancer.RetryPolicy;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import jakarta.annotation.Nullable;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeansException;
@@ -50,17 +53,25 @@ public class MqConsumerScanner implements SmartInitializingSingleton, Applicatio
     private final RetryEnhancer retryEnhancer;
     @Nullable private final IdempotentInterceptor idempotentInterceptor;
     private final ObjectProvider<ConsumeFailHandler> failHandlerProvider;
+    /**
+     * 可选的指标注册中心：未装配 Actuator 时为 null，指标静默降级为不采集。
+     * 指标口径：{@code mq.consume.duration}（耗时，topic/group 标签）+ {@code mq.consume.fail}（失败次数），
+     * Prometheus 暴露为 {@code mq_consume_duration_*} / {@code mq_consume_fail_total}。
+     */
+    @Nullable private final MeterRegistry meterRegistry;
     /** MessageConverter 懒拿，避免循环依赖 */
     private MessageConverter converter;
 
     public MqConsumerScanner(Map<MqBackend, MqConsumerAdapter> adapters,
                               RetryEnhancer retryEnhancer,
                               @Nullable IdempotentInterceptor idempotentInterceptor,
-                              ObjectProvider<ConsumeFailHandler> failHandlerProvider) {
+                              ObjectProvider<ConsumeFailHandler> failHandlerProvider,
+                              @Nullable MeterRegistry meterRegistry) {
         this.adapters = adapters;
         this.retryEnhancer = retryEnhancer;
         this.idempotentInterceptor = idempotentInterceptor;
         this.failHandlerProvider = failHandlerProvider;
+        this.meterRegistry = meterRegistry;
     }
 
     @Override
@@ -151,12 +162,34 @@ public class MqConsumerScanner implements SmartInitializingSingleton, Applicatio
         // 批量消费：payloadType = List<T> 里的 T
         Class<?> payloadType = resolvePayloadType(handlerMethod, batchMode);
 
+        // 每个订阅只注册一次指标（topic/group 固定），消息处理时零查找开销
+        Timer consumeTimer = null;
+        Counter consumeFailCounter = null;
+        if (meterRegistry != null) {
+            consumeTimer = Timer.builder("mq.consume.duration")
+                    .description("MQ 消费处理耗时")
+                    .tag("topic", topic)
+                    .tag("group", group)
+                    .register(meterRegistry);
+            consumeFailCounter = Counter.builder("mq.consume.fail")
+                    .description("MQ 消费失败次数（交给重试/死信链路的异常）")
+                    .tag("topic", topic)
+                    .tag("group", group)
+                    .register(meterRegistry);
+        }
+        Timer finalConsumeTimer = consumeTimer;
+        Counter finalConsumeFailCounter = consumeFailCounter;
+
         MqMessageListener listener = new MqMessageListener() {
 
             // 单条处理（单条消费 + 批量内部 fallback 到逐条）
             @Override
             public void onMessage(YouYuMqMessage message, MqMessageContext ctx) {
                 MqTraceSupport.restoreTraceId(message);
+                // 用 Sample 在 finally 里 stop，而不是 Timer.record(Runnable) 包一层：
+                // 包一层必须把消费逻辑抽成方法并解包反射异常，会让下面 catch 里的
+                // e.getCause() 多剥一层（业务异常自带 cause 时传给重试/死信的就成了内层异常）。
+                Timer.Sample sample = finalConsumeTimer != null ? Timer.start(meterRegistry) : null;
                 try {
                     if (idempotentInterceptor != null && ann.idempotent()
                             && !idempotentInterceptor.tryConsume(message)) {
@@ -167,6 +200,9 @@ public class MqConsumerScanner implements SmartInitializingSingleton, Applicatio
                     handlerMethod.invoke(bean, payload);
                     ctx.ack();
                 } catch (Exception e) {
+                    if (finalConsumeFailCounter != null) {
+                        finalConsumeFailCounter.increment();
+                    }
                     Throwable cause = e.getCause() != null ? e.getCause() : e;
                     // ⚠️ 直接传原始 ctx，不要重新包装：
                     // 原始 ctx 内部持有底层 ACK 所需的标识（Redis Stream 的 recordId），
@@ -175,6 +211,9 @@ public class MqConsumerScanner implements SmartInitializingSingleton, Applicatio
                     retryEnhancer.handleConsumeFailure(message, (Exception) cause,
                             ctx, ann.failStrategy(), retryPolicy, adapter);
                 } finally {
+                    if (sample != null) {
+                        sample.stop(finalConsumeTimer);
+                    }
                     MqTraceSupport.clearTraceId();
                 }
             }
@@ -184,6 +223,7 @@ public class MqConsumerScanner implements SmartInitializingSingleton, Applicatio
             public void onBatch(List<YouYuMqMessage> messages, BatchContext batchCtx) {
                 if (batchMode) {
                     MqTraceSupport.restoreTraceId(messages.isEmpty() ? null : messages.get(0));
+                    Timer.Sample sample = finalConsumeTimer != null ? Timer.start(meterRegistry) : null;
                     try {
                         // ⚠️ 批量消费不做框架层逐条幂等（SETNX）：
                         // 批量是整批语义，框架在「整批原子成功」前无法正确标记单条幂等；
@@ -197,6 +237,9 @@ public class MqConsumerScanner implements SmartInitializingSingleton, Applicatio
                         handlerMethod.invoke(bean, payloads);
                         batchCtx.ackAll();
                     } catch (Exception e) {
+                        if (finalConsumeFailCounter != null) {
+                            finalConsumeFailCounter.increment();
+                        }
                         // ⚠️ 批量重试语义 = 整批粒度：失败整批交给底层原生重试，不走框架 ZSet 重试/死信。
                         //  - Redis Stream：此处抛异常 → processBatch 上抛 → 整批不 ACK 留在 Pending → Pending 扫描器整批重投
                         //  - RocketMQ：此处抛异常 → consumeBatch 捕获后返回 RECONSUME_LATER → 整批重发
@@ -209,6 +252,9 @@ public class MqConsumerScanner implements SmartInitializingSingleton, Applicatio
                         }
                         throw new RuntimeException(cause);
                     } finally {
+                        if (sample != null) {
+                            sample.stop(finalConsumeTimer);
+                        }
                         MqTraceSupport.clearTraceId();
                     }
                 } else {

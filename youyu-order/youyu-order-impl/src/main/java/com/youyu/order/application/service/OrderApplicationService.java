@@ -1,47 +1,38 @@
 package com.youyu.order.application.service;
 
-import com.youyu.common.exception.DomainException;
-import com.youyu.common.util.CheckDigitUtil;
-import com.youyu.common.i18n.I18N;
-import com.youyu.framework.context.MerchantContextHolder;
-import com.youyu.framework.context.UserContextHolder;
-import com.youyu.framework.datasource.mybatis.Page;
-import com.youyu.common.context.UserInfo;
-import com.youyu.order.api.dto.SeckillOrderTimeoutMessage;
-import com.youyu.order.application.dto.OrderQueryRequest;
-import com.youyu.order.application.dto.CreateOrderRequest;
-import com.youyu.order.constant.OrderI18nKey;
-import com.youyu.order.domain.command.SeckillOrderCreateCmd;
-import com.youyu.order.domain.model.Order;
-import com.youyu.order.domain.model.PayResult;
-import com.youyu.order.domain.model.ShippingAddress;
-import com.youyu.order.domain.query.OrderQuery;
-import com.youyu.order.domain.repository.OrderRepository;
-import com.youyu.order.domain.repository.PaymentGateway;
-import com.youyu.order.interfaces.converter.OrderConverter;
-import com.youyu.order.interfaces.vo.OrderVO;
-import com.youyu.order.interfaces.vo.PayResultVO;
-import com.youyu.order.domain.repository.ProductRepository;
-import com.youyu.order.domain.repository.UserRepository;
-import com.youyu.order.domain.service.OrderDomainService;
-import com.youyu.order.infrastructure.messaging.NormalStockRollbackMessageProducer;
-import com.youyu.order.infrastructure.messaging.OrderTimeoutMessageProducer;
-import com.youyu.order.infrastructure.messaging.SeckillStockRollbackMessageProducer;
-import com.youyu.product.api.dto.ProductDetailDTO;
-
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Optional;
+import java.util.*;
 
 import com.youyu.basics.api.operlog.dto.OperLogMessage;
 import com.youyu.basics.sdk.operlog.OperLogParams;
 import com.youyu.basics.sdk.operlog.OperLogPublisher;
+import com.youyu.common.context.UserInfo;
+import com.youyu.common.exception.DomainException;
+import com.youyu.common.i18n.I18N;
+import com.youyu.common.util.CheckDigitUtil;
+import com.youyu.framework.context.MerchantContextHolder;
+import com.youyu.framework.context.UserContextHolder;
+import com.youyu.framework.datasource.mybatis.Page;
+import com.youyu.order.api.dto.SeckillOrderTimeoutMessage;
+import com.youyu.order.application.dto.CreateOrderRequest;
+import com.youyu.order.application.dto.OrderQueryRequest;
+import com.youyu.order.constant.OrderI18nKey;
+import com.youyu.order.domain.command.SeckillOrderCreateCmd;
+import com.youyu.order.domain.model.*;
+import com.youyu.order.domain.query.OrderQuery;
+import com.youyu.order.domain.repository.*;
+import com.youyu.order.domain.service.OrderDomainService;
+import com.youyu.order.infrastructure.messaging.*;
+import com.youyu.order.infrastructure.metrics.OrderMetrics;
+import com.youyu.order.interfaces.converter.OrderConverter;
+import com.youyu.order.interfaces.vo.OrderVO;
+import com.youyu.order.interfaces.vo.PayResultVO;
+import com.youyu.product.api.dto.ProductDetailDTO;
+import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import jakarta.annotation.Resource;
 
 @Slf4j
 @Service
@@ -65,6 +56,9 @@ public class OrderApplicationService {
     private PaymentGateway paymentGateway;
     @Resource
     private OperLogPublisher operLogPublisher;
+    /** 订单漏斗指标（支付结果、超时关单） */
+    @Resource
+    private OrderMetrics orderMetrics;
 
     /**
      * 创建普通订单（应用层编排）
@@ -329,8 +323,11 @@ public class OrderApplicationService {
         if ("SECKILL".equals(timeoutMessage.getOrderType())) {
             rollbackSeckillOrderStock(timeoutMessage);
         }
-        
-        log.info("订单超时处理完成，orderId: {}, orderType: {}", 
+
+        // 超时关单完成打点（订单漏斗末环：仅真正取消的订单计数，已支付/已取消的跳过不计）
+        orderMetrics.onOrderTimeout(timeoutMessage.getOrderType());
+
+        log.info("订单超时处理完成，orderId: {}, orderType: {}",
             timeoutMessage.getOrderId(), timeoutMessage.getOrderType());
     }
 
@@ -426,6 +423,7 @@ public class OrderApplicationService {
         }
 
         PayResult result = paymentGateway.pay(order);
+        orderMetrics.onPayResult(result.success());
         if (!result.success()) {
             // 模拟失败：不改状态、不写支付字段，等超时自动取消
             return buildPayResultVO(order, false, result.failureReason());

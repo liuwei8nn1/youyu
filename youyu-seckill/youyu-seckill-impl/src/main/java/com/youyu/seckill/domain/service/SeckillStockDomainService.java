@@ -19,6 +19,7 @@ import com.youyu.framework.cache.sync.core.CacheSyncPublisher;
 import com.youyu.seckill.domain.key.SeckillRedisKey;
 import com.youyu.seckill.domain.model.SeckillActivity;
 import com.youyu.seckill.domain.repository.SeckillActivityRepository;
+import com.youyu.seckill.infrastructure.metrics.SeckillDeductMetrics;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
@@ -45,6 +46,13 @@ public class SeckillStockDomainService implements CacheCleanHandler {
 
     @Resource
     private SeckillActivityRepository activityRepository;
+
+    /**
+     * Lua 扣减结果指标：{@code result} 取值固定，三个 Counter 在指标组件初始化时注册成字段，
+     * 扣减路径上零查找、零分配。
+     */
+    @Resource
+    private SeckillDeductMetrics deductMetrics;
 
     /**
      * 缓存同步发布器；未开启 {@code youyu.cache-sync.enabled} 时为空
@@ -161,15 +169,18 @@ public class SeckillStockDomainService implements CacheCleanHandler {
         );
 
         if (remainingStock == null || remainingStock == -1) {
+            deductMetrics.deductNoStock();
             log.warn("秒杀库存不足，productId: {}, userId: {}", productId, userId);
             throw new DomainException(I18N.msg(SeckillI18nKey.SECKILL_STOCK_INSUFFICIENT));
         }
 
         if (remainingStock == -2) {
+            deductMetrics.deductOverLimit();
             log.warn("用户已达限购数量，productId: {}, userId: {}, limit: {}", productId, userId, limit);
             throw new DomainException(I18N.msg(SeckillI18nKey.SECKILL_LIMIT_EXCEEDED));
         }
 
+        deductMetrics.deductOk();
         log.info("秒杀库存扣减和购买记录成功，productId: {}, userId: {}, remainingStock: {}", productId, userId, remainingStock);
         return remainingStock;
     }

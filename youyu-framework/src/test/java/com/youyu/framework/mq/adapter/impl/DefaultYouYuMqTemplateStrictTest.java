@@ -54,7 +54,7 @@ class DefaultYouYuMqTemplateStrictTest {
         when(converter.toJson(any())).thenReturn(PAYLOAD_JSON);
 
         return new DefaultYouYuMqTemplate(mock(com.youyu.framework.mq.adapter.MqProducerAdapter.class),
-                converter, delayProvider, repoProvider, serviceProvider, "youyu-order", 3);
+                converter, delayProvider, repoProvider, serviceProvider, "youyu-order", 3, null);
     }
 
     /** 开启 Spring 事务同步（模拟 @Transactional 内：synchronization + actualTransactionActive 同时生效） */

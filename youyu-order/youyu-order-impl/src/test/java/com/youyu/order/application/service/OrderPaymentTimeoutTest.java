@@ -14,6 +14,7 @@ import com.youyu.order.domain.repository.PaymentGateway;
 import com.youyu.order.infrastructure.messaging.NormalStockRollbackMessageProducer;
 import com.youyu.order.infrastructure.messaging.OrderTimeoutMessageProducer;
 import com.youyu.order.infrastructure.messaging.SeckillStockRollbackMessageProducer;
+import com.youyu.order.infrastructure.metrics.OrderMetrics;
 import com.youyu.order.interfaces.vo.PayResultVO;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -73,6 +74,8 @@ class OrderPaymentTimeoutTest {
     private SeckillStockRollbackMessageProducer seckillStockRollbackMessageProducer;
     @Mock
     private OperLogPublisher operLogPublisher;
+    @Mock
+    private OrderMetrics orderMetrics;
 
     @InjectMocks
     private OrderApplicationService service;

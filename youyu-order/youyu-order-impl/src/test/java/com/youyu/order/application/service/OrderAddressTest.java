@@ -1,5 +1,9 @@
 package com.youyu.order.application.service;
 
+import java.math.BigDecimal;
+import java.util.Locale;
+import java.util.Optional;
+
 import com.youyu.common.exception.DomainException;
 import com.youyu.common.i18n.I18N;
 import com.youyu.order.api.dto.ShippingAddressDTO;
@@ -8,30 +12,21 @@ import com.youyu.order.constant.OrderI18nKey;
 import com.youyu.order.domain.command.SeckillOrderCreateCmd;
 import com.youyu.order.domain.model.Order;
 import com.youyu.order.domain.model.ShippingAddress;
-import com.youyu.order.domain.repository.OrderRepository;
-import com.youyu.order.domain.repository.ProductRepository;
-import com.youyu.order.domain.repository.UserRepository;
+import com.youyu.order.domain.repository.*;
 import com.youyu.order.domain.service.OrderDomainService;
 import com.youyu.order.infrastructure.external.converter.ShippingAddressConverter;
 import com.youyu.order.infrastructure.messaging.OrderTimeoutMessageProducer;
+import com.youyu.order.infrastructure.metrics.OrderMetrics;
 import com.youyu.product.api.dto.ProductDetailDTO;
 import com.youyu.user.api.dto.AddressDTO;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
-import org.mockito.Mock;
+import org.mockito.*;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.support.StaticMessageSource;
 
-import java.math.BigDecimal;
-import java.util.Locale;
-import java.util.Optional;
-
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -42,6 +37,7 @@ class OrderAddressTest {
     @Mock private UserRepository userRepository;
     @Mock private OrderDomainService orderDomainService;
     @Mock private OrderTimeoutMessageProducer orderTimeoutMessageProducer;
+    @Mock private OrderMetrics orderMetrics;
     @InjectMocks private OrderApplicationService service;
 
     @BeforeEach

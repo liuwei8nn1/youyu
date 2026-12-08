@@ -13,6 +13,7 @@ import com.youyu.order.domain.service.OrderDomainService;
 import com.youyu.order.infrastructure.messaging.NormalStockRollbackMessageProducer;
 import com.youyu.order.infrastructure.messaging.OrderTimeoutMessageProducer;
 import com.youyu.order.infrastructure.messaging.SeckillStockRollbackMessageProducer;
+import com.youyu.order.infrastructure.metrics.OrderMetrics;
 import com.youyu.order.domain.repository.ProductRepository;
 import com.youyu.order.domain.repository.UserRepository;
 import org.junit.jupiter.api.AfterEach;
@@ -66,6 +67,8 @@ class OrderApplicationServiceVisibilityTest {
     private UserRepository userRepository;
     @Mock
     private ProductRepository productRepository;
+    @Mock
+    private OrderMetrics orderMetrics;
 
     @InjectMocks
     private OrderApplicationService orderApplicationService;

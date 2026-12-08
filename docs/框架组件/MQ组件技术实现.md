@@ -564,12 +564,37 @@ MessageCompensationService（MybatisMessageCompensationRepository + MessageCompe
 
 ---
 
-## 十三、演进路线
+## 十三、Metrics 埋点（Micrometer）
+
+框架层埋一次，所有接入 MQ 的服务自动带上指标（未装配 Actuator 时静默降级为不采集）。
+指标统一打 `application` 标签（starter 的 `ManagementDefaultsEnvironmentPostProcessor` 注入）。
+
+| 指标（Prometheus 名） | 类型 | 标签 | 埋点位置 |
+|------|------|------|------|
+| `mq_send_duration_seconds_*` | Timer | `topic` `result=ok/fail` | `DefaultYouYuMqTemplate.timedSend`（底层发送 + 延时分发） |
+| `mq_send_fail_total` | Counter | `topic` | 发送失败时（含落补偿表的消息） |
+| `mq_consume_duration_seconds_*` | Timer | `topic` `group` | `MqConsumerScanner`（每个订阅注册一次，单条/整批都计时） |
+| `mq_consume_fail_total` | Counter | `topic` `group` | 消费异常交给重试/死信链路前 |
+| `yy_mq_compensation_pending` | Gauge | `application` | `MqBacklogMetrics`（15s 刷补偿表 status=0 行数） |
+| `yy_mq_dead_letter_total` | Gauge | `application` | `MqBacklogMetrics`（15s 刷死信表行数合计） |
+
+设计约束：
+
+1. **Gauge 只读内存**：`MqBacklogMetrics` 由内部守护线程定时查库写 `AtomicLong`，
+   scrape 线程零 IO；两个 Gauge 始终注册（仓储未装配或表未建时为 0）。
+2. **Timer 按订阅预注册**：消费侧 topic/group 固定，`registerConsumer` 时注册一次，
+   消息处理零查找开销。
+3. Bean 由 starter `YouYuMqAutoConfiguration` 装配（`MqBacklogMetrics` 实现 `MeterBinder`，
+   Micrometer 自动绑定）。
+
+---
+
+## 十四、演进路线
 
 | 待办 | 说明 | 优先级 |
 |------|------|--------|
 | **Kafka 适配器** | 实现 `MqProducerAdapter` + `MqConsumerAdapter`，业务代码零改动 | 中 |
-| **Micrometer 埋点** | 积压数 / 消费延迟 / DLQ 写入数 / 补偿任务执行时间 | 中 |
+| **消费延迟指标** | 消息产生 → 消费完成的端到端延迟（需要消息带时间戳） | 低 |
 | **批量消费单条精细重试** | 目前重试粒度是整批，批量里哪条失败了整批重来 | 低 |
 
 > Transactional Outbox 已通过严格模式 `sendStrict` 落地（复用补偿表：事务内预写 `record_type=1`、

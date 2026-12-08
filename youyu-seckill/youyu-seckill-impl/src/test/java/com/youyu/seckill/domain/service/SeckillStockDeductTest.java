@@ -6,6 +6,7 @@ import com.youyu.framework.cache.redis.RedisUtil;
 import com.youyu.seckill.constant.SeckillI18nKey;
 import com.youyu.seckill.domain.model.SeckillActivity;
 import com.youyu.seckill.domain.repository.SeckillActivityRepository;
+import com.youyu.seckill.infrastructure.metrics.SeckillDeductMetrics;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -48,6 +49,9 @@ class SeckillStockDeductTest {
 
     @Mock
     private SeckillActivityRepository activityRepository;
+
+    @Mock
+    private SeckillDeductMetrics deductMetrics;
 
     @InjectMocks
     private SeckillStockDomainService service;

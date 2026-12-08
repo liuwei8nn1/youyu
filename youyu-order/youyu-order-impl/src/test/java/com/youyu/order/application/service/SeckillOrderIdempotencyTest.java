@@ -9,6 +9,7 @@ import com.youyu.order.domain.service.OrderDomainService;
 import com.youyu.order.infrastructure.messaging.NormalStockRollbackMessageProducer;
 import com.youyu.order.infrastructure.messaging.OrderTimeoutMessageProducer;
 import com.youyu.order.infrastructure.messaging.SeckillStockRollbackMessageProducer;
+import com.youyu.order.infrastructure.metrics.OrderMetrics;
 import com.youyu.product.api.dto.ProductDetailDTO;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -63,6 +64,8 @@ class SeckillOrderIdempotencyTest {
     private NormalStockRollbackMessageProducer normalStockRollbackMessageProducer;
     @Mock
     private SeckillStockRollbackMessageProducer seckillStockRollbackMessageProducer;
+    @Mock
+    private OrderMetrics orderMetrics;
 
     @InjectMocks
     private OrderApplicationService service;
