@@ -45,7 +45,7 @@
 | 可观测性 | JSON 日志 + TraceId 贯穿 + Prometheus 指标 + 企业微信/钉钉告警 |
 | AI 能力 | 多模型接入示例（通义 / 智谱 / DeepSeek 等，按需启用） |
 
-能力 → 代码位置 → 文档 → 演示入口的完整矩阵见 [docs/README.md](./docs/README.md)；业务闭环的范围与验收见 [C端商城建设规划](./docs/C端商城建设规划.md)。
+能力 → 代码位置 → 文档 → 演示入口的完整矩阵见 [docs/README.md](./docs/README.md)；业务闭环现状见[订单服务](./docs/服务文档/订单服务/模块结构.md)与[秒杀服务](./docs/服务文档/秒杀服务/模块结构.md)模块结构。
 
 ## 架构
 
@@ -283,7 +283,6 @@ docker compose -f docker-compose.yml -f docker-compose.app.yml \
 - [开发规范](./docs/规范/开发规范.md) - 命名、异常、分层、Code Review 清单
 - [框架组件](./docs/README.md) - MQ、缓存同步、限流、文件、导出等 20 余篇
 - [服务文档](./docs/服务文档/) - 各业务服务模块结构与接口说明
-- [C端商城建设规划](./docs/C端商城建设规划.md) - C 端最小闭环的范围与验收标准
 - [待办清单](./docs/待办清单.md) - 尚未完成的事项
 
 ## 技术栈
