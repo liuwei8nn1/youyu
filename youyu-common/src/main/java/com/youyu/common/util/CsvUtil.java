@@ -1,7 +1,6 @@
 package com.youyu.common.util;
 
 import java.io.*;
-import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 
@@ -88,11 +87,6 @@ public abstract class CsvUtil {
      * 默认引号字符
      */
     private static final char DEFAULT_QUOTE_CHAR = '"';
-    
-    /**
-     * 默认转义字符
-     */
-    private static final char DEFAULT_ESCAPE_CHAR = '\\';
 
     /**
      * 将对象列表导出为 CSV 字符串
@@ -428,29 +422,6 @@ public abstract class CsvUtil {
         }
         
         return stringValue;
-    }
-
-    /**
-     * 通过反射获取对象字段值
-     *
-     * @param obj 对象
-     * @param fieldName 字段名
-     * @return 字段值
-     */
-    private static Object getFieldValue(Object obj, String fieldName) {
-        try {
-            Field field = obj.getClass().getDeclaredField(fieldName);
-            field.setAccessible(true);
-            return field.get(obj);
-        } catch (NoSuchFieldException | IllegalAccessException e) {
-            // 如果找不到字段，尝试通过 getter 方法获取
-            String getterName = "get" + Character.toUpperCase(fieldName.charAt(0)) + fieldName.substring(1);
-            try {
-                return obj.getClass().getMethod(getterName).invoke(obj);
-            } catch (Exception ex) {
-                return null;
-            }
-        }
     }
 
     /**

@@ -49,7 +49,6 @@ youyu:
       enabled: true            # 死信表写入开关
       table-name: yy_mq_dead_letter
       max-stack-trace-length: 4096   # 死信堆栈截断长度（字符）
-      cleanup-days: 30
     idempotent:
       enabled: true            # 消费端幂等检查（Redis SETNX）
       ttl-seconds: 3600        # 幂等 key 过期时间

@@ -63,13 +63,14 @@ public class MqCompensationTask {
     /**
      * 定时执行补偿
      * <p>
-     * 间隔与首次延迟通过配置占位符读取，默认 60 秒执行一次、启动后 30 秒才开始，
-     * 避开服务启动高峰（初始化连接池、预热缓存等）抢资源。
+     * 间隔与首次延迟通过配置占位符读取，默认 60 秒执行一次、启动后 10 秒才开始，
+     * 避开服务启动最高峰（连接建立、连接池初始化等）抢资源——首轮只是扫描一批记录，
+     * 负载很轻，10 秒足以越过启动最激烈的阶段，不必为它拖慢积压消息的补发。
      * <p>
      * 锁的持有时间默认交给 watchdog 续期（见 {@code acquireLock}），调度本身不假设单轮多久能跑完。
      */
     @Scheduled(fixedRateString = "${youyu.mq.compensation.schedule.fixed-rate-ms:60000}",
-               initialDelayString = "${youyu.mq.compensation.schedule.initial-delay-ms:30000}")
+               initialDelayString = "${youyu.mq.compensation.schedule.initial-delay-ms:10000}")
     public void executeCompensation() {
         try {
             if (tryAcquireAndRun()) {

@@ -4,11 +4,18 @@ import com.youyu.framework.mq.core.MqBackend;
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
+/**
+ * MQ 组件配置（{@code youyu.mq.*}）。
+ * <p>
+ * 配置项全集见 docs/框架组件/MQ组件技术实现.md 的「配置项表」。
+ */
 @Data
 @ConfigurationProperties(prefix = "youyu.mq")
 public class YouYuMqProperties {
 
+    /** MQ 组件总开关（false 时不装配任何 Producer/Consumer Adapter 与增强器） */
     private boolean enabled = true;
+    /** 消息后端：rocketmq（真实 Broker）/ redis_stream（本地 Redis Stream 全链路）/ log_only（默认，纯日志零依赖） */
     private MqBackend backend = MqBackend.LOG_ONLY;
 
     private Delay delay = new Delay();
@@ -16,8 +23,10 @@ public class YouYuMqProperties {
     private Dlq dlq = new Dlq();
     private Idempotent idempotent = new Idempotent();
 
+    /** 延时消息（Redis ZSet 调度）配置 */
     @Data
     public static class Delay {
+        /** 延时消息总开关（false 时延时消息直接降级为立即投递） */
         private boolean enabled = true;
         /** 轮询间隔（无到期消息时 sleep 时长，有则立即下一轮） */
         private int pollTimeoutMs = 300;
@@ -31,29 +40,42 @@ public class YouYuMqProperties {
          * 默认 5 天（432000），5 天都没起来的话业务估计都凉了，没必要再占 Redis 内存。
          */
         private int ttlBufferSeconds = 432000; // 5 天
+        /** 延时调度器的分布式锁超时秒数（防止某实例持锁后假死导致到期消息不再投递） */
         private int lockTimeoutSeconds = 10;
     }
 
+    /** 消费重试（框架 RetryEnhancer）配置 */
     @Data
     public static class Retry {
+        /** 框架重试总开关（false 则消费失败直接走非重试分支） */
         private boolean enabled = true;
+        /** 最大重试次数（超过后进死信表） */
         private int maxAttempts = 5;
+        /** 首次重试间隔毫秒数 */
         private long initialIntervalMs = 1000;
+        /** 重试间隔倍数（指数退避） */
         private int multiplier = 2;
+        /** 重试间隔上限毫秒数 */
         private long maxIntervalMs = 60000;
     }
 
+    /** 死信表（yy_mq_dead_letter）配置 */
     @Data
     public static class Dlq {
+        /** 死信表写入开关（false 时重试耗尽的消息只打日志不落表） */
         private boolean enabled = true;
+        /** 死信表表名 */
         private String tableName = "yy_mq_dead_letter";
+        /** 死信堆栈截断长度（字符数，防止异常堆栈过长撑爆行） */
         private int maxStackTraceLength = 4096;
-        private int cleanupDays = 30;
     }
 
+    /** 消费端幂等（Redis SETNX）配置 */
     @Data
     public static class Idempotent {
+        /** 幂等检查开关 */
         private boolean enabled = true;
+        /** 幂等 key 过期秒数 */
         private int ttlSeconds = 3600;
     }
 }

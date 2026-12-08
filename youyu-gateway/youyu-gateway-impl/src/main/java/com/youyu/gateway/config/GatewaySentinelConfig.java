@@ -1,14 +1,11 @@
 package com.youyu.gateway.config;
 
 import com.alibaba.csp.sentinel.adapter.gateway.common.rule.GatewayFlowRule;
-import com.alibaba.csp.sentinel.adapter.gateway.common.rule.GatewayParamFlowItem;
 import com.alibaba.csp.sentinel.adapter.gateway.common.api.ApiDefinition;
 import com.alibaba.csp.sentinel.adapter.gateway.common.api.ApiPathPredicateItem;
 import com.alibaba.csp.sentinel.adapter.gateway.common.api.ApiPredicateItem;
-import com.alibaba.csp.sentinel.adapter.gateway.common.SentinelGatewayConstants;
 import com.alibaba.csp.sentinel.adapter.gateway.common.rule.GatewayRuleManager;
 import com.alibaba.csp.sentinel.adapter.gateway.common.api.GatewayApiDefinitionManager;
-import com.youyu.framework.context.UserContextUtils;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -34,6 +31,8 @@ import java.util.Set;
  * 注意：
  * - Gateway 使用单机模式限流，性能最优
  * - 如需分布式精准限流，建议使用业务层的 Redis 方案
+ * - 三类维度（路由 / IP / 用户）的 {@link GatewayFlowRule} 代码写法示例见
+ *   测试类 {@code GatewayFlowRulesExampleTest}（可运行的文档）
  */
 @Slf4j
 @Configuration
@@ -123,85 +122,5 @@ public class GatewaySentinelConfig {
         } catch (Exception e) {
             log.error("从本地 JSON 文件加载限流规则失败", e);
         }
-    }
-
-    /**
-     * 限流规则配置示例 (仅供参考,不实际执行)
-     * <p>
-     * 重要说明:
-     * - 此方法仅作为配置示例,展示如何通过代码编写限流规则
-     * - 实际环境中,应该使用 JSON 文件或从 Nacos 动态加载
-     * <p>
-     * 限流维度说明:
-     * 1. 路由级别限流: resource=路由ID, 不设置 paramItem
-     * 2. IP 级别限流: resource=路由ID, paramItem.parseStrategy=0 (CLIENT_IP)
-     * 3. 用户ID 限流: resource=路由ID, paramItem.parseStrategy=2 (HEADER), fieldName=YY-User-Id
-     * <p>
-     * 完整的默认规则请参考: sentinel-default-rules/gateway-flow-rules.json
-     */
-    @SuppressWarnings("unused")
-    private void initFlowRulesExample() {
-        Set<GatewayFlowRule> rules = new HashSet<>();
-    
-        // ========================================
-        // 示例1: 路由级别限流 (保护后端服务)
-        // ========================================
-        // 订单服务: 总 QPS = 1000
-        rules.add(new GatewayFlowRule("order-service")
-            .setCount(1000)
-            .setIntervalSec(1));
-    
-        // 秒杀服务: 总 QPS = 500 (更严格)
-        rules.add(new GatewayFlowRule("seckill-service")
-            .setCount(500)
-            .setIntervalSec(1));
-    
-        // ========================================
-        // 示例2: IP 级别限流 (防止单 IP 刷接口)
-        // ========================================
-        // parseStrategy=0 表示按客户端 IP 限流
-        // 订单服务: 单 IP 每秒最多 50 次
-        rules.add(new GatewayFlowRule("order-service")
-            .setCount(50)
-            .setIntervalSec(1)
-            .setParamItem(new GatewayParamFlowItem()
-                .setParseStrategy(SentinelGatewayConstants.PARAM_PARSE_STRATEGY_CLIENT_IP)
-            ));
-    
-        // 认证服务: 单 IP 每秒最多 5 次 (防止暴力破解)
-        rules.add(new GatewayFlowRule("auth-public")
-            .setCount(5)
-            .setIntervalSec(1)
-            .setParamItem(new GatewayParamFlowItem()
-                .setParseStrategy(SentinelGatewayConstants.PARAM_PARSE_STRATEGY_CLIENT_IP)
-            ));
-    
-        // ========================================
-        // 示例3: 用户ID 级别限流 (防止单用户频繁请求)
-        // ========================================
-        // parseStrategy=2 表示从 Header 获取参数
-        // fieldName 指定 Header 名称 (由 JwtFilter 设置)
-        // 注意: 未登录用户没有 YY-User-Id,不会触发此限流规则
-            
-        // 订单服务: 单用户每秒最多 5 次
-        rules.add(new GatewayFlowRule("order-service")
-            .setCount(5)
-            .setIntervalSec(1)
-            .setParamItem(new GatewayParamFlowItem()
-                .setParseStrategy(SentinelGatewayConstants.PARAM_PARSE_STRATEGY_HEADER)
-                .setFieldName(UserContextUtils.USER_ID_HEADER)
-            ));
-    
-        // 秒杀服务: 单用户每秒最多 1 次 (严格限制)
-        rules.add(new GatewayFlowRule("seckill-service")
-            .setCount(1)
-            .setIntervalSec(1)
-            .setParamItem(new GatewayParamFlowItem()
-                .setParseStrategy(SentinelGatewayConstants.PARAM_PARSE_STRATEGY_HEADER)
-                .setFieldName(UserContextUtils.USER_ID_HEADER)
-            ));
-    
-        // 注意: 此处不执行 GatewayRuleManager.loadRules(rules)
-        // 实际规则由 Nacos 数据源自动加载
     }
 }

@@ -556,7 +556,6 @@ MessageCompensationService（MybatisMessageCompensationRepository + MessageCompe
 | `youyu.mq.dlq.enabled` | `true` | 死信表写入开关 |
 | `youyu.mq.dlq.table-name` | `yy_mq_dead_letter` | |
 | `youyu.mq.dlq.max-stack-trace-length` | `4096` | 死信堆栈截断长度（字符数） |
-| `youyu.mq.dlq.cleanup-days` | `30` | 死信清理保留天数 |
 | `youyu.mq.idempotent.enabled` | `true` | 幂等检查开关 |
 | `youyu.mq.idempotent.ttl-seconds` | `3600` | 幂等 key 过期时间 |
 | `youyu.mq.compensation.enabled` | `true` | 补偿总开关 |

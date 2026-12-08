@@ -175,7 +175,6 @@ public class MqUsageExample {
     //       enabled: true                # 框架重试总开关（false 则 failStrategy 直接走非重试分支）
     //     dlq:
     //       enabled: true
-    //       cleanup-days: 30
     //     idempotent:
     //       enabled: true                # 默认开启，Redis SETNX
     //     properties:

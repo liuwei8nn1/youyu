@@ -98,7 +98,7 @@ mq:
     schedule:
       enabled: false                       # 内置定时任务开关（默认 false！要自动重发必须显式写 true）
       fixed-rate-ms: 60000                 # 扫描间隔（默认 60s）
-      initial-delay-ms: 30000              # 启动后首次延迟（默认 30s，避开启动高峰）
+      initial-delay-ms: 10000              # 启动后首次延迟（默认 10s，避开启动最高峰）
       lock-lease-seconds: 0                # 锁租约秒数（默认 0 = 不传租约，交给 Redisson watchdog 自动续期）
 
 # 注意：框架**没有任何内置 HTTP 运维入口**，也没有 endpoint.* 配置项。

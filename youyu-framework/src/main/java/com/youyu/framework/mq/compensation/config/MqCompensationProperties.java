@@ -22,7 +22,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  *     schedule:
  *       enabled: false                    # 内置定时任务（默认 false，需显式开 true）
  *       fixed-rate-ms: 60000
- *       initial-delay-ms: 30000
+ *       initial-delay-ms: 10000
  *       lock-lease-seconds: 300
  * </pre>
  */
@@ -70,8 +70,9 @@ public class MqCompensationProperties {
     /**
      * 定时补偿任务配置
      * <p>
-     * 说明：fixed-rate-ms / initial-delay-ms 是通过 {@code @Scheduled} 的占位符直接读取的，
-     * 因此必须使用配置 key 原值（不能用 SpEL 计算）。
+     * 说明：fixed-rate-ms / initial-delay-ms 是 {@link com.youyu.framework.mq.compensation.infrastructure.task.MqCompensationTask#executeCompensation()}
+     * 通过 {@code @Scheduled} 占位符直接从 Environment 读取的，因此必须使用配置 key 原值（不能用 SpEL 计算）。
+     * 下面对应的两个 Java 字段不会被代码读取，仅作为默认值的文档存在，与占位符的默认值保持一致。
      */
     @Data
     public static class Schedule {
@@ -89,11 +90,26 @@ public class MqCompensationProperties {
          */
         private boolean enabled = false;
 
-        /** 补偿任务执行间隔（毫秒，默认 60000） */
+        /**
+         * 补偿任务执行间隔（毫秒，默认 60000）
+         * <p>
+         * 由 {@link com.youyu.framework.mq.compensation.infrastructure.task.MqCompensationTask#executeCompensation()}
+         * 的 {@code @Scheduled(fixedRateString = "${youyu.mq.compensation.schedule.fixed-rate-ms:60000}")} 直接读取；
+         * 本字段仅作为默认值的文档存在，改默认值时两处要一起改。
+         */
         private long fixedRateMs = 60_000L;
 
-        /** 应用启动后首次执行的延迟（毫秒，默认 30000，避开启动高峰） */
-        private long initialDelayMs = 30_000L;
+        /**
+         * 应用启动后首次执行的延迟（毫秒，默认 10000，避开启动最高峰）
+         * <p>
+         * 首轮只是扫描一批记录（batchSize 上限，分布式锁护体），负载很轻，
+         * 10 秒足以越过启动最激烈的阶段（连接建立、连接池初始化），不必拖慢积压消息的补发。
+         * <p>
+         * 由 {@link com.youyu.framework.mq.compensation.infrastructure.task.MqCompensationTask#executeCompensation()}
+         * 的 {@code @Scheduled(initialDelayString = "${youyu.mq.compensation.schedule.initial-delay-ms:10000}")} 直接读取；
+         * 本字段仅作为默认值的文档存在，改默认值时两处要一起改。
+         */
+        private long initialDelayMs = 10_000L;
 
         /**
          * 分布式锁租约时长（秒，默认 <b>0 = 不指定租约，交给 Redisson watchdog 自动续期</b>）
