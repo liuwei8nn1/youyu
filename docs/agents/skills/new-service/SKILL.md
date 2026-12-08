@@ -30,9 +30,9 @@ node docs/agents/skills/new-service/scripts/scaffold.mjs --name inventory --port
 |------|------|
 | `youyu-{name}/pom.xml` | 聚合父 pom（api / impl / sdk / bootstrap 四模块） |
 | `youyu-{name}-api` | 只依赖 youyu-common + openfeign；示例 `InternalFeignClient` 契约（`POST /internal/{name}/ping`） |
-| `youyu-{name}-impl` | starter/web/mybatis-plus/mysql/mapstruct/lombok/auth-api（@Permission 用）；therapi 处理器块；示例 internal Controller；i18n messages 空文件 |
+| `youyu-{name}-impl` | starter/web/mybatis-plus/mysql/mapstruct/lombok/auth-api（@Permission 用）；therapi 处理器块；示例 internal Controller；MQ 三件套（示例 Producer `infrastructure/messaging` + 示例 Consumer `interfaces/listener` + dev 验证 Controller `/mq-test`，均标注「接入真实业务后删除或改写」）；i18n messages 空文件 |
 | `youyu-{name}-sdk` | 空壳（仅依赖 api），需要对外暴露客户端能力时再填 |
-| `youyu-{name}-bootstrap` | 启动类（BaseApplication + MapperScan）+ application.yml / dev / prod 全套 + sentinel 目录 |
+| `youyu-{name}-bootstrap` | 启动类（BaseApplication + MapperScan）+ application.yml / dev / prod 全套 + sentinel 目录；dev yml 含 `youyu.mq`（redis_stream 后端，不连 Broker），prod yml 已导入 `optional:nacos:common-rocketmq.yaml` |
 | `sql/init-{name}.sql` | 占位头注释（建表后跑 db-init-check 校验） |
 
 ## 手工收尾（脚本跑完会再打印一遍）
@@ -49,5 +49,6 @@ node docs/agents/skills/new-service/scripts/scaffold.mjs --name inventory --port
 ## 边界
 
 - 不自动注册根 pom module、不改网关与 Nacos 配置——涉及共享文件，由人确认后再改
-- MQ（RocketMQ / Redis Stream）、xxl-job 不在骨架里：dev 默认排除 RocketMQ 自动配置，需要时按 order 服务接
+- MQ 三件套已预置且 dev 可直接验证（`youyu.mq` 走 redis_stream 后端，不连 Broker；MQ 能力由 youyu-framework 传递提供，impl 无需加依赖）；接真实业务时把 demo topic/tag 换成业务语义命名，带商户语义的消息记得 `MerchantContextHolder.runAsMerchant` 恢复作用域（见 [MQ使用指南](../../../框架组件/MQ使用指南.md)）
+- xxl-job 不在骨架里：prod yml 已带 `optional:nacos:common-xxl-job.yaml` 导入，需要时按现有服务接
 - 带 merchant_id 的表要接 `MerchantScopedRepositoryImpl`，骨架不含业务表所以未预置

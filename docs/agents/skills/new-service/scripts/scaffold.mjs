@@ -57,7 +57,8 @@ if (existsSync(svcDir)) {
 	}
 }
 const pascal = name.split('-').map(s => s[0].toUpperCase() + s.slice(1)).join('');
-const pkg = `com.youyu.${name}`;
+// 包名不能带连字符：zz-mqtest → com.youyu.zzmqtest（目录名 youyu-{name} 与 pascal 类名不受影响）
+const pkg = `com.youyu.${name.replace(/-/g, '')}`;
 const pkgPath = pkg.replace(/\./g, '/');
 
 let fileCount = 0;
@@ -355,6 +356,140 @@ public class ${pascal}InternalController implements ${pascal}InternalFeignClient
 }
 `);
 
+// ---------- MQ 三件套（Producer / Consumer / dev 验证 Controller） ----------
+// MQ 能力由 youyu-framework 传递提供（impl 依赖 youyu-starter → framework，含 rocketmq starter），
+// 无需在 impl pom 加任何新依赖；dev 走 redis_stream 后端不连 Broker，prod 的 youyu.mq 配置走 Nacos。
+emit(`youyu-${name}-impl/src/main/java/${pkgPath}/infrastructure/messaging/DemoMessageProducer.java`, `package ${pkg}.infrastructure.messaging;
+
+import com.alibaba.fastjson2.JSON;
+import com.youyu.framework.mq.core.YouYuMqTemplate;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Component;
+import jakarta.annotation.Resource;
+
+/**
+ * 示例消息生产者（基础设施层）—— 演示发送链路，接入真实业务后删除或改写。
+ * <p>
+ * YouYuMqTemplate 由框架提供，发送失败自动落补偿表兜底；
+ * topic / tag / delay 三个概念独立传递（禁止拼接 destination）。
+ */
+@Slf4j
+@Component
+public class DemoMessageProducer {
+
+	/** Topic / Tag：demo 演示用，接入真实业务时替换为业务语义命名 */
+	public static final String DEMO_TOPIC = "${name}-demo-topic";
+	public static final String DEMO_TAG = "demo";
+
+	@Resource
+	private YouYuMqTemplate youYuMqTemplate;
+
+	/** 发送 demo 立即消息 */
+	public void sendDemoMessage(String bizKey, String payload) {
+		String body = JSON.toJSONString(payload);
+		youYuMqTemplate.sendWithKey(DEMO_TOPIC, DEMO_TAG, bizKey, body);
+		log.info("demo 消息发送成功，bizKey: {}, body: {}", bizKey, body);
+	}
+}
+`);
+
+emit(`youyu-${name}-impl/src/main/java/${pkgPath}/interfaces/listener/DemoMessageConsumer.java`, `package ${pkg}.interfaces.listener;
+
+import com.youyu.framework.mq.core.annotation.MqConsumer;
+import com.youyu.framework.mq.core.annotation.MqHandler;
+import com.youyu.${name}.infrastructure.messaging.DemoMessageProducer;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Component;
+
+import java.util.Deque;
+import java.util.concurrent.ConcurrentLinkedDeque;
+
+/**
+ * 示例消费者（接口层）—— 监听 demo topic，演示消费链路，接入真实业务后删除或改写。
+ * <p>
+ * 注意：MQ 消费线程没有登录上下文。带商户语义的消息要用
+ * {@code MerchantContextHolder.runAsMerchant(merchantId, ...)} 恢复作用域后再走仓储。
+ */
+@Slf4j
+@Component
+@MqConsumer(group = "${name}-demo-consumer-group", maxRetryAttempts = 2)
+public class DemoMessageConsumer {
+
+	/** dev 验证用：最近收到的消息（供 MqTestController 查询；接入真实业务时随本类一起删除） */
+	public static final Deque<String> RECEIVED = new ConcurrentLinkedDeque<>();
+
+	@MqHandler(topic = DemoMessageProducer.DEMO_TOPIC, tag = DemoMessageProducer.DEMO_TAG)
+	public void handle(String message) {
+		log.info("收到 demo 消息: {}", message);
+		RECEIVED.addLast(message);
+		while (RECEIVED.size() > 50) {
+			RECEIVED.pollFirst();
+		}
+	}
+}
+`);
+
+emit(`youyu-${name}-impl/src/main/java/${pkgPath}/interfaces/controller/MqTestController.java`, `package ${pkg}.interfaces.controller;
+
+import com.youyu.auth.api.model.Permission;
+import com.youyu.framework.mq.core.YouYuMqTemplate;
+import com.youyu.${name}.infrastructure.messaging.DemoMessageProducer;
+import com.youyu.${name}.interfaces.listener.DemoMessageConsumer;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.annotation.Profile;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * MQ 链路验证 Controller（仅 dev 环境）。
+ * <p>
+ * 验证闭环：POST /send 发一条消息 → DemoMessageConsumer 消费记录 → GET /received 查看结果。
+ * 生产环境绝对不会加载（@Profile("dev")）；接入真实业务后删除。
+ */
+@Slf4j
+@Tag(name = "MQ 验证（dev）", description = "MQ 发送/消费链路验证（仅 dev 环境）")
+@RestController
+@RequestMapping("/mq-test")
+@Profile("dev")
+@Permission(Permission.STAFF)
+public class MqTestController {
+
+	private final YouYuMqTemplate mq;
+
+	public MqTestController(YouYuMqTemplate mq) {
+		this.mq = mq;
+	}
+
+	/** 发一条 demo 立即消息（dev 用 redis_stream 后端，无需 RocketMQ Broker） */
+	@Operation(summary = "发送一条 demo 消息")
+	@PostMapping("/send")
+	public Map<String, Object> send(@RequestParam(value = "msg", defaultValue = "hello") String msg) {
+		String payload = "{\\"test\\":\\"" + msg + "\\",\\"ts\\":" + System.currentTimeMillis() + "}";
+		mq.send(DemoMessageProducer.DEMO_TOPIC, DemoMessageProducer.DEMO_TAG, payload);
+		log.info("[MQ-TEST] demo 消息已发送：topic={}, tag={}, payload={}",
+				DemoMessageProducer.DEMO_TOPIC, DemoMessageProducer.DEMO_TAG, payload);
+		return Map.of("ok", true, "payload", payload);
+	}
+
+	/** 查看消费者最近收到的消息（验证发送 → 消费闭环） */
+	@Operation(summary = "查看消费者收到的消息")
+	@GetMapping("/received")
+	public Map<String, Object> received() {
+		List<String> list = new ArrayList<>(DemoMessageConsumer.RECEIVED);
+		return Map.of("count", list.size(), "messages", list);
+	}
+}
+`);
+
 emit(`youyu-${name}-impl/src/main/resources/messages.properties`, `# ${desc} i18n 文案（英文默认）\n`);
 emit(`youyu-${name}-impl/src/main/resources/messages_zh_CN.properties`, `# ${desc} i18n 文案（简体中文）\n`);
 
@@ -532,6 +667,23 @@ spring:
           min-idle: 0
           max-wait: -1ms
 
+# YouYu MQ 组件配置（dev：redis_stream 后端，零依赖 RocketMQ Broker；prod 在 Nacos 的 {name}-service.yaml 或 common-rocketmq.yaml 配置）
+# backend=redis_stream：本地 Redis Stream 全链路 / rocketmq：真实 Broker / log_only：纯日志（零网络依赖）
+youyu:
+  mq:
+    enabled: true
+    backend: redis_stream
+    delay:
+      enabled: true
+      poll-timeout-ms: 300
+      batch-size: 500
+    retry:
+      enabled: true
+    dlq:
+      enabled: true
+    idempotent:
+      enabled: true
+
 # MyBatis-Plus 配置
 mybatis-plus:
   configuration:
@@ -573,6 +725,7 @@ spring:
     import:
       - "nacos:common-db.yaml"
       - "nacos:common-redis.yaml"
+      - "optional:nacos:common-rocketmq.yaml"
       - "nacos:common-sentinel.yaml"
       # xxl-job 为可选能力：Nacos 上没配该 dataId 时用默认值（关闭）启动
       - "optional:nacos:common-xxl-job.yaml"
@@ -607,7 +760,7 @@ console.log(`
            args:
              requiredUserType: LOGIN
          - StripPrefix=2
-3. nacos-config/ 加 ${name}-service.yaml（参考现有服务；Nacos 侧同 Data ID 各建一份）
+3. nacos-config/ 加 ${name}-service.yaml（参考现有服务；MQ dev 走 redis_stream 免 Broker，prod 的 youyu.mq 配置走 Nacos 的 common-rocketmq.yaml）
 4. 建表写入 sql/init-${name}.sql，跑 node docs/agents/skills/db-init-check/scripts/check.mjs
 5. 新增权限码同步进菜单数据（init-auth.sql 或迁移脚本）
 6. 文档：docs/README.md 登记；服务文档放 docs/服务文档/${desc}/

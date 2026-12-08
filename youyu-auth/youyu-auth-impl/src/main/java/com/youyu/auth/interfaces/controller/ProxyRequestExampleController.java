@@ -8,13 +8,14 @@ import com.youyu.common.model.Result;
 import jakarta.annotation.Resource;
 import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.annotation.Profile;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * ProxyRequest 使用示例控制器
+ * ProxyRequest 使用示例控制器（仅 dev 环境）
  * <p>
  * 展示如何在 Controller 中使用 ProxyRequest 获取请求上下文和用户信息
  *
@@ -25,6 +26,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "代理请求示例", description = "ProxyRequest 使用示例")
 @RestController
 @RequestMapping("/proxy-request")
+@Profile("dev")
 public class ProxyRequestExampleController {
 
     /**
