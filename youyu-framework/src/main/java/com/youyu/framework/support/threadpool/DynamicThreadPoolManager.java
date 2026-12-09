@@ -1,5 +1,6 @@
 package com.youyu.framework.support.threadpool;
 
+import com.youyu.framework.context.ContextTaskDecorator;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
@@ -112,6 +113,8 @@ public class DynamicThreadPoolManager implements BeanDefinitionRegistryPostProce
         builder.addPropertyValue("threadNamePrefix", poolName + "-");
         builder.addPropertyValue("waitForTasksToCompleteOnShutdown", true);
         builder.addPropertyValue("awaitTerminationSeconds", awaitTermination(config));
+        // 用户、登录态商户号、TraceId 透传到执行线程，任务结束后恢复工作线程原上下文
+        builder.addPropertyValue("taskDecorator", ContextTaskDecorator.INSTANCE);
         // 队列满时的处理策略可配，默认 CallerRuns：由调用线程执行，天然形成背压
         builder.addPropertyValue("rejectedExecutionHandler", rejectedHandler(config));
         builder.getBeanDefinition().setPrimary(config.isPrimary());

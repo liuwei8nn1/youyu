@@ -85,6 +85,19 @@ public final class MerchantContextHolder {
     }
 
     /**
+     * 只取登录态同步进来的商户号，不含 {@code runAs*} 的显式作用域。
+     * <p>
+     * 线程池上下文透传只能复制这个值：显式作用域属于调用方主动声明的边界，
+     * 跨线程自动继承会把「平台身份」或「某商户身份」放大到异步任务里。
+     *
+     * @return 商户ID；0 表示平台员工；null 表示顾客/未登录/未设置
+     */
+    @Nullable
+    public static Long getLoginMerchantId() {
+        return LOGIN_MERCHANT.get();
+    }
+
+    /**
      * 当前生效的商户ID
      * <p>
      * 优先取显式声明（{@link #runAsMerchant} / {@link #runAsPlatform}），其次取登录态商户号。
