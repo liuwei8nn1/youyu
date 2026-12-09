@@ -1,1 +1,13 @@
-[]
+[
+  {
+    "resource": "seckill-activity",
+    "limitApp": "default",
+    "grade": 1,
+    "paramIdx": 0,
+    "count": 1000,
+    "controlBehavior": 0,
+    "burstCount": 0,
+    "durationInSec": 1,
+    "clusterMode": false
+  }
+]

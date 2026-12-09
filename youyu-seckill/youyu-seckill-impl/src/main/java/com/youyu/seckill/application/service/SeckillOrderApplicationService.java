@@ -2,6 +2,10 @@ package com.youyu.seckill.application.service;
 
 import java.math.BigDecimal;
 
+import com.alibaba.csp.sentinel.Entry;
+import com.alibaba.csp.sentinel.EntryType;
+import com.alibaba.csp.sentinel.SphU;
+import com.alibaba.csp.sentinel.slots.block.BlockException;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.exception.DomainException;
 import com.youyu.order.api.dto.SeckillOrderMessage;
@@ -30,6 +34,11 @@ import org.springframework.stereotype.Service;
 @Slf4j
 @Service
 public class SeckillOrderApplicationService {
+
+    /**
+     * 活动级热点参数限流资源：按 activityId 维度统计，参数下标为 0。
+     */
+    private static final String SECKILL_ACTIVITY_RESOURCE = "seckill-activity";
 
     @Resource
     private SeckillStockDomainService stockDomainService;
@@ -79,31 +88,44 @@ public class SeckillOrderApplicationService {
         SeckillActivity activity = stockDomainService.getCachedActivity(productId);
         activity.assertActive();
 
-        // 3. 获取秒杀价格（聚合根自校验）
-        BigDecimal seckillPrice = activity.getValidatedSeckillPrice();
-        // 订单金额是「秒杀价 × 数量」：MQ 消息里的 amount 直接被订单服务当作订单金额使用，
-        // 只传单价会让 quantity > 1 的秒杀订单少收钱
-        BigDecimal amount = seckillPrice.multiply(BigDecimal.valueOf(quantity));
-
-        var address = userRepository.findAddress(userId, request.getAddressId())
-                .orElseThrow(() -> new DomainException(I18N.msg(SeckillI18nKey.SECKILL_ADDRESS_NOT_FOUND)));
-        var shippingAddress = ShippingAddressConverter.INSTANCE.toSnapshot(address);
-
-        // 4. 原子扣减库存（库存/限购 Key 的 TTL 取「活动结束 + 24h」，避免跨天活动限购重置）
-        stockDomainService.deductStockAndRecordPurchase(
-                productId, userId, quantity, activity.getLimitPerUser(), activity.getKeyTtlSeconds());
-
-        // 5. 生成订单ID + 发送 MQ
-        String orderId = messageProducer.generateOrderId();
+        Entry entry = null;
         try {
-            messageProducer.send(new SeckillOrderMessage(orderId, userId, activity.getMerchantId(),
-                    productId, quantity, amount, activity.getId(), shippingAddress));
-            log.info("秒杀订单消息发送成功，orderId: {}", orderId);
-            return Result.success(SeckillOrderResponse.of(orderId, I18N.msg(SeckillI18nKey.SECKILL_QUEUED)));
-        } catch (Exception e) {
-            log.error("秒杀订单消息发送失败，回滚库存，orderId: {}", orderId, e);
-            stockDomainService.rollbackStockAndPurchase(productId, userId, quantity);
+            // 活动级热点参数限流：按 activityId 统计，阈值由 Nacos param-flow 规则下发
+            entry = SphU.entry(SECKILL_ACTIVITY_RESOURCE, EntryType.IN, 1, activity.getId());
+
+            // 3. 获取秒杀价格（聚合根自校验）
+            BigDecimal seckillPrice = activity.getValidatedSeckillPrice();
+            // 订单金额是「秒杀价 × 数量」：MQ 消息里的 amount 直接被订单服务当作订单金额使用，
+            // 只传单价会让 quantity > 1 的秒杀订单少收钱
+            BigDecimal amount = seckillPrice.multiply(BigDecimal.valueOf(quantity));
+
+            var address = userRepository.findAddress(userId, request.getAddressId())
+                    .orElseThrow(() -> new DomainException(I18N.msg(SeckillI18nKey.SECKILL_ADDRESS_NOT_FOUND)));
+            var shippingAddress = ShippingAddressConverter.INSTANCE.toSnapshot(address);
+
+            // 4. 原子扣减库存（库存/限购 Key 的 TTL 取「活动结束 + 24h」，避免跨天活动限购重置）
+            stockDomainService.deductStockAndRecordPurchase(
+                    productId, userId, quantity, activity.getLimitPerUser(), activity.getKeyTtlSeconds());
+
+            // 5. 生成订单ID + 发送 MQ
+            String orderId = messageProducer.generateOrderId();
+            try {
+                messageProducer.send(new SeckillOrderMessage(orderId, userId, activity.getMerchantId(),
+                        productId, quantity, amount, activity.getId(), shippingAddress));
+                log.info("秒杀订单消息发送成功，orderId: {}", orderId);
+                return Result.success(SeckillOrderResponse.of(orderId, I18N.msg(SeckillI18nKey.SECKILL_QUEUED)));
+            } catch (Exception e) {
+                log.error("秒杀订单消息发送失败，回滚库存，orderId: {}", orderId, e);
+                stockDomainService.rollbackStockAndPurchase(productId, userId, quantity);
+                return Result.error(I18N.msg(SeckillI18nKey.SECKILL_SYSTEM_BUSY));
+            }
+        } catch (BlockException e) {
+            log.warn("秒杀活动热点参数限流触发，activityId: {}, userId: {}", activity.getId(), userId);
             return Result.error(I18N.msg(SeckillI18nKey.SECKILL_SYSTEM_BUSY));
+        } finally {
+            if (entry != null) {
+                entry.exit(1, activity.getId());
+            }
         }
     }
 }

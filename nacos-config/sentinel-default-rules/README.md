@@ -114,12 +114,12 @@ sentinel-default-rules/
 
 ## 使用示例
 
-### 示例 1：为秒杀接口设置 QPS 限流
+### 示例 1：为普通接口设置 QPS 限流
 
 ```json
 [
   {
-    "resource": "seckill",
+    "resource": "order-query",
     "limitApp": "default",
     "grade": 1,
     "count": 100,
@@ -130,7 +130,27 @@ sentinel-default-rules/
 ]
 ```
 
-### 示例 2：为错误接口设置异常比例降级
+### 示例 2：为秒杀活动设置热点参数限流（按 activityId）
+
+秒杀服务当前使用资源 `seckill-activity`，参数下标 0 为 `activityId`，阈值 1000 QPS：
+
+```json
+[
+  {
+    "resource": "seckill-activity",
+    "limitApp": "default",
+    "grade": 1,
+    "paramIdx": 0,
+    "count": 1000,
+    "controlBehavior": 0,
+    "burstCount": 0,
+    "durationInSec": 1,
+    "clusterMode": false
+  }
+]
+```
+
+### 示例 3：为错误接口设置异常比例降级
 
 ```json
 [
