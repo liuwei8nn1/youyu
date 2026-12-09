@@ -9,6 +9,31 @@ spring:
   # 默认激活 dev 环境（开发环境）
   profiles:
     active: dev
+  cloud:
+    gateway:
+      # Spring Cloud Gateway 5.0 的指标配置前缀（不是旧版的 spring.cloud.gateway.metrics）
+      server:
+        webflux:
+          metrics:
+            enabled: true
+
+# ========================================
+# 运维端点与指标
+# ========================================
+# 网关依赖 youyu-framework 而不是 youyu-starter，拿不到
+# ManagementDefaultsEnvironmentPostProcessor 的统一默认值，所以这里显式声明，
+# 否则 /actuator/prometheus 不会暴露、指标也没有 application 标签。
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
 
 # ========================================
 # IP 限流配置 (可选,默认关闭)

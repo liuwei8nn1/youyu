@@ -1,0 +1,74 @@
+# ==============================================================================
+#  YouYu · 监控栈（Prometheus + Grafana）
+# ==============================================================================
+#  放在仓库根目录是为了让相对路径在两种启动方式下都能正确解析
+#  （Compose 的挂载路径按"项目目录"解析，即第一个 -f 文件所在目录）。
+#  配置与大盘文件在 deploy/monitoring/ 下。
+#
+#  ── 两种用法 ────────────────────────────────────────────────────────────────
+#  1) 服务跑在宿主机（IDE / mvn spring-boot:run），只起监控：
+#       docker compose -f docker-compose.monitoring.yml up -d
+#     Prometheus 默认挂 prometheus.local.yml，通过 host.docker.internal 抓 900x 端口
+#
+#  2) 全容器（服务与监控同一网络，按容器名抓）：
+#       PROM_CONFIG=prometheus.docker.yml docker compose \
+#         -f docker-compose.yml -f docker-compose.app.yml \
+#         -f docker-compose.monitoring.yml up -d
+#
+#  ── 访问 ────────────────────────────────────────────────────────────────────
+#     Prometheus  http://localhost:9090
+#     Grafana     http://localhost:3001   （admin / admin，首次登录要求改密）
+#                 3000 被管理后台容器占用（docker-compose.app.yml 的 youyu-admin），故用 3001
+#     大盘        Grafana → Dashboards → YouYu → 「YouYu · 秒杀监控大盘」
+#
+#  ── 验证 ────────────────────────────────────────────────────────────────────
+#     1. Prometheus → Status → Targets，所有 target 应为 UP
+#     2. 查询框输入 seckill_stock_deduct_total，应看到 result 三条线
+#     3. Grafana 大盘顶部的「服务」下拉框能列出已启动的服务
+#
+#  ── 注意 ────────────────────────────────────────────────────────────────────
+#     - 端口只绑 127.0.0.1，不对局域网/公网暴露
+#     - 指标保留 7 天；彻底清空用 down -v（会连 Grafana 数据一起清）
+#     - 单独启动时项目名与主栈相同（都叫 youyu），共享 youyu_default 网络；
+#       因此给应用栈执行 up 时**不要加 --remove-orphans**，否则监控容器会被当孤儿删掉
+#     - 两份 prometheus 配置只有 targets 不同，抓取规则完全一致
+#     - host.docker.internal 是 Docker Desktop 内置的宿主机别名；
+#       extra_hosts 那行是给 Linux 兜底用的，Windows 上不生效也无害
+# ==============================================================================
+
+services:
+  prometheus:
+    image: prom/prometheus:v3.1.0
+    container_name: youyu-prometheus
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:9090:9090"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./deploy/monitoring/${PROM_CONFIG:-prometheus.local.yml}:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+      - --web.enable-lifecycle
+
+  grafana:
+    image: grafana/grafana:11.5.0
+    container_name: youyu-grafana
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3001:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./deploy/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+
+volumes:
+  prometheus-data:
+  grafana-data:

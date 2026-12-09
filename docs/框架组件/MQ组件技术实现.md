@@ -577,10 +577,10 @@ MessageCompensationService（MybatisMessageCompensationRepository + MessageCompe
 |------|------|------|------|
 | `mq_send_duration_seconds_*` | Timer | `topic` `result=ok/fail` | `DefaultYouYuMqTemplate.timedSend`（底层发送 + 延时分发） |
 | `mq_send_fail_total` | Counter | `topic` | 发送失败时（含落补偿表的消息） |
-| `mq_consume_duration_seconds_*` | Timer | `topic` `group` | `MqConsumerScanner`（每个订阅注册一次，单条/整批都计时） |
+| `mq_consume_duration_seconds_*` | Timer/直方图 | `topic` `group` | `MqConsumerScanner`（每个订阅注册一次，单条/整批都计时；带 `_bucket`） |
 | `mq_consume_fail_total` | Counter | `topic` `group` | 消费异常交给重试/死信链路前 |
 | `yy_mq_compensation_pending` | Gauge | `application` | `MqBacklogMetrics`（15s 刷补偿表 status=0 行数） |
-| `yy_mq_dead_letter_total` | Gauge | `application` | `MqBacklogMetrics`（15s 刷死信表行数合计） |
+| `yy_mq_dead_letter` | Gauge | `application` | `MqBacklogMetrics`（15s 刷死信表行数合计） |
 
 设计约束：
 
@@ -588,7 +588,14 @@ MessageCompensationService（MybatisMessageCompensationRepository + MessageCompe
    scrape 线程零 IO；两个 Gauge 始终注册（仓储未装配或表未建时为 0）。
 2. **Timer 按订阅预注册**：消费侧 topic/group 固定，`registerConsumer` 时注册一次，
    消息处理零查找开销。
-3. Bean 由 starter `YouYuMqAutoConfiguration` 装配（`MqBacklogMetrics` 实现 `MeterBinder`，
+3. **消费耗时用固定 SLO 桶求 P95**：注册时只声明 `serviceLevelObjectives`
+   （10/25/50/100/200/500ms/1s），Prometheus 暴露 8 个 `le`（7 个边界 + `+Inf`）。
+   不要叠加 `publishPercentileHistogram()`——实测会额外导出 Micrometer 默认的约 68 个指数桶（共 76 个 `le`），
+   与「固定少量桶」的初衷不符。客户端分位（`publishPercentiles`）产生的 `{quantile}` 无法跨实例合并，
+   只能用桶做 `histogram_quantile(0.95, sum by (le) (rate(..._bucket[5m])))`；桶边界固定在同一处代码，
+   保证各服务/实例一致。注意最高的有限桶是 1s，真实 P95 超过 1s 时图会贴在 1000ms，
+   若消费耗时可能超过 1s，需要在 SLO 里补 2s/5s。
+4. Bean 由 starter `YouYuMqAutoConfiguration` 装配（`MqBacklogMetrics` 实现 `MeterBinder`，
    Micrometer 自动绑定）。
 
 ---

@@ -180,7 +180,7 @@ public class YouYuMqAutoConfiguration {
 
     // ==================== 补偿/死信积压指标 ====================
     /**
-     * MQ 积压指标（{@code yy_mq_compensation_pending} / {@code yy_mq_dead_letter_total}）。
+     * MQ 积压指标（{@code yy_mq_compensation_pending} / {@code yy_mq_dead_letter}）。
      * <p>
      * 无条件注册：内部用 ObjectProvider 惰性取仓储，任一仓储未装配时对应 Gauge 不采集；
      * 未装配 Actuator（无 MeterRegistry）时 bindTo 不会被调用，查询也不会启动。

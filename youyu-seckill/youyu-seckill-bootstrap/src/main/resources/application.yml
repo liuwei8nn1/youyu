@@ -3,7 +3,7 @@
 # ========================================
 spring:
   application:
-    name: youyu-seckill
+    name: seckill-service
   # 默认激活 dev 环境（开发环境）
   profiles:
     active: dev

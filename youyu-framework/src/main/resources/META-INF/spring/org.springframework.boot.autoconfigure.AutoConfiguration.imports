@@ -1,0 +1,2 @@
+# Sentinel 拦截指标扩展（MetricExtension SPI，网关与所有业务服务共用）
+com.youyu.framework.metrics.SentinelMetricsAutoConfiguration

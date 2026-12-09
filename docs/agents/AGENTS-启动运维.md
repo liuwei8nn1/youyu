@@ -104,6 +104,27 @@ docker compose -f docker-compose.yml -f docker-compose.app.yml down
 - 首次构建镜像较慢；之后只改业务代码时需重新 `mvn install` + `--build`，只改前端则重新构建对应前端镜像
 - 不提供额外启动脚本：先 `mvn install` 再 compose，两步由使用者执行；需要本机 JDK 25 + Maven
 
+### 监控栈（可选）
+
+Prometheus + Grafana 独立于业务栈，抓取各服务的 `/actuator/prometheus`；
+配置与预置大盘在 `deploy/monitoring/`，编排文件在仓库根 `docker-compose.monitoring.yml`。
+
+```bash
+# 服务跑在宿主机（IDE）：只起监控
+docker compose -f docker-compose.monitoring.yml up -d
+
+# 全容器：与业务栈同一网络，按容器名抓
+PROM_CONFIG=prometheus.docker.yml docker compose \
+  -f docker-compose.yml -f docker-compose.app.yml -f docker-compose.monitoring.yml up -d
+```
+
+- Prometheus http://localhost:9090 ；Grafana http://localhost:3001（admin / admin），
+  预置大盘「YouYu · 秒杀监控大盘」（Grafana → Dashboards → YouYu）；
+  3000 被管理后台容器占用，所以 Grafana 用 3001
+- 两种模式只差 targets：`prometheus.local.yml`（`host.docker.internal:900x`）/
+  `prometheus.docker.yml`（容器名 `youyu-*:900x`）
+- 给业务栈执行 `up` 时不要加 `--remove-orphans`，否则监控容器会被当孤儿删掉
+
 ## 数据库管理
 
 每个模块独立管理 SQL 脚本，位于 `模块/sql/init-*.sql`。完整顺序、种子账号与清库步骤见 [部署与初始化](../部署文档/部署与初始化.md)。

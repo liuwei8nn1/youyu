@@ -38,8 +38,9 @@ import static com.youyu.common.context.UserInfo.JWT_USERINFO;
  *    {
  *      "resource": "user_rate_limit",
  *      "grade": 1,
- *      "count": 5,
+ *      "count": 10,
  *      "paramIdx": 0,
+ *      "durationInSec": 1,
  *      "limitApp": "default"
  *    }
  * 2. application.yml 添加数据源:

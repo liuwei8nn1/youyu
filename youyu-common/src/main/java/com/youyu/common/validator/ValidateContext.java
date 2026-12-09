@@ -253,7 +253,9 @@ public interface ValidateContext {
 			}
 
 			// 创建 VarHandle，用于后续高性能访问字段
-			this.field = target == null ? null : JavaUtil.IMPL_LOOKUP.findVarHandle(target.getDeclaringClass(), name, type);
+			// 必须用目标类的 private lookup：IMPL_LOOKUP 只在 JavaUtil 所属包内有私有访问权，
+			// 直接拿它 findVarHandle 跨包访问 private 字段会抛 IllegalAccessException
+			this.field = target == null ? null : JavaUtil.getLookup(target.getDeclaringClass()).findVarHandle(target.getDeclaringClass(), name, type);
 			this.type = type;
 			this.name = name;
 			this.label = label;

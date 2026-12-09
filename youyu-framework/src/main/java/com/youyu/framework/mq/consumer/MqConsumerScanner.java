@@ -30,6 +30,7 @@ import org.springframework.util.StringValueResolver;
 
 import java.lang.reflect.Method;
 import java.lang.reflect.Type;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -53,8 +54,9 @@ public class MqConsumerScanner implements SmartInitializingSingleton, Applicatio
     private final ObjectProvider<ConsumeFailHandler> failHandlerProvider;
     /**
      * 可选的指标注册中心：未装配 Actuator 时为 null，指标静默降级为不采集。
-     * 指标口径：{@code mq.consume.duration}（耗时，topic/group 标签）+ {@code mq.consume.fail}（失败次数），
-     * Prometheus 暴露为 {@code mq_consume_duration_*} / {@code mq_consume_fail_total}。
+     * 指标口径：{@code mq.consume.duration}（耗时，topic/group 标签，带固定 SLO 直方图桶供 P95 聚合）
+     * + {@code mq.consume.fail}（失败次数），Prometheus 暴露为
+     * {@code mq_consume_duration_*} / {@code mq_consume_fail_total}。
      */
     @Nullable private final MeterRegistry meterRegistry;
     /** MessageConverter 懒拿，避免循环依赖 */
@@ -156,10 +158,22 @@ public class MqConsumerScanner implements SmartInitializingSingleton, Applicatio
         Timer consumeTimer = null;
         Counter consumeFailCounter = null;
         if (meterRegistry != null) {
+            // 跨实例的 P95 只能用直方图聚合（客户端分位不可合并），这里钉死桶边界：
+            // 各服务/实例的 le 必须一致，否则 sum by (le) 之后 histogram_quantile 会失真。
+            // 注意不要叠加 publishPercentileHistogram()：它会把 Micrometer 默认的 ~68 个指数桶
+            // 一起导出（实测共 76 个 le），而这里只要 7 个 SLO 边界（+Inf 共 8 个）。
             consumeTimer = Timer.builder("mq.consume.duration")
                     .description("MQ 消费处理耗时")
                     .tag("topic", topic)
                     .tag("group", group)
+                    .serviceLevelObjectives(
+                            Duration.ofMillis(10),
+                            Duration.ofMillis(25),
+                            Duration.ofMillis(50),
+                            Duration.ofMillis(100),
+                            Duration.ofMillis(200),
+                            Duration.ofMillis(500),
+                            Duration.ofSeconds(1))
                     .register(meterRegistry);
             consumeFailCounter = Counter.builder("mq.consume.fail")
                     .description("MQ 消费失败次数（交给重试/死信链路的异常）")

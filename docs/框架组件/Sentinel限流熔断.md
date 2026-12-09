@@ -38,29 +38,39 @@ java -Dserver.port=8080 -jar sentinel-dashboard-1.8.6.jar
 
 ### 当前配置的限流规则
 
-| 维度 | 路由 | 限制值 | 说明 |
-|------|------|--------|------|
-| **路由总QPS** | order-service | 1000/s | 保护订单服务 |
-| | seckill-service | 500/s | 秒杀服务更严格 |
-| **IP限流** | order-service | 50/s | 防止单IP刷单 |
-| | auth-public | 5/s | 防止暴力破解 |
-| **用户ID限流** | order-service | 5/s | 单用户频率控制 |
-| | seckill-service | 1/s | 秒杀严格限制 |
-| **系统级限流** | 全局 | QPS=5000 | 保护整个应用 |
-| | | CPU=85% | CPU使用率超过85%触发 |
-| | | RT=5000ms | 平均响应时间超过5秒 |
-| | | Thread=500 | 并发线程数超过500 |
+| 维度 | 资源 | 限制值 | 规则文件 | 说明 |
+|------|------|--------|----------|------|
+| **路由总 QPS** | `order-service` | 1000/s | `gateway-flow-rules.json` | 保护订单服务 |
+| | `seckill-service` | 500/s | 同上 | 秒杀服务更严格 |
+| **路由 + 按 IP** | `order-service` | 50/s | 同上 | `paramItem.parseStrategy=0`（客户端 IP），防单 IP 刷单 |
+| | `auth-public` | 5/s | 同上 | 防暴力破解 |
+| **IP 级（自定义过滤器）** | `global_ip_limit` | 50 次 / 1 秒 | `gateway-param-flow-rules.json` | `GlobalIpRateLimitFilter`，按客户端 IP 计数 |
+| **用户级（自定义过滤器）** | `user_rate_limit` | 10 次 / 1 秒 | 同上 | `UserRateLimitFilter`，按登录用户计数 |
+| **系统级** | 全局 | QPS 5000 / CPU 85% / RT 5000ms / 线程 500 | `gateway-system-rules.json` | 保护整个应用 |
 
 ### 规则文件位置
 
-- **本地默认规则**: 
-  - Gateway流控: `youyu-gateway-impl/src/main/resources/sentinel-default-rules/gateway-flow-rules.json`
-  - 系统级限流: `youyu-gateway-impl/src/main/resources/sentinel-default-rules/gateway-system-rules.json`
+- **本地默认规则**（`youyu-gateway-bootstrap/src/main/resources/sentinel-default-rules/`）：
+  - Gateway 流控: `gateway-flow-rules.json`
+  - 系统级限流: `gateway-system-rules.json`
+  - 热点参数（自定义过滤器）: `gateway-param-flow-rules.json`
+  - dev 通过 `spring.cloud.sentinel.datasource.*.file` 加载上述文件；生产走 Nacos 配置
 - **Nacos 配置**: 
   - Gateway流控: `gateway-service-gateway-flow-rules`
   - 系统级限流: `gateway-service-system-rules`
+  - 热点参数: `gateway-service-param-flow-rules`
   - Group: `DEFAULT_GROUP`
   - Namespace: `demo-cloud-dev` (开发环境)
+- **dev 与 Nacos 的关系**：dev 直接读本地文件；prod 读 Nacos。`GatewayNacosSentinelConfigInitializer`
+  只在 Nacos 中该 dataId **不存在**时用本地文件播种，已存在则跳过——所以 Nacos 里的阈值可以单独放宽，
+  不会被本地文件覆盖，也不影响 dev。
+
+### 拦截指标
+
+拦截次数由 framework 的 `SentinelMetricsExtension`（Sentinel `MetricExtension` SPI，自动配置注册）统一采集，
+Prometheus 指标为 `youyu_sentinel_block_total{resource,type}`，覆盖网关限流过滤器、网关路由规则与服务端各规则，
+**不需要**在各拦截点手写 Counter。网关限流返回 HTTP 200 + body `code=429`，不能按状态码统计。
+排错与面板见 [监控与Grafana大盘](./监控与Grafana大盘.md)。
 
 ### 完整 JSON 配置示例
 
@@ -138,7 +148,8 @@ java -Dserver.port=8080 -jar sentinel-dashboard-1.8.6.jar
 | 限流类型 | 配置方式 | 是否需指定resource | 支持维度 | 适用场景 |
 |---------|---------|------------------|---------|----------|
 | **Gateway Flow Rules** | `gateway-flow-rules.json` | ✅ **必须指定** | 路由、IP、用户ID、Header、URL参数 | 细粒度业务限流 |
-| **System Rules** | `system-rules.json` | ❌ **无需指定** (全局生效) | 仅全局指标 (QPS/CPU/RT/Thread) | 粗粒度系统保护 |
+| **System Rules** | `gateway-system-rules.json` | ❌ **无需指定** (全局生效) | 仅全局指标 (QPS/CPU/RT/Thread) | 粗粒度系统保护 |
+| **Param Flow Rules** | `gateway-param-flow-rules.json` | ❌ 按参数值独立计数 | 客户端 IP / 用户 | 网关自定义过滤器（`GlobalIpRateLimitFilter` / `UserRateLimitFilter`） |
 
 **重要说明**:
 - ⚠️ **Gateway Flow Rules 必须指定 `resource`**,不能做真正的全局限流

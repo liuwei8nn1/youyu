@@ -14,7 +14,7 @@
   {
     "resource": "user_rate_limit",
     "grade": 1,
-    "count": 50,
+    "count": 10,
     "paramIdx": 0,
     "limitApp": "default",
     "controlBehavior": 0,

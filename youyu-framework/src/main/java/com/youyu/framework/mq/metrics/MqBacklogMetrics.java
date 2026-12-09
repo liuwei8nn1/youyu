@@ -21,7 +21,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * 指标口径（Prometheus 名）：
  * <ul>
  *   <li>{@code yy_mq_compensation_pending} — 补偿表待处理（status=0）行数，按 {@code spring.application.name} 隔离；</li>
- *   <li>{@code yy_mq_dead_letter_total} — 死信表当前行数（各状态合计），按服务名隔离。</li>
+ *   <li>{@code yy_mq_dead_letter} — 死信表当前行数（各状态合计），按服务名隔离。</li>
  * </ul>
  * 刷新方式：Gauge 只读内存 {@link AtomicLong}（scrape 线程零 IO），
  * 由内部单线程守护任务每 {@link #REFRESH_INTERVAL_SECONDS} 秒查一次库刷新。

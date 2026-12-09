@@ -32,6 +32,7 @@ import reactor.core.publisher.Mono;
  *      "grade": 1,
  *      "count": 50,
  *      "paramIdx": 0,
+ *      "durationInSec": 1,
  *      "limitApp": "default"
  *    }
  * 2. application.yml 添加数据源:

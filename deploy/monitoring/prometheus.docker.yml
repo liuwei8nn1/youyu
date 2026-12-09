@@ -1,0 +1,18 @@
+# Prometheus 抓取配置 · 全容器（服务与监控在同一个 compose 项目网络）
+# 目标用容器名 + 容器内端口（dev profile 的 900x，不是 8080）。
+global:
+  scrape_interval: 10s
+  evaluation_interval: 10s
+
+scrape_configs:
+  - job_name: youyu
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets:
+          - youyu-gateway:9006   # gateway
+          - youyu-basics:9000    # basics
+          - youyu-auth:9001      # auth
+          - youyu-order:9002     # order
+          - youyu-product:9003   # product
+          - youyu-seckill:9004   # seckill
+          - youyu-user:9005      # user

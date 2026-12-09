@@ -29,6 +29,8 @@
 #    - 默认使用 docker-compose.yml 的 mysql / redis；本机 3306/6379 被占用时先停本机服务
 #    - 秒杀库存首次读取活动时自动预热到 Redis，无需额外初始化脚本
 #    - 前端签名标识在构建期注入（VITE_APP_SIGN_*），演示默认 web-app / web-secret-key
+#    - 本文件是「本机一键演示」配置：JVM 参数按"8 个服务同时跑得起来"来配，不追求压测表现；
+#      测试 / 生产走 K8s，由 Deployment 各自注入 resources.limits 与 JVM 参数，不读这里的值
 # ==============================================================================
 
 name: youyu
@@ -40,8 +42,14 @@ x-app-env: &app-env
   SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:-Xyz123456}
   SPRING_DATA_REDIS_HOST: ${REDIS_HOST:-redis}
   SPRING_DATA_REDIS_PORT: ${REDIS_PORT:-6379}
-  # dev 机器内存有限，统一压低堆；需要压测时再通过环境变量覆盖
-  JAVA_OPTS: "-Xms128m -Xmx512m -XX:MaxMetaspaceSize=256m -XX:+ExitOnOutOfMemoryError -Dfile.encoding=UTF-8"
+  # ── 本机一键演示的 JVM 参数（8 个 JVM 共存，目标是总内存可控）────────────────
+  #   -Xms128m -Xmx384m            小堆足够跑通功能链路；本环境不做压测与容量评估
+  #   -XX:MaxMetaspaceSize=192m    Spring Boot 元空间通常 120~180m，192 留余量
+  #   -XX:+UseCompactObjectHeaders JDK 25 产品级参数：对象头 128→64 bit，堆占用降约 10~20%
+  #   -Xss512k                     线程栈减半（Tomcat 默认 200 线程）；业务代码无深递归
+  #   -XX:+ExitOnOutOfMemoryError  OOM 直接退出，交给 restart:unless-stopped 拉起，避免僵死
+  #   需要更大堆时直接改这一行；测试/生产由 K8s 注入，不继承此值
+  JAVA_OPTS: "-Xms128m -Xmx384m -XX:MaxMetaspaceSize=192m -XX:+UseCompactObjectHeaders -Xss512k -XX:+ExitOnOutOfMemoryError -Dfile.encoding=UTF-8"
 
 services:
   youyu-basics:

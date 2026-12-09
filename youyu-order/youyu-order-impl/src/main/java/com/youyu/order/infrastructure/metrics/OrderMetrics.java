@@ -19,7 +19,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * <p>
  * 指标口径（Prometheus 名）：
  * <ul>
- *   <li>{@code order_created_total} — 秒杀订单建单成功；</li>
+ *   <li>{@code order_create_total} — 秒杀订单建单成功（不能用 {@code order.created}：
+ *       Micrometer 会把 {@code _created} 当 OpenMetrics 保留后缀剥掉，最终暴露成 {@code order_total}）；</li>
  *   <li>{@code order_pay_total{result=success|fail}} — 支付结果；</li>
  *   <li>{@code order_timeout_total{orderType}} — 超时关单（仅真正取消的订单）。</li>
  * </ul>
@@ -49,7 +50,7 @@ public class OrderMetrics {
             log.debug("[order-metrics] MeterRegistry 不可用，订单指标不采集");
             return;
         }
-        orderCreated = Counter.builder("order.created")
+        orderCreated = Counter.builder("order.create")
                 .description("秒杀订单建单成功数")
                 .register(registry);
         paySuccess = Counter.builder("order.pay")

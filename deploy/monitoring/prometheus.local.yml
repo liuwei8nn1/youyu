@@ -1,0 +1,19 @@
+# Prometheus 抓取配置 · 本地开发（服务跑在宿主机）
+# 容器内 localhost 指向容器自己，所以统一用 host.docker.internal 回宿主机。
+global:
+  scrape_interval: 10s
+  evaluation_interval: 10s
+
+scrape_configs:
+  - job_name: youyu
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets:
+          - host.docker.internal:9006   # gateway
+          - host.docker.internal:9000   # basics
+          - host.docker.internal:9001   # auth
+          - host.docker.internal:9002   # order
+          - host.docker.internal:9003   # product
+          - host.docker.internal:9004   # seckill
+          - host.docker.internal:9005   # user
+          - host.docker.internal:9010   # ai
