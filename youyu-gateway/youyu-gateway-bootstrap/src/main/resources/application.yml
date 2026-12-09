@@ -21,13 +21,22 @@ spring:
 # 运维端点与指标
 # ========================================
 # 网关依赖 youyu-framework 而不是 youyu-starter，拿不到
-# ManagementDefaultsEnvironmentPostProcessor 的统一默认值，所以这里显式声明，
-# 否则 /actuator/prometheus 不会暴露、指标也没有 application 标签。
+# RuntimeDefaultsEnvironmentPostProcessor 的默认值（端点暴露、探针、指标标签），
+# 所以这里显式声明；业务服务由该 EnvironmentPostProcessor 自动带上，无需各自配置。
+# 优雅停机（server.shutdown=graceful、等待 30s）是 Boot 4 默认值，不用配置。
 management:
   endpoints:
     web:
       exposure:
+        # 不暴露 serviceregistry：网关端口对外，写端点可能被公网调用；
+        # 网关 preStop 用 sleep 等 K8s 端点摘除即可，Nacos 注销由业务服务侧的 starter 默认暴露。
         include: health,info,prometheus
+  endpoint:
+    health:
+      # 强制开启 /actuator/health/liveness 与 /actuator/health/readiness
+      # （非 K8s 环境 Boot 默认不暴露探针端点）
+      probes:
+        enabled: true
   metrics:
     tags:
       application: ${spring.application.name}

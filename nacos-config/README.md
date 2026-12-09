@@ -16,6 +16,7 @@ nacos-config/
 ├── common-sentinel.yaml      # 公共：Sentinel 传输层 / 控制台地址
 ├── common-xxl-job.yaml       # 公共：xxl-job 调度（按需导入即启用）
 ├── common-jwt.yaml           # 公共：JWT 密钥与 Token 有效期（auth 签发 + gateway 校验）
+├── thread-pool-example.yaml  # 示例：线程池显式配置，不默认导入
 ├── gateway-sentinel.yaml     # 网关专属：Sentinel 网关数据源
 ├── gateway-knife4j.yaml      # 网关专属：Knife4j 文档聚合（默认关闭，测试环境按需开启）
 ├── ai-service.yaml           # ai 服务专属
@@ -27,6 +28,9 @@ nacos-config/
 
 > `youyu-seckill` 是 seckill 服务的 `spring.application.name`（不是 `seckill-service`），
 > 所以它的 Data ID 就是 `youyu-seckill.yaml`，网关 `lb://` 目标也是这个名字。
+>
+> `thread-pool-example.yaml` 是**示例**，不被任何服务默认 import，也不参与启动；
+> 需要动态线程池的服务把内容合并到自己的 Data ID，或单独 import。
 
 ## 谁导入了什么
 
@@ -36,21 +40,23 @@ nacos-config/
 |------|----------|----------------|
 | `auth-service` | `application-prod.yml` | `common-db`、`common-redis`、`common-sentinel`、`common-jwt`、`auth-service` |
 | `user-service` | `application-prod.yml` | `common-db`、`common-redis`、`common-sentinel`、`optional:common-xxl-job`、`user-service` |
-| `basics-service` | `application-prod.yml` | `common-db`、`common-redis`、`common-sentinel`、`optional:basics-service` |
+| `basics-service` | `application-prod.yml` | `common-db`、`common-redis`、`common-sentinel`、`optional:common-xxl-job`、`basics-service` |
 | `gateway-service` | `application-prod.yml` | `common-redis`、`common-jwt`、`gateway-sentinel`、`gateway-service` |
-| `order-service` | `application.yml`（全 profile 生效，dev 用开关屏蔽） | `optional:common-db`、`optional:common-redis`、`optional:common-rocketmq`、`optional:common-sentinel`、`optional:order-service` |
+| `order-service` | `application.yml`（dev 在 `application-dev.yml` 置空 import） | `common-db`、`common-redis`、`common-rocketmq`、`common-sentinel`、`optional:common-xxl-job`、`order-service` |
 | `product-service` | `application.yml` | `common-db`、`common-redis`、`common-sentinel`、`product-service` |
 | `youyu-seckill` | `application.yml` | `common-db`、`common-redis`、`common-rocketmq`、`common-sentinel`、`youyu-seckill` |
 | `ai-service` | `application.yml` | `common-db`、`common-redis`、`common-sentinel`、`ai-service` |
 
 没有 `optional:` 前缀的导入，Nacos 上缺这个 Data ID 时服务启动失败——这是有意的：
 `common-jwt`、`common-db` 这类配置缺失就应该起不来，而不是带着默认值跑。
+目前只有 `common-xxl-job` 保留 `optional:`（可选能力，未接入调度中心时用默认值关闭）。
 
 ## 备份覆盖情况
 
 | Data ID | 本地备份 | 说明 |
 |---------|----------|------|
 | `common-db.yaml` / `common-redis.yaml` / `common-rocketmq.yaml` / `common-sentinel.yaml` / `common-xxl-job.yaml` / `common-jwt.yaml` | ✅ | 有备份 |
+| `thread-pool-example.yaml` | ✅ | 示例，不默认导入 |
 | `gateway-sentinel.yaml` / `gateway-service.yaml` / `ai-service.yaml` / `order-service.yaml` / `product-service.yaml` / `youyu-seckill.yaml` | ✅ | 有备份（后三个当前只有占位注释，以 Nacos 为准） |
 | `auth-service.yaml` / `user-service.yaml` / `basics-service.yaml` | ➖ | 不做仓库备份：新环境用本目录（common-* + 各服务专属文件）即可搭建；需要现网内容时直接在 Nacos 控制台导出 |
 

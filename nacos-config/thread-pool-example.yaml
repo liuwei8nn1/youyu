@@ -1,0 +1,33 @@
+# ========================================
+# 线程池显式配置示例（不默认导入）
+# ========================================
+# 需要自定义异步/业务线程池的服务，把本文件内容合并到自己的 Nacos Data ID，
+# 或单独建同名 Data ID 后在 spring.config.import 里按需导入：
+#   - "optional:nacos:thread-pool-example.yaml"
+# 注意 import 顺序：后导入覆盖先导入；服务专属配置放在它之后即可覆盖示例值。
+#
+# 不写名字的 @Async 走 Boot 的 applicationTaskExecutor；虚拟线程开启时是虚拟线程。
+# 要使用下面的动态池，请写 @Async("asyncExecutor") 或自定义 AsyncConfigurer。
+
+youyu:
+  thread-pool:
+    pools:
+      async:
+        core-size: 1
+        max-size: 8
+        queue-capacity: 200
+        keep-alive-seconds: 60
+        await-termination-seconds: 5
+        rejected-execution-policy: caller-runs
+        # primary: true   # 只影响按类型注入 Executor，不影响 @Async 默认执行器
+
+# 如果关闭虚拟线程，想让 Boot 默认执行器也有界，另配：
+# spring:
+#   task:
+#     execution:
+#       pool:
+#         core-size: 1
+#         max-size: 8
+#         queue-capacity: 200
+#         keep-alive: 60s
+#       # 拒绝策略 Boot 没有属性，需要 ThreadPoolTaskExecutorCustomizer 设置

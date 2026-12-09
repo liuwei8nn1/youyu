@@ -22,6 +22,7 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.RejectedExecutionHandler;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
@@ -50,8 +51,6 @@ public class DynamicThreadPoolManager implements BeanDefinitionRegistryPostProce
     private static final String PREFIX = "youyu.thread-pool";
 
     private static final String EXECUTOR_SUFFIX = "Executor";
-
-    private static final int AWAIT_TERMINATION_SECONDS = 30;
 
     private final DynamicThreadPoolMetrics metrics;
 
@@ -112,9 +111,10 @@ public class DynamicThreadPoolManager implements BeanDefinitionRegistryPostProce
         builder.addPropertyValue("keepAliveSeconds", keepAlive(config));
         builder.addPropertyValue("threadNamePrefix", poolName + "-");
         builder.addPropertyValue("waitForTasksToCompleteOnShutdown", true);
-        builder.addPropertyValue("awaitTerminationSeconds", AWAIT_TERMINATION_SECONDS);
-        // 简单版统一用 CallerRuns：队列满时由调用线程执行，天然形成背压，不直接抛异常
-        builder.addPropertyValue("rejectedExecutionHandler", new ThreadPoolExecutor.CallerRunsPolicy());
+        builder.addPropertyValue("awaitTerminationSeconds", awaitTermination(config));
+        // 队列满时的处理策略可配，默认 CallerRuns：由调用线程执行，天然形成背压
+        builder.addPropertyValue("rejectedExecutionHandler", rejectedHandler(config));
+        builder.getBeanDefinition().setPrimary(config.isPrimary());
         registry.registerBeanDefinition(beanName, builder.getBeanDefinition());
 
         appliedQueueCapacities.put(poolName, queue);
@@ -300,6 +300,23 @@ public class DynamicThreadPoolManager implements BeanDefinitionRegistryPostProce
 
     private int keepAlive(DynamicThreadPoolProperties.PoolConfig config) {
         return Math.max(0, config.getKeepAliveSeconds());
+    }
+
+    private int awaitTermination(DynamicThreadPoolProperties.PoolConfig config) {
+        return Math.max(0, config.getAwaitTerminationSeconds());
+    }
+
+    private RejectedExecutionHandler rejectedHandler(DynamicThreadPoolProperties.PoolConfig config) {
+        DynamicThreadPoolProperties.RejectedExecutionPolicy policy = config.getRejectedExecutionPolicy();
+        if (policy == null) {
+            policy = DynamicThreadPoolProperties.RejectedExecutionPolicy.CALLER_RUNS;
+        }
+        return switch (policy) {
+            case ABORT -> new ThreadPoolExecutor.AbortPolicy();
+            case DISCARD -> new ThreadPoolExecutor.DiscardPolicy();
+            case DISCARD_OLDEST -> new ThreadPoolExecutor.DiscardOldestPolicy();
+            case CALLER_RUNS -> new ThreadPoolExecutor.CallerRunsPolicy();
+        };
     }
 
     @Override

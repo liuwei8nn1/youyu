@@ -25,10 +25,9 @@ spring:
       - "nacos:common-sentinel.yaml"
       # xxl-job 为可选能力：Nacos 上没配该 dataId 时用默认值（关闭）启动
       - "optional:nacos:common-xxl-job.yaml"
-      # 服务自己的覆盖配置用 optional：本地 application.yml 已提供完整默认值，
-      # Nacos 上没有这个 dataId 时应当"用默认值启动"，而不是启动失败。
-      # （不带 optional 时，dataId 不存在会直接抛异常）
-      - "optional:nacos:${spring.application.name}.yaml"
+      # 服务专属配置是生产必需的：缺了会带着本地默认值启动（例如文件存储落容器本地目录），
+      # 属于静默错配，因此在启动阶段直接失败
+      - "nacos:${spring.application.name}.yaml"
 
 # ========================================
 # API 文档（生产环境关闭）

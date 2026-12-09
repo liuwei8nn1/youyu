@@ -571,7 +571,7 @@ MessageCompensationService（MybatisMessageCompensationRepository + MessageCompe
 ## 十三、Metrics 埋点（Micrometer）
 
 框架层埋一次，所有接入 MQ 的服务自动带上指标（未装配 Actuator 时静默降级为不采集）。
-指标统一打 `application` 标签（starter 的 `ManagementDefaultsEnvironmentPostProcessor` 注入）。
+指标统一打 `application` 标签（starter 的 `RuntimeDefaultsEnvironmentPostProcessor` 注入）。
 
 | 指标（Prometheus 名） | 类型 | 标签 | 埋点位置 |
 |------|------|------|------|

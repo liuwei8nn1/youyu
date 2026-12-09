@@ -125,6 +125,70 @@ PROM_CONFIG=prometheus.docker.yml docker compose \
   `prometheus.docker.yml`（容器名 `youyu-*:900x`）
 - 给业务栈执行 `up` 时不要加 `--remove-orphans`，否则监控容器会被当孤儿删掉
 
+### 健康探针与优雅停机
+
+优雅停机（`server.shutdown=graceful`，每阶段最多等 `spring.lifecycle.timeout-per-shutdown-phase=30s`）
+是 **Spring Boot 4 的默认值**（3.4 起由 `immediate` 改为 `graceful`），不需要额外配置。
+它只等待 **HTTP 在途请求**；`@Scheduled` / `@Async` 线程默认不等待，需要时配置
+`spring.task.scheduling.shutdown.await-termination=true`（并保证等待之和小于 K8s 的
+`terminationGracePeriodSeconds`）。
+
+探针、Prometheus 与 `serviceregistry` 端点由 starter 的
+`RuntimeDefaultsEnvironmentPostProcessor` 统一兜底
+（`management.endpoint.health.probes.enabled=true` +
+`exposure.include=health,info,prometheus,serviceregistry`）；
+网关不依赖 starter，已在 `youyu-gateway-bootstrap/src/main/resources/application.yml` 显式声明
+（但不含 `serviceregistry`，见下）。
+
+```http
+GET  /actuator/health/liveness    # 进程活着：容器存活探针
+GET  /actuator/health/readiness   # 可以接流量：滚动发布时先摘流量再退出
+GET  /actuator/prometheus         # 指标抓取
+GET  /actuator/serviceregistry    # 当前注册状态（业务服务默认暴露）
+POST /actuator/serviceregistry    # body 传 DOWN → 真正从 Nacos deregister（K8s preStop 用）
+```
+
+> 端点 id 是 `serviceregistry`（**没有横线**），body 直接传 `DOWN`（`Content-Type: text/plain`）。
+> 这是写端点，能让实例下线，不能暴露到公网。业务服务是 ClusterIP 且网关只转发
+> `/api/**`、`/f/**`，`/actuator/**` 不会出网关；**网关自身不暴露该端点**（端口对外），
+> 网关的 preStop 用 sleep 等 K8s 端点摘除即可。
+
+停机顺序由 framework 的 `ShutdownDrainLifecycle` 保证：它 phase 最高，先调 Nacos
+`deregister`，再等待 `youyu.discovery.shutdown-drain-millis`（默认 3000ms）让订阅端刷新，
+之后才进入 Boot 的 graceful 停止接收新请求。注销失败只记日志、不阻断停机。
+这段等待计入停机总时长，`terminationGracePeriodSeconds` 要大于
+drain + graceful 等待（默认 3s + 30s）；动态线程池和定时任务默认各 5s，
+多个池的等待是串行相加的。一般 60s 足够，池很多或把等待调大时再给 90s。
+
+其他线程的停机行为（停机等待默认值由 starter 的
+`RuntimeDefaultsEnvironmentPostProcessor` 写死，可被 application.yml / Nacos 覆盖；
+线程池不自动注册，示例见 `nacos-config/thread-pool-example.yaml`）：
+
+- **动态线程池**（`youyu.thread-pool`）：显式配置后，注册时已设置
+  `waitForTasksToCompleteOnShutdown=true` + `awaitTerminationSeconds`（默认 5s，
+  可用 `await-termination-seconds` 覆盖），会等当前任务最多 5s；这一段在 Bean 销毁阶段
+  执行，排在 Web graceful 之后。多个池是逐个销毁的，等待时间相加。
+- **`@Scheduled`**：不归 graceful 管。starter 内置默认值
+  `spring.task.scheduling.shutdown.await-termination=true` +
+  `await-termination-period=5s`，停机时最多等正在执行的任务 5s，超时中断。
+  MQ 补偿（fixedRate）和文件清理（日 cron、分批 + 分布式锁）都可重入，中断后下轮继续；
+  如果某服务有必须跑完的长任务，在该服务配置里把 period 调大，并计入 K8s 总预算。
+- **`@Async`**：项目当前没有启用 `@EnableAsync`。启用后不写名字会走 Boot 的
+  `applicationTaskExecutor`；虚拟线程开启时它是 `SimpleAsyncTaskExecutor`（虚拟线程）。
+  要用动态池，就显式配置 `youyu.thread-pool.pools.*`（参考
+  `nacos-config/thread-pool-example.yaml`），并写 `@Async("asyncExecutor")` 或自定义
+  `AsyncConfigurer`。`primary` 只影响按类型注入，不影响 `@Async` 的默认执行器。
+  `spring.task.execution.shutdown` 的 5s 只对平台执行器生效；虚拟执行器的收尾等待用
+  `SimpleAsyncTaskExecutorCustomizer` 的 `taskTerminationTimeout`。
+
+> K8s 删 Pod 是「SIGTERM → 等 `terminationGracePeriodSeconds`（默认 30s）→ SIGKILL」，
+> 与 Spring 的 30s 不是同一个计时器。建议把 K8s 宽限期设得比应用侧总等待更长
+> （一般 60s；配了很多线程池或调大了等待时给 90s），并配 `preStop` 短暂 sleep，
+> 等 Service 端点摘除后再让应用停止接收新请求。
+
+生产（prod）的 `spring.config.import` 只有 `common-xxl-job.yaml` 是 `optional:`，
+其余关键配置缺失会直接启动失败——避免带着本地默认值（如文件落到容器本地目录）静默运行。
+
 ## 数据库管理
 
 每个模块独立管理 SQL 脚本，位于 `模块/sql/init-*.sql`。完整顺序、种子账号与清库步骤见 [部署与初始化](../部署文档/部署与初始化.md)。

@@ -23,6 +23,8 @@ import java.util.Map;
  *         max-size: 16
  *         queue-capacity: 200   # 仅启动时生效，运行时不可改
  *         keep-alive-seconds: 60
+ *         await-termination-seconds: 5
+ *         rejected-execution-policy: caller-runs
  * }</pre>
  * <p>
  * 约定：
@@ -56,5 +58,30 @@ public class DynamicThreadPoolProperties {
 
         /** 空闲线程存活秒数，最小 0。 */
         private int keepAliveSeconds = 60;
+
+        /** 停机时等待在途任务的秒数，默认 5；仅启动生效。 */
+        private int awaitTerminationSeconds = 5;
+
+        /** 是否设为首选 Bean，只影响按类型注入；{@code @Async} 默认执行器由 Boot 的 AsyncConfigurer 决定。 */
+        private boolean primary = false;
+
+        /** 拒绝策略，默认 {@link RejectedExecutionPolicy#CALLER_RUNS}；仅启动生效。 */
+        private RejectedExecutionPolicy rejectedExecutionPolicy = RejectedExecutionPolicy.CALLER_RUNS;
+    }
+
+    /** 线程池拒绝策略，对应 JDK 的四种实现。 */
+    public enum RejectedExecutionPolicy {
+
+        /** 直接抛 RejectedExecutionException。 */
+        ABORT,
+
+        /** 由调用线程执行，形成背压。 */
+        CALLER_RUNS,
+
+        /** 静默丢弃新任务。 */
+        DISCARD,
+
+        /** 丢弃队列中最老的任务，再重试提交。 */
+        DISCARD_OLDEST
     }
 }

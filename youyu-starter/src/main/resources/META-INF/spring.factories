@@ -1,5 +1,5 @@
 # 国际化默认配置：spring.messages.*（basename 默认 base + messages）
-# 运维默认值：优雅停机、Actuator 端点、健康探针
+# 运行时默认值：优雅停机、Actuator 端点、健康探针、指标、停机等待
 org.springframework.boot.EnvironmentPostProcessor=\
 com.youyu.starter.autoconfigure.i18n.I18nEnvironmentPostProcessor,\
-com.youyu.starter.autoconfigure.management.ManagementDefaultsEnvironmentPostProcessor
+com.youyu.starter.autoconfigure.RuntimeDefaultsEnvironmentPostProcessor
