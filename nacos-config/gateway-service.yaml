@@ -54,7 +54,7 @@ spring:
             - id: auth-public
               uri: lb://auth-service
               predicates:
-                - Path=/api/auth/sso/login,/api/auth/sso/refresh,/api/auth/register
+                - Path=/api/auth/sso/login,/api/auth/sso/refresh,/api/auth/register,/api/auth/sms/send
                 - NotInternal=
               filters:
                 - StripPrefix=2

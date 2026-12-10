@@ -25,6 +25,9 @@ const authClient = axios.create({ baseURL: BASE_URL, timeout: 15000 })
 
 let refreshPromise = null
 
+// 网关：access token 过期返回 HTTP 200 + 该码（预期内的会话续期，不应视为错误）
+const ACCESS_TOKEN_EXPIRED = '401002'
+
 function resolveRequestPath(config) {
   let relativeUrl = config.url || ''
   const params = config.params
@@ -118,20 +121,63 @@ async function refreshToken() {
   throw new Error(body.message || '登录已过期')
 }
 
+/**
+ * 用 refresh token 续期后重放原请求。
+ * 并发请求共用同一个 refreshPromise，只刷新一次；重放只做一次，避免循环。
+ */
+async function refreshAndRetry(originalRequest) {
+  const currentToken = getAccessToken()
+  if (originalRequest._retry || !currentToken) {
+    clearTokens()
+    goLogin()
+    throw new Error('登录已过期')
+  }
+  originalRequest._retry = true
+  // 迟到的过期响应可能仍属于旧 token，直接使用已经续期的 token 重试
+  if (originalRequest.headers.get('Authorization') !== `Bearer ${currentToken}`) {
+    return service(originalRequest)
+  }
+  if (!refreshPromise) {
+    refreshPromise = refreshToken().catch((refreshError) => {
+      clearTokens()
+      toast('登录已过期，请重新登录')
+      goLogin()
+      throw refreshError
+    }).finally(() => {
+      refreshPromise = null
+    })
+  }
+  await refreshPromise
+  return service(originalRequest)
+}
+
+/**
+ * 构造带业务码的错误对象。
+ * <p>
+ * 页面除了文案有时还要业务码做分支（例：429 拿 {@code ext.retryAfterSeconds} 起倒计时），
+ * 把 code / ext 挂在 Error 上，页面不用再去翻 response。
+ */
+function buildBizError(message, body) {
+  const err = new Error(message)
+  err.bizCode = body?.code
+  err.bizExt = body?.ext
+  return err
+}
+
 service.interceptors.response.use(
   async (response) => {
     syncServerTime(response.headers)
 
     const res = response.data
     if (String(res.code) !== '200') {
+      // access token 过期是正常续期：静默刷新并重放，不弹提示
+      if (String(res.code) === ACCESS_TOKEN_EXPIRED) {
+        return refreshAndRetry(response.config)
+      }
       if (!response.config?.silent) {
         toast(res.message || '服务开小差了，请稍后再试')
       }
-      if (String(res.code) === '401') {
-        clearTokens()
-        goLogin()
-      }
-      return Promise.reject(new Error(res.message || '请求失败'))
+      return Promise.reject(buildBizError(res.message || '请求失败', res))
     }
 
     if (response.headers['yy-encrypted'] === '1' && typeof res.data === 'string') {
@@ -161,29 +207,7 @@ service.interceptors.response.use(
     }
 
     if (error.response?.status === 401 && originalRequest) {
-      const currentToken = getAccessToken()
-      if (originalRequest._retry || !currentToken) {
-        clearTokens()
-        goLogin()
-        return Promise.reject(error)
-      }
-      originalRequest._retry = true
-      // 迟到的 401 可能仍属于旧 token，直接使用已经续期的 token 重试。
-      if (originalRequest.headers.get('Authorization') !== `Bearer ${currentToken}`) {
-        return service(originalRequest)
-      }
-      if (!refreshPromise) {
-        refreshPromise = refreshToken().catch((refreshError) => {
-          clearTokens()
-          toast('登录已过期，请重新登录')
-          goLogin()
-          throw refreshError
-        }).finally(() => {
-          refreshPromise = null
-        })
-      }
-      await refreshPromise
-      return service(originalRequest)
+      return refreshAndRetry(originalRequest)
     }
 
     const message =
@@ -191,7 +215,7 @@ service.interceptors.response.use(
     if (!originalRequest?.silent) {
       toast(message)
     }
-    return Promise.reject(new Error(message))
+    return Promise.reject(buildBizError(message, error.response?.data))
   }
 )
 

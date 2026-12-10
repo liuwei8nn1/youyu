@@ -42,6 +42,20 @@ public class Result<T> implements Serializable {
      */
     public static final String UNAUTHORIZED = "401001";
     /**
+     * Access Token 过期
+     * <p>
+     * 预期内的会话续期（每 15 分钟一次），用 HTTP 200 + 该码返回，不计入 4xx 错误率；
+     * 前端据此静默调用刷新接口并重放原请求。
+     */
+    public static final String AUTH_ACCESS_TOKEN_EXPIRED = "401002";
+    /**
+     * Refresh Token 过期
+     * <p>
+     * 长期会话自然结束（老用户隔很久回来），用 HTTP 200 + 该码返回；
+     * 前端据此清理本地会话并跳转登录页，不计入 5xx。
+     */
+    public static final String AUTH_REFRESH_TOKEN_EXPIRED = "401003";
+    /**
      * 禁止访问响应
      */
     public static final String FORBIDDEN = "403001";

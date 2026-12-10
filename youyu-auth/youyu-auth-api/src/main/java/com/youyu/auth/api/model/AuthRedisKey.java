@@ -138,4 +138,68 @@ public interface AuthRedisKey {
 		return AuthRedisKey.USER_LOGIN_LOCK_IP + ip;
 	}
 
+	// ==================== 短信验证码 ====================
+
+	/**
+	 * 登录场景的验证码标识
+	 * <p>
+	 * key 里带 scene 是为了让不同用途的验证码互不覆盖（登录码不能拿去改密码）。
+	 * 新增场景（注册 / 重置密码）时传另一个值即可，不需要改 key 结构。
+	 */
+	String SMS_SCENE_LOGIN = "login";
+
+	/**
+	 * 短信验证码值
+	 * <p>
+	 * key = auth:sms:code:${scene}:${phone}
+	 * <p>
+	 * value = 验证码
+	 * <p>
+	 * ttl = 验证码有效期（默认 5 分钟），校验成功后立即删除（一次性）
+	 */
+	String SMS_CODE = "auth:sms:code:";
+
+	/**
+	 * @see AuthRedisKey#SMS_CODE
+	 */
+	static String calcSmsCodeKey(String scene, String phone) {
+		return AuthRedisKey.SMS_CODE + scene + AuthRedisKey.SPLIT + phone;
+	}
+
+	/**
+	 * 发送冷却（同一个号 N 秒内只放一次）
+	 * <p>
+	 * key = auth:sms:cooldown:${scene}:${phone}
+	 * <p>
+	 * value = 1
+	 * <p>
+	 * ttl = 冷却时长（默认 60 秒），失败时用剩余 TTL 告诉前端还要等几秒
+	 */
+	String SMS_CODE_COOLDOWN = "auth:sms:cooldown:";
+
+	/**
+	 * @see AuthRedisKey#SMS_CODE_COOLDOWN
+	 */
+	static String calcSmsCooldownKey(String scene, String phone) {
+		return AuthRedisKey.SMS_CODE_COOLDOWN + scene + AuthRedisKey.SPLIT + phone;
+	}
+
+	/**
+	 * 验证码校验失败计数（达到阈值即锁定，直到 key 过期）
+	 * <p>
+	 * key = auth:sms:fail:${scene}:${phone}
+	 * <p>
+	 * value = 失败次数
+	 * <p>
+	 * ttl = 锁定时长（默认 30 分钟），首次失败时写入，窗口内累加
+	 */
+	String SMS_CODE_FAIL = "auth:sms:fail:";
+
+	/**
+	 * @see AuthRedisKey#SMS_CODE_FAIL
+	 */
+	static String calcSmsFailKey(String scene, String phone) {
+		return AuthRedisKey.SMS_CODE_FAIL + scene + AuthRedisKey.SPLIT + phone;
+	}
+
 }

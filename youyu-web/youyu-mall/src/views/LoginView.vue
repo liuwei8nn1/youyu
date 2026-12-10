@@ -1,7 +1,8 @@
 <script setup>
-import { reactive, ref } from 'vue'
+import { reactive, ref, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { auth } from '@/store/auth'
+import { sendSmsCode } from '@/api/mall'
 import { toast } from '@/utils/toast'
 import PageHeader from '@/components/PageHeader.vue'
 
@@ -10,15 +11,41 @@ const router = useRouter()
 
 const mode = ref('login')
 const submitting = ref(false)
+const sending = ref(false)
 const error = ref('')
 
 const loginForm = reactive({ username: '', password: '' })
+const phoneForm = reactive({ phone: '', code: '' })
 const registerForm = reactive({
   username: '',
   nickname: '',
   password: '',
   confirm: '',
   phone: ''
+})
+
+/** 重发倒计时（秒）：发送成功用后端返回的冷却时长，被 429 挡住时用响应里的剩余秒数 */
+const countdown = ref(0)
+let countdownTimer = null
+
+function startCountdown(seconds) {
+  countdown.value = Math.max(1, Number(seconds) || 60)
+  if (countdownTimer) {
+    clearInterval(countdownTimer)
+  }
+  countdownTimer = setInterval(() => {
+    countdown.value -= 1
+    if (countdown.value <= 0) {
+      clearInterval(countdownTimer)
+      countdownTimer = null
+    }
+  }, 1000)
+}
+
+onUnmounted(() => {
+  if (countdownTimer) {
+    clearInterval(countdownTimer)
+  }
 })
 
 function switchMode(next) {
@@ -40,6 +67,53 @@ async function submitLogin() {
   submitting.value = true
   try {
     await auth.login(loginForm.username.trim(), loginForm.password)
+    toast('登录成功')
+    redirectAfterLogin()
+  } catch (e) {
+    error.value = e.message || '登录失败'
+  } finally {
+    submitting.value = false
+  }
+}
+
+async function sendCode() {
+  error.value = ''
+  const phone = phoneForm.phone.trim()
+  if (!/^1\d{10}$/.test(phone)) {
+    error.value = '请输入正确的手机号'
+    return
+  }
+  sending.value = true
+  try {
+    const data = await sendSmsCode(phone)
+    // 成功也立刻开始倒计时，不用等下一次被挡
+    startCountdown(data?.resendAfterSeconds ?? 60)
+    toast('验证码已发送，可在服务端日志中查看（Mock 网关）')
+  } catch (e) {
+    // 429：后端把剩余秒数放在 ext 里，直接用它锁按钮，不用自己猜
+    if (e.bizCode === '429' && e.bizExt?.retryAfterSeconds) {
+      startCountdown(e.bizExt.retryAfterSeconds)
+    }
+    error.value = e.message || '发送失败'
+  } finally {
+    sending.value = false
+  }
+}
+
+async function submitPhoneLogin() {
+  error.value = ''
+  const phone = phoneForm.phone.trim()
+  if (!/^1\d{10}$/.test(phone)) {
+    error.value = '请输入正确的手机号'
+    return
+  }
+  if (!phoneForm.code.trim()) {
+    error.value = '请输入验证码'
+    return
+  }
+  submitting.value = true
+  try {
+    await auth.loginByPhone(phone, phoneForm.code.trim())
     toast('登录成功')
     redirectAfterLogin()
   } catch (e) {
@@ -92,24 +166,53 @@ async function submitRegister() {
     <PageHeader title="账号" kicker="ACCOUNT" />
 
     <section class="intro">
-      <h2>{{ mode === 'login' ? '欢迎回来' : '创建顾客账号' }}</h2>
+      <h2>{{ mode === 'register' ? '创建顾客账号' : '欢迎回来' }}</h2>
       <p>
-        {{ mode === 'login'
-          ? '登录后可下单、参与秒杀并查看订单状态。'
-          : '注册后可直接体验普通下单与秒杀支付。' }}
+        {{ mode === 'register'
+          ? '注册后可直接体验普通下单与秒杀支付。'
+          : '登录后可下单、参与秒杀并查看订单状态。' }}
       </p>
     </section>
 
     <div class="tabs">
       <button type="button" :class="{ active: mode === 'login' }" @click="switchMode('login')">
-        登录
+        密码登录
+      </button>
+      <button type="button" :class="{ active: mode === 'phone' }" @click="switchMode('phone')">
+        验证码登录
       </button>
       <button type="button" :class="{ active: mode === 'register' }" @click="switchMode('register')">
         注册
       </button>
     </div>
 
-    <form v-if="mode === 'login'" class="form" @submit.prevent="submitLogin">
+    <form v-if="mode === 'phone'" class="form" @submit.prevent="submitPhoneLogin">
+      <label class="field">
+        <span>手机号</span>
+        <input v-model="phoneForm.phone" type="tel" autocomplete="tel" placeholder="请输入手机号" />
+      </label>
+      <div class="code-row">
+        <label class="field">
+          <span>验证码</span>
+          <input
+            v-model="phoneForm.code"
+            type="text"
+            inputmode="numeric"
+            autocomplete="one-time-code"
+            placeholder="6 位数字"
+          />
+        </label>
+        <button class="send-code" type="button" :disabled="sending || countdown > 0" @click="sendCode">
+          {{ countdown > 0 ? `${countdown}s` : sending ? '发送中…' : '获取验证码' }}
+        </button>
+      </div>
+      <p v-if="error" class="error">{{ error }}</p>
+      <button class="primary" type="submit" :disabled="submitting">
+        {{ submitting ? '登录中…' : '登录' }}
+      </button>
+    </form>
+
+    <form v-else-if="mode === 'login'" class="form" @submit.prevent="submitLogin">
       <label class="field">
         <span>用户名</span>
         <input v-model="loginForm.username" type="text" autocomplete="username" placeholder="请输入用户名" />
@@ -196,7 +299,7 @@ async function submitRegister() {
   flex: 1;
   padding: 9px 0;
   border-radius: 999px;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 700;
   color: var(--muted);
 }
@@ -240,6 +343,36 @@ async function submitRegister() {
 
 .field input:focus {
   border-color: var(--tomato);
+}
+
+/* 验证码行：输入框占满，右侧「获取验证码／倒计时」按钮固定宽度 */
+.code-row {
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+}
+
+.code-row .field {
+  flex: 1;
+  min-width: 0;
+}
+
+.send-code {
+  height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.send-code:disabled {
+  color: var(--muted);
+  background: var(--paper-deep);
+  cursor: not-allowed;
 }
 
 .error {

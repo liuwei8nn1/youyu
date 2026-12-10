@@ -32,6 +32,27 @@ export const auth = Object.assign(session, {
       userType: 1,
       rememberMe: true
     })
+    return this.applyLoginData(data)
+  },
+
+  /**
+   * 手机号 + 短信验证码登录（验证码由 /auth/sms/send 下发，Mock 网关只打日志）
+   */
+  async loginByPhone(phone, verifyCode) {
+    const data = await loginApi({
+      deviceUniqueId: getDeviceId(),
+      clientType: 'WEB_H5',
+      loginType: 'PHONE',
+      credential: phone,
+      verifyCode,
+      userType: 1,
+      rememberMe: true
+    })
+    return this.applyLoginData(data)
+  },
+
+  /** 统一落地登录响应：Token、内存状态、localStorage */
+  applyLoginData(data) {
     this.token = data.accessToken
     this.userId = data.userId
     this.username = data.username

@@ -21,8 +21,19 @@ import java.net.InetSocketAddress;
  */
 public abstract class WebUtil {
 
+	/**
+	 * 写入限流响应：真实 HTTP 429。
+	 * <p>
+	 * 429 是 RFC 6585 定义的标准语义，不是业务结果：客户端 SDK、监控、Prometheus 的
+	 * {@code status="429"} 都靠状态码识别。伪装成 200 只有本项目的 body 解析器认识，
+	 * 网关这一层尤其不该藏（它是所有外部客户端的边界）。
+	 * <p>
+	 * 刻意不带 {@code Retry-After}：这里拿不到真实的窗口剩余时间，写个固定值等于给客户端
+	 * 一个兑现不了的承诺（1 秒后重试很可能仍被限流）。确实知道等待时长的场景（如验证码 60s 冷却）
+	 * 应把秒数放进 body 的 {@code ext}，由前端做倒计时。
+	 */
 	public static Mono<Void> writeTooManyRequests(ServerHttpResponse response, Object ext){
-		response.setStatusCode(HttpStatus.OK);
+		response.setStatusCode(HttpStatus.TOO_MANY_REQUESTS);
 		response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
 
 		Result<Object> error = Result.error(Result.TOO_MANY_REQUESTS, I18N.msg(BaseI18nKey.SENTINEL_FLOW_CONTROL)).setExt(ext);

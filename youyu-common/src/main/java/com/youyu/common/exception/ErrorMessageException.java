@@ -54,6 +54,8 @@ public class ErrorMessageException extends RuntimeException {
 
 	public ErrorMessageException(Result<?> result, Throwable cause, boolean writableStackTrace) {
 		super(result.getMessage(), cause, true, writableStackTrace);
+		// 必须回填 output：getResult() 读的就是它，漏了会让业务码/ext 丢失（异常处理器只能退化成 500）
+		output = result;
 	}
 
 	public ErrorMessageException(Result<?> msger, Throwable cause) {

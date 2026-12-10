@@ -30,6 +30,9 @@ const authClient: AxiosInstance = axios.create({
 
 let refreshPromise: Promise<string> | null = null
 
+// 网关：access token 过期返回 HTTP 200 + 该码（预期内的会话续期，不应视为错误）
+const ACCESS_TOKEN_EXPIRED = '401002'
+
 const getAccessToken = (): string | null => localStorage.getItem('accessToken')
 
 const saveTokens = (accessToken: string): void => {
@@ -152,21 +155,76 @@ function invalidateSession(): void {
   }
 }
 
+type RetryableRequest = InternalAxiosRequestConfig & { _retry?: boolean }
+
+/**
+ * 安全解析 JSON 文本。
+ * 错误响应体可能为空、被代理改写或不是 JSON，这里解析失败返回 null，交给调用方走默认提示。
+ */
+function parseJsonBody(text: string): ApiResponse | null {
+  if (!text) {
+    return null
+  }
+  try {
+    return JSON.parse(text) as ApiResponse
+  } catch {
+    return null
+  }
+}
+
+/**
+ * 用 refresh token 续期后重放原请求。
+ * 并发请求共用同一个 refreshPromise，只刷新一次；重放只做一次，避免循环。
+ */
+async function refreshAndRetry(originalRequest: RetryableRequest): Promise<any> {
+  const currentToken = getAccessToken()
+  if (originalRequest._retry || !currentToken) {
+    invalidateSession()
+    throw new Error('登录已过期')
+  }
+  originalRequest._retry = true
+  // 迟到的过期响应可能仍属于旧 token，直接用已续期的 token 重试
+  if (originalRequest.headers.get('Authorization') !== `Bearer ${currentToken}`) {
+    return service(originalRequest)
+  }
+  if (!refreshPromise) {
+    refreshPromise = refreshTokenFn().catch((refreshError) => {
+      invalidateSession()
+      ElMessage.error('登录已过期，请重新登录')
+      throw refreshError
+    }).finally(() => {
+      refreshPromise = null
+    })
+  }
+  await refreshPromise
+  return service(originalRequest)
+}
+
 service.interceptors.response.use(
   async (response: AxiosResponse): Promise<any> => {
     // 顺手用响应头校正时钟偏差（本机时间不准会让 YY-Timestamp 落在网关窗口外）
     syncServerTime(response.headers as unknown as Record<string, unknown>)
-    // 二进制下载（导出/附件）：文件流没有统一 Result 包装，跳过 JSON 解析与业务码判断
+    // 二进制下载（导出/附件）：文件流没有统一 Result 包装
     if (response.config.responseType === 'blob') {
+      // 网关在 token 过期时会按 JSON 返回 200 + 401002；此时先续期再重放，
+      // 其余 JSON 错误体交给 downloadFile 按 Content-Type 统一提示
+      const contentType = String(response.headers['content-type'] || '')
+      if (contentType.includes('application/json')) {
+        const body = parseJsonBody(await (response.data as Blob).text())
+        if (body?.code === ACCESS_TOKEN_EXPIRED) {
+          return refreshAndRetry(response.config as RetryableRequest)
+        }
+      }
       return response
     }
     const res = response.data as ApiResponse
     // 业务码非 "200" 一律 reject，页面内不需要再判断 code
     if (res.code !== '200') {
-      ElMessage.error(res.message || 'Error')
-      if (res.code === '401') {
-        invalidateSession()
+      // access token 过期是正常续期：静默刷新并重放，不弹提示
+      if (res.code === ACCESS_TOKEN_EXPIRED) {
+        return refreshAndRetry(response.config as RetryableRequest)
       }
+      ElMessage.error(res.message || 'Error')
       return Promise.reject(new Error(res.message || 'Error'))
     }
     // 加密响应：后端设置 YY-Encrypted: 1 头，data 为密文，解密后还原为对象
@@ -217,30 +275,14 @@ service.interceptors.response.use(
       return Promise.reject(error)
     }
 
-    const originalRequest = error.config as InternalAxiosRequestConfig & { _retry?: boolean }
+    const originalRequest = error.config as RetryableRequest
     if (error.response?.status === 401 && originalRequest) {
-      const currentToken = getAccessToken()
-      if (originalRequest._retry || !currentToken) {
-        invalidateSession()
-        return Promise.reject(error)
-      }
-      originalRequest._retry = true
-      if (originalRequest.headers.get('Authorization') !== `Bearer ${currentToken}`) {
-        return service(originalRequest)
-      }
-      if (!refreshPromise) {
-        refreshPromise = refreshTokenFn().catch((refreshError) => {
-          invalidateSession()
-          ElMessage.error('登录已过期，请重新登录')
-          throw refreshError
-        }).finally(() => {
-          refreshPromise = null
-        })
-      }
-      await refreshPromise
-      return service(originalRequest)
+      return refreshAndRetry(originalRequest)
     }
-    ElMessage.error(error.message || 'Network Error')
+    // 4xx/5xx 现在是真实 HTTP 状态，后端文案在 body 的 message 里；
+    // 直接弹 error.message 会给用户看 "Request failed with status code 403"
+    const bizMessage = (error.response?.data as ApiResponse | undefined)?.message
+    ElMessage.error(bizMessage || error.message || 'Network Error')
     return Promise.reject(error)
   }
 )
@@ -276,13 +318,8 @@ export async function downloadFile(config: AxiosRequestConfig, fallbackName: str
 
   const contentType = String(response.headers['content-type'] ?? '')
   if (contentType.includes('application/json')) {
-    let message = '下载失败'
-    try {
-      const res = JSON.parse(await blob.text()) as ApiResponse
-      message = res.message || message
-    } catch {
-      // 解析失败时保留默认提示
-    }
+    const res = parseJsonBody(await blob.text())
+    const message = res?.message || '下载失败'
     ElMessage.error(message)
     throw new Error(message)
   }

@@ -19,14 +19,18 @@ import com.youyu.auth.infrastructure.persistence.config.LoginModeConfig;
 import com.youyu.auth.infrastructure.persistence.redis.AuthRedisService;
 import com.youyu.auth.api.JwtTokenProvider;
 import com.youyu.common.constant.BaseI18nKey;
+import com.youyu.common.exception.AuthFailException;
 import com.youyu.common.exception.DomainException;
 import com.youyu.common.i18n.I18N;
+import com.youyu.common.model.Result;
 import com.youyu.common.util.CollectionUtil;
 import com.youyu.common.util.StringUtil;
 import com.youyu.framework.cache.redis.RedisUtil;
 import com.youyu.common.context.UserInfo;
 import com.youyu.user.api.dto.UserLoginInfo;
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.ExpiredJwtException;
+import io.jsonwebtoken.JwtException;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -63,6 +67,8 @@ public class LoginApplicationService {
     private UserServiceAdapter userServiceAdapter;
     @Resource
     private LoginLogService loginLogService;
+    @Resource
+    private SmsCodeApplicationService smsCodeApplicationService;
 
     private final LoginPolicyDomainService loginPolicyDomainService = new LoginPolicyDomainService();
 
@@ -123,6 +129,14 @@ public class LoginApplicationService {
                 .deviceUniqueId(request.getDeviceUniqueId())
                 .build();
 
+        // 手机号登录先校验短信验证码，再查用户：
+        // 放在查用户之前，未发码 / 码错 / 码过期都不会暴露「这个号是否注册过」，
+        // 与下面「用户不存在也返回密码错误文案」的防枚举口径保持一致。
+        // 邮箱验证码尚未接入，只做了手机号。
+        if ("PHONE".equals(request.getLoginType())) {
+            smsCodeApplicationService.verifyCode(request.getCredential(), request.getVerifyCode());
+        }
+
         // 根据登录类型查询用户信息（调用 user ）；null 表示账号不存在
         UserLoginInfo userInfo = queryUserByLoginType(request, ip);
         if (userInfo == null) {
@@ -180,8 +194,6 @@ public class LoginApplicationService {
                 throw new DomainException(I18N.msg(AuthI18nKey.AUTH_LOGIN_BAD_CREDENTIALS));
             }
         }
-        // TODO: 手机号/邮箱登录需要验证验证码
-
         // 检查用户是否被禁用（Redis），禁用标记按身份维度存
         if (authRedisService.isUserDisabled(userIdentityId, userType)) {
             recordFailure(logBase.toBuilder()
@@ -313,7 +325,8 @@ public class LoginApplicationService {
         UserLoginInfo userInfo = switch (loginType) {
             case "USERNAME" -> userServiceAdapter.findByUsername(credential, userType).orElse(null);
             case "PHONE" -> userServiceAdapter.findByPhone(credential, userType).orElse(null);
-            case "EMAIL" -> userServiceAdapter.findByEmail(credential, userType).orElse(null);
+            // EMAIL 未开放：没有邮箱验证码通道，只能靠密码，而邮箱登录当前不走密码校验，
+            // 放进来等于免密登录。白名单已在 LoginRequest#validate 里挡掉，这里不再列分支。
             default -> throw new IllegalArgumentException(I18N.msg(BaseI18nKey.COMMON_INVALID_PARAM));
         };
 
@@ -402,10 +415,22 @@ public class LoginApplicationService {
      */
     public RefreshTokenResponse refreshToken(String refreshToken) {
         // 1. 验证 Refresh Token 签名、有效期
-        Claims claims = jwtTokenProvider.validateToken(refreshToken);
+        Claims claims;
+        try {
+            claims = jwtTokenProvider.validateToken(refreshToken);
+        } catch (ExpiredJwtException e) {
+            // 长期会话自然结束（老用户隔很久回来）：不是接口故障，返回 200 + 专用业务码，
+            // 前端据此清理本地会话并跳登录页，不能落进 5xx。
+            throw new DomainException(Result.AUTH_REFRESH_TOKEN_EXPIRED, I18N.msg(BaseI18nKey.AUTH_REFRESH_TOKEN_EXPIRED));
+        } catch (JwtException | IllegalArgumentException e) {
+            // 签名错误、格式非法等真正的认证失败，保持 401。
+            // 注意 JwtTokenProvider#validateToken 会把非过期类 JwtException 统一包成
+            // IllegalArgumentException，所以两种类型都要接，只接 JwtException 会漏掉签名错误。
+            throw new AuthFailException(Result.UNAUTHORIZED, I18N.msg(BaseI18nKey.AUTH_TOKEN_INVALID));
+        }
         // access token 不能拿来刷新，避免长短期凭据混用
         if (!jwtTokenProvider.isRefreshToken(claims)) {
-            throw new DomainException(I18N.msg(BaseI18nKey.AUTH_TOKEN_INVALID));
+            throw new AuthFailException(Result.UNAUTHORIZED, I18N.msg(BaseI18nKey.AUTH_TOKEN_INVALID));
         }
         UserInfo userInfo = jwtTokenProvider.getUserInfo(claims);
         Long userIdentityId = userInfo.getSid();  // 从 Token 中解析 sid

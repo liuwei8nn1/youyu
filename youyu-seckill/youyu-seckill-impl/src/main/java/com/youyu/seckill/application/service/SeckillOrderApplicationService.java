@@ -88,10 +88,8 @@ public class SeckillOrderApplicationService {
         SeckillActivity activity = stockDomainService.getCachedActivity(productId);
         activity.assertActive();
 
-        Entry entry = null;
-        try {
-            // 活动级热点参数限流：按 activityId 统计，阈值由 Nacos param-flow 规则下发
-            entry = SphU.entry(SECKILL_ACTIVITY_RESOURCE, EntryType.IN, 1, activity.getId());
+        // 活动级热点参数限流：按 activityId 统计，阈值由 Nacos param-flow 规则下发
+        try (Entry entry = SphU.entry(SECKILL_ACTIVITY_RESOURCE, EntryType.IN, 1, activity.getId())) {
 
             // 3. 获取秒杀价格（聚合根自校验）
             BigDecimal seckillPrice = activity.getValidatedSeckillPrice();
@@ -122,10 +120,6 @@ public class SeckillOrderApplicationService {
         } catch (BlockException e) {
             log.warn("秒杀活动热点参数限流触发，activityId: {}, userId: {}", activity.getId(), userId);
             return Result.error(I18N.msg(SeckillI18nKey.SECKILL_SYSTEM_BUSY));
-        } finally {
-            if (entry != null) {
-                entry.exit(1, activity.getId());
-            }
         }
     }
 }

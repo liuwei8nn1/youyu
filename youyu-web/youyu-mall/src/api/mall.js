@@ -44,6 +44,14 @@ export function login(payload) {
   return http.post('/auth/sso/login', payload)
 }
 
+/**
+ * 发送登录短信验证码（网关 Mock，码在服务端日志里）
+ * 成功返回 { resendAfterSeconds }，失败 429 时 error.bizExt.retryAfterSeconds 带剩余秒数
+ */
+export function sendSmsCode(phone) {
+  return http.post('/auth/sms/send', { phone })
+}
+
 export function register(payload) {
   return http.post('/auth/register', payload)
 }

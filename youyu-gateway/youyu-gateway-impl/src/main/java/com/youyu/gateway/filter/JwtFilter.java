@@ -14,6 +14,8 @@ import com.youyu.common.util.JacksonJsonUtil;
 import tools.jackson.databind.json.JsonMapper;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
@@ -58,11 +60,22 @@ public class JwtFilter implements GlobalFilter, Ordered {
 	private final JwtTokenProvider jwtTokenProvider;
 	private final ReactiveStringRedisTemplate redisTemplate;
 	private final JsonMapper objectMapper = JacksonJsonUtil.applyDefaults(JsonMapper.builder()).build();
+	private final Counter expiredTokenCounter;
+	private final Counter invalidTokenCounter;
 
-	public JwtFilter(JwtTokenProvider jwtTokenProvider, 
-	                 ReactiveStringRedisTemplate redisTemplate) {
+	public JwtFilter(JwtTokenProvider jwtTokenProvider,
+	                 ReactiveStringRedisTemplate redisTemplate,
+	                 MeterRegistry meterRegistry) {
 		this.jwtTokenProvider = jwtTokenProvider;
 		this.redisTemplate = redisTemplate;
+		this.expiredTokenCounter = Counter.builder("gateway.auth.failures")
+				.tag("reason", "expired")
+				.description("Access token 过期次数（前端会主动刷新，属于预期基线）")
+				.register(meterRegistry);
+		this.invalidTokenCounter = Counter.builder("gateway.auth.failures")
+				.tag("reason", "invalid")
+				.description("Token 无效/类型错误次数（签名错误、refresh 当 access 用等）")
+				.register(meterRegistry);
 	}
 
 	@NullMarked
@@ -101,6 +114,7 @@ public class JwtFilter implements GlobalFilter, Ordered {
 			final Claims claims = jwtTokenProvider.validateToken(token);
 			// 业务接口只认 access token；refresh token 只能用于 /auth/sso/refresh
 			if (!jwtTokenProvider.isAccessToken(claims)) {
+				invalidTokenCounter.increment();
 				return writeUnauthorizedResponse(exchange, BaseI18nKey.AUTH_TOKEN_INVALID);
 			}
 			final UserInfo userInfo = jwtTokenProvider.getUserInfo(claims);
@@ -125,10 +139,14 @@ public class JwtFilter implements GlobalFilter, Ordered {
 					});
 
 		} catch (ExpiredJwtException e) {
-			// Token 过期
-			return writeUnauthorizedResponse(exchange, BaseI18nKey.AUTH_TOKEN_INVALID);
+			// Token 过期：前端会主动刷新，属于预期路径。
+			// 返回 HTTP 200 + 专用业务码，避免每 15 分钟一次的 401 污染 4xx 错误率；
+			// 前端据此静默续期，不弹提示。
+			expiredTokenCounter.increment();
+			return writeTokenExpiredResponse(exchange, BaseI18nKey.AUTH_ACCESS_TOKEN_EXPIRED);
 		} catch (Exception e) {
 			// Token 无效
+			invalidTokenCounter.increment();
 			log.error("JWT Token 验证失败: {}", e.getMessage(), e);
 			return writeUnauthorizedResponse(exchange, BaseI18nKey.AUTH_TOKEN_INVALID);
 		}
@@ -198,6 +216,15 @@ public class JwtFilter implements GlobalFilter, Ordered {
 	 */
 	private Mono<Void> writeUnauthorizedResponse(ServerWebExchange exchange, final String messageCode) {
 		return writeErrorResponse(exchange, HttpStatus.UNAUTHORIZED, Result.UNAUTHORIZED, messageCode);
+	}
+
+	/**
+	 * 写入 access token 过期响应（HTTP 200 + {@link Result#AUTH_ACCESS_TOKEN_EXPIRED}）
+	 * <p>
+	 * 过期属于会话生命周期的一部分，不是接口错误，不能进 4xx 错误率。
+	 */
+	private Mono<Void> writeTokenExpiredResponse(ServerWebExchange exchange, final String messageCode) {
+		return writeErrorResponse(exchange, HttpStatus.OK, Result.AUTH_ACCESS_TOKEN_EXPIRED, messageCode);
 	}
 
 	/**

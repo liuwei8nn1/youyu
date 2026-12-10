@@ -42,8 +42,8 @@ public class LoginRequest implements Form {
     @Schema(description = "终端类型 code（WEB_PC / WEB_H5 / APP_IOS / APP_ANDROID / MINI_WECHAT / MINI_ALIPAY）")
     private String clientType;
 
-    /** 登录类型：USERNAME / PHONE / EMAIL */
-    @Schema(description = "登录类型（USERNAME / PHONE / EMAIL）")
+    /** 登录类型：USERNAME（用户名 + 密码）/ PHONE（手机号 + 短信验证码） */
+    @Schema(description = "登录类型（USERNAME / PHONE）")
     private String loginType;
 
     /** 凭证（用户名/手机号/邮箱） */
@@ -54,8 +54,12 @@ public class LoginRequest implements Form {
     @Schema(description = "密码（用户名登录时必填）")
     private String password;
 
-    /** 验证码（仅手机/邮箱登录需要） */
-    @Schema(description = "验证码（手机 / 邮箱登录时必填）")
+    /**
+     * 短信验证码：<b>只有手机号验证码登录（loginType=PHONE）才需要</b>。
+     * <p>
+     * 用户名 + 密码登录不需要验证码，别在这里加无条件必填。
+     */
+    @Schema(description = "短信验证码（仅 loginType=PHONE 时必填）")
     private String verifyCode;
 
     /**
@@ -81,10 +85,14 @@ public class LoginRequest implements Form {
         I18N.assertTrue(clientType != null && !clientType.isBlank(), AuthI18nKey.AUTH_LOGIN_CLIENT_TYPE_REQUIRED);
         I18N.assertTrue(TerminalType.of(clientType) != null, AuthI18nKey.AUTH_LOGIN_CLIENT_TYPE_INVALID, clientType);
         I18N.assertTrue(loginType != null && !loginType.isBlank(), AuthI18nKey.AUTH_LOGIN_LOGIN_TYPE_REQUIRED);
-        I18N.assertTrue("USERNAME".equals(loginType) || "PHONE".equals(loginType) || "EMAIL".equals(loginType),
+        // 只开放「用户名 + 密码」和「手机号 + 短信码」两种。
+        // EMAIL 没有邮箱验证码通道，也不走密码：放进来会变成「要了码但不验码」，
+        // 填任意非空字符串就能登录任意已注册邮箱 —— 白名单直接拒掉，别再留假必填。
+        I18N.assertTrue("USERNAME".equals(loginType) || "PHONE".equals(loginType),
                 AuthI18nKey.AUTH_LOGIN_LOGIN_TYPE_INVALID, loginType);
         I18N.assertTrue(credential != null && !credential.isBlank(), AuthI18nKey.AUTH_LOGIN_CREDENTIAL_REQUIRED);
 
+        // 密码登录不需要验证码；只有手机验证码登录才要（校验在 LoginApplicationService 里做）
         if ("USERNAME".equals(loginType)) {
             I18N.assertTrue(password != null && !password.isBlank(), AuthI18nKey.AUTH_LOGIN_PASSWORD_REQUIRED);
         } else {

@@ -10,13 +10,16 @@ import com.alibaba.csp.sentinel.slots.block.flow.param.ParamFlowException;
 import com.alibaba.csp.sentinel.slots.system.SystemBlockException;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.constant.BaseI18nKey;
-import com.youyu.framework.context.*;
 import com.youyu.common.model.Result;
 import com.youyu.common.exception.AssertException;
 import com.youyu.common.exception.AuthFailException;
 import com.youyu.common.exception.DomainException;
+import com.youyu.common.exception.ErrorMessageException;
 import com.youyu.common.exception.PermissionException;
 import com.youyu.common.validator.ValidateException;
+import com.youyu.framework.metrics.ApiErrorMetrics;
+import jakarta.annotation.Resource;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -43,46 +46,81 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 @Slf4j
 public class GlobalExceptionHandler {
 
+    @Resource
+    private ApiErrorMetrics apiErrorMetrics;
+
+    /**
+     * 兜底的 BlockException（FlowException 等有更具体的处理器）。
+     * <p>
+     * {@code AuthorityException} 有独立的 {@code @ExceptionHandler}，Spring 会优先命中更具体的那个，
+     * 这里不再重复判断 instanceof。
+     */
     @ExceptionHandler(BlockException.class)
-    public Result<Object> handleBlockException(BlockException ex) {
+    public Result<Object> handleBlockException(BlockException ex, HttpServletResponse response) {
         String message = I18N.msg(getBlockExceptionKey(ex));
+        response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
         return Result.error(Result.TOO_MANY_REQUESTS, message);
     }
 
     @ExceptionHandler(FlowException.class)
-    public Result<Object> handleFlowException(FlowException ex) {
+    public Result<Object> handleFlowException(FlowException ex, HttpServletResponse response) {
+        response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
         String message = I18N.msg(BaseI18nKey.SENTINEL_FLOW_CONTROL);
         return Result.error(Result.TOO_MANY_REQUESTS, message);
     }
 
     @ExceptionHandler(DegradeException.class)
-    public Result<Object> handleDegradeException(DegradeException ex) {
+    public Result<Object> handleDegradeException(DegradeException ex, HttpServletResponse response) {
+        response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
         String message = I18N.msg(BaseI18nKey.SENTINEL_DEGRADE);
         return Result.error(Result.TOO_MANY_REQUESTS, message);
     }
 
     @ExceptionHandler(ParamFlowException.class)
-    public Result<Object> handleParamFlowException(ParamFlowException ex) {
+    public Result<Object> handleParamFlowException(ParamFlowException ex, HttpServletResponse response) {
+        response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
         String message = I18N.msg(BaseI18nKey.SENTINEL_PARAM_FLOW);
         return Result.error(Result.TOO_MANY_REQUESTS, message);
     }
 
     @ExceptionHandler(SystemBlockException.class)
-    public Result<Object> handleSystemBlockException(SystemBlockException ex) {
+    public Result<Object> handleSystemBlockException(SystemBlockException ex, HttpServletResponse response) {
+        response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
         String message = I18N.msg(BaseI18nKey.SENTINEL_SYSTEM_BLOCK);
         return Result.error(Result.TOO_MANY_REQUESTS, message);
     }
 
     @ExceptionHandler(AuthorityException.class)
-    public Result<Object> handleAuthorityException(AuthorityException ex) {
+    public Result<Object> handleAuthorityException(AuthorityException ex, HttpServletResponse response) {
+        response.setStatus(HttpStatus.FORBIDDEN.value());
         String message = I18N.msg(BaseI18nKey.SENTINEL_AUTHORITY_DENIED);
-        return Result.error(String.valueOf(HttpStatus.FORBIDDEN.value()), message);
+        // 与其他 403 路径统一用 403002（权限不足），不再返回裸 "403"，避免同一个语义两种码
+        return Result.error(Result.PERMISSION_DENIED, message);
     }
 
+    /**
+     * 领域异常。
+     * <p>
+     * body code 保持业务码（前端主要看它），HTTP 状态走 {@link #protocolStatusOf} 白名单：
+     * 默认 400 仍是 <b>200</b>（业务规则不满足，不算 HTTP 错误，不进 4xx 面板、不进告警），
+     * 只有显式业务码 429 / 401001 / 403xxx / 500 才映射成真实状态。
+     */
     @ExceptionHandler(DomainException.class)
-    public Result<Object> handleDomainException(DomainException ex) {
+    public Result<Object> handleDomainException(DomainException ex, HttpServletResponse response) {
         log.warn("领域异常: {}", ex.getMessage());
-        return Result.error(ex.getCode(), ex.getMessage());
+        String code = ex.getCode();
+        int status = protocolStatusOf(code);
+        response.setStatus(status);
+        // 只统计「HTTP 200 掩盖的失败」：状态码已经能表达（429/401/403/500）的，
+        // 交给 http_server_requests 记，避免同一个错误两条曲线。
+        if (status == HttpStatus.OK.value()) {
+            apiErrorMetrics.record(ApiErrorMetrics.DOMAIN);
+            // 默认的 400 / 500 是通用兜底码，记进业务码维度会让 TopN 被垃圾值占满
+            if (!code.isBlank() && !Result.BAD_REQUEST.equals(code) && !Result.ERROR.equals(code)) {
+                apiErrorMetrics.recordBusiness(code);
+            }
+        }
+        return Result.error(code, ex.getMessage());
     }
 
     /**
@@ -92,8 +130,9 @@ public class GlobalExceptionHandler {
      * 既误导排查也会污染错误率监控。
      */
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
-    public Result<Object> handleMethodNotSupported(HttpRequestMethodNotSupportedException ex) {
+    public Result<Object> handleMethodNotSupported(HttpRequestMethodNotSupportedException ex, HttpServletResponse response) {
         log.warn("请求方法不支持: method={}, supported={}", ex.getMethod(), ex.getSupportedHttpMethods());
+        response.setStatus(HttpStatus.METHOD_NOT_ALLOWED.value());
         return Result.error(String.valueOf(HttpStatus.METHOD_NOT_ALLOWED.value()),
                 I18N.msg(BaseI18nKey.COMMON_METHOD_NOT_ALLOWED));
     }
@@ -102,8 +141,9 @@ public class GlobalExceptionHandler {
      * 请求内容类型不支持（例如 multipart/json 端点收到其他 Content-Type）。
      */
     @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
-    public Result<Object> handleMediaTypeNotSupported(HttpMediaTypeNotSupportedException ex) {
+    public Result<Object> handleMediaTypeNotSupported(HttpMediaTypeNotSupportedException ex, HttpServletResponse response) {
         log.warn("请求内容类型不支持: contentType={}, supported={}", ex.getContentType(), ex.getSupportedMediaTypes());
+        response.setStatus(HttpStatus.UNSUPPORTED_MEDIA_TYPE.value());
         return Result.error(String.valueOf(HttpStatus.UNSUPPORTED_MEDIA_TYPE.value()),
                 I18N.msg(BaseI18nKey.COMMON_MEDIA_TYPE_NOT_SUPPORTED));
     }
@@ -116,8 +156,9 @@ public class GlobalExceptionHandler {
      * 两者都应返回 404 而不是 500。
      */
     @ExceptionHandler({NoResourceFoundException.class, NoHandlerFoundException.class})
-    public Result<Object> handleNotFound(Exception ex) {
+    public Result<Object> handleNotFound(Exception ex, HttpServletResponse response) {
         log.warn("请求路径不存在: {}", ex.getMessage());
+        response.setStatus(HttpStatus.NOT_FOUND.value());
         return Result.error(String.valueOf(HttpStatus.NOT_FOUND.value()),
                 I18N.msg(BaseI18nKey.COMMON_NOT_FOUND));
     }
@@ -133,6 +174,7 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler({MethodArgumentNotValidException.class, BindException.class})
     public Result<Object> handleValidationException(BindException ex) {
+        apiErrorMetrics.record(ApiErrorMetrics.VALIDATION);
         List<ObjectError> allErrors = ex.getAllErrors();
         StringBuilder sb = new StringBuilder();
         for (ObjectError allError : allErrors) {
@@ -163,6 +205,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MissingServletRequestParameterException.class)
     public Result<Object> handleMissingParameter(MissingServletRequestParameterException ex) {
         log.warn("缺少必需参数: name={}, type={}", ex.getParameterName(), ex.getParameterType());
+        apiErrorMetrics.record(ApiErrorMetrics.VALIDATION);
         return Result.error(Result.BAD_REQUEST,
                 I18N.msg(BaseI18nKey.COMMON_INVALID_PARAM));
     }
@@ -176,6 +219,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public Result<Object> handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
         log.warn("参数类型不匹配: name={}, value={}", ex.getName(), ex.getValue());
+        apiErrorMetrics.record(ApiErrorMetrics.VALIDATION);
         return Result.error(Result.BAD_REQUEST,
                 I18N.msg(BaseI18nKey.COMMON_INVALID_PARAM));
     }
@@ -188,6 +232,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public Result<Object> handleMessageNotReadable(HttpMessageNotReadableException ex) {
         log.warn("请求体解析失败: {}", ex.getMessage());
+        apiErrorMetrics.record(ApiErrorMetrics.VALIDATION);
         return Result.error(Result.BAD_REQUEST,
                 I18N.msg(BaseI18nKey.COMMON_INVALID_PARAM));
     }
@@ -209,23 +254,89 @@ public class GlobalExceptionHandler {
     @ExceptionHandler({IllegalArgumentException.class, AssertException.class, ValidateException.class})
     public Result<Object> handleParameterException(RuntimeException ex) {
         log.warn("参数异常[{}]: {}", ex.getClass().getSimpleName(), ex.getMessage());
+        apiErrorMetrics.record(ApiErrorMetrics.VALIDATION);
         String message = (ex.getMessage() == null || ex.getMessage().isBlank())
                 ? I18N.msg(BaseI18nKey.COMMON_INVALID_PARAM)
                 : ex.getMessage();
         return Result.error(Result.BAD_REQUEST, message);
     }
 
-    @ExceptionHandler(Exception.class)
-    public Result<Object> handleGenericException(Exception ex) {
-        log.error("未预期异常：", ex);
-        if (ex instanceof AuthFailException e) {
-            return Result.error(e.getCode(), e.getMessage());
-        } else if (ex instanceof PermissionException e) {
-            return Result.error(e.getCode(), e.getMessage());
+    /**
+     * 认证失败（如刷新接口拿到无效凭据）：调用方问题，按 401 返回，不按未预期异常记 error 日志。
+     */
+    @ExceptionHandler(AuthFailException.class)
+    public Result<Object> handleAuthFailException(AuthFailException ex, HttpServletResponse response) {
+        log.warn("认证失败: {}", ex.getMessage());
+        response.setStatus(HttpStatus.UNAUTHORIZED.value());
+        return Result.error(ex.getCode(), ex.getMessage());
+    }
+
+    /**
+     * 权限不足：调用方没有权限，按 403 返回。
+     */
+    @ExceptionHandler(PermissionException.class)
+    public Result<Object> handlePermissionException(PermissionException ex, HttpServletResponse response) {
+        log.warn("权限不足: {}", ex.getMessage());
+        response.setStatus(HttpStatus.FORBIDDEN.value());
+        return Result.error(ex.getCode(), ex.getMessage());
+    }
+
+    /**
+     * 带业务码的通用业务异常（如 {@code RedisRateLimiter} 抛的 429 限流）。
+     * <p>
+     * 不接会落到兜底处理器：body 变成固定的 500 文案，业务码和 message 全丢，
+     * 限流还会被误记成服务端故障。这里按 body 里的码还原状态码与文案。
+     * <p>
+     * 注意 {@code code=400}（以及一切业务码）仍然返回 <b>HTTP 200</b> —— 见 {@link #protocolStatusOf}。
+     */
+    @ExceptionHandler(ErrorMessageException.class)
+    public Result<Object> handleErrorMessageException(ErrorMessageException ex, HttpServletResponse response) {
+        Result<?> payload = ex.getResult();
+        String code = (payload == null || payload.getCode() == null) ? Result.ERROR : payload.getCode();
+        String message = (payload == null || payload.getMessage() == null) ? ex.getMessage() : payload.getMessage();
+        int status = protocolStatusOf(code);
+        response.setStatus(status);
+        if (status >= 500) {
+            log.error("业务异常[{}]: {}", code, message, ex);
+        } else {
+            log.warn("业务异常[{}]: {}", code, message);
         }
+        Result<Object> body = Result.error(code, message);
+        if (payload != null) {
+            body.setExt(payload.getExt());
+        }
+        return body;
+    }
+
+    @ExceptionHandler(Exception.class)
+    public Result<Object> handleGenericException(Exception ex, HttpServletResponse response) {
+        log.error("未预期异常：", ex);
+        response.setStatus(HttpStatus.INTERNAL_SERVER_ERROR.value());
         // 固定文案，不透传 ex.getMessage()：技术异常的 message 常含 SQL / 类名 / 路径等内部细节
         return Result.error(String.valueOf(HttpStatus.INTERNAL_SERVER_ERROR.value()),
                 I18N.msg(BaseI18nKey.COMMON_SERVER_ERROR));
+    }
+
+    /**
+     * 业务码 → HTTP 状态（<b>白名单</b>，不是全量映射）。
+     * <p>
+     * 只认 5 个有标准 HTTP 语义、且客户端/基础设施无需业务知识就能处理的码：
+     * 429 限流、401001 未认证、403001/403002/403003 权限、500 服务端故障。
+     * <p>
+     * <b>其余一律 200</b>，包括 400：400 在本项目代表「业务规则不满足」（库存不足、状态不允许、
+     * 额度不够……），具体是哪一条只有 body 的 code/message 知道。把它映射成 HTTP 400 会让 4xx
+     * 变成一个大杂烩、面板上看不出原因，还会把正常的业务拒绝推高错误率。这类失败要看
+     * {@code youyu_api_errors_total} / {@code youyu_api_business_errors_total}，不进 4xx、不进告警。
+     */
+    private static int protocolStatusOf(String code) {
+        return switch (code) {
+            case Result.TOO_MANY_REQUESTS -> HttpStatus.TOO_MANY_REQUESTS.value();
+            case Result.UNAUTHORIZED -> HttpStatus.UNAUTHORIZED.value();
+            case Result.FORBIDDEN, Result.PERMISSION_DENIED, Result.MUST_CHANGE_PASSWORD -> HttpStatus.FORBIDDEN.value();
+            case Result.ERROR -> HttpStatus.INTERNAL_SERVER_ERROR.value();
+            // 400 及一切业务码：保持 HTTP 200，见方法注释
+            default -> HttpStatus.OK.value();
+        };
     }
 
     /**

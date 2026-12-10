@@ -63,6 +63,12 @@ public class BaseI18nKey {
     public static final String ANTI_SHAKE_LIMIT = "anti.shake.limit";
     public static final String AUTH_TOKEN_INVALID = "auth.token.invalid";
 
+    /** Access Token 过期（预期内续期，前端静默刷新） */
+    public static final String AUTH_ACCESS_TOKEN_EXPIRED = "auth.access.token.expired";
+
+    /** Refresh Token 过期（长期会话结束，前端清会话跳登录） */
+    public static final String AUTH_REFRESH_TOKEN_EXPIRED = "auth.refresh.token.expired";
+
     /** Token 缺失（未登录） */
     public static final String AUTH_TOKEN_REQUIRED = "auth.token.required";
     

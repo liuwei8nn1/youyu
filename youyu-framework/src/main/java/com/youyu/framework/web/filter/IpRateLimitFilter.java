@@ -76,10 +76,10 @@ public class IpRateLimitFilter implements Filter, Ordered {
             chain.doFilter(request, response);
             
         } catch (BlockException e) {
-            // 被限流,返回 429 Too Many Requests
+            // 被限流,返回 429 Too Many Requests（真实状态码，客户端/监控都按标准语义识别）
             log.warn("IP 限流触发: ip={}, path={}", clientIp, httpRequest.getRequestURI());
             
-            httpResponse.setStatus(HttpStatus.OK.value());
+            httpResponse.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
             httpResponse.setContentType("application/json;charset=UTF-8");
 
             Result<Object> error = Result.error(Result.TOO_MANY_REQUESTS, I18N.msg(BaseI18nKey.SENTINEL_FLOW_CONTROL)).setExt(clientIp);

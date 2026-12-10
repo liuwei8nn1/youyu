@@ -187,6 +187,22 @@ public class AuthI18nKey extends BaseI18nKey {
     /** 无效的登录模式: {0} */
     public static final String AUTH_LOGIN_MODE_INVALID = "auth.login.mode.invalid";
 
+    // ==================== 短信验证码 ====================
+    /** 短信验证码功能未开启 */
+    public static final String AUTH_SMS_DISABLED = "auth.sms.disabled";
+    /** 手机号不能为空 */
+    public static final String AUTH_SMS_PHONE_REQUIRED = "auth.sms.phone.required";
+    /** 手机号格式不正确: {0} */
+    public static final String AUTH_SMS_PHONE_INVALID = "auth.sms.phone.invalid";
+    /** 验证码发送过于频繁，请 {0} 秒后再试 */
+    public static final String AUTH_SMS_SEND_TOO_FREQUENT = "auth.sms.send.too.frequent";
+    /** 验证码已失效，请重新获取 */
+    public static final String AUTH_SMS_CODE_EXPIRED = "auth.sms.code.expired";
+    /** 验证码不正确 */
+    public static final String AUTH_SMS_CODE_INVALID = "auth.sms.code.invalid";
+    /** 验证码错误次数过多，请 {0} 分钟后再试 */
+    public static final String AUTH_SMS_CODE_LOCKED = "auth.sms.code.locked";
+
     // ==================== 平台权限 ====================
     /** 仅平台员工可查看登录日志 */
     public static final String AUTH_LOGIN_LOG_PLATFORM_ONLY = "auth.login.log.platform.only";

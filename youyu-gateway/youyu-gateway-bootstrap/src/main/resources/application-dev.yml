@@ -141,7 +141,7 @@ spring:
             - id: auth-public
               uri: http://${AUTH_HOST:localhost}:9001
               predicates:
-                - Path=/api/auth/sso/login,/api/auth/sso/refresh,/api/auth/register
+                - Path=/api/auth/sso/login,/api/auth/sso/refresh,/api/auth/register,/api/auth/sms/send
                 - NotInternal=
               filters:
                 - StripPrefix=2

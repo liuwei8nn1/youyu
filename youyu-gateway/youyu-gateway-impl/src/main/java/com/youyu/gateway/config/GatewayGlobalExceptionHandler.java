@@ -5,10 +5,12 @@ import com.youyu.common.model.Result;
 import com.youyu.common.util.JsonUtil;
 import com.youyu.common.i18n.I18N;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.boot.webflux.error.ErrorWebExceptionHandler;
 import org.springframework.core.annotation.Order;
 import org.springframework.core.io.buffer.DataBufferFactory;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.server.reactive.ServerHttpResponse;
 import org.springframework.stereotype.Component;
@@ -16,14 +18,20 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
+import java.net.ConnectException;
+import java.nio.channels.UnresolvedAddressException;
+import java.util.concurrent.TimeoutException;
+
 /**
  * 网关全局异常处理器
  * <p>
  * 用于捕获网关层的所有异常，包括：
  * - 路由匹配失败（404）
  * - Filter执行异常
- * - 下游服务调用异常
- * - 其他运行时异常
+ * - 下游服务调用异常（实例不可达 503、响应超时 504）
+ * - 其他运行时异常（500）
+ * <p>
+ * 状态码必须按真实语义写：网关级故障要进 5xx 面板，不能伪装成 200。
  */
 @Slf4j
 @Order(-1)
@@ -34,40 +42,88 @@ public class GatewayGlobalExceptionHandler implements ErrorWebExceptionHandler {
 	public Mono<Void> handle(ServerWebExchange exchange, Throwable ex) {
 		ServerHttpResponse response = exchange.getResponse();
 
-		// 记录详细的异常信息
-		log.error("========== 网关异常捕获 ==========");
-		log.error("请求路径: {}", exchange.getRequest().getPath());
-		log.error("请求方法: {}", exchange.getRequest().getMethod());
-		log.error("请求头: {}", exchange.getRequest().getHeaders());
-		log.error("异常类型: {}", ex.getClass().getName());
-		log.error("异常消息: {}", ex.getMessage());
-
-		// 打印完整堆栈
-		if (log.isDebugEnabled()) {
-			log.debug("异常堆栈:", ex);
-		}
-
-		// 判断异常类型
-		if (ex instanceof ResponseStatusException) {
-			ResponseStatusException rse = (ResponseStatusException) ex;
-			log.error("HTTP状态码: {}", rse.getStatusCode());
-			log.error("响应原因: {}", rse.getReason());
-		}
-
-		log.error("====================================");
-
 		// 如果响应已经提交，直接返回
 		if (response.isCommitted()) {
 			return Mono.error(ex);
 		}
-		DataBufferFactory bufferFactory = response.bufferFactory();
 
-		// 设置响应状态码和类型
-		response.setStatusCode(HttpStatus.OK);
+		HttpStatusCode status = resolveStatus(ex);
+		String path = exchange.getRequest().getPath().value();
+		String method = String.valueOf(exchange.getRequest().getMethod());
+
+		// 4xx 是调用方问题（扫描器扫不存在的路径也是 404），只 warn，不刷 error 日志、不带堆栈。
+		// 5xx 才是网关自身/依赖故障，保留完整堆栈用于排查。
+		// 注意：这里刻意不打印请求头 —— 里面是 Authorization / Cookie 原文，打到日志等于泄漏凭据。
+		if (status.is5xxServerError()) {
+			log.error("网关异常: status={}, method={}, path={}, type={}, message={}",
+					status.value(), method, path, ex.getClass().getName(), ex.getMessage(), ex);
+		} else {
+			log.warn("网关请求错误: status={}, method={}, path={}, type={}",
+					status.value(), method, path, ex.getClass().getSimpleName());
+		}
+
+		response.setStatusCode(status);
 		response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
-		String errorMessage = JsonUtil.toJson(Result.error(Result.ERROR, I18N.msg(BaseI18nKey.COMMON_SERVER_ERROR)));
 
+		// code 与 HTTP 状态保持一致，排障时不用再对着日志反推；message 走固定文案，不透传异常细节
+		String message = status.is4xxClientError()
+				? I18N.msg(messageKeyOf4xx(status.value()))
+				: I18N.msg(BaseI18nKey.COMMON_SERVER_ERROR);
+		String errorMessage = JsonUtil.toJson(Result.error(String.valueOf(status.value()), message));
 
+		DataBufferFactory bufferFactory = response.bufferFactory();
 		return response.writeWith(Mono.just(bufferFactory.wrap(errorMessage.getBytes())));
+	}
+
+	/**
+	 * 把异常映射成真实 HTTP 状态。
+	 * <p>
+	 * {@link ResponseStatusException} 已自带语义（无路由 404、无可用实例 503 等），直接沿用；
+	 * 其余按根因判断：连不上 → 503（依赖不可用，不是网关 bug）、超时 → 504、其他 → 500。
+	 */
+	private HttpStatusCode resolveStatus(Throwable ex) {
+		if (ex instanceof ResponseStatusException rse) {
+			return rse.getStatusCode();
+		}
+		Throwable root = rootCause(ex);
+		if (root instanceof ConnectException || root instanceof UnresolvedAddressException) {
+			return HttpStatus.SERVICE_UNAVAILABLE;
+		}
+		if (isTimeout(root)) {
+			return HttpStatus.GATEWAY_TIMEOUT;
+		}
+		return HttpStatus.INTERNAL_SERVER_ERROR;
+	}
+
+	/** 取根因；cause 链自引用/成环时安全退出 */
+	private static Throwable rootCause(Throwable ex) {
+		Throwable current = ex;
+		while (current.getCause() != null && current.getCause() != current) {
+			current = current.getCause();
+		}
+		return current;
+	}
+
+	/**
+	 * 超时判断。
+	 * <p>
+	 * reactor-netty 抛的是 {@code io.netty.handler.timeout.ReadTimeoutException}，它不是
+	 * {@link TimeoutException} 的子类；这里用类名判断，避免为了一个 instanceof 硬依赖 netty 类型。
+	 */
+	private static boolean isTimeout(@Nullable Throwable ex) {
+		if (ex instanceof TimeoutException) {
+			return true;
+		}
+		return ex != null && "io.netty.handler.timeout.ReadTimeoutException".equals(ex.getClass().getName());
+	}
+
+	private static String messageKeyOf4xx(int status) {
+		return switch (status) {
+			case 404 -> BaseI18nKey.COMMON_NOT_FOUND;
+			case 405 -> BaseI18nKey.COMMON_METHOD_NOT_ALLOWED;
+			case 415 -> BaseI18nKey.COMMON_MEDIA_TYPE_NOT_SUPPORTED;
+			case 429 -> BaseI18nKey.REQUEST_TOO_FAST;
+			default -> BaseI18nKey.COMMON_INVALID_PARAM;
+		};
 	}
 }

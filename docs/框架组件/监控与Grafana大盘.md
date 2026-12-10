@@ -30,7 +30,7 @@ Windows PowerShell 设置环境变量用 `$env:PROM_CONFIG="prometheus.docker.ym
 |------|------|------|
 | Grafana | http://localhost:3001 | admin / admin |
 | Prometheus | http://localhost:9090 | - |
-| 大盘 | Grafana → `YouYu` → `YouYu · 秒杀监控大盘` | - |
+| 大盘 | Grafana → `YouYu` → `YouYu · 全局监控大盘` / `YouYu · 秒杀监控大盘` | - |
 
 端口只绑 `127.0.0.1`。Grafana 用 3001 是因为管理后台已占用 3000。
 
@@ -50,10 +50,12 @@ Windows PowerShell 设置环境变量用 `$env:PROM_CONFIG="prometheus.docker.ym
 | 指标 | 来源 | 是否需埋点 |
 |------|------|-----------|
 | `http_server_requests_seconds_*` | Actuator 自动 | 否 |
-| `jvm_*` / `hikari_*` / `lettuce_*` | Micrometer 自动 | 否 |
-| `executor_*` | 动态线程池自动 | 否 |
+| `jvm_*` / `hikaricp_*`（注意不是 `hikari_*`） | Micrometer 自动 | 否 |
+| `executor_*` | Spring 默认 `TaskExecutor` 指标（`name` 标签区分执行器） | 否 |
+| `thread_pool_*` | 动态线程池自动（按 `pool` 标签区分池子）；**未配置动态池时这些 series 不存在**，看 `executor_*` | 否 |
 | `mq_send_duration_seconds_*` / `mq_consume_duration_seconds_*` | 框架 MQ 埋点（消费 Timer 带固定 SLO 直方图桶） | 是（已埋） |
 | `youyu_sentinel_block_total{resource,type}` | 框架 Sentinel 指标扩展（`MetricExtension`，网关与业务服务共用） | 是（已埋） |
+| `gateway_inflight_requests` | 网关在途请求 Gauge（`GatewayInFlightFilter`，`doFinally` 减计数） | 是（已埋） |
 | `seckill_stock_deduct_total{result}` | 秒杀扣减埋点 | 是（已埋） |
 | `seckill_stock_remaining{productId,activityId}` | 秒杀 Gauge，10s 读 Redis | 是（已埋） |
 | `seckill_activity_active` | 秒杀 Gauge | 是（已埋） |
@@ -79,6 +81,7 @@ Windows PowerShell 设置环境变量用 `$env:PROM_CONFIG="prometheus.docker.ym
 | MQ 消费 P95 | `histogram_quantile(0.95, sum by (le) (rate(mq_consume_duration_seconds_bucket[5m]))) * 1000` |
 | 补偿积压 / 死信 | `sum(yy_mq_compensation_pending)`、`sum(yy_mq_dead_letter)` |
 | Sentinel 拦截速率 | `sum by (resource, type) (rate(youyu_sentinel_block_total[1m]))` |
+| 网关在途请求 | `sum(gateway_inflight_requests)`（按实例看用 `gateway_inflight_requests{application="gateway-service"}`） |
 
 顶部「服务」变量按 `application` 标签过滤，可只看见某个服务。
 
@@ -107,7 +110,11 @@ Windows PowerShell 设置环境变量用 `$env:PROM_CONFIG="prometheus.docker.ym
 
 **Gateway 没有 route 级指标**
 
-Spring Cloud Gateway 5.0 的前缀是 `spring.cloud.gateway.server.webflux.metrics.enabled`（旧版的 `spring.cloud.gateway.metrics` 已不生效）。网关 `application.yml` 已开启，重启后会出现 `spring_cloud_gateway_requests_*`；抢购 QPS 目前仍取网关的 `http_server_requests_seconds_count`，两者并存。
+Spring Cloud Gateway 5.0 的前缀是 `spring.cloud.gateway.server.webflux.metrics.enabled`（旧版的 `spring.cloud.gateway.metrics` 已不生效）。
+网关 `application.yml` 已经开了这个开关，但实测 `/actuator/prometheus` 里**仍然没有 `spring_cloud_gateway_*`**，
+而 `http_server_requests` 的 `uri` 标签在网关侧只有 `UNKNOWN`（路由模板没被识别）。
+所以全局大盘的网关流量按 `status` 看（200/401/429），抢购 QPS 沿用网关的 `http_server_requests_seconds_count`。
+要恢复 route 级下钻，先确认 SCG 版本对应的开关与 `management.metrics` 过滤，别只改面板 PromQL。
 
 **Sentinel 拦截数**
 
@@ -120,13 +127,130 @@ framework 的 `SentinelMetricsAutoConfiguration` 通过 Sentinel 自带的 `Metr
 注意两点：Micrometer 不导出零值 Counter，**没发生过拦截时这条 series 根本不存在**，面板为空不代表接入失败；
 启动阶段 CPU 抖动会触发少量 `type="system"` 的拦截，属正常的系统规则保护。
 
-注意：网关限流返回的是 **HTTP 200 + body `code=429`**（`WebUtil.writeTooManyRequests` 显式设了 `HttpStatus.OK`），服务端 `@SentinelResource` 的 blockHandler 也一样，所以**不能靠 `status="429"` 统计**，只能看上表这个 Counter。
+限流响应现在统一是**真实 HTTP 429**：网关 `WebUtil.writeTooManyRequests`、framework 的 `IpRateLimitFilter`、
+`RedisRateLimiter`（抛 `ErrorMessageException`，由 `GlobalExceptionHandler` 还原 429）以及 `@SentinelResource` 的 blockHandler
+（返回的 body `code=429` 由 `TooManyRequestsAdvice` 提升为 429）都走同一条规则。所以 `http_server_requests{status="429"}` 可以用来看"被限流了多少"。
+
+刻意**不带 `Retry-After`**：QPS 限流拿不到窗口剩余时间，写个固定值等于承诺不了的事（1 秒后重试很可能仍被限）。确实知道等待时长的场景（验证码 60s 冷却）把秒数放进 body 的 `ext`，由前端做倒计时。
+
+但**按规则类型细分仍然只能看 `youyu_sentinel_block_total{type}`**：`status="429"` 只告诉你被挡住了，不区分 flow / param_flow / degrade / system，
+而且 `authority` 规则返回的是 403 不是 429，在状态码里完全看不到。
+
+**业务错误指标**
+
+`GlobalExceptionHandler` 统一记录两类指标（`ApiErrorMetrics`），**只覆盖 HTTP 200 掩盖的业务失败**：
+
+| 指标 | 标签 | 用途 |
+|------|------|------|
+| `youyu_api_errors_total` | `type`：`validation` / `domain` | 参数错误、领域拒绝这两类 HTTP 状态是 200，只能靠这个看；`validation` 陡增通常意味着前后端契约被改坏 |
+| `youyu_api_business_errors_total` | `code`：`DomainException` 的业务码 | `domain` 总量的下钻（哪个规则失败最多），业务码由代码常量控制，**不要和 `domain` 相加** |
+
+401 / 403 / 404 / 405 / 415 / 429 / 5xx 都有真实 HTTP 状态码，一律看 `http_server_requests`，不再单独记一份——否则同一个错误在盘中会有三条曲线。也不要再为它们新增 `type`。
+
+**4xx/5xx 到底看谁**
+
+`http_server_requests` 是**每个服务各记一条**：一次请求经过网关 + 后端服务，会有两条 series。所以：
+
+- **入口错误率 / 入口耗时** → 只取网关：`application="gateway-service"`（一次请求只算一次，是用户视角的真相）；
+- **定位是哪个服务出错** → 按 `application` 下钻单服务，**不要 `sum()` 跨服务相加**，否则网关和它的下游会被数两遍；
+- 网关自己的故障（404 无路由、503 下游不可达、504 超时）只出现在网关这条上，服务侧没有对应 series。
+
+**token 过期与 401**
+
+过期属于会话生命周期，不是接口错误，因此不进 4xx/5xx：
+
+- access token 过期：网关返回 **HTTP 200 + body code `401002`**，前端静默调用刷新接口并重放原请求；
+- refresh token 过期（老用户隔很久回来）：刷新接口返回 **HTTP 200 + body code `401003`**，前端清会话跳登录。
+
+真正的 401 只剩无效 token、未登录访问受保护接口、验签失败，这些都是需要关注的异常，所以 4xx 面板**不再排除 401**。
+
+`JwtFilter` 另记 `gateway_auth_failures_total{reason}`：`expired` 只作续期基线参考，不进告警；`invalid` 才是告警项。
+
+**网关兜底的状态码**
+
+`GatewayGlobalExceptionHandler` 不再把异常伪装成 200，4xx/5xx 面板里看到的就是真实故障：
+
+| 场景 | HTTP | 说明 |
+|------|------|------|
+| 无路由 / 路径不存在 | 404 | 扫描器也会产生，`log.warn` 记录，不刷 error |
+| 下游实例不可达（连接被拒 / DNS 解析失败） | 503 | 依赖不可用，不是网关自身 bug |
+| 下游响应超时 | 504 | 对应告警项 |
+| 其他未预期异常 | 500 | `log.error` + 堆栈 |
+
+`Result.code` 与 HTTP 状态一致（不再是固定的 `"500"`），排查时不用对着日志反推。日志**不打印请求头**——里面有 `Authorization` / `Cookie` 原文。
 
 **调整大盘**
 
-`deploy/monitoring/grafana/dashboards/seckill-overview.json` 由 provisioning 自动加载，保存后约 10s 生效。也可以在 Grafana UI 里改完导出覆盖该文件。
+`deploy/monitoring/grafana/dashboards/` 下的 `youyu-overview.json`（全局）和 `seckill-overview.json`（专题）
+由 provisioning 自动加载，保存后约 10s 生效。也可以在 Grafana UI 里改完导出覆盖对应文件。
 
-## 六、资源占用
+## 六、网关 Actuator 的生产暴露
+
+网关不依赖 `youyu-starter`，它的 `management.endpoints.web.exposure.include` 在
+`youyu-gateway-bootstrap/src/main/resources/application.yml` 中显式声明为
+`health,info,prometheus`，且管理端点与业务共用同一个端口（生产 `8080`，`dev` profile 是 `9006`）。
+也就是说，该端口一旦对外可达，`/actuator/prometheus`、`/actuator/health`、`/actuator/info` 就能被公网访问。
+
+- **dev 环境**：可以保留，方便本地直接抓指标；
+- **生产环境**：必须由上层 Nginx / K8s Ingress 显式屏蔽 `/actuator/**`（例如 `location ^~ /actuator/ { return 404; }`
+  或 Ingress 的 `configuration-snippet`），或者把 Actuator 移到独立管理端口
+  （`management.server.port=9090`，只允许 Prometheus / 探针内网访问）。
+- 仅修改 `management.endpoints.web.base-path` 只是换路径，不是安全措施。
+- 业务服务虽然也暴露 `/actuator/prometheus`，但它们只在集群内网可达，不经过公网入口。
+
+## 七、全局监控大盘
+
+已落地 `youyu-overview.json`（Grafana 标题 `YouYu · 全局监控大盘`），
+按“总览 → 网关 → 服务资源 → 业务 → 业务错误 → 告警”六行排布；`seckill-overview.json` 保留为秒杀专题下钻：
+
+| 行 | 面板 |
+|----|------|
+| 总览 | 抓取目标 UP/总数、入口 QPS、入口 5xx 错误率、入口 P95、网关在途请求 |
+| 网关 | 按状态码的 QPS（200/401/429）、4xx/5xx/认证异常、P50/P95/P99、`gateway_inflight_requests`、Sentinel 拦截、access token 过期基线/无效 token |
+| 服务资源 | JVM 堆/GC/线程、Hikari 连接池、Redis 命令耗时、MQ 发送/消费 P95、补偿/死信积压、执行器线程/排队/完成速率（`executor_*`）、各服务 4xx/5xx 下钻 |
+| 业务 | 秒杀剩余配额/扣减结果/活动数、订单创建/支付/超时漏斗；与秒杀大盘互相跳转，不重复画 |
+| 业务错误 | `youyu_api_errors_total` 参数/领域（HTTP 200 掩盖的两类）、`youyu_api_business_errors_total` 业务码 TOP5 |
+| 告警 | 5xx 率、P99、MQ 积压、线程池队列、堆内存、Redis/MQ 不可用、网关在途数阈值的规则说明 |
+
+- 变量：`$application`（服务名标签）、`$instance`、`$route`（网关 uri）；顶部链接可跳转到秒杀专题大盘。
+- 数据源沿用现有 Prometheus；文件为 `deploy/monitoring/grafana/dashboards/youyu-overview.json`，provisioning 自动加载。
+- 全局大盘只放摘要和跳转链接，秒杀大盘保留完整下钻。
+
+> 指标名有三处与最初写法不同，改面板时别再改回去：
+> Hikari 是 `hikaricp_connections_*`（不是 `hikari_connections_*`）；线程池用 `executor_*`（`thread_pool_*` 只在配置了动态线程池后才注册）；
+> Spring Cloud Gateway 5.0 未暴露 `spring_cloud_gateway_*`，网关侧流量按 `status` 看，`uri` 标签只有 `UNKNOWN`。
+
+## 八、大盘实拍（5 分钟压测）
+
+全栈容器化（7 个后端 + 2 个前端 + Prometheus/Grafana）跑起来后，用混合流量打了 5 分钟：
+公开商品/秒杀查询、短链 `/f/**` 高频、无 token 访问受保护接口（401）、同号连续发码（冷却 429）。
+时间窗口固定为 `now-5m`，下图即该窗口的真实数据（入口 QPS 114、P95 3 ms、5xx 为 0）。
+
+![全局监控大盘 · 5 分钟窗口](../assets/screenshots/youyu-overview-full.png)
+
+| 网关 4xx/5xx（429 峰值 83 req/s） | 网关请求按状态码 |
+|---|---|
+| ![网关 4xx/5xx](../assets/screenshots/gateway-errors.png) | ![网关请求按状态码](../assets/screenshots/gateway-status-qps.png) |
+
+| 各服务 4xx/5xx 下钻 | 网关在途与 Sentinel 拦截 |
+|---|---|
+| ![各服务 4xx/5xx](../assets/screenshots/service-4xx-5xx.png) | ![在途与限流](../assets/screenshots/gateway-inflight-sentinel.png) |
+
+几条读图要点：
+
+- **429 有两个来源**，都进 `http_server_requests{status="429"}`：短链/下载路由的 `RequestRateLimiter`（30/s、burst 60），
+  以及 `GlobalIpRateLimitFilter` 的热点参数规则 `global_ip_limit`（每 IP 50/s）。压测把总 QPS 推到 100+ 后，
+  大部分请求在网关就被拒，**后端 QPS 反而很低**——这正是限流层该有的形状。
+- **“各服务 4xx/5xx（下钻）”只有网关一条线**：请求没穿过网关，product/seckill 自然不会记 4xx。
+  要看服务内部错误，得在限流额度内打（本图 200 曲线就是穿过去的那部分）。
+- **5xx 恒为 0** 是真实结果，不是没采集：`入口 5xx 错误率` 读的是网关 `outcome="SERVER_ERROR"`。
+- **Redis 命令平均耗时为 no data**：dev 未接入 Redisson/Lettuce 命令耗时指标，面板留着占位，
+  接入后自动有数据；其余面板均取自实际注册的指标。
+- **MQ 发送 P95 为空**：压测只调查询接口，没有消息发送；消费侧曲线来自启动期的消息，真实下单/秒杀后才会有发送数据。
+- 秒杀扣减分布需要真实抢购才会出数（压测只读接口），秒杀链路演示看[秒杀专题大盘](#七全局监控大盘)或
+  根目录 `README.md` 的界面预览。
+
+## 九、资源占用
 
 | 组件 | 常驻内存 |
 |------|----------|

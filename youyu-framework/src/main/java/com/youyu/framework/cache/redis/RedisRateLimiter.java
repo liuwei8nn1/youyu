@@ -1,6 +1,7 @@
 package com.youyu.framework.cache.redis;
 
 import java.time.LocalDateTime;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -53,6 +54,35 @@ public class RedisRateLimiter {
 	 */
 	public static void assertFreqValid(String redisKey) {
 		assertFreqValid(redisKey, 3000);
+	}
+
+	/**
+	 * 断言请求频率正常，超限时返回自定义文案 + 剩余等待秒数
+	 * <p>
+	 * 与 {@link #assertFreqValid(String, long)} 的区别只有两点，都是「冷却类」业务的刚需
+	 * （如短信验证码「60 秒后再发」）：
+	 * <ul>
+	 *   <li>文案由调用方给（各业务提示不同），仍走 I18N，不写死；</li>
+	 *   <li>把 key 的剩余 TTL 换算成秒数放进 {@code Result.ext.retryAfterSeconds}，
+	 *       前端据此做倒计时，不必自己猜冷却时长。</li>
+	 * </ul>
+	 *
+	 * @param redisKey            用于标识被限制操作的 Redis key
+	 * @param exclusivePeriodInMs 独占期（毫秒）
+	 * @param message             超限时返回给调用方的文案（调用方用 I18N 生成）
+	 * @throws ErrorMessageException 当请求频率过快时抛出（code=429，HTTP 429）
+	 */
+	public static void assertFreqValid(String redisKey, long exclusivePeriodInMs, String message) {
+		if (Boolean.TRUE.equals(RedisUtil.opsForValue().setIfAbsent(redisKey, "1", exclusivePeriodInMs, TimeUnit.MILLISECONDS))) {
+			return;
+		}
+		// 拿不到 TTL（key 刚好过期 / 被删）时不给秒数，前端按默认节奏处理，不编一个假值
+		final Long remainMs = RedisUtil.template().getExpire(redisKey, TimeUnit.MILLISECONDS);
+		final Map<String, Object> ext = (remainMs != null && remainMs > 0)
+				? Map.of("retryAfterSeconds", (remainMs + 999) / 1000)
+				: Map.of();
+		throw new ErrorMessageException(
+				Result.error(Result.TOO_MANY_REQUESTS, message).setExt(ext), false).report();
 	}
 
 	/**
