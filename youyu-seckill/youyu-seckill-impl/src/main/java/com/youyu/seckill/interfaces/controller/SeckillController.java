@@ -6,6 +6,7 @@ import com.alibaba.csp.sentinel.annotation.SentinelResource;
 import com.alibaba.csp.sentinel.slots.block.BlockException;
 import com.youyu.auth.api.model.Permission;
 import com.youyu.common.context.UserType;
+import com.youyu.common.exception.DomainException;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.model.Result;
 import com.youyu.framework.context.UserContextHolder;
@@ -127,7 +128,8 @@ public class SeckillController {
      */
     public Result<SeckillOrderResponse> seckillBlockHandler(SeckillOrderRequest request, BlockException ex) {
         log.warn("秒杀接口被限流，productId: {}", request.getProductId());
-        // 429 Too Many Requests：限流不是服务端故障，用 500 会让前端误判为系统崩溃并触发重试
-        return Result.error(Result.TOO_MANY_REQUESTS, I18N.msg(SeckillI18nKey.SECKILL_SYSTEM_BUSY));
+        // 抛 DomainException 让 GlobalExceptionHandler 按 code 白名单设状态；
+        // 429 是限流语义，不是服务端故障，不能用 500 让前端误判并触发重试
+        throw new DomainException(Result.TOO_MANY_REQUESTS, I18N.msg(SeckillI18nKey.SECKILL_SYSTEM_BUSY));
     }
 }

@@ -393,7 +393,7 @@ public class ApiSignatureFilter implements GlobalFilter, Ordered {
         response.setStatusCode(status);
         response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
 
-        Result<Void> result = Result.error("SIGN_ERROR", message);
+        Result<Void> result = Result.error(Result.SIGN_ERROR, message);
         try {
             byte[] bytes = objectMapper.writeValueAsBytes(result);
             DataBuffer buffer = response.bufferFactory().wrap(bytes);

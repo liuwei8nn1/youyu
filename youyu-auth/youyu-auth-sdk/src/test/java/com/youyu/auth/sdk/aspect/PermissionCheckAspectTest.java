@@ -6,6 +6,7 @@ import java.util.List;
 import com.youyu.auth.api.client.AuthFeignClient;
 import com.youyu.auth.api.model.Permission;
 import com.youyu.auth.sdk.AuthServiceClient;
+import com.youyu.common.exception.AuthFailException;
 import com.youyu.common.exception.PermissionException;
 import com.youyu.common.model.Result;
 import com.youyu.common.i18n.I18N;
@@ -131,7 +132,7 @@ class PermissionCheckAspectTest {
     @BeforeEach
     void setUp() {
         // I18N.msg 在 messageSource 为 null 时直接抛 IllegalStateException；
-        // 给个空的 StaticMessageSource，让断言聚焦在「是否抛 PermissionException」。
+        // 给个空的 StaticMessageSource，让断言聚焦在「抛哪种认证/权限异常」。
         // 查不到文案时 I18N.msg 内部会兜底返回 code，不会影响这里的判断。
         I18N.messageSource = new StaticMessageSource();
 
@@ -217,11 +218,11 @@ class PermissionCheckAspectTest {
     }
 
     @Test
-    @DisplayName("匿名访问需要权限的端点 → PermissionException（未登录）")
+    @DisplayName("匿名访问需要权限的端点 → AuthFailException（未登录，HTTP 401）")
     void anonymousDenied() {
         loginAsAnonymous();
 
-        assertThrows(PermissionException.class,
+        assertThrows(AuthFailException.class,
                 () -> check(ClassLevelController.class, "inheritedFromClass"));
     }
 

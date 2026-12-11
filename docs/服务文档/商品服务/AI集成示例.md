@@ -82,13 +82,8 @@ private ProductDescriptionPolishService polishService;
  */
 @PostMapping("/polish-description")
 public Result<String> polishDescription(@RequestParam String description) {
-    try {
-        String polished = polishService.polishDescription(description);
-        return Result.success(polished);
-    } catch (Exception e) {
-        log.error("润色商品描述失败", e);
-        return Result.error(e.getMessage());
-    }
+    // 外部 AI 调用失败由全局处理器兜底为 HTTP 500；若要转成业务提示，catch 后抛 DomainException
+    return Result.success(polishService.polishDescription(description));
 }
 ```
 

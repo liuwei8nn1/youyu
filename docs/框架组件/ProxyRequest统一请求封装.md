@@ -98,7 +98,7 @@ public Result<Page<AdminLogVO>> platformList(
     
     // 可以根据用户权限过滤数据
     if (!proxyRequest.isLogin()) {
-        throw new PermissionException("请先登录");
+        throw new AuthFailException("请先登录"); // 认证失败 → HTTP 401 + 401001
     }
     
     // 业务逻辑

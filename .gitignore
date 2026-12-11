@@ -37,3 +37,4 @@ youyu-gateway/youyu-gateway-bootstrap/logs/webapp.log
 # MCP 本机配置：含本机绝对路径/凭据，样板见 docs/agents/mcp/mcp.json.example（填参说明在同目录 README.md）
 .mcp.json
 /*.log
+docs/assets/prototypes/*

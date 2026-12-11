@@ -103,7 +103,7 @@ public class GlobalExceptionHandler {
      * <p>
      * body code 保持业务码（前端主要看它），HTTP 状态走 {@link #protocolStatusOf} 白名单：
      * 默认 400 仍是 <b>200</b>（业务规则不满足，不算 HTTP 错误，不进 4xx 面板、不进告警），
-     * 只有显式业务码 429 / 401001 / 403xxx / 500 才映射成真实状态。
+     * 只有显式业务码 429 / 401001 / 403001 / 403002 才映射成真实状态；业务侧不再产生 500。
      */
     @ExceptionHandler(DomainException.class)
     public Result<Object> handleDomainException(DomainException ex, HttpServletResponse response) {
@@ -111,12 +111,13 @@ public class GlobalExceptionHandler {
         String code = ex.getCode();
         int status = protocolStatusOf(code);
         response.setStatus(status);
-        // 只统计「HTTP 200 掩盖的失败」：状态码已经能表达（429/401/403/500）的，
+        // 只统计「HTTP 200 掩盖的失败」：状态码已经能表达（429/401/403）的，
         // 交给 http_server_requests 记，避免同一个错误两条曲线。
         if (status == HttpStatus.OK.value()) {
             apiErrorMetrics.record(ApiErrorMetrics.DOMAIN);
-            // 默认的 400 / 500 是通用兜底码，记进业务码维度会让 TopN 被垃圾值占满
-            if (!code.isBlank() && !Result.BAD_REQUEST.equals(code) && !Result.ERROR.equals(code)) {
+            // 默认的 400 / 通用业务码 400001 是兜底码，记进业务码维度会让 TopN 被垃圾值占满
+            if (!code.isBlank() && !Result.BAD_REQUEST.equals(code)
+                    && !Result.ERROR.equals(code) && !Result.BUSINESS_ERROR.equals(code)) {
                 apiErrorMetrics.recordBusiness(code);
             }
         }
@@ -173,8 +174,8 @@ public class GlobalExceptionHandler {
      * 两者合并处理，提示文本沿用字段注解的 message（i18n key 找不到时原样返回），多条用 CRLF 拼接。
      */
     @ExceptionHandler({MethodArgumentNotValidException.class, BindException.class})
-    public Result<Object> handleValidationException(BindException ex) {
-        apiErrorMetrics.record(ApiErrorMetrics.VALIDATION);
+    public Result<Object> handleValidationException(BindException ex, HttpServletResponse response) {
+        response.setStatus(HttpStatus.BAD_REQUEST.value());
         List<ObjectError> allErrors = ex.getAllErrors();
         StringBuilder sb = new StringBuilder();
         for (ObjectError allError : allErrors) {
@@ -203,9 +204,9 @@ public class GlobalExceptionHandler {
      * 与参数校验失败归为同一类：属客户端调用错误，返回 400 而不是被兜成 500。
      */
     @ExceptionHandler(MissingServletRequestParameterException.class)
-    public Result<Object> handleMissingParameter(MissingServletRequestParameterException ex) {
+    public Result<Object> handleMissingParameter(MissingServletRequestParameterException ex, HttpServletResponse response) {
         log.warn("缺少必需参数: name={}, type={}", ex.getParameterName(), ex.getParameterType());
-        apiErrorMetrics.record(ApiErrorMetrics.VALIDATION);
+        response.setStatus(HttpStatus.BAD_REQUEST.value());
         return Result.error(Result.BAD_REQUEST,
                 I18N.msg(BaseI18nKey.COMMON_INVALID_PARAM));
     }
@@ -217,9 +218,9 @@ public class GlobalExceptionHandler {
      * 只返回固定文案：原始 message 含目标类型等内部信息。
      */
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
-    public Result<Object> handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
+    public Result<Object> handleTypeMismatch(MethodArgumentTypeMismatchException ex, HttpServletResponse response) {
         log.warn("参数类型不匹配: name={}, value={}", ex.getName(), ex.getValue());
-        apiErrorMetrics.record(ApiErrorMetrics.VALIDATION);
+        response.setStatus(HttpStatus.BAD_REQUEST.value());
         return Result.error(Result.BAD_REQUEST,
                 I18N.msg(BaseI18nKey.COMMON_INVALID_PARAM));
     }
@@ -230,9 +231,9 @@ public class GlobalExceptionHandler {
      * 同属客户端传参问题，返回 400 而不是 500。
      */
     @ExceptionHandler(HttpMessageNotReadableException.class)
-    public Result<Object> handleMessageNotReadable(HttpMessageNotReadableException ex) {
+    public Result<Object> handleMessageNotReadable(HttpMessageNotReadableException ex, HttpServletResponse response) {
         log.warn("请求体解析失败: {}", ex.getMessage());
-        apiErrorMetrics.record(ApiErrorMetrics.VALIDATION);
+        response.setStatus(HttpStatus.BAD_REQUEST.value());
         return Result.error(Result.BAD_REQUEST,
                 I18N.msg(BaseI18nKey.COMMON_INVALID_PARAM));
     }
@@ -287,20 +288,20 @@ public class GlobalExceptionHandler {
      * 不接会落到兜底处理器：body 变成固定的 500 文案，业务码和 message 全丢，
      * 限流还会被误记成服务端故障。这里按 body 里的码还原状态码与文案。
      * <p>
-     * 注意 {@code code=400}（以及一切业务码）仍然返回 <b>HTTP 200</b> —— 见 {@link #protocolStatusOf}。
+     * 注意白名单外的业务码（含 {@code code=400}）仍然返回 <b>HTTP 200</b> —— 见 {@link #protocolStatusOf}。
      */
     @ExceptionHandler(ErrorMessageException.class)
     public Result<Object> handleErrorMessageException(ErrorMessageException ex, HttpServletResponse response) {
         Result<?> payload = ex.getResult();
-        String code = (payload == null || payload.getCode() == null) ? Result.ERROR : payload.getCode();
+        // 兜底走通用业务码：ErrorMessageException 的构造器都会回填 output，这里只是防御，
+        // 不能回落到 500 —— protocolStatusOf 已不再把 500 映射成 HTTP 500，会得到「200 + body 500」的矛盾响应
+        String code = (payload == null || payload.getCode() == null) ? Result.BUSINESS_ERROR : payload.getCode();
         String message = (payload == null || payload.getMessage() == null) ? ex.getMessage() : payload.getMessage();
         int status = protocolStatusOf(code);
         response.setStatus(status);
-        if (status >= 500) {
-            log.error("业务异常[{}]: {}", code, message, ex);
-        } else {
-            log.warn("业务异常[{}]: {}", code, message);
-        }
+        // 业务异常不产生 HTTP 5xx（protocolStatusOf 白名单不含 500），统一 warn 即可；
+        // 真正的未预期故障由 handleGenericException 兜底打 error 日志
+        log.warn("业务异常[{}]: {}", code, message);
         Result<Object> body = Result.error(code, message);
         if (payload != null) {
             body.setExt(payload.getExt());
@@ -320,8 +321,14 @@ public class GlobalExceptionHandler {
     /**
      * 业务码 → HTTP 状态（<b>白名单</b>，不是全量映射）。
      * <p>
-     * 只认 5 个有标准 HTTP 语义、且客户端/基础设施无需业务知识就能处理的码：
-     * 429 限流、401001 未认证、403001/403002/403003 权限、500 服务端故障。
+     * 只认有标准 HTTP 语义、且客户端/基础设施无需业务知识就能处理的码：
+     * 429 限流、401001 未认证、403001/403002 权限。
+     * <p>
+     * 403003（强制改密）刻意<b>不</b>提升：它是员工首次登录的预期状态，提升成 403
+     * 会让每个新员工的每次业务请求都污染 4xx 错误率；网关直接返回 200 + 该码。
+     * <p>
+     * 注意：此处不做 500 映射 —— 真正的未预期故障由 {@link #handleGenericException}
+     * 直接 {@code setStatus(500)}；业务异常即使携带 500 也不应提升为 HTTP 500（会被误记为服务端故障）。
      * <p>
      * <b>其余一律 200</b>，包括 400：400 在本项目代表「业务规则不满足」（库存不足、状态不允许、
      * 额度不够……），具体是哪一条只有 body 的 code/message 知道。把它映射成 HTTP 400 会让 4xx
@@ -332,9 +339,8 @@ public class GlobalExceptionHandler {
         return switch (code) {
             case Result.TOO_MANY_REQUESTS -> HttpStatus.TOO_MANY_REQUESTS.value();
             case Result.UNAUTHORIZED -> HttpStatus.UNAUTHORIZED.value();
-            case Result.FORBIDDEN, Result.PERMISSION_DENIED, Result.MUST_CHANGE_PASSWORD -> HttpStatus.FORBIDDEN.value();
-            case Result.ERROR -> HttpStatus.INTERNAL_SERVER_ERROR.value();
-            // 400 及一切业务码：保持 HTTP 200，见方法注释
+            case Result.FORBIDDEN, Result.PERMISSION_DENIED -> HttpStatus.FORBIDDEN.value();
+            // 400、500 及一切业务码：保持 HTTP 200，见方法注释；真正的 500 由 handleGenericException 直接 setStatus
             default -> HttpStatus.OK.value();
         };
     }

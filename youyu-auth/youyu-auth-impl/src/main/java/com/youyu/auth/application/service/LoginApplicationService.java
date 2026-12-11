@@ -157,7 +157,7 @@ public class LoginApplicationService {
                     .identityId(userInfo.getIdentityId())
                     .failReason(LoginLogService.REASON_USER_NOT_FOUND)
                     .build());
-            throw new RuntimeException(I18N.msg(BaseI18nKey.COMMON_NOT_FOUND));
+            throw new DomainException(I18N.msg(BaseI18nKey.COMMON_NOT_FOUND));
         }
 
         // 获取用户身份ID (sid) 与业务用户ID（员工=employeeId，顾客=身份ID自身）

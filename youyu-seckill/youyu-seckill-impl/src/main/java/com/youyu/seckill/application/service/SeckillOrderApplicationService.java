@@ -119,6 +119,8 @@ public class SeckillOrderApplicationService {
             }
         } catch (BlockException e) {
             log.warn("秒杀活动热点参数限流触发，activityId: {}, userId: {}", activity.getId(), userId);
+            // 「抢不到」是业务结果：HTTP 200 + 通用业务码。限流次数看
+            // youyu_sentinel_block_total{resource="...", type="param_flow"}，不靠 HTTP 429
             return Result.error(I18N.msg(SeckillI18nKey.SECKILL_SYSTEM_BUSY));
         }
     }

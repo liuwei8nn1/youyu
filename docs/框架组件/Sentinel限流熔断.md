@@ -69,7 +69,7 @@ java -Dserver.port=8080 -jar sentinel-dashboard-1.8.6.jar
 
 拦截次数由 framework 的 `SentinelMetricsExtension`（Sentinel `MetricExtension` SPI，自动配置注册）统一采集，
 Prometheus 指标为 `youyu_sentinel_block_total{resource,type}`，覆盖网关限流过滤器、网关路由规则与服务端各规则，
-**不需要**在各拦截点手写 Counter。网关限流返回 HTTP 200 + body `code=429`，不能按状态码统计。
+**不需要**在各拦截点手写 Counter。网关限流返回真实 HTTP 429 + body `code=429`，可按状态码统计。
 排错与面板见 [监控与Grafana大盘](./监控与Grafana大盘.md)。
 
 ### 完整 JSON 配置示例
@@ -301,7 +301,8 @@ public class OrderService {
             // 执行业务逻辑
             return orderRepository.save(request);
         } catch (BlockException e) {
-            return Result.error(Result.TOO_MANY_REQUESTS, "操作太频繁,请稍后重试");
+            // 429 必须抛异常让全局处理器设状态；直接 return 会退化成 HTTP 200
+            throw new DomainException(Result.TOO_MANY_REQUESTS, "操作太频繁,请稍后重试");
         } finally {
             if (entry != null) {
                 entry.exit();

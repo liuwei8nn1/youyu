@@ -15,6 +15,7 @@ import com.youyu.common.context.UserInfo;
 import com.youyu.common.context.UserType;
 import com.youyu.framework.context.*;
 import com.youyu.framework.context.web.util.RequestContextUtil;
+import com.youyu.common.exception.AuthFailException;
 import com.youyu.common.exception.PermissionException;
 import lombok.extern.slf4j.Slf4j;
 import org.aspectj.lang.JoinPoint;
@@ -114,7 +115,8 @@ public class PermissionCheckAspect {
         UserInfo userInfo = RequestContextUtil.getCurrentUserInfo();
         if (userInfo.isEmpty()) {
             log.warn("用户未登录，拒绝访问: {}.{}", method.getDeclaringClass().getSimpleName(), method.getName());
-            throw new PermissionException(I18N.msg(BaseI18nKey.NOT_LOGGED_IN));
+            // 未认证 → 401 + 401001；403 留给「已认证但无权限」
+            throw new AuthFailException(I18N.msg(BaseI18nKey.NOT_LOGGED_IN));
         }
 
         // 4. 解析最终权限码（从 request.getParameter 获取）

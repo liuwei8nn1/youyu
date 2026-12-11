@@ -25,8 +25,10 @@ import java.util.concurrent.ConcurrentHashMap;
  * </ul>
  * 所以这里只有两个 type：
  * <ul>
- *   <li>{@link #VALIDATION}：{@code @Valid} 失败 / 缺参 / 类型不匹配 / 请求体解析失败 / IllegalArgumentException。
- *       价值是「某次发布后参数错误陡增」= 前后端契约被改坏，这类错误 HTTP 状态是 200，别处看不到；</li>
+ *   <li>{@link #VALIDATION}：仍保持 HTTP 200 + body code 400 的 {@code IllegalArgumentException / AssertException / ValidateException}。
+ *       {@code @Valid} 失败 / 缺参 / 类型不匹配 / 请求体解析失败已提升为真实 HTTP 400，
+ *       改由 {@code http_server_requests} 的 4xx 覆盖，不再记进本指标（避免一错两曲线）；
+ *       这里只兜 Http 200 掩盖的那些，价值是「某次发布后断言错误陡增」= 前后端契约被改坏；</li>
  *   <li>{@link #DOMAIN}：{@code DomainException} 总量（含没写业务码的默认 400）。
  *       要看具体哪条规则失败再看 {@code youyu_api_business_errors_total{code}}，
  *       两者是「总量 / 下钻」关系，不要相加。</li>
@@ -44,7 +46,7 @@ public class ApiErrorMetrics {
 
     /** 参数校验类错误（HTTP 200 + body code 400） */
     public static final String VALIDATION = "validation";
-    /** 领域拒绝（HTTP 200 + body code，含默认 400；429/403/500 这类有真实状态码的不计入） */
+    /** 领域拒绝（HTTP 200 + body code，含默认 400；429/401/403 这类有真实状态码的不计入） */
     public static final String DOMAIN = "domain";
 
     /** 场景枚举：只有 HTTP 层看不见的两类 */

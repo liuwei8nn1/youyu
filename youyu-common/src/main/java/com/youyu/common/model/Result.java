@@ -32,6 +32,14 @@ public class Result<T> implements Serializable {
     private static final long serialVersionUID = 1L;
     public static final String SUCCESS = "200";
     public static final String ERROR = "500";
+    /**
+     * 通用业务失败
+     * <p>
+     * {@link #error(String)} 及 {@code ErrorMessageException} 的默认码：业务规则/条件不满足时使用，
+     * 一律 HTTP 200 + body 该码返回，不提升为 HTTP 4xx/5xx，避免污染错误率；
+     * 与 {@link #ERROR}（仅未预期兜底异常使用，HTTP 500）严格区分。
+     */
+    public static final String BUSINESS_ERROR = "400001";
     public static final String TOO_MANY_REQUESTS = "429";
     /**
      * 参数错误
@@ -69,6 +77,13 @@ public class Result<T> implements Serializable {
      * 单独一个码是为了让前端能精确分支：只跳改密页，而不是笼统按 403 弹「权限不足」。
      */
     public static final String MUST_CHANGE_PASSWORD = "403003";
+    /**
+     * 网关接口签名失败
+     * <p>
+     * 非数字业务码，仅网关 {@code ApiSignatureFilter} 使用：前端据此区分「签名/时钟偏差」，
+     * 校正服务器时间后重签一次。为避免两端各写一份字面量，常量放这里统一维护。
+     */
+    public static final String SIGN_ERROR = "SIGN_ERROR";
     /** 响应码 */
     private String code;
     /** 响应消息 */
@@ -117,7 +132,7 @@ public class Result<T> implements Serializable {
      */
     public static <T> Result<T> error(String message) {
         return Result.<T>builder()
-                .code(ERROR)
+                .code(BUSINESS_ERROR)
                 .message(message)
                 .build();
     }

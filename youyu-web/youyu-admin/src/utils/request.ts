@@ -32,6 +32,8 @@ let refreshPromise: Promise<string> | null = null
 
 // 网关：access token 过期返回 HTTP 200 + 该码（预期内的会话续期，不应视为错误）
 const ACCESS_TOKEN_EXPIRED = '401002'
+// 网关：员工未改初始密码返回 HTTP 200 + 该码（预期状态，前端跳改密页）
+const MUST_CHANGE_PASSWORD = '403003'
 
 const getAccessToken = (): string | null => localStorage.getItem('accessToken')
 
@@ -224,6 +226,15 @@ service.interceptors.response.use(
       if (res.code === ACCESS_TOKEN_EXPIRED) {
         return refreshAndRetry(response.config as RetryableRequest)
       }
+      // 初始密码未改：网关只放行改密相关接口，其余请求返回 200 + 403003。
+      // 这里直接把人送到改密页，而不是弹一个「权限不足」让用户无从下手。
+      if (res.code === MUST_CHANGE_PASSWORD) {
+        ElMessage.warning(res.message || '请先修改初始密码')
+        if (router.currentRoute.value.path !== '/change-password') {
+          router.push({ path: '/change-password', query: { forced: '1' } })
+        }
+        return Promise.reject(new Error(res.message || '请先修改初始密码'))
+      }
       ElMessage.error(res.message || 'Error')
       return Promise.reject(new Error(res.message || 'Error'))
     }
@@ -262,16 +273,6 @@ service.interceptors.response.use(
     }
     if (bizCode === 'DIGEST_ERROR' || bizCode === 'DIGEST_REQUIRED' || bizCode === 'DIGEST_TOO_LARGE') {
       ElMessage.error((error.response?.data as ApiResponse).message || '请求体校验失败')
-      return Promise.reject(error)
-    }
-
-    // 初始密码未改：网关只放行改密相关接口，其余请求统一返回 403003。
-    // 这里直接把人送到改密页，而不是弹一个「权限不足」让用户无从下手。
-    if (bizCode === '403003') {
-      ElMessage.warning((error.response?.data as ApiResponse).message || '请先修改初始密码')
-      if (router.currentRoute.value.path !== '/change-password') {
-        router.push({ path: '/change-password', query: { forced: '1' } })
-      }
       return Promise.reject(error)
     }
 

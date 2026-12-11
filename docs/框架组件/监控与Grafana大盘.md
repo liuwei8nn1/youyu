@@ -129,7 +129,7 @@ framework 的 `SentinelMetricsAutoConfiguration` 通过 Sentinel 自带的 `Metr
 
 限流响应现在统一是**真实 HTTP 429**：网关 `WebUtil.writeTooManyRequests`、framework 的 `IpRateLimitFilter`、
 `RedisRateLimiter`（抛 `ErrorMessageException`，由 `GlobalExceptionHandler` 还原 429）以及 `@SentinelResource` 的 blockHandler
-（返回的 body `code=429` 由 `TooManyRequestsAdvice` 提升为 429）都走同一条规则。所以 `http_server_requests{status="429"}` 可以用来看"被限流了多少"。
+（**抛** `DomainException(429)`，由 `GlobalExceptionHandler` 设 429）都走同一条规则。所以 `http_server_requests{status="429"}` 可以用来看"被限流了多少"。
 
 刻意**不带 `Retry-After`**：QPS 限流拿不到窗口剩余时间，写个固定值等于承诺不了的事（1 秒后重试很可能仍被限）。确实知道等待时长的场景（验证码 60s 冷却）把秒数放进 body 的 `ext`，由前端做倒计时。
 
@@ -160,7 +160,9 @@ framework 的 `SentinelMetricsAutoConfiguration` 通过 Sentinel 自带的 `Metr
 过期属于会话生命周期，不是接口错误，因此不进 4xx/5xx：
 
 - access token 过期：网关返回 **HTTP 200 + body code `401002`**，前端静默调用刷新接口并重放原请求；
-- refresh token 过期（老用户隔很久回来）：刷新接口返回 **HTTP 200 + body code `401003`**，前端清会话跳登录。
+- refresh token 过期（老用户隔很久回来）：刷新接口返回 **HTTP 200 + body code `401003`**，前端清会话跳登录；
+- 员工未改初始密码：网关返回 **HTTP 200 + body code `403003`**，前端跳改密页。它是预期状态，
+  若提成 403，每个新员工首次登录后每次业务请求都会把 4xx 打高，所以刻意留在 200。
 
 真正的 401 只剩无效 token、未登录访问受保护接口、验签失败，这些都是需要关注的异常，所以 4xx 面板**不再排除 401**。
 

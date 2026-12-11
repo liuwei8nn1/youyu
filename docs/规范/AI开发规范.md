@@ -69,7 +69,7 @@ try {
 return Result.success(service.doIt());
 ```
 
-**业务错误直接 throw**：参数不合法抛 `IllegalArgumentException`，业务规则不允许抛 `DomainException`。不要 `return Result.error(...)` —— 那个默认 code 是 500，参数错误会被误报成服务端故障。
+**业务错误直接 throw**：参数不合法抛 `IllegalArgumentException`，业务规则不允许抛 `DomainException`。不要 `return Result.error(...)` —— 它默认 code 是 `400001`（HTTP 200），不会进统一 warn 日志和 `youyu_api_errors_total`，排查时看不见。
 
 **只有三种情况该 catch**：
 

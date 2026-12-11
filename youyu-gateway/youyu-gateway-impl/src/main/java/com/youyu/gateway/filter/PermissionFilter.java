@@ -147,10 +147,13 @@ public class PermissionFilter extends AbstractGatewayFilterFactory<PermissionFil
 	}
 
 	/**
-	 * 写入「必须先修改密码」响应（403 + 独立业务码）
+	 * 写入「必须先修改密码」响应（HTTP 200 + 独立业务码）
+	 * <p>
+	 * 员工首次登录没改密是<b>预期状态</b>，不是接口错误：把它打成 403 会让每个新员工的
+	 * 每次业务请求都进 4xx 错误率。前端按 body 的 403003 跳改密页即可。
 	 */
 	private Mono<Void> writeMustChangePasswordResponse(ServerWebExchange exchange) {
-		return writeErrorResponse(exchange, HttpStatus.FORBIDDEN,
+		return writeErrorResponse(exchange, HttpStatus.OK,
 				Result.MUST_CHANGE_PASSWORD, BaseI18nKey.AUTH_PASSWORD_CHANGE_REQUIRED);
 	}
 
@@ -158,7 +161,8 @@ public class PermissionFilter extends AbstractGatewayFilterFactory<PermissionFil
 	 * 写入禁止访问响应（403）
 	 */
 	private Mono<Void> writeForbiddenResponse(ServerWebExchange exchange, String messageCode) {
-		return writeErrorResponse(exchange, HttpStatus.FORBIDDEN, Result.FORBIDDEN, messageCode);
+		// 权限不足统一用 403002：403001 已定义为「账号被禁 / 设备不在线」（JwtFilter 使用）
+		return writeErrorResponse(exchange, HttpStatus.FORBIDDEN, Result.PERMISSION_DENIED, messageCode);
 	}
 
 	/**

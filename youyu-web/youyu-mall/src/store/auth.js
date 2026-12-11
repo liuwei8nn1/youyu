@@ -73,7 +73,7 @@ export const auth = Object.assign(session, {
     try {
       await logoutApi()
     } catch (e) {
-      // 登出接口失败不阻塞本地清理：token 过期时本来就会 401
+      // 登出接口失败不阻塞本地清理：token 过期（200 + 401002）或刷新失败都会让登出请求抛错
     }
     clearTokens()
   }

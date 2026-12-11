@@ -14,7 +14,7 @@ public class ErrorMessageException extends RuntimeException {
 
 	public ErrorMessageException(String message, boolean writableStackTrace) {
 		super(message, null, false, writableStackTrace);
-		output = Result.error(message);
+		output = Result.error(Result.BUSINESS_ERROR, message);
 	}
 
 	public ErrorMessageException(String message) {
@@ -23,7 +23,7 @@ public class ErrorMessageException extends RuntimeException {
 
 	public ErrorMessageException(String message, Object ext) {
 		super(message, null, false, true);
-		output = Result.error(message).setExt(ext);
+		output = Result.error(Result.BUSINESS_ERROR, message).setExt(ext);
 	}
 
 	public ErrorMessageException(String message, String status, boolean writableStackTrace) {
@@ -37,7 +37,7 @@ public class ErrorMessageException extends RuntimeException {
 
 	public ErrorMessageException(String message, Throwable cause, boolean writableStackTrace) {
 		super(message, cause, true, writableStackTrace);
-		output = Result.error(message);
+		output = Result.error(Result.BUSINESS_ERROR, message);
 	}
 
 	public ErrorMessageException(String message, Throwable cause) {
