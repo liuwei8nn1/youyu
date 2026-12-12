@@ -7,6 +7,19 @@ spring:
   # 默认激活 dev 环境
   profiles:
     active: dev
+  # 关闭 Spring AI 官方模型自动装配：
+  # 提供商配置来自 DB / youyu.ai.providers，由 AiClientConfig 手工构建，
+  # 避免官方 starter 在缺少 api-key 时启动失败，也避免出现两套 ChatModel。
+  ai:
+    model:
+      chat: none
+      embedding: none
+      embedding.text: none
+      embedding.multimodal: none
+      image: none
+      moderation: none
+      audio.speech: none
+      audio.transcription: none
   cloud:
     nacos:
       config:

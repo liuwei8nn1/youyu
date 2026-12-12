@@ -54,6 +54,13 @@
 			<groupId>com.alibaba.csp</groupId>
 			<artifactId>sentinel-datasource-nacos</artifactId>
 		</dependency>
+		<!-- Feign 走注册中心（lb://）必需的负载均衡实现。
+		     spring-cloud-starter-openfeign 里的 loadbalancer 是 optional，不会传递进来；缺了它，
+		     dev（直连 service.url）能跑，prod（走服务发现）启动即失败。 -->
+		<dependency>
+			<groupId>org.springframework.cloud</groupId>
+			<artifactId>spring-cloud-starter-loadbalancer</artifactId>
+		</dependency>
 		<!-- Nacos 配置中心 -->
 		<dependency>
 			<groupId>com.alibaba.cloud</groupId>
@@ -97,6 +104,11 @@
 		<dependency>
 			<groupId>org.redisson</groupId>
 			<artifactId>redisson-spring-boot-starter</artifactId>
+		</dependency>
+		<!-- Spring Data Redis 4.1 适配模块：Boot 4.1 必须显式声明，starter 默认带的模块不匹配 -->
+		<dependency>
+			<groupId>org.redisson</groupId>
+			<artifactId>redisson-spring-data-41</artifactId>
 		</dependency>
 		<!-- Caffeine Cache -->
 		<dependency>

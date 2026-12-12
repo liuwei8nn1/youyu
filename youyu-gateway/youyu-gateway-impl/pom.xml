@@ -65,6 +65,12 @@
 				</exclusion>
 			</exclusions>
 		</dependency>
+
+		<!-- lb:// 路由必需：openfeign 里同款 starter 是 optional，不会传递进来 -->
+		<dependency>
+			<groupId>org.springframework.cloud</groupId>
+			<artifactId>spring-cloud-starter-loadbalancer</artifactId>
+		</dependency>
 		
 		<!-- Spring Cloud Alibaba Sentinel (Gateway 专用) -->
 		<dependency>

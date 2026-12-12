@@ -32,15 +32,15 @@
 		<maven.compiler.source>25</maven.compiler.source>
 		<maven.compiler.target>25</maven.compiler.target>
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-		<spring-boot.version>4.0.5</spring-boot.version>
-		<spring-cloud.version>2025.1.0</spring-cloud.version>
+		<spring-boot.version>4.1.3</spring-boot.version>
+		<spring-cloud.version>2025.1.5</spring-cloud.version>
 		<spring-cloud-alibaba.version>2025.1.0.0</spring-cloud-alibaba.version>
 		<lombok.version>1.18.42</lombok.version>
 		<!-- therapi：编译期把 javadoc 嵌入 class 文件，springdoc 运行时读取，
 		     javadoc 即文档描述（@Schema 注解优先于 javadoc） -->
 		<therapi.version>0.15.0</therapi.version>
-		<mybatis-plus.version>3.5.15</mybatis-plus.version>
-		<redisson.version>4.3.1</redisson.version>
+		<mybatis-plus.version>3.5.18.1</mybatis-plus.version>
+		<redisson.version>4.8.0</redisson.version>
 		<mapstruct.version>1.6.3</mapstruct.version>
 		<fastjson2.version>2.0.58</fastjson2.version>
 		<commons-io.version>2.21.0</commons-io.version>
@@ -71,9 +71,9 @@
 		<!-- knife4j-next（com.baizhukui，Boot4 兼容线）：官方 xiaoymin 4.x 线已断更（2024 年中），
 		     且网关聚合代码在 Framework 7 下不兼容（HttpHeaders Map 方法被移除），全仓库统一用 fork -->
 		<knife4j.version>5.9.2</knife4j.version>
-		<!-- Spring AI 版本 - 最新稳定版 -->
-		<spring-ai.version>1.1.5</spring-ai.version>
-		<spring-ai-alibaba.version>1.1.2.0</spring-ai-alibaba.version>
+		<!-- Spring AI 2.0.x：支持 Boot 4.0/4.1；2.1 需要 Boot 4.2，故不升
+		     通义千问走 OpenAI 兼容端点，不再依赖 spring-ai-alibaba -->
+		<spring-ai.version>2.0.3</spring-ai.version>
 		<!-- AI Service Versions -->
 		<ai-api.version>0.0.1-SNAPSHOT</ai-api.version>
 		<ai-impl.version>0.0.1-SNAPSHOT</ai-impl.version>
@@ -317,6 +317,12 @@
 			<dependency>
 				<groupId>org.redisson</groupId>
 				<artifactId>redisson-spring-boot-starter</artifactId>
+				<version>${redisson.version}</version>
+			</dependency>
+			<!-- Spring Data Redis 4.1（Boot 4.1 对应线），后缀必须跟 Boot 代际匹配 -->
+			<dependency>
+				<groupId>org.redisson</groupId>
+				<artifactId>redisson-spring-data-41</artifactId>
 				<version>${redisson.version}</version>
 			</dependency>
 			<!-- MapStruct -->

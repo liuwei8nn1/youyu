@@ -26,24 +26,27 @@ youyu-ai/
 
 ## 三、技术栈
 
-- **Spring Boot 4.0.5**
-- **Spring AI 1.0.0-M6**（含 Spring AI Alibaba 1.0.0-M6.1）
-- **Spring Cloud Alibaba 2025.1.0.0**
+- **Spring Boot 4.1.3**
+- **Spring AI 2.0.3**（统一 OpenAI 兼容协议；**不使用** spring-ai-alibaba，通义千问走 DashScope compatible-mode）
+- **Spring Cloud 2025.1.5 · Spring Cloud Alibaba 2025.1.0.0**
 - **Java 25**
-- **MyBatis Plus 3.5.15**
+- **MyBatis Plus 3.5.18.1**
 - **Nacos**（配置中心 + 注册中心）
+
+> 版本矩阵与选型理由见 [技术选型.md](./技术选型.md)。
 
 ## 四、支持的 AI 提供商
 
-1. **阿里云通义千问（DashScope）** - 默认
+1. **阿里云通义千问** - 默认
    - 模型：qwen-turbo, qwen-plus, qwen-max
+   - 接入方式：`base-url: https://dashscope.aliyuncs.com/compatible-mode/v1`（OpenAI 兼容端点，不依赖 DashScope 专有 SDK）
    - 优势：中文处理能力强，成本低
 2. **OpenAI**
    - 模型：gpt-3.5-turbo, gpt-4
    - 优势：国际通用，生态完善
 3. **硅基流动（SiliconFlow）** 等 OpenAI 兼容接口
 
-选型建议：中文场景推荐通义千问（成本低、中文处理好）；国际场景推荐 OpenAI；也可按场景混合使用。多提供商配置详见 [多模型配置指南.md](./多模型配置指南.md)。
+选型建议：中文场景推荐通义千问（成本低、中文处理好）；国际场景推荐 OpenAI；也可按场景混合使用。所有提供商都通过同一个 OpenAI SDK 访问，新增厂商只需在 `youyu.ai.providers` 里改 `base-url`。多提供商配置详见 [多模型配置指南.md](./多模型配置指南.md)。
 
 ## 五、核心功能
 

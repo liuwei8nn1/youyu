@@ -14,7 +14,7 @@ import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.baomidou.mybatisplus.core.enums.SqlMethod;
 import com.baomidou.mybatisplus.core.toolkit.Constants;
 import com.baomidou.mybatisplus.core.toolkit.reflect.GenericTypeUtils;
-import com.baomidou.mybatisplus.extension.service.IService;
+import com.baomidou.mybatisplus.spring.service.IService;
 import com.baomidou.mybatisplus.extension.toolkit.SqlHelper;
 import com.youyu.common.constant.BaseI18nKey;
 import com.youyu.common.exception.DomainException;
@@ -219,7 +219,7 @@ public abstract class BaseRepositoryImpl<T extends Bean<K>, D extends BaseDao<T>
 
 	@Transactional
 	public boolean saveBatch(Collection<T> list) {
-		return saveBatch(list, IService.DEFAULT_BATCH_SIZE);
+		return saveBatch(list, Constants.DEFAULT_BATCH_SIZE);
 	}
 
 	@Transactional
@@ -270,7 +270,7 @@ public abstract class BaseRepositoryImpl<T extends Bean<K>, D extends BaseDao<T>
 
 	@Transactional
 	public boolean updateBatchById(Collection<T> list) {
-		return updateBatchById(list, IService.DEFAULT_BATCH_SIZE);
+		return updateBatchById(list, Constants.DEFAULT_BATCH_SIZE);
 	}
 
 	@Transactional
@@ -279,13 +279,13 @@ public abstract class BaseRepositoryImpl<T extends Bean<K>, D extends BaseDao<T>
 		return SqlHelper.executeBatch(getSqlSessionFactory(), mbpLog, list, batchSize, (sqlSession, entity) -> {
 			MapperMethod.ParamMap<T> param = new MapperMethod.ParamMap<>();
 			param.put(Constants.ENTITY, entity);
-			sqlSession.update(sqlStatement, param);
+			return sqlSession.update(sqlStatement, param);
 		});
 	}
 
 	@Transactional
 	public boolean updateBatchByWrappers(Collection<UpdateWrapper<T>> wrappers) {
-		return updateBatchByWrappers(wrappers, IService.DEFAULT_BATCH_SIZE);
+		return updateBatchByWrappers(wrappers, Constants.DEFAULT_BATCH_SIZE);
 	}
 
 	@Transactional

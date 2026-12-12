@@ -63,7 +63,7 @@
 
 ### 3.2.2 启动期依赖（改造的关键，否则 DB 方案落不了地）
 
-现状是**启动期就把 Client 建好了**：`AiClientConfig#chatClients()` 是 `@Bean`，从 `youyu.ai.providers` 读配置装配 `Map<String, ChatClient>`；同时 `spring-ai-alibaba-starter-dashscope` 的自动配置也会建一个 `DashScopeChatModel` Bean。两条路都要求「启动时就有 key」，与「key 在 DB」直接冲突。
+现状是**启动期就把 Client 建好了**：`AiClientConfig#chatClients()` 是 `@Bean`，从 `youyu.ai.providers` 读配置装配 `Map<String, ChatClient>`，要求「启动时就有 key」，与「key 在 DB」直接冲突。（2026-12-12 升级 Spring AI 2.0.3 后已移除 `spring-ai-alibaba-starter-dashscope`，官方自动配置改用 `spring.ai.model.*=none` 中和，见 [技术选型](./技术选型.md)。）
 
 改造要求：
 

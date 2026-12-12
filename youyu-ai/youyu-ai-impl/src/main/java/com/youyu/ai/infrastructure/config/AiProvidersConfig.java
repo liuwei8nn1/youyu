@@ -36,7 +36,7 @@ public class AiProvidersConfig {
         /** 模型名称 */
         private String model;
         
-        /** 类型：openai 或 dashscope */
+        /** 类型：历史字段，已不参与客户端选择（所有提供商统一走 OpenAI 兼容协议） */
         private String type = "openai";
     }
 }
