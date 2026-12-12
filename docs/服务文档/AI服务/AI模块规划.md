@@ -17,7 +17,7 @@
 | 调用记录 | `yy_ai_call_record` / `yy_ai_usage_stats` 已建表，但无 entity / mapper / 写入代码 | 没有账本，成本与效果都无法度量 |
 | Token 计量 | `estimateTokens()` 按字符数估算 | 成本账不准，无法做配额和报价 |
 | 默认模型 | `getDefaultChatClient()` 取 `Map` 第一个 value | HashMap 顺序不稳定，实际用哪个模型不可控 |
-| 配置机制 | `youyu.ai.providers` 自建 + `spring.ai.dashscope` 官方两套并行 | 两套都可能生效，排查困难 |
+| 配置机制 | 原为 `youyu.ai.providers` 自建 + `spring.ai.dashscope` 官方两套并行；2026-12-12 升级后官方自动装配关闭，只剩 `youyu.ai.providers` 一套 | 双套并行的排查隐患已消除 |
 | 能力面 | 仅 polish / generate 两个同步文本接口 | 无流式、无工具调用、无检索、无结构化输出 |
 | 数据源 | 独立库 `youyu_ai`（`application-dev.yml`） | 与主库分离，跨库查询不可用，运维多一套 |
 | 密钥 | `application-dev.yml` 中数据库密码明文硬编码 | 开源前必须处理 |

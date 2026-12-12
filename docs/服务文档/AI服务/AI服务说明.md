@@ -152,12 +152,19 @@ public class ProductApplicationService {
 
 ### 1. 灵活的 AI 提供商切换
 
-通过简单配置即可切换提供商：
+通过配置新增/切换提供商（所有厂商统一 OpenAI 兼容协议，只改 `base-url` 与 `model`）：
 
 ```yaml
-ai:
-  provider: dashscope  # 或 openai
+youyu:
+  ai:
+    providers:
+      dashscope:
+        api-key: ${DASHSCOPE_API_KEY}
+        base-url: https://dashscope.aliyuncs.com/compatible-mode/v1
+        model: qwen-plus
 ```
+
+调用方按 provider key 取 `ChatClient`：`aiTextService.getChatClient("dashscope")`。
 
 ### 2. 智能缓存机制
 
