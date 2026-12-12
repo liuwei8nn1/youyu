@@ -195,8 +195,11 @@ router.beforeEach(async (to: RouteLocationNormalized) => {
             console.warn('No menus found, only default routes available')
           }
 
-          // 返回目标路径，继续导航
-          return { ...to, replace: true }
+          // 路由补齐后按 path 重新匹配一次。
+          // 不能直接返回 { ...to }：刷新时动态路由还没注册，首次命中的是兜底路由，
+          // to.name 为 'NotFound'，而 vue-router 解析时 name 优先于 path，
+          // 会把导航又解析回 404（现象就是 F5 刷新后停在「页面不存在」）。
+          return { path: to.path, query: to.query, hash: to.hash, replace: true }
         } catch (error) {
           console.error('Failed to add routes:', error)
           // 出错则清除 token 并跳转到登录页
