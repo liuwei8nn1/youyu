@@ -14,7 +14,10 @@ public class MetaValueVO {
     /** 所属领域（共享表分区） */
     private String domain;
 
-    /** 商户ID（0=平台） */
+    /**
+     * 这条值来自哪个作用域：{@code -1} = 平台默认（即当前商户没自配，是继承来的）、
+     * {@code 0} = 平台自营、{@code >0} = 该商户自己配置的。
+     */
     private Long merchantId;
 
     /** 配置类型（MetaType.value） */

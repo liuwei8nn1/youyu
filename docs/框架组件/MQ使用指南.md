@@ -424,7 +424,7 @@ public class MqDeadLetterController extends AbstractDeadLetterController {
 | `POST /ignore?id=` | `mqdead:retry` | 标记忽略（保留记录） |
 | `POST /delete?id=` | `mqdead:delete` | 删除记录 |
 
-管理端页面在 `系统管理 > MQ 死信`，顶部必选服务下拉（复用 `mqCompensationService` 枚举的网关前缀），
+管理端页面在 `运维监控 > MQ 死信`，顶部必选服务下拉（复用 `mqCompensationService` 枚举的网关前缀），
 选中后按 `{svc}` 路由到对应服务查询/重放。
 
 重放要点：

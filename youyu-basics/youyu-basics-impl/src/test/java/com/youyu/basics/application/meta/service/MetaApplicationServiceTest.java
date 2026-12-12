@@ -20,6 +20,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.support.ResourceBundleMessageSource;
 
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Locale;
 import java.util.Map;
@@ -55,17 +56,18 @@ public class MetaApplicationServiceTest {
         FakeMetaRepository repository = new FakeMetaRepository();
         MetaApplicationService service = newService(repository, null);
 
+        // 自己的行和默认行都不存在：两次查询（0 → -1）后都把空占位缓存下来
         assertNull(service.get(0L, MetaType.CUSTOMER_SERVICE.getValue()));
         assertNull(service.get(0L, MetaType.CUSTOMER_SERVICE.getValue()));
-        assertEquals(1, repository.findCalls);
+        assertEquals(2, repository.findCalls);
     }
 
     @Test
     public void getShouldCacheDisabled() {
         FakeMetaRepository repository = new FakeMetaRepository();
-        repository.findResult = new MetaConfig(1L, 0L, MetaType.CUSTOMER_SERVICE.getDomain(),
+        repository.rows.put(0L, new MetaConfig(1L, 0L, MetaType.CUSTOMER_SERVICE.getDomain(),
                 MetaType.CUSTOMER_SERVICE.getValue(), "客服", "{}",
-                EnableStatus.DISABLED.getValue(), null);
+                EnableStatus.DISABLED.getValue(), null));
         MetaApplicationService service = newService(repository, null);
 
         MetaValueVO first = service.get(0L, MetaType.CUSTOMER_SERVICE.getValue());
@@ -74,6 +76,103 @@ public class MetaApplicationServiceTest {
         assertEquals(EnableStatus.DISABLED.getValue(), first.getStatus());
         assertNotNull(second);
         assertEquals(1, repository.findCalls);
+    }
+
+    @Test
+    public void getShouldFallBackToDefaultWhenMerchantHasNoConfig() {
+        FakeMetaRepository repository = new FakeMetaRepository();
+        repository.rows.put(MetaConfig.DEFAULT_MERCHANT_ID, defaultConfig());
+        MetaApplicationService service = newService(repository, null);
+
+        MetaValueVO value = service.get(5L, MetaType.CUSTOMER_SERVICE.getValue());
+
+        assertNotNull(value);
+        assertEquals("{}", value.getValue());
+        // merchantId 就是「这条值从哪来」：-1 = 继承默认，调用方据此判断是否被覆盖
+        assertEquals(MetaConfig.DEFAULT_MERCHANT_ID, value.getMerchantId().longValue());
+    }
+
+    @Test
+    public void getShouldNotFallBackWhenMerchantExplicitlyDisabled() {
+        FakeMetaRepository repository = new FakeMetaRepository();
+        repository.rows.put(5L, new MetaConfig(2L, 5L, MetaType.CUSTOMER_SERVICE.getDomain(),
+                MetaType.CUSTOMER_SERVICE.getValue(), "客服", "{}",
+                EnableStatus.DISABLED.getValue(), null));
+        repository.rows.put(MetaConfig.DEFAULT_MERCHANT_ID, defaultConfig());
+        MetaApplicationService service = newService(repository, null);
+
+        MetaValueVO value = service.get(5L, MetaType.CUSTOMER_SERVICE.getValue());
+
+        // 显式关闭是终态：不能再把默认值捡回来，否则「我不想挂客服电话」这个动作等于没做
+        assertNotNull(value);
+        assertEquals(EnableStatus.DISABLED.getValue(), value.getStatus());
+        assertEquals(5L, value.getMerchantId().longValue());
+    }
+
+    @Test
+    public void getShouldNeverUsePlatformOwnConfigAsDefault() {
+        FakeMetaRepository repository = new FakeMetaRepository();
+        // 只有平台自营（0）配过，商户 5 没配：不能把 0 当成兜底
+        repository.rows.put(0L, new MetaConfig(3L, 0L, MetaType.CUSTOMER_SERVICE.getDomain(),
+                MetaType.CUSTOMER_SERVICE.getValue(), "客服", "{}",
+                EnableStatus.ENABLED.getValue(), null));
+        MetaApplicationService service = newService(repository, null);
+
+        assertNull(service.get(5L, MetaType.CUSTOMER_SERVICE.getValue()));
+    }
+
+    @Test
+    public void saveDefaultShouldWriteDefaultMerchantScope() {
+        FakeMetaRepository repository = new FakeMetaRepository();
+        FakePublisher publisher = new FakePublisher();
+        MetaApplicationService service = newService(repository, publisher);
+
+        MerchantContextHolder.setMerchantId(MerchantContextHolder.PLATFORM_MERCHANT_ID);
+        try {
+            service.saveDefault(MetaType.CUSTOMER_SERVICE.getValue(), null, "{\"phone\":\"400-000-0000\"}", null);
+        } finally {
+            MerchantContextHolder.clear();
+        }
+
+        assertNotNull(repository.saved);
+        assertEquals("默认层落在 -1，不占直营商户（0）那一行",
+                MetaConfig.DEFAULT_MERCHANT_ID, repository.saved.merchantId().longValue());
+        assertEquals("名称留空时取类型名", "CUSTOMER_SERVICE", repository.saved.name());
+        assertEquals(EnableStatus.ENABLED.getValue().intValue(), repository.saved.status().intValue());
+        assertEquals(1, publisher.calls);
+    }
+
+    @Test
+    public void saveDefaultShouldUpdateExistingRow() {
+        FakeMetaRepository repository = new FakeMetaRepository();
+        repository.rows.put(MetaConfig.DEFAULT_MERCHANT_ID, defaultConfig());
+        MetaApplicationService service = newService(repository, new FakePublisher());
+
+        service.saveDefault(MetaType.CUSTOMER_SERVICE.getValue(), "客服默认", "{\"email\":\"a@b.com\"}",
+                EnableStatus.DISABLED.getValue());
+
+        assertNull("已有的默认行不应该再插一条", repository.saved);
+        assertNotNull(repository.updated);
+        assertEquals(10L, repository.updated.id().longValue());
+        assertEquals("客服默认", repository.updated.name());
+        assertEquals(EnableStatus.DISABLED.getValue().intValue(), repository.updated.status().intValue());
+    }
+
+    @Test
+    public void saveDefaultShouldRejectNonJsonValue() {
+        MetaApplicationService service = newService(new FakeMetaRepository(), new FakePublisher());
+
+        try {
+            service.saveDefault(MetaType.CUSTOMER_SERVICE.getValue(), null, "phone=400", null);
+            fail("非 JSON 的配置值应被拒绝");
+        } catch (DomainException expected) {
+            // expected
+        }
+    }
+
+    private static MetaConfig defaultConfig() {
+        return new MetaConfig(10L, MetaConfig.DEFAULT_MERCHANT_ID, MetaType.CUSTOMER_SERVICE.getDomain(),
+                MetaType.CUSTOMER_SERVICE.getValue(), "客服", "{}", EnableStatus.ENABLED.getValue(), null);
     }
 
     @Test
@@ -151,14 +250,16 @@ public class MetaApplicationServiceTest {
 
     private static final class FakeMetaRepository implements MetaRepository {
 
-        private MetaConfig findResult;
+        /** 按 merchantId 存的「库内行」，缺失 = 该作用域没配 */
+        private final Map<Long, MetaConfig> rows = new HashMap<>();
         private int findCalls;
         private MetaConfig saved;
+        private MetaConfig updated;
 
         @Override
         public MetaConfig findByDomainAndMerchantAndTypeIgnoreScope(String domain, Long merchantId, Integer metaType) {
             findCalls++;
-            return findResult;
+            return rows.get(merchantId);
         }
 
         @Override
@@ -185,6 +286,12 @@ public class MetaApplicationServiceTest {
         @Override
         public boolean update(MetaConfig meta) {
             throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public boolean updateDefault(MetaConfig meta) {
+            updated = meta;
+            return true;
         }
 
         @Override

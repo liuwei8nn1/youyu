@@ -4,14 +4,16 @@
 -- 说明：
 --   1. 配置类型由代码侧 MetaType 白名单封闭，后台只能改 name/value/status，不能新增类型；
 --   2. domain 是多服务共用一张表时的分区值，各领域只读写自己的 domain；
---   3. merchant_id=0 表示平台级配置，各商户独立，不做「商户 → 平台」回落；
---   4. meta_value 存 JSON 文本，写入前由服务端校验能否按 MetaType 的目标类型反序列化。
+--   3. merchant_id 只有三种含义：-1=平台默认（跨商户兜底）、0=平台自营这个商户、>0=入驻商户；
+--      「默认」永远是 -1，0 绝不充当别人的兜底（它是直营商户自己的配置）；
+--   4. 读取优先级：自己的行存在即终态（status=0 表示显式关闭，不回落），不存在才吃 -1 的默认值；
+--   5. meta_value 存 JSON 文本，写入前由服务端校验能否按 MetaType 的目标类型反序列化。
 -- =====================================================
 
 CREATE TABLE IF NOT EXISTS `yy_meta` (
     `id`          BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键',
     `domain`      VARCHAR(64)  NOT NULL COMMENT '所属领域（共享表分区）',
-    `merchant_id` BIGINT       NOT NULL DEFAULT 0 COMMENT '商户ID（0=平台）',
+    `merchant_id` BIGINT       NOT NULL DEFAULT 0 COMMENT '商户ID（-1=平台默认，0=平台自营，>0=入驻商户）',
     `meta_type`   TINYINT      NOT NULL COMMENT '配置类型（MetaType.value）',
     `name`        VARCHAR(128) NOT NULL COMMENT '配置名称（展示用）',
     `meta_value`  LONGTEXT     NOT NULL COMMENT '配置值（JSON）',

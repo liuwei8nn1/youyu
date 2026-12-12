@@ -254,29 +254,39 @@ INSERT INTO `yy_sys_menu` (`id`, `parent_id`, `name`, `path`, `component`, `icon
 (17, 13, '删除菜单', '', '', '', 'menu:delete', 3, 2, 1, 4),
 -- 下载中心：导出产物统一入口（异步导出完成后在这里下载），接口只要求登录，无需权限码
 (108, 1, '下载中心', '/system/download', 'system/download/index', 'Download', NULL, 2, 2, 1, 4),
-(109, 1, '登录日志', '/system/login-log', 'system/loginLog/index', 'Document', 'system:loginlog', 2, 2, 1, 5),
-(110, 1, '在线用户', '/system/online', 'system/online/index', 'Monitor', 'system:online', 2, 2, 1, 6),
+-- 操作日志：平台员工看全平台，商户员工只看本商户（仓储层强制 merchant_id）——
+-- 审计和「谁能动系统」放在一起，商户角色也要用它看自己的操作
+(114, 1, '操作日志', '/system/oper-log', 'system/operLog/index', 'Tickets', 'system:operlog', 2, 2, 1, 5),
+(115, 114, '查看操作日志', '', '', '', 'operlog:view', 3, 2, 1, 1),
+(116, 114, '导出操作日志', '', '', '', 'operlog:view:export', 3, 2, 1, 2),
+
+-- ============
+-- 运维监控（仅平台：登录/在线/MQ 运维）
+-- 与「权限与账号」不同域，混在系统管理里会把日常该用的角色/员工菜单淹掉
+-- ============
+(150, 0, '运维监控', '/ops', 'Layout', 'Odometer', NULL, 1, 2, 1, 8),
+(109, 150, '登录日志', '/ops/login-log', 'system/loginLog/index', 'Document', 'system:loginlog', 2, 2, 1, 1),
+(110, 150, '在线用户', '/ops/online', 'system/online/index', 'Monitor', 'system:online', 2, 2, 1, 2),
 (111, 109, '查看登录日志', '', '', '', 'loginlog:view', 3, 2, 1, 1),
 (112, 110, '查看在线用户', '', '', '', 'online:view', 3, 2, 1, 1),
 (113, 110, '强制下线', '', '', '', 'online:kick', 3, 2, 1, 2),
--- 操作日志：平台员工看全平台，商户员工只看本商户（仓储层强制 merchant_id）
-(114, 1, '操作日志', '/system/oper-log', 'system/operLog/index', 'Tickets', 'system:operlog', 2, 2, 1, 7),
-(115, 114, '查看操作日志', '', '', '', 'operlog:view', 3, 2, 1, 1),
-(116, 114, '导出操作日志', '', '', '', 'operlog:view:export', 3, 2, 1, 2),
 -- MQ 补偿：按服务下拉查看/重放，仅平台员工（补偿表没有商户维度）
-(117, 1, 'MQ 补偿', '/system/mq-compensation', 'system/mqCompensation/index', 'Refresh', 'system:mqcomp', 2, 2, 1, 8),
+(117, 150, 'MQ 补偿', '/ops/mq-compensation', 'system/mqCompensation/index', 'Refresh', 'system:mqcomp', 2, 2, 1, 3),
 (118, 117, '查看补偿记录', '', '', '', 'mqcomp:view', 3, 2, 1, 1),
 (119, 117, '重放补偿消息', '', '', '', 'mqcomp:retry', 3, 2, 1, 2),
 -- MQ 死信：消费重试耗尽的消息，按服务下拉查看/重放，仅平台员工
-(128, 1, 'MQ 死信', '/system/mq-dead-letter', 'system/mqDeadLetter/index', 'Warning', 'system:mqdead', 2, 2, 1, 10),
+(128, 150, 'MQ 死信', '/ops/mq-dead-letter', 'system/mqDeadLetter/index', 'Warning', 'system:mqdead', 2, 2, 1, 4),
 (129, 128, '查看死信', '', '', '', 'mqdead:view', 3, 2, 1, 1),
 (136, 128, '重放死信', '', '', '', 'mqdead:retry', 3, 2, 1, 2),
 (137, 128, '删除死信', '', '', '', 'mqdead:delete', 3, 2, 1, 3),
 
 -- ============
--- 平台管理（仅平台角色可见，商户后台不出现）
+-- 平台运营（仅平台角色可见，商户后台不出现）
+-- 只放「平台自己的东西」：商户档案、平台级配置。
+-- 「看某个商户的业务数据」不放这里，见下方「商户数据」——两类页面的增长曲线完全不同，
+-- 混成一个目录，半年后就变成杂物间
 -- ============
-(20, 0, '平台管理', '/platform', 'Layout', 'Platform', NULL, 1, 2, 1, 2),
+(20, 0, '平台运营', '/platform', 'Layout', 'Platform', NULL, 1, 2, 1, 2),
 (21, 20, '商户管理', '/platform/merchant', 'platform/merchant/index', 'Shop', 'platform:merchant', 2, 2, 1, 1),
 (22, 21, '查看商户', '', '', '', 'merchant:view', 3, 2, 1, 1),
 (23, 21, '创建商户', '', '', '', 'merchant:create', 3, 2, 1, 2),
@@ -286,9 +296,10 @@ INSERT INTO `yy_sys_menu` (`id`, `parent_id`, `name`, `path`, `component`, `icon
 (127, 21, '配置功能权限', '', '', '', 'platform:merchant:menu', 3, 2, 1, 5),
 
 -- ============
--- 商户后台（仅商户角色可见）
+-- 商户业务域（商户角色看自己那份；平台员工看的是「平台自营 0」那份）
+-- 页面不带「商户」前缀 = 数据范围永远是自己的，由租户插件保证
 -- ============
-(40, 0, '商品中心', '/goods', 'Layout', 'Goods', NULL, 1, 2, 1, 3),
+(40, 0, '商品中心', '/goods', 'Layout', 'Goods', NULL, 1, 2, 1, 4),
 (41, 40, '商品管理', '/goods/product', 'product/list/index', 'ShoppingBag', 'goods:product', 2, 2, 1, 1),
 (42, 41, '查看商品', '', '', '', 'product:view', 3, 2, 1, 1),
 (43, 41, '创建商品', '', '', '', 'product:create', 3, 2, 1, 2),
@@ -300,7 +311,7 @@ INSERT INTO `yy_sys_menu` (`id`, `parent_id`, `name`, `path`, `component`, `icon
 (49, 46, '修改分类', '', '', '', 'category:update', 3, 2, 1, 3),
 (50, 40, '库存流水', '/goods/stock-flow', 'goods/stockFlow/index', 'TrendCharts', 'goods:stockflow', 2, 2, 0, 3),
 (51, 50, '查看流水', '', '', '', 'stockflow:view', 3, 2, 1, 1),
-(60, 0, '交易中心', '/trade', 'Layout', 'ShoppingCart', NULL, 1, 2, 1, 4),
+(60, 0, '交易中心', '/trade', 'Layout', 'ShoppingCart', NULL, 1, 2, 1, 5),
 (61, 60, '订单管理', '/trade/order', 'order/list/index', 'List', 'trade:order', 2, 2, 1, 1),
 (62, 61, '查看订单', '', '', '', 'order:view', 3, 2, 1, 1),
 (63, 61, '发货订单', '', '', '', 'order:ship', 3, 2, 1, 2),
@@ -309,7 +320,7 @@ INSERT INTO `yy_sys_menu` (`id`, `parent_id`, `name`, `path`, `component`, `icon
 -- ============
 -- 组织架构（商户内部的部门与员工；平台员工同结构，merchant_id=0）
 -- ============
-(70, 0, '组织架构', '/org', 'Layout', 'OfficeBuilding', NULL, 1, 2, 1, 5),
+(70, 0, '组织架构', '/org', 'Layout', 'OfficeBuilding', NULL, 1, 2, 1, 7),
 (71, 70, '部门管理', '/org/dept', 'enterprise/dept/index', 'Grid', 'org:dept', 2, 2, 1, 1),
 (72, 71, '查看部门', '', '', '', 'dept:view', 3, 2, 1, 1),
 (73, 71, '创建部门', '', '', '', 'dept:create', 3, 2, 1, 2),
@@ -373,34 +384,47 @@ INSERT INTO `yy_sys_menu` (`id`, `parent_id`, `name`, `path`, `component`, `icon
 (135, 131, '删除活动', '', '', '', 'seckill:activity:delete', 3, 2, 1, 4),
 
 -- ============
--- 通用配置（平台与商户共用的零散配置，如客服联系方式）
+-- 通用配置（商户自维护那一层：每家店自己改客服电话等）
+-- 商户员工改本店、平台员工改平台自营（0）那一份；没配的项继承「平台运营 → 默认配置」的默认值
 -- ============
 (138, 1, '通用配置', '/system/meta', 'system/meta/index', 'Tools', 'system:meta', 2, 2, 1, 11),
 (139, 138, '查看配置', '', '', '', 'meta:view', 3, 2, 1, 1),
 (140, 138, '创建配置', '', '', '', 'meta:create', 3, 2, 1, 2),
 (141, 138, '修改配置', '', '', '', 'meta:update', 3, 2, 1, 3),
 (142, 138, '删除配置', '', '', '', 'meta:delete', 3, 2, 1, 4),
--- 总台数据视角：平台查看入驻商户的业务数据（只读）。
+-- ============
+-- 商户数据（总台数据视角）：平台查看入驻商户的业务数据（只读）
 -- 与商户自己的「商品管理 / 订单管理 / 活动管理」是两套菜单：那套的边界是登录身份，
 -- 这套的边界是入参里选的商户，权限码也各自独立（platform:*:view）。
-(143, 20, '商户商品', '/platform/merchant-product', 'platform/merchantProduct/index', 'ShoppingBag', 'platform:product:view', 2, 2, 1, 6),
-(144, 20, '商户订单', '/platform/merchant-order', 'platform/merchantOrder/index', 'List', 'platform:order:view', 2, 2, 1, 7),
-(145, 20, '商户秒杀', '/platform/merchant-seckill', 'platform/merchantSeckill/index', 'Timer', 'platform:seckill:view', 2, 2, 1, 8);
+-- 命名统一「商户」前缀：前缀 = 我正在看别人的数据，不带前缀的就是自己的。
+-- 将来加「商户报表 / 商户售后 / 商户评价」都挂这里，不要往平台运营里塞
+-- ============
+(149, 0, '商户数据', '/platform-data', 'Layout', 'DataLine', NULL, 1, 2, 1, 3),
+(143, 149, '商户商品', '/platform-data/merchant-product', 'platform/merchantProduct/index', 'ShoppingBag', 'platform:product:view', 2, 2, 1, 1),
+(144, 149, '商户订单', '/platform-data/merchant-order', 'platform/merchantOrder/index', 'List', 'platform:order:view', 2, 2, 1, 2),
+(145, 149, '商户秒杀', '/platform-data/merchant-seckill', 'platform/merchantSeckill/index', 'Timer', 'platform:seckill:view', 2, 2, 1, 3),
+-- ============
+-- 平台默认配置（scope 默认 1-仅平台）
+-- 商户没自配时吃这里的值（yy_meta.merchant_id = -1）；0 是平台自营自己那份，不当别人的默认
+-- ============
+(146, 20, '默认配置', '/platform/meta', 'platform/meta/index', 'Tools', 'platform:meta', 2, 2, 1, 2),
+(147, 146, '查看默认配置', '', '', '', 'meta:default:view', 3, 2, 1, 1),
+(148, 146, '修改默认配置', '', '', '', 'meta:default:update', 3, 2, 1, 2);
 
 -- 菜单归属（scope 默认 1-仅平台）：
---   1-仅平台：平台专属功能（用户/角色/菜单管理、平台管理及其「商户商品/订单/秒杀」总台视角、
---             登录日志、在线用户、MQ 补偿、消息管理）
---   2-平台与商户：商户业务菜单（商品/交易/组织架构）+ 两边都要用的工具（系统管理目录、下载中心、操作日志、通用配置）
+--   1-仅平台：平台专属功能 —— 用户/菜单管理、平台运营、商户数据、运维监控、消息管理、默认配置
+--   2-平台与商户：商户业务菜单（商品/交易/秒杀/组织架构）+ 两边都要用的工具
+--                （系统管理目录、角色管理、下载中心、操作日志、通用配置）
 -- 没有第三档：能不能给商户用是个布尔，C 端菜单只有平台角色能授，归 1。
 UPDATE `yy_sys_menu` SET `scope` = 1
 WHERE `id` IN (2, 13, 14, 15, 16, 17,
                20, 21, 22, 23, 24, 25, 127,
-               143, 144, 145,
+               149, 143, 144, 145,
+               146, 147, 148,
+               150, 109, 110, 111, 112, 113, 117, 118, 119,
+               128, 129, 136, 137,
                100, 102, 103, 104, 105, 106,
-               109, 110, 111, 112, 113,
-               117, 118, 119,
-               120, 121, 122, 123, 124, 125, 126,
-               128, 129, 136, 137);
+               120, 121, 122, 123, 124, 125, 126);
 UPDATE `yy_sys_menu` SET `scope` = 2
 WHERE `id` BETWEEN 40 AND 86 OR `id` IN (101, 107, 130, 131, 132, 133, 134, 135);
 -- 系统管理目录 + 角色管理 + 下载中心 + 操作日志：商户也要用，但目录下还有平台专属子节点

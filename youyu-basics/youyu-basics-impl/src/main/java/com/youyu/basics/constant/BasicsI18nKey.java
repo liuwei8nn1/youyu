@@ -123,6 +123,8 @@ public class BasicsI18nKey extends BaseI18nKey {
     // ==================== 通用配置（meta） ====================
     /** 不支持的配置领域 */
     public static final String META_DOMAIN_INVALID = "meta.domain.invalid";
+    /** 仅平台员工可以维护平台默认配置 */
+    public static final String META_DEFAULT_PLATFORM_ONLY = "meta.default.platform.only";
 
     // ==================== 消息：通用 ====================
     /** 消息ID不能为空 */

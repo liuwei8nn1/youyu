@@ -105,6 +105,7 @@ docs/
 | [文件上传](./框架组件/文件上传.md)                                 | 三段式`presign → 上传 → confirm`（本地 POST 中转 / S3 预签名 PUT 直传）、令牌化下载、短链、配额与审计                                                      |
 | [文件导出](./框架组件/文件导出.md)                                 | 注解式 CSV 导出（同步/异步），含异步任务与文件存储                                                                   |
 | [热Key检测](./框架组件/热Key检测.md)                               | 本地热 key 探测、JVM 本地缓存升级与指标暴露                                                                          |
+| [通用配置](./框架组件/通用配置.md)                                 | `yy_meta` 零散配置：作用域 `-1` 默认 / `0` 自营 / `>0` 商户、三态回落、新增配置类型、SDK 读取           |
 | [监控与Grafana大盘](./框架组件/监控与Grafana大盘.md)               | Prometheus + Grafana 本地启动、两种采集口径、秒杀大盘面板与 PromQL、排错                                             |
 
 ### 服务文档
@@ -143,6 +144,7 @@ docs/
 | 缓存与一致性 | [`youyu-framework`](../youyu-framework) | [缓存同步](./框架组件/缓存同步.md) | 角色变更清缓存 | 已实现 |
 | 文件上传 / 导出 | [`youyu-basics`](../youyu-basics) | [文件上传](./框架组件/文件上传.md)、[文件导出](./框架组件/文件导出.md) | admin 下载中心 | 已实现 |
 | 消息中心 | [`youyu-basics`](../youyu-basics) | [消息中心](./服务文档/公共基础服务/消息中心.md) | admin 消息 | 已实现 |
+| 通用配置 | [`youyu-basics`](../youyu-basics) | [通用配置](./框架组件/通用配置.md) | admin 平台运营 → 默认配置 | 已实现（默认层） |
 | 配置与字段加密 | [`youyu-framework`](../youyu-framework) | [配置中心加密](./框架组件/配置中心加密.md)、[字段加密](./框架组件/数据库字段加密.md) | 启动自动解密 | 已实现 |
 | 可观测性 | [`youyu-framework`](../youyu-framework) | [JSON 日志](./框架组件/JSON日志输出.md)、[告警通知](./框架组件/告警通知.md) | `/actuator/prometheus` | 已实现 |
 | AI 多模型 | [`youyu-ai`](../youyu-ai) | [AI 服务](./服务文档/AI服务/模块结构.md) | 按需启用 | 已实现（可选） |

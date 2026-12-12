@@ -275,7 +275,7 @@ public class MqCompensationController extends AbstractMqCompensationController {
 （dev 配 `service.url.basics-service`）；不接 basics 时不影响查询/重放，只是审计只留应用日志。
 basics 自身是审计落库方，`publishAudit` 用默认空实现，避免 Feign 自调用。
 
-管理端为一个页面（`系统管理 > MQ 补偿`，菜单 scope=1 仅平台），顶部**必选**服务下拉，
+管理端为一个页面（`运维监控 > MQ 补偿`，菜单 scope=1 仅平台），顶部**必选**服务下拉，
 选中后按 `{svc}` 路由到对应服务查询/重放。为什么不给每个服务开一个菜单：
 菜单数量随服务增长不可控，而补偿是同一套操作，下拉切换成本更低。
 

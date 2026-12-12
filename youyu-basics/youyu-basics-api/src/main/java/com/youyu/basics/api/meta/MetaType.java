@@ -55,7 +55,7 @@ public enum MetaType implements LabelI18nProxy<MetaType, Integer> {
     /**
      * 本地缓存 Key（服务端与 SDK 共用同一套格式）。
      *
-     * @param merchantId 商户ID（0=平台）
+     * @param merchantId 商户ID（-1=平台默认，0=平台自营，&gt;0=入驻商户）
      * @return {@code domain:merchantId:metaType}
      */
     public String cacheKey(Long merchantId) {

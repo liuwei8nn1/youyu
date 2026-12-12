@@ -44,7 +44,11 @@ import java.util.Optional;
  * 第二次用来兜住「提交前有并发读把旧值重新装回缓存」的极端窗口。
  * <p>
  * <b>商户边界</b>：管理端读写由租户插件强制追加 {@code merchant_id}；内部读取的商户号
- * 由调用方显式传入，不做商户 → 平台回落。
+ * 由调用方显式传入。
+ * <p>
+ * <b>默认值回落</b>：只有「自己的行不存在」才回落 {@link MetaConfig#DEFAULT_MERCHANT_ID}（-1）；
+ * 自己的行存在但 {@code status=0} 属于<b>显式关闭</b>，是终态，绝不回落。
+ * {@code 0}（平台自营）是一个普通商户，永远不作为别人的默认值。
  * <p>
  * <b>领域分区</b>：{@code yy_meta} 是多服务共用的表，所有读写都带 {@code domain}
  * （取 {@link MetaType#getDomain()} / {@link MetaDomain}），各领域只操作自己的数据。
@@ -91,7 +95,7 @@ public class MetaApplicationService implements CacheCleanHandler {
      * 存在（含禁用）就缓存并返回；不存在返回 {@code null}，并缓存空占位，避免反复查库。
      * 禁用状态不在这里吞掉，由 SDK 决定是否使用，否则 SDK 无法缓存「已禁用」。
      *
-     * @param merchantId 商户ID（0=平台）
+     * @param merchantId 商户ID（{@code -1}=平台默认，{@code 0}=平台自营，{@code >0}=入驻商户）
      * @param metaType   配置类型（{@link MetaType#getValue()}）
      * @return 配置值；不存在时返回 {@code null}；已禁用时 {@code status=0}
      */
@@ -100,13 +104,27 @@ public class MetaApplicationService implements CacheCleanHandler {
             throw new DomainException(I18N.msg(BasicsI18nKey.META_MERCHANT_REQUIRED));
         }
         MetaType type = requireType(metaType);
-        String cacheKey = type.cacheKey(merchantId);
+        MetaValueVO own = load(type, merchantId);
+        if (own != null) {
+            // 有行就是终态：status=0 表示「显式关闭」，也原样返回由 SDK 判空，不能继续往下回落
+            return own;
+        }
+        // 没配才吃默认（-1）；直营商户（0）同样有默认可继承
+        return merchantId == MetaConfig.DEFAULT_MERCHANT_ID ? null
+                : load(type, MetaConfig.DEFAULT_MERCHANT_ID);
+    }
 
+    /**
+     * 按单个作用域读取（含本地缓存）；不存在返回 {@code null}。
+     * <p>
+     * 默认层与商户层各占一个 cacheKey，改默认值时 {@link #evictAll()} 会把两层一起清掉。
+     */
+    private MetaValueVO load(MetaType type, Long merchantId) {
+        String cacheKey = type.cacheKey(merchantId);
         Optional<MetaValueVO> cached = cache.getIfPresent(cacheKey);
         if (cached != null) {
             return cached.orElse(null);
         }
-
         MetaConfig meta = metaRepository.findByDomainAndMerchantAndTypeIgnoreScope(
                 type.getDomain(), merchantId, type.getValue());
         if (meta == null) {
@@ -118,13 +136,59 @@ public class MetaApplicationService implements CacheCleanHandler {
         return value;
     }
 
+    // ==================== 平台默认层（merchant_id = -1） ====================
+
+    /**
+     * 平台默认配置；未配置返回 {@code null}。
+     * <p>
+     * 只读单条，不走缓存：管理端列表要的是「当前库里是什么」，运维刚保存的值必须立刻可见。
+     */
+    public MetaConfig findDefault(MetaType type) {
+        return metaRepository.findByDomainAndMerchantAndTypeIgnoreScope(
+                type.getDomain(), MetaConfig.DEFAULT_MERCHANT_ID, type.getValue());
+    }
+
+    /**
+     * 保存平台默认配置：没有就建，有就改（{@link MetaConfig#DEFAULT_MERCHANT_ID} 一种类型只有一行）。
+     * <p>
+     * 值必须是该类型对应的 JSON，校验规则与商户自建配置完全一致（类型白名单在 {@link MetaType}）。
+     * 写入后清本机缓存并广播失效，让所有商户的回落值同时更新。
+     */
+    @Transactional
+    public void saveDefault(Integer metaType, String name, String value, Integer status) {
+        MetaType type = requireType(metaType);
+        String finalName = StringUtil.isBlank(name) ? type.name() : requireName(name);
+        validateValue(type, value);
+        Integer finalStatus = status == null ? EnableStatus.ENABLED.getValue() : status;
+        requireStatus(finalStatus);
+
+        MetaConfig existing = findDefault(type);
+        if (existing == null) {
+            Long id;
+            try {
+                id = metaRepository.save(new MetaConfig(null, MetaConfig.DEFAULT_MERCHANT_ID, type.getDomain(),
+                        type.getValue(), finalName, value, finalStatus, null));
+            } catch (DuplicateKeyException e) {
+                throw new DomainException(I18N.msg(BasicsI18nKey.META_ALREADY_EXISTS));
+            }
+            log.info("[meta] 新建平台默认配置: id={}, type={}", id, type.name());
+        } else {
+            boolean updated = metaRepository.updateDefault(new MetaConfig(existing.id(), MetaConfig.DEFAULT_MERCHANT_ID,
+                    type.getDomain(), type.getValue(), finalName, value, finalStatus, existing.updateTime()));
+            if (!updated) {
+                throw new DomainException(I18N.msg(BasicsI18nKey.META_UPDATE_FAILED));
+            }
+            log.info("[meta] 修改平台默认配置: id={}, type={}", existing.id(), type.name());
+        }
+        evictAll();
+    }
+
     // ==================== 管理端 ====================
 
-    /** 分页查询（平台员工看全量，商户员工只看本商户） */
+    /** 分页查询（范围恒等于登录身份：商户员工=本商户，平台员工=平台自营 {@code 0}） */
     public Page<MetaConfig> page(Page<?> page, MetaPageRequest request) {
-        capPageSize(page);
         MetaPageQuery query = new MetaPageQuery(
-                requireDomain(request.getDomain()), request.getMerchantId(), request.getMetaType(),
+                requireDomain(request.getDomain()), request.getMetaType(),
                 request.getName(), request.getStatus());
         return metaRepository.page(page, query);
     }
@@ -320,9 +384,4 @@ public class MetaApplicationService implements CacheCleanHandler {
         return value;
     }
 
-    private void capPageSize(Page<?> page) {
-        if (page.getSize() < 1 || page.getSize() > MAX_PAGE_SIZE) {
-            page.setSize(20);
-        }
-    }
 }

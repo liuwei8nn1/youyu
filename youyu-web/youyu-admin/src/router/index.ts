@@ -91,12 +91,14 @@ function generateRoutes(menus: MenuItem[]): any[] {
     'platform/merchantProduct/index': () => import('@/views/platform/merchantProduct/index.vue'),
     'platform/merchantOrder/index': () => import('@/views/platform/merchantOrder/index.vue'),
     'platform/merchantSeckill/index': () => import('@/views/platform/merchantSeckill/index.vue'),
+    'platform/meta/index': () => import('@/views/platform/meta/index.vue'),
     'system/loginLog/index': () => import('@/views/system/loginLog/index.vue'),
     'system/online/index': () => import('@/views/system/online/index.vue'),
     'system/operLog/index': () => import('@/views/system/operLog/index.vue'),
     'system/mqCompensation/index': () => import('@/views/system/mqCompensation/index.vue'),
     'system/mqDeadLetter/index': () => import('@/views/system/mqDeadLetter/index.vue'),
-    'system/message/index': () => import('@/views/system/message/index.vue')
+    'system/message/index': () => import('@/views/system/message/index.vue'),
+    'system/meta/index': () => import('@/views/system/meta/index.vue')
   }
 
   menus.forEach(menu => {

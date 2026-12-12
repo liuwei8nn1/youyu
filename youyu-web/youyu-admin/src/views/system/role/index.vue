@@ -105,6 +105,7 @@
         :closable="false"
         show-icon
         title="父子菜单独立勾选：勾选父节点不会自动勾选子节点，请按实际权限勾选。"
+        description="节点后的标签是「归属」：仅平台 = 平台专属，商户角色勾不到；平台与商户 = 也能授给商户。"
         style="margin-bottom: 12px"
       />
       <el-tree
@@ -116,7 +117,16 @@
         check-strictly
         default-expand-all
         empty-text="暂无菜单"
-      />
+      >
+        <template #default="{ data }">
+          <span class="menu-node">
+            <span>{{ data.name }}</span>
+            <el-tag v-if="data.type !== 3" size="small" effect="plain" :type="data.scope === 1 ? 'warning' : 'success'">
+              {{ data.scope === 1 ? '仅平台' : '平台与商户' }}
+            </el-tag>
+          </span>
+        </template>
+      </el-tree>
       <template #footer>
         <el-button @click="menuDialogVisible = false">取消</el-button>
         <el-button type="primary" :loading="menuSubmitLoading" @click="handleMenuSubmit">确定</el-button>
@@ -124,6 +134,14 @@
     </el-dialog>
   </div>
 </template>
+
+<style scoped>
+.menu-node {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+</style>
 
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted, nextTick } from 'vue'

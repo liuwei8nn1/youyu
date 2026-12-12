@@ -390,7 +390,7 @@ RocketMQ 消费端是 `subscribe(topic, tagExpression)`，只传 topic + payload
 用普通 `send` 还会在失败时再写一条补偿记录，因此必须走 `sendWithoutCompensation`。
 
 运维入口：框架提供 `AbstractDeadLetterController` 基类（`/mq-dead-letter`，平台员工校验），
-各服务只写薄 Controller；管理端页面为 `系统管理 > MQ 死信`，可按服务下拉查询 / 重放 / 忽略 / 删除。
+各服务只写薄 Controller；管理端页面为 `运维监控 > MQ 死信`，可按服务下拉查询 / 重放 / 忽略 / 删除。
 死信没有自动重放任务。
 
 

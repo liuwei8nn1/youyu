@@ -13,7 +13,7 @@
 #    docker compose down -v                # 停止并清空数据卷（会重置库）
 #
 #  说明：
-#  - MySQL 首次启动按 01~09 顺序执行各服务 init SQL，库名 youyu_db
+#  - MySQL 首次启动按 01~10 顺序执行各服务 init SQL，库名 youyu_db
 #  - RocketMQ 在 dev 默认不启用（youyu.mq.backend=redis_stream），
 #    仅在需要真实 Broker 或 prod 联调时使用
 #  - 端口冲突时改冒号左侧宿主机端口，并同步改 application-dev.yml
@@ -45,7 +45,8 @@ services:
       - ./youyu-basics/sql/init-file.sql:/docker-entrypoint-initdb.d/06-file.sql:ro
       - ./youyu-basics/sql/init-oper-log.sql:/docker-entrypoint-initdb.d/07-oper-log.sql:ro
       - ./youyu-basics/sql/init-message.sql:/docker-entrypoint-initdb.d/08-message.sql:ro
-      - ./youyu-ai/sql/init-ai.sql:/docker-entrypoint-initdb.d/09-ai.sql:ro
+      - ./youyu-basics/sql/init-meta.sql:/docker-entrypoint-initdb.d/09-meta.sql:ro
+      - ./youyu-ai/sql/init-ai.sql:/docker-entrypoint-initdb.d/10-ai.sql:ro
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p$${MYSQL_ROOT_PASSWORD}"]
       interval: 10s
