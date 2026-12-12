@@ -16,6 +16,10 @@ import com.baomidou.mybatisplus.core.toolkit.Constants;
 import com.baomidou.mybatisplus.core.toolkit.reflect.GenericTypeUtils;
 import com.baomidou.mybatisplus.extension.service.IService;
 import com.baomidou.mybatisplus.extension.toolkit.SqlHelper;
+import com.youyu.common.constant.BaseI18nKey;
+import com.youyu.common.exception.DomainException;
+import com.youyu.common.i18n.I18N;
+import com.youyu.common.model.Result;
 import com.youyu.common.util.Assert;
 import com.youyu.common.util.ObjUtil;
 import com.youyu.framework.context.Env;
@@ -233,6 +237,21 @@ public abstract class BaseRepositoryImpl<T extends Bean<K>, D extends BaseDao<T>
 	@Override
 	public int update(T entity) {
 		return baseDao.updateById(entity);
+	}
+
+	/**
+	 * 按主键更新，命中 0 行即抛并发冲突
+	 * <p>
+	 * 版本号由乐观锁插件在 SQL 层追加 {@code AND version = ?} 并自增，命中行一定会变化，
+	 * 因此 0 行只可能是「版本已被别人改掉」或「行已删除」，不存在「值没变被算成 0 行」的误报。
+	 */
+	@Override
+	public void updateChecked(T entity) {
+		checkIdRequired(entity);
+		if (baseDao.updateById(entity) == 0) {
+			// 固定业务码 409001：前端据此提示刷新，且不并入 4xx 错误率
+			throw new DomainException(Result.CONFLICT, I18N.msg(BaseI18nKey.COMMON_CONCURRENT_CONFLICT));
+		}
 	}
 
 	/**

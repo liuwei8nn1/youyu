@@ -31,6 +31,9 @@ public class RoleVO {
     private Integer status;
     @Schema(description = "排序值")
     private Integer sortOrder;
+    /** 乐观锁版本号：改角色信息或保存菜单权限时原样带回 */
+    @Schema(description = "乐观锁版本号（更新/授权时原样带回）")
+    private Integer version;
     @Schema(description = "创建时间")
     private LocalDateTime createTime;
     @Schema(description = "更新时间")

@@ -40,6 +40,12 @@ public class Product implements Serializable {
     private LocalDateTime seckillStartTime;
     private LocalDateTime seckillEndTime;
 
+    /**
+     * 乐观锁版本号（持久化层维护）
+     * <p>只用于「编辑时数据是否已被他人改过」的判定，不参与任何业务规则。
+     */
+    private Integer version;
+
     public Product() {
     }
 
@@ -72,7 +78,7 @@ public class Product implements Serializable {
     public static Product restore(Long id, Long merchantId, String productName, String description,
                                   BigDecimal price, Long stock, Integer status,
                                   Boolean seckill, LocalDateTime seckillStartTime,
-                                  LocalDateTime seckillEndTime) {
+                                  LocalDateTime seckillEndTime, Integer version) {
         Product product = new Product();
         product.id = id;
         product.merchantId = merchantId;
@@ -84,6 +90,7 @@ public class Product implements Serializable {
         product.seckill = seckill != null ? seckill : false;
         product.seckillStartTime = seckillStartTime;
         product.seckillEndTime = seckillEndTime;
+        product.version = version;
         return product;
     }
 
@@ -115,6 +122,11 @@ public class Product implements Serializable {
     }
 
     public void putOnShelf() {
+        // 已删除的商品不能再上架：删除只把 status 改成 -1，它仍然是同一条行，
+        // 不挡的话「删掉的商品」能被上架接口直接救回来，绕过删除时的未完成订单校验
+        if (isDeleted()) {
+            throw new DomainException(I18N.msg(ProductI18nKey.PRODUCT_DELETED));
+        }
         if (this.status != null && this.status == 1) {
             throw new DomainException(I18N.msg(ProductI18nKey.PRODUCT_ALREADY_ON_SHELF));
         }
@@ -122,6 +134,9 @@ public class Product implements Serializable {
     }
 
     public void takeOffShelf() {
+        if (isDeleted()) {
+            throw new DomainException(I18N.msg(ProductI18nKey.PRODUCT_DELETED));
+        }
         if (this.status != null && this.status == 0) {
             throw new DomainException(I18N.msg(ProductI18nKey.PRODUCT_ALREADY_OFF_SHELF));
         }

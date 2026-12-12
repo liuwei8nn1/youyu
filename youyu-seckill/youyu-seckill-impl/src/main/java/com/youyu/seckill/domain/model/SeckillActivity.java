@@ -58,6 +58,14 @@ public class SeckillActivity implements Serializable {
     /** 更新时间 */
     private LocalDateTime updateTime;
 
+    /**
+     * 乐观锁版本号（持久化层维护）
+     * <p>
+     * 冲突必须拒绝、不能合并：补库存的增量是「提交值 - 读取值」算出来的，
+     * 两次并发编辑各按自己的旧值算 delta，Redis 里的余量会多算或少算。
+     */
+    private Integer version;
+
     // ==================== 常量定义 ====================
 
     /**
@@ -125,7 +133,8 @@ public class SeckillActivity implements Serializable {
                                                                          LocalDateTime endTime, Integer stock,
                                                                          Integer limitPerUser, BigDecimal seckillPrice,
                                                                          LocalDateTime createTime,
-                                                                         LocalDateTime updateTime) {
+                                                                         LocalDateTime updateTime,
+                                                                         Integer version) {
         SeckillActivity activity = new SeckillActivity();
         activity.id = id;
         activity.merchantId = merchantId;
@@ -137,6 +146,7 @@ public class SeckillActivity implements Serializable {
         activity.seckillPrice = seckillPrice;
         activity.createTime = createTime;
         activity.updateTime = updateTime;
+        activity.version = version;
         return activity;
     }
 

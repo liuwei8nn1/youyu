@@ -1,5 +1,6 @@
 package com.youyu.product.application.service;
 
+import com.youyu.common.constant.BaseI18nKey;
 import com.youyu.common.exception.DomainException;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.model.Result;
@@ -97,8 +98,7 @@ public class ProductApplicationService {
                         I18N.msg(ProductI18nKey.PRODUCT_NOT_FOUND, productId)));
     }
 
-    private PublicProductVO toPublicVO(Product product) {
-        PublicProductVO vo = new PublicProductVO();
+    private PublicProductVO toPublicVO(Product product) {        PublicProductVO vo = new PublicProductVO();
         vo.setId(product.getId() == null ? null : String.valueOf(product.getId()));
         vo.setProductName(product.getProductName());
         vo.setDescription(product.getDescription());
@@ -280,9 +280,18 @@ public class ProductApplicationService {
         return product.getId();
     }
 
+    /**
+     * 更新商品展示信息
+     * <p>
+     * <b>不动库存</b>：库存只由下单扣减、盘点调整的原子 SQL 维护。这里传给仓储的只有名称/描述/价格，
+     * 版本号来自前端回传（详情接口的 {@code version}）；没传时用本次请求内读到的值兜底，
+     * 保护窗口从「分钟级」缩到「单请求毫秒级」，但至少能挡住「读完之后、写之前被人改掉」。
+     *
+     * @param version 前端回传的版本号，可为空
+     */
     @Transactional
-    public void updateProduct(Long productId, String productName, String description, BigDecimal price) {
-        log.info("开始更新商品，productId: {}", productId);
+    public void updateProduct(Long productId, String productName, String description, BigDecimal price, Integer version) {
+        log.info("开始更新商品，productId: {}, version: {}", productId, version);
 
         Product product = productRepository.findById(productId)
             .orElseThrow(() -> new DomainException(I18N.msg(ProductI18nKey.PRODUCT_NOT_FOUND, productId)));
@@ -297,7 +306,7 @@ public class ProductApplicationService {
         }
 
         product.updateInfo(productName, description, price);
-        productRepository.update(product);
+        productRepository.updateInfo(product, version);
 
         log.info("商品更新成功，productId: {}", productId);
 
@@ -321,8 +330,10 @@ public class ProductApplicationService {
         Product product = productRepository.findById(productId)
             .orElseThrow(() -> new DomainException(I18N.msg(ProductI18nKey.PRODUCT_NOT_FOUND, productId)));
 
+        // 条件更新的「原状态」必须在领域方法改值之前取
+        Integer fromStatus = product.getStatus();
         product.putOnShelf();
-        productRepository.update(product);
+        changeStatus(product, fromStatus);
 
         log.info("商品上架成功，productId: {}", productId);
     }
@@ -334,8 +345,9 @@ public class ProductApplicationService {
         Product product = productRepository.findById(productId)
             .orElseThrow(() -> new DomainException(I18N.msg(ProductI18nKey.PRODUCT_NOT_FOUND, productId)));
 
+        Integer fromStatus = product.getStatus();
         product.takeOffShelf();
-        productRepository.update(product);
+        changeStatus(product, fromStatus);
 
         log.info("商品下架成功，productId: {}", productId);
     }
@@ -358,8 +370,10 @@ public class ProductApplicationService {
             throw new DomainException(I18N.msg(ProductI18nKey.PRODUCT_HAS_UNFINISHED_ORDERS, countResult.getData()));
         }
 
+        // 逻辑删除也走状态条件更新：整行回写同样会把并发扣减的库存恢复成旧值
+        Integer fromStatus = product.getStatus();
         product.markAsDeleted();
-        productRepository.update(product);
+        changeStatus(product, fromStatus);
 
         log.info("商品删除成功，productId: {}", productId);
 
@@ -369,6 +383,20 @@ public class ProductApplicationService {
                 .merchantId(product.getMerchantId())
                 .params(OperLogParams.of(Map.of("productId", productId)))
                 .build());
+    }
+
+    /**
+     * 按原状态条件更新商品状态，0 行即判冲突
+     * <p>
+     * {@code fromStatus} 必须在领域方法改值之前取好，否则「原状态」会等于目标状态，条件永远命中。
+     * 冲突不让重试、不让覆盖：另一个人刚改过状态，让他刷新看到最新值再决定，是唯一正确的做法。
+     */
+    private void changeStatus(Product product, Integer fromStatus) {
+        if (!productRepository.changeStatus(product.getId(), fromStatus, product.getStatus())) {
+            log.warn("商品状态已被他人修改，拒绝覆盖，productId: {}, 期望原状态: {}",
+                    product.getId(), fromStatus);
+            throw new DomainException(Result.CONFLICT, I18N.msg(BaseI18nKey.COMMON_CONCURRENT_CONFLICT));
+        }
     }
 
     @Transactional

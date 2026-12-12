@@ -1,6 +1,8 @@
 package com.youyu.product.infrastructure.persistence.repository;
 
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.youyu.common.util.ObjUtil;
+import com.youyu.framework.datasource.mybatis.BaseDO;
 import com.youyu.framework.datasource.mybatis.BaseRepositoryImpl;
 import com.youyu.framework.datasource.mybatis.MerchantScopeIgnore;
 import com.youyu.framework.datasource.mybatis.MerchantScoped;
@@ -32,17 +34,19 @@ import java.util.Optional;
 public class ProductRepositoryImpl extends BaseRepositoryImpl<ProductDO, ProductMapper, Long>
         implements ProductRepository {
 
+    /**
+     * 保存新商品（仅插入）
+     * <p>
+     * <b>不做「有 id 就更新」的兼容</b>：商品 ID 由数据库自增，只有在库里读出来的对象才带 id，
+     * 走成 UPDATE 时一旦影响 0 行，调用方看不出任何异常——「保存成功」了但库里没变。
+     * 更新请走 {@link #updateInfo} / {@link #changeStatus}。
+     */
     @Override
     public void save(Product product) {
         ProductDO productDO = ProductConverter.INSTANCE.toDO(product);
-        if (productDO.getId() == null) {
-            super.save(productDO);
-            product.setId(productDO.getId());
-            log.info("商品保存成功，productId: {}, merchantId: {}", productDO.getId(), productDO.getMerchantId());
-        } else {
-            super.update(productDO);
-            log.info("商品更新成功，productId: {}", productDO.getId());
-        }
+        super.save(productDO);
+        product.setId(productDO.getId());
+        log.info("商品保存成功，productId: {}, merchantId: {}", productDO.getId(), productDO.getMerchantId());
     }
 
     @Override
@@ -92,11 +96,41 @@ public class ProductRepositoryImpl extends BaseRepositoryImpl<ProductDO, Product
                 MerchantScopeIgnore.call(() -> baseDao.selectOne(wrapper))));
     }
 
+    /**
+     * 更新商品展示信息：只写名称 / 描述 / 价格，<b>不写 stock</b>
+     * <p>
+     * 库存和商品信息是两条独立的写路径：库存走 {@code stock = stock - ?} 的原子 SQL（下单、盘点），
+     * 信息走这里。以前用整行 {@code updateById} 回写，运营改个商品名就会把并发下单刚扣掉的
+     * 库存恢复成读取时的旧值——少卖，而且日志里看不出来。
+     * <p>
+     * 版本号由乐观锁插件追加 {@code AND version = ?} 并自增；0 行说明别人先改了，抛冲突让前台刷新。
+     */
     @Override
-    public void update(Product product) {
-        ProductDO productDO = ProductConverter.INSTANCE.toDO(product);
-        super.update(productDO);
-        log.info("商品更新成功，productId: {}", productDO.getId());
+    public void updateInfo(Product product, Integer expectedVersion) {
+        ProductDO patch = new ProductDO();
+        patch.setId(product.getId());
+        patch.setProductName(product.getProductName());
+        patch.setDescription(product.getDescription());
+        patch.setPrice(product.getPrice());
+        patch.setVersion(expectedVersion != null ? expectedVersion : product.getVersion());
+        super.updateChecked(patch);
+        log.info("商品展示信息更新成功，productId: {}, version: {}", product.getId(), patch.getVersion());
+    }
+
+    @Override
+    public boolean changeStatus(Long productId, Integer fromStatus, Integer toStatus) {
+        UpdateWrapper<ProductDO> wrapper = new UpdateWrapper<ProductDO>()
+                .set(ProductDO.STATUS, toStatus)
+                .eq(BaseDO.ID, productId)
+                .eq(ProductDO.STATUS, fromStatus);
+        boolean changed = baseDao.update(null, wrapper) > 0;
+        if (changed) {
+            log.info("商品状态更新成功，productId: {}, {} -> {}", productId, fromStatus, toStatus);
+        } else {
+            log.warn("商品状态更新未命中，可能已被他人修改，productId: {}, 期望状态: {}, 目标状态: {}",
+                    productId, fromStatus, toStatus);
+        }
+        return changed;
     }
 
     @Override

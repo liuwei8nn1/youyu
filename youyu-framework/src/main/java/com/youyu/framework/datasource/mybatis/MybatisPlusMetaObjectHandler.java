@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component;
  * <p>
  * 负责两类字段：
  * <ol>
- *   <li>{@code create_time} / {@code update_time} / {@code create_by} / {@code update_by}；</li>
+ *   <li>{@code create_time} / {@code update_time} / {@code create_by} / {@code update_by}，以及乐观锁的 {@code version}；</li>
  *   <li>{@link MerchantScoped} 实体的 {@code merchantId}——写入归属的唯一落点。</li>
  * </ol>
  * <b>为什么归属放在这里</b>：租户插件只能改 SQL 语法树，实体里已经带了伪造的 {@code merchant_id}
@@ -44,6 +44,9 @@ public class MybatisPlusMetaObjectHandler implements MetaObjectHandler {
             this.strictInsertFill(metaObject, "createBy", Long.class, userId);
             this.strictInsertFill(metaObject, "updateBy", Long.class, userId);
         }
+        // 乐观锁版本号：插入时必须落 0。留 null 的话，同一次请求内紧接着的 updateById
+        // 会因为「版本值为空」跳过版本条件，等于这张表没上锁（只对声明了 version 字段的实体生效）
+        this.strictInsertFill(metaObject, "version", Integer.class, 0);
         fillMerchantId(metaObject, true);
     }
 

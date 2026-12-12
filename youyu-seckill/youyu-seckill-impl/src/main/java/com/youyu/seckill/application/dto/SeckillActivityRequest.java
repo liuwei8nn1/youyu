@@ -49,6 +49,10 @@ public class SeckillActivityRequest implements Form {
     @Schema(description = "秒杀价格")
     private BigDecimal seckillPrice;
 
+    /** 乐观锁版本号（更新时回传，创建不传） */
+    @Schema(description = "乐观锁版本号（编辑回显时带回，可不传）")
+    private Integer version;
+
     @Override
     public void validate() {
         I18N.assertTrue(productId != null && productId > 0, I18N.msg(SeckillI18nKey.SECKILL_PRODUCT_ID_INVALID));

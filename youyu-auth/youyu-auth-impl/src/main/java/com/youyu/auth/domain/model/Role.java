@@ -76,6 +76,14 @@ public class Role extends BaseDO {
     /** 排序号 */
     private Integer sortOrder;
 
+    /**
+     * 乐观锁版本号（角色信息与菜单授权共用一个）
+     * <p>
+     * 授权保存时把它当「栅栏」：版本对不上说明有人刚改过这个角色，直接拒绝，
+     * 而不是把对方的菜单按自己这份全量列表覆盖掉。
+     */
+    private Integer version;
+
     /** 内置角色的默认数据权限：全部 */
     private static final Integer DEFAULT_DATA_SCOPE = 1;
 

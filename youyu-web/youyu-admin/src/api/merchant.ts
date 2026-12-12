@@ -45,6 +45,8 @@ export interface UpdateMerchantPayload {
   contactName?: string
   contactPhone?: string
   status?: number
+  /** 乐观锁版本号：编辑回显时带回，两人同时改同一商户时后提交的会被拒绝 */
+  version?: number
 }
 
 /**

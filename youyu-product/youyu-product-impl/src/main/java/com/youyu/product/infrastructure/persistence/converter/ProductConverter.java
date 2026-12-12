@@ -27,7 +27,8 @@ public interface ProductConverter {
             productDO.getStatus() != null ? productDO.getStatus() : 1,
             productDO.getSeckill() != null ? productDO.getSeckill() : false,
             productDO.getSeckillStartTime(),
-            productDO.getSeckillEndTime()
+            productDO.getSeckillEndTime(),
+            productDO.getVersion()
         );
     }
 

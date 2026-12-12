@@ -16,6 +16,8 @@ export interface SeckillActivityPayload {
   stock: number
   limitPerUser: number
   seckillPrice: number
+  /** 乐观锁版本号：更新时回传编辑回显的值，两人同时补库存时后提交的会被拒绝 */
+  version?: number
 }
 
 /**

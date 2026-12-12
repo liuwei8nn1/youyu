@@ -29,6 +29,9 @@ public class BaseI18nKey {
     /** 请求内容类型不支持（如端点要求 multipart/json，客户端传了别的） */
     public static final String COMMON_MEDIA_TYPE_NOT_SUPPORTED = "common.media.type.not.supported";
 
+    /** 并发更新冲突：数据在本次提交前已被他人修改，需要刷新后重试 */
+    public static final String COMMON_CONCURRENT_CONFLICT = "common.concurrent.conflict";
+
     // ==================== Sentinel 限流降级相关 ====================
     /** 请求被限流 */
     public static final String SENTINEL_FLOW_CONTROL = "sentinel.flow.control";

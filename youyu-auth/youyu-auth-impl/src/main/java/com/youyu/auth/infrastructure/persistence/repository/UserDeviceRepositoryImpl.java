@@ -30,13 +30,12 @@ public class UserDeviceRepositoryImpl implements UserDeviceRepository {
 
     @Override
     public void save(UserDevice device) {
+        // 只插入：设备行一旦建好就不再由 save 改写。
+        // 之前 id 非空时走 updateById，等于把整个实体回写一遍，
+        // deviceName 这类「别人改过、当前实体没加载」的列会被旧值顶掉
         UserDeviceDO entity = UserDeviceConverter.toEntity(device);
-        if (entity.getId() == null) {
-            userDeviceMapper.insert(entity);
-            device.setId(entity.getId());
-        } else {
-            userDeviceMapper.updateById(entity);
-        }
+        userDeviceMapper.insert(entity);
+        device.setId(entity.getId());
     }
 
     @Override
@@ -77,9 +76,20 @@ public class UserDeviceRepositoryImpl implements UserDeviceRepository {
     }
 
     @Override
-    public void update(UserDevice device) {
-        UserDeviceDO entity = UserDeviceConverter.toEntity(device);
-        userDeviceMapper.updateById(entity);
+    public void updateLoginInfo(UserDevice device) {
+        // 只写「登录行为自己产生的列」：整行回写会连 device_name（用户自己起的名字）
+        // 一起按内存里的旧值覆盖。status=1 是登录的既定语义（登录即上线），不算偷偷改
+        var updateWrapper = new UpdateWrapper<UserDeviceDO>()
+                .set(UserDeviceDO.CLIENT_TYPE, device.getClientType())
+                .set(UserDeviceDO.IP, device.getIp())
+                .set(UserDeviceDO.USER_AGENT, device.getUserAgent())
+                .set(UserDeviceDO.OS, device.getOs())
+                .set(UserDeviceDO.BROWSER, device.getBrowser())
+                .set(UserDeviceDO.LOGIN_TIME, device.getLoginTime())
+                .set(UserDeviceDO.STATUS, device.getStatus())
+                .set(UserDeviceDO.UPDATE_TIME, LocalDateTime.now())
+                .eq(UserDeviceDO.ID, device.getId());
+        userDeviceMapper.update(updateWrapper);
     }
 
     @Override

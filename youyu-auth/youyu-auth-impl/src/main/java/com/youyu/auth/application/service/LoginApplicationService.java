@@ -234,7 +234,7 @@ public class LoginApplicationService {
         } else {
             // 已有设备，更新信息
             currDevice.updateLoginInfo(request.getClientType(), ip, userAgent);
-            userDeviceRepository.update(currDevice);
+            userDeviceRepository.updateLoginInfo(currDevice);
         }
 
         // 获取设备ID

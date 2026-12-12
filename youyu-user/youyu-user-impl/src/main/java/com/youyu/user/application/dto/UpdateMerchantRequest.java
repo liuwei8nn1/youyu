@@ -44,6 +44,12 @@ public class UpdateMerchantRequest implements Form {
     @Schema(description = "营业状态（0-停业 1-营业，仅平台可改）")
     private Integer status;
 
+    /**
+     * 乐观锁版本号：编辑表单原样回传，用于判断「打开表单后有没有人改过」
+     */
+    @Schema(description = "乐观锁版本号（编辑回显时带回，可不传）")
+    private Integer version;
+
     @Override
     public void validate() {
         I18N.assertTrue(id != null, "商户ID不能为空");

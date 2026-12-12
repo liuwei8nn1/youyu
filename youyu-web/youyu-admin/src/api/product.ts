@@ -54,8 +54,11 @@ export function createProduct(data: ProductPayload) {
 
 /**
  * 更新商品基础信息（名称/描述/价格）
+ * <p>
+ * version 用编辑回显时的值回传：两个人同时编辑同一商品，后提交的会拿到「数据已被他人更新」的提示，
+ * 而不是把对方刚改的价格悄悄覆盖掉。
  */
-export function updateProduct(productId: string, data: Omit<ProductPayload, 'stock'>) {
+export function updateProduct(productId: string, data: Omit<ProductPayload, 'stock'> & { version?: number }) {
   return request<void>({
     url: '/product/update',
     method: 'post',

@@ -19,9 +19,30 @@ public interface MerchantRepository {
     Long save(Merchant merchant);
 
     /**
-     * 更新商户
+     * 更新商户展示资料（名称 / Logo / 横幅 / 简介 / 联系人 / 电话）
+     * <p>
+     * <b>不写营业状态与商户编码</b>：这两列是平台字段，跟着资料表单整行回写时，
+     * 商户员工保存一次资料就能把平台刚设的「停业」顶回「营业中」。
+     *
+     * @param merchant        商户（主键必填）
+     * @param expectedVersion 期望版本号；为空时用 {@code merchant.version}
+     * @throws com.youyu.common.exception.DomainException 版本不匹配
      */
-    void update(Merchant merchant);
+    void updateInfo(Merchant merchant, Integer expectedVersion);
+
+    /**
+     * 只更新营业状态（平台动作）
+     *
+     * @return false 表示商户已不存在
+     */
+    boolean changeStatus(Long merchantId, Integer status);
+
+    /**
+     * 只更新商户编码（平台动作）
+     *
+     * @return false 表示商户已不存在
+     */
+    boolean changeMerchantCode(Long merchantId, String merchantCode);
 
     /**
      * 根据ID查询

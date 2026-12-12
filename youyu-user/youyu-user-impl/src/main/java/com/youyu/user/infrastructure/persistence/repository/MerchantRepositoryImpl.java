@@ -3,6 +3,7 @@ package com.youyu.user.infrastructure.persistence.repository;
 import java.util.List;
 import java.util.Optional;
 
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.youyu.common.util.ObjUtil;
 import com.youyu.framework.datasource.mybatis.BaseRepositoryImpl;
 import com.youyu.framework.datasource.mybatis.Page;
@@ -36,11 +37,45 @@ public class MerchantRepositoryImpl extends BaseRepositoryImpl<MerchantDO, Merch
         return merchantDO.getId();
     }
 
+    /**
+     * 只更新展示资料，营业状态与商户编码各自单独一条 SQL
+     * <p>
+     * 以前整行 {@code updateById}：商户员工保存一次资料，就会把平台刚设的
+     * {@code status = 0}（停业）和商户编码用读取时的旧值写回去——停业处罚被静默绕过。
+     */
     @Override
-    public void update(Merchant merchant) {
-        MerchantDO merchantDO = MerchantConverter.INSTANCE.toDO(merchant);
-        super.update(merchantDO);
-        log.info("商户更新成功，merchantId: {}", merchant.getId());
+    public void updateInfo(Merchant merchant, Integer expectedVersion) {
+        MerchantDO patch = new MerchantDO();
+        patch.setId(merchant.getId());
+        patch.setMerchantName(merchant.getMerchantName());
+        patch.setLogo(merchant.getLogo());
+        patch.setBanner(merchant.getBanner());
+        patch.setDescription(merchant.getDescription());
+        patch.setContactName(merchant.getContactName());
+        patch.setContactPhone(merchant.getContactPhone());
+        patch.setVersion(expectedVersion != null ? expectedVersion : merchant.getVersion());
+        super.updateChecked(patch);
+        log.info("商户资料更新成功，merchantId: {}, version: {}", merchant.getId(), patch.getVersion());
+    }
+
+    @Override
+    public boolean changeStatus(Long merchantId, Integer status) {
+        UpdateWrapper<MerchantDO> wrapper = new UpdateWrapper<MerchantDO>()
+                .set(MerchantDO.STATUS, status)
+                .eq(MerchantDO.ID, merchantId);
+        boolean changed = baseDao.update(null, wrapper) > 0;
+        log.info("商户营业状态更新{}，merchantId: {}, status: {}", changed ? "成功" : "未命中", merchantId, status);
+        return changed;
+    }
+
+    @Override
+    public boolean changeMerchantCode(Long merchantId, String merchantCode) {
+        UpdateWrapper<MerchantDO> wrapper = new UpdateWrapper<MerchantDO>()
+                .set(MerchantDO.MERCHANT_CODE, merchantCode)
+                .eq(MerchantDO.ID, merchantId);
+        boolean changed = baseDao.update(null, wrapper) > 0;
+        log.info("商户编码更新{}，merchantId: {}, code: {}", changed ? "成功" : "未命中", merchantId, merchantCode);
+        return changed;
     }
 
     @Override

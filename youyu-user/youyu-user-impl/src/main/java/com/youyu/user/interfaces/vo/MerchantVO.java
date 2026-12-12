@@ -47,6 +47,13 @@ public class MerchantVO {
     @Schema(description = "更新时间")
     private LocalDateTime updateTime;
 
+    /**
+     * 乐观锁版本号
+     * <p>编辑表单原样回传，服务端据此判断「打开表单后有没有人改过」。
+     */
+    @Schema(description = "乐观锁版本号（编辑时回传）")
+    private Integer version;
+
     // ==================== 仅 B 端可见 ====================
 
     /** 联系人 */

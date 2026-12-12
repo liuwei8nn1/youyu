@@ -44,4 +44,17 @@ public interface BaseRepository<T, K extends Serializable> {
 	 */
 	int update(T entity);
 
+	/**
+	 * 按主键更新，且要求「恰好命中一行」
+	 * <p>
+	 * 给带 {@code @Version} 的实体用：版本不匹配时影响行数为 0，必须让调用方感知，
+	 * 不能像 {@link #update(Object)} 那样静默返回 0（调用方普遍不看返回值，丢了更新也没人知道）。
+	 * <p>
+	 * 实体未带版本号时退化为普通按主键更新，此时 0 行意味着行已被删除，同样按冲突处理。
+	 *
+	 * @param entity 待更新实体（必须带主键）
+	 * @throws com.youyu.common.exception.DomainException 影响行数为 0（版本不匹配或行已不存在）
+	 */
+	void updateChecked(T entity);
+
 }

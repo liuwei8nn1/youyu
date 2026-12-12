@@ -2,6 +2,7 @@ package com.youyu.starter.autoconfigure.data;
 
 import com.baomidou.mybatisplus.annotation.DbType;
 import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
+import com.baomidou.mybatisplus.extension.plugins.inner.OptimisticLockerInnerInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.TenantLineInnerInterceptor;
 import com.youyu.framework.datasource.mybatis.DynamicTableNameRegistry;
@@ -18,7 +19,8 @@ import org.springframework.context.annotation.Import;
  * 职责：
  * 1. MyBatis Plus 元数据处理器
  * 2. MyBatis Plus 分页插件
- * 3. 动态表名注册表（框架内置表支持自定义表名，如 youyu.mq.compensation.table-name；
+ * 3. 乐观锁插件（只对带 {@code @Version} 的实体生效）
+ * 4. 动态表名注册表（框架内置表支持自定义表名，如 youyu.mq.compensation.table-name；
  *    动态表名拦截器由注册表在确有映射时惰性安装，没配置自定义表名的服务不注册）
  */
 @Configuration(proxyBeanMethods = false)
@@ -67,6 +69,12 @@ public class DataAutoConfiguration {
 		paginationInterceptor.setOverflow(false);
 
 		interceptor.addInnerInterceptor(paginationInterceptor);
+
+		// 乐观锁：只对带 @Version 的实体生效（updateById / update(entity, wrapper) 会追加
+		// version 条件并自增）。手写 @Update 与 update(null, wrapper) 不受影响，
+		// 因此「版本号防人 vs 人」和「条件更新防状态机并发」可以共存。
+		// 顺序在分页之后：官方要求的顺序是 租户 → 分页 → 乐观锁。
+		interceptor.addInnerInterceptor(new OptimisticLockerInnerInterceptor());
 
 		return interceptor;
 	}

@@ -1,6 +1,8 @@
 package com.youyu.user.application.service;
 
 import com.youyu.auth.api.client.AuthRoleFeignClient;
+import com.youyu.common.constant.BaseI18nKey;
+import com.youyu.common.exception.DomainException;
 import com.youyu.common.exception.PermissionException;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.model.Result;
@@ -87,9 +89,12 @@ public class MerchantApplicationService {
                 if (merchantRepository.existsByCode(request.getMerchantCode())) {
                     throw new IllegalArgumentException(I18N.msg(UserI18nKey.MERCHANT_CODE_EXISTS, request.getMerchantCode()));
                 }
+                // 单列更新：不跟着资料表单整行回写，避免把并发改动的其它平台字段一起覆盖
+                merchantRepository.changeMerchantCode(merchant.getId(), request.getMerchantCode());
                 merchant.setMerchantCode(request.getMerchantCode());
             }
-            if (request.getStatus() != null) {
+            if (request.getStatus() != null && !request.getStatus().equals(merchant.getStatus())) {
+                merchantRepository.changeStatus(merchant.getId(), request.getStatus());
                 merchant.setStatus(request.getStatus());
             }
         } else if (request.getStatus() != null && !request.getStatus().equals(merchant.getStatus())) {
@@ -108,7 +113,7 @@ public class MerchantApplicationService {
                 null
         );
 
-        merchantRepository.update(merchant);
+        merchantRepository.updateInfo(merchant, request.getVersion());
         log.info("商户资料更新成功，merchantId: {}", request.getId());
     }
 
@@ -116,16 +121,18 @@ public class MerchantApplicationService {
      * 变更营业状态（仅平台）
      * <p>
      * 停业是平台的处罚手段，所以刻意不放在「修改资料」里。
+     * 只写 status 一列：读出来再整行写回会把别人刚改的资料一起覆盖。
      */
     @Transactional
     public void changeStatus(Long merchantId, Integer status) {
         requirePlatformStaff(UserI18nKey.MERCHANT_ACTION_CHANGE_STATUS);
 
-        Merchant merchant = merchantRepository.findById(merchantId)
+        merchantRepository.findById(merchantId)
                 .orElseThrow(() -> new IllegalArgumentException(I18N.msg(UserI18nKey.MERCHANT_NOT_FOUND, merchantId)));
 
-        merchant.setStatus(status);
-        merchantRepository.update(merchant);
+        if (!merchantRepository.changeStatus(merchantId, status)) {
+            throw new DomainException(Result.CONFLICT, I18N.msg(BaseI18nKey.COMMON_CONCURRENT_CONFLICT));
+        }
         log.info("商户营业状态变更，merchantId: {}, status: {}", merchantId, status);
     }
 

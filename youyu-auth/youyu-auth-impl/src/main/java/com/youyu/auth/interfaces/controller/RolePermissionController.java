@@ -110,7 +110,8 @@ public class RolePermissionController {
     @PostMapping("assignMenus")
     @Permission(value = "role:assign_menu", userType = UserType.STAFF)
     public Result<Void> assignMenus(@Valid @RequestBody AssignMenusRequest request) {
-        roleApplicationService.assignMenusToRole(request.getRoleId(), request.getMenuIds());
+        roleApplicationService.assignMenusToRole(request.getRoleId(), request.getMenuIds(),
+                request.getVersion());
         return Result.success();
     }
 

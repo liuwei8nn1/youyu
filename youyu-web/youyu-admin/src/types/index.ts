@@ -119,6 +119,8 @@ export interface Role {
   dataScope?: number
   status: number
   sortOrder: number
+  /** 乐观锁版本号：保存菜单权限时原样带回，防止两人的全量替换互相覆盖 */
+  version?: number
   createTime?: string
   updateTime?: string
 }
@@ -338,6 +340,8 @@ export interface Merchant {
   contactName?: string | null
   contactPhone?: string | null
   status: number
+  /** 乐观锁版本号：编辑时原样回传，服务端据此判断打开表单后有没有人改过 */
+  version?: number
 }
 
 /**
@@ -422,6 +426,8 @@ export interface SeckillActivity {
   seckillPrice: number
   createTime?: string
   updateTime?: string
+  /** 乐观锁版本号：编辑时原样回传，服务端据此判断打开表单后有没有人改过 */
+  version?: number
 }
 
 /**
@@ -440,6 +446,8 @@ export interface Product {
   seckill?: boolean
   seckillStartTime?: string | null
   seckillEndTime?: string | null
+  /** 乐观锁版本号：编辑时原样回传，服务端据此判断打开表单后有没有人改过 */
+  version?: number
 }
 
 /**

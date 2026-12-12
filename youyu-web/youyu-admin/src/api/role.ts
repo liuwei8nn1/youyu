@@ -87,11 +87,13 @@ export function getAssignableMenus() {
 
 /**
  * 给角色分配菜单
+ *
+ * @param version 打开弹窗时角色的版本号，用于乐观锁：别人先保存过就返回冲突而不是覆盖
  */
-export function assignRoleMenus(roleId: number, menuIds: number[]) {
+export function assignRoleMenus(roleId: number, menuIds: number[], version?: number) {
   return request<void>({
     url: '/auth/role-permission/assignMenus',
     method: 'post',
-    data: { roleId, menuIds }
+    data: { roleId, menuIds, version }
   })
 }

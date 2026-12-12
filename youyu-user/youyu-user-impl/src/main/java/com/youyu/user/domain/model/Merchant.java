@@ -50,6 +50,12 @@ public class Merchant extends BaseDO implements Serializable {
     private Integer status;
 
     /**
+     * 乐观锁版本号（持久化层维护）
+     * <p>只用于「商户资料是否已被他人改过」的判定，不参与业务规则。
+     */
+    private Integer version;
+
+    /**
      * 创建商户
      */
     public static Merchant create(String merchantName, String merchantCode, String description,

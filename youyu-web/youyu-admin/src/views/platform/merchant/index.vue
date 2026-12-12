@@ -462,7 +462,8 @@ const handleEdit = (row: Merchant) => {
     merchantCode: row.merchantCode,
     contactName: row.contactName ?? '',
     contactPhone: row.contactPhone ?? '',
-    description: row.description ?? ''
+    description: row.description ?? '',
+    version: row.version
   })
 }
 

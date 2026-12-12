@@ -53,6 +53,11 @@ public class UserDeviceDO extends BaseDO implements Serializable {
     public static final String DEVICE_UNIQUE_ID = "device_unique_id";
     public static final String CLIENT_TYPE = "client_type";
     public static final String LOGIN_TIME = "login_time";
+    public static final String DEVICE_NAME = "device_name";
+    public static final String OS = "os";
+    public static final String BROWSER = "browser";
+    public static final String IP = "ip";
+    public static final String USER_AGENT = "user_agent";
 
 
 

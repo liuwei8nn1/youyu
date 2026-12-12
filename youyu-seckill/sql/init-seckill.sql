@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS `yy_seckill_activity` (
     `stock` INT NOT NULL COMMENT '秒杀库存',
     `limit_per_user` INT NOT NULL DEFAULT 1 COMMENT '每人限购数量',
     `seckill_price` DECIMAL(10,2) NOT NULL COMMENT '秒杀价格(下单金额按此价计算)',
+    `version` INT NOT NULL DEFAULT 0 COMMENT '乐观锁版本号(防两人同时编辑/补库存)',
     `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (`id`),

@@ -286,6 +286,8 @@ const menuSubmitLoading = ref(false)
 const menuTree = ref<MenuItem[]>([])
 const menuTreeRef = ref<InstanceType<typeof ElTree>>()
 const currentRoleId = ref<number | null>(null)
+// 打开弹窗那一刻的角色版本号：分配菜单是整份替换，提交时带回去做乐观锁
+const currentRoleVersion = ref<number | undefined>(undefined)
 
 const handleAssignMenus = async (row: Role) => {
   if (row.builtin === 1) {
@@ -293,6 +295,7 @@ const handleAssignMenus = async (row: Role) => {
     return
   }
   currentRoleId.value = row.id
+  currentRoleVersion.value = row.version
   menuDialogVisible.value = true
   try {
     const [allRes, roleMenuRes] = await Promise.all([getAssignableMenus(), getRoleMenus(row.id)])
@@ -318,7 +321,7 @@ const handleMenuSubmit = async () => {
   menuSubmitLoading.value = true
   try {
     const checkedKeys = (menuTreeRef.value?.getCheckedKeys() ?? []) as number[]
-    await assignRoleMenus(currentRoleId.value, checkedKeys)
+    await assignRoleMenus(currentRoleId.value, checkedKeys, currentRoleVersion.value)
     ElMessage.success('分配成功')
     menuDialogVisible.value = false
   } catch (error) {

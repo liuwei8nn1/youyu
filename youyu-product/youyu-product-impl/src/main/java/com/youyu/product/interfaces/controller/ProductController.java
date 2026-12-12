@@ -121,8 +121,9 @@ public class ProductController {
     public Result<Void> updateProduct(@RequestParam Long productId,
                                       @RequestParam(value = "productName", required = false) String productName,
                                       @RequestParam(value = "description", required = false) String description,
-                                      @RequestParam(value = "price", required = false) BigDecimal price) {
-        productApplicationService.updateProduct(productId, productName, description, price);
+                                      @RequestParam(value = "price", required = false) BigDecimal price,
+                                      @RequestParam(value = "version", required = false) Integer version) {
+        productApplicationService.updateProduct(productId, productName, description, price, version);
         return Result.success();
     }
 

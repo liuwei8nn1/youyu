@@ -36,4 +36,10 @@ public class ProductVO {
 
     private LocalDateTime createTime;
     private LocalDateTime updateTime;
+
+    /**
+     * 乐观锁版本号
+     * <p>编辑表单原样回传，服务端据此判断「打开表单后有没有人改过」。
+     */
+    private Integer version;
 }

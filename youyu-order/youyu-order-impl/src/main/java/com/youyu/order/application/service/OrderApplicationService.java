@@ -247,21 +247,6 @@ public class OrderApplicationService {
     }
 
     /**
-     * 更新订单状态为超时
-     *
-     * @param orderId 订单ID
-     */
-    @Transactional(rollbackFor = Exception.class)
-    public void updateOrderStatusToTimeout(Long orderId) {
-        Order order = orderRepository.findById(orderId).orElse(null);
-        if (order != null) {
-            order.markAsTimeout();
-            orderRepository.update(order);
-            log.info("订单状态更新为超时，orderId: {}", orderId);
-        }
-    }
-
-    /**
      * 处理订单超时（应用层编排）
      * <p>
      * 职责：

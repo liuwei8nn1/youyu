@@ -2,10 +2,15 @@ package com.youyu.user.infrastructure.persistence.repository;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.youyu.common.constant.BaseI18nKey;
+import com.youyu.common.exception.DomainException;
+import com.youyu.common.i18n.I18N;
+import com.youyu.common.model.Result;
 import com.youyu.user.domain.model.Address;
 import com.youyu.user.domain.repository.AddressRepository;
 import com.youyu.user.infrastructure.persistence.entity.AddressDO;
 import com.youyu.user.infrastructure.persistence.mapper.AddressMapper;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -21,7 +26,14 @@ public class AddressRepositoryImpl implements AddressRepository {
     @Override
     public void save(Address address) {
         AddressDO po = convertToPO(address);
-        addressMapper.insert(po);
+        try {
+            addressMapper.insert(po);
+        } catch (DuplicateKeyException e) {
+            // yy_address 唯一的唯一键是「每人一个默认地址」（uk_default_address_per_user），
+            // 撞上它只可能是并发抢默认：先清后设的两步跨事务窗口被另一请求插了进来。
+            // 不翻译的话前端看到的是 500，用户不知道重试就好
+            throw new DomainException(Result.CONFLICT, I18N.msg(BaseI18nKey.COMMON_CONCURRENT_CONFLICT));
+        }
         address.setId(po.getId());
     }
 
@@ -46,7 +58,12 @@ public class AddressRepositoryImpl implements AddressRepository {
     @Override
     public void update(Address address) {
         AddressDO po = convertToPO(address);
-        addressMapper.updateById(po);
+        try {
+            addressMapper.updateById(po);
+        } catch (DuplicateKeyException e) {
+            // 同上：把「我设成默认」撞到「你已经有一个默认」翻译成业务冲突，而不是 500
+            throw new DomainException(Result.CONFLICT, I18N.msg(BaseI18nKey.COMMON_CONCURRENT_CONFLICT));
+        }
     }
 
     @Override

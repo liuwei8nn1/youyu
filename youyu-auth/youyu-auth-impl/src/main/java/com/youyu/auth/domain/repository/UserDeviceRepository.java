@@ -41,9 +41,12 @@ public interface UserDeviceRepository {
     List<UserDevice> findOnlineByIdentityId(Long identityId, Long excludeDeviceId);
 
     /**
-     * 更新设备信息
+     * 更新登录信息（重新登录）
+     * <p>
+     * 只写登录行为产生的列（client_type / ip / user_agent / os / browser / login_time / status），
+     * 不碰 device_name 这类用户自己维护的展示字段。
      */
-    void update(UserDevice device);
+    void updateLoginInfo(UserDevice device);
 
     /**
      * 删除设备记录

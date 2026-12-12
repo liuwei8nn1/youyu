@@ -82,11 +82,17 @@ public class SeckillActivityRepositoryImpl
                 activityDO.getId(), activityDO.getMerchantId(), activityDO.getProductId());
     }
 
+    /**
+     * 更新活动
+     * <p>
+     * 走 {@code updateChecked}：版本不匹配（别人先改了）时抛冲突，由前台提示刷新。
+     * 不用「读出来再整行覆盖」的静默 0 行——补库存的增量依赖旧值，静默覆盖会让 Redis 余量算错。
+     */
     @Override
     public void update(SeckillActivity activity) {
         SeckillActivityDO activityDO = SeckillActivityConverter.INSTANCE.toDO(activity);
-        super.update(activityDO);
-        log.info("秒杀活动更新成功，activityId: {}", activityDO.getId());
+        super.updateChecked(activityDO);
+        log.info("秒杀活动更新成功，activityId: {}, version: {}", activityDO.getId(), activityDO.getVersion());
     }
 
     @Override

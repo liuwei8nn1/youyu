@@ -231,7 +231,9 @@ public class SeckillActivityApplicationService {
                 existing.getId(), merchantId, request.getProductId(),
                 request.getStartTime(), request.getEndTime(),
                 request.getStock(), limitPerUser, request.getSeckillPrice(),
-                existing.getCreateTime(), LocalDateTime.now());
+                existing.getCreateTime(), LocalDateTime.now(),
+                // 版本号优先用前端回传（打开表单时的快照），没传则用本次请求内读到的值
+                request.getVersion() != null ? request.getVersion() : existing.getVersion());
         activity.validate();
 
         activityRepository.update(activity);
@@ -292,7 +294,8 @@ public class SeckillActivityApplicationService {
      * 已开始：只按增量追加，<b>绝不覆盖</b>（覆盖会把已售出的量复活，直接超卖）。
      * <p>
      * 先更新库再改 Redis：Redis 写失败只会「少卖」，方向是安全的；反过来会超卖。
-     * 两人同时给同一活动补货时各按自己读到的旧值算增量，不做乐观锁——管理端低频操作，不值得加锁。
+     * 两人同时给同一活动补货时各按自己读到的旧值算增量，所以库更新走乐观锁——
+     * 后提交的那个直接失败，不会拿着过期的旧值去加一份错误的增量。
      */
     private void applyStockChange(SeckillActivity existing, SeckillActivity activity, boolean started) {
         if (!started) {

@@ -243,6 +243,8 @@ const dialogVisible = ref(false)
 const dialogTitle = ref('')
 const submitLoading = ref(false)
 const editingId = ref<string | null>(null)
+// 编辑回显时的版本号，提交时原样带回；不带的话服务端只能用请求内读到的值兜底，挡不住跨请求的并发覆盖
+const editingVersion = ref<number | undefined>(undefined)
 const formRef = ref<FormInstance>()
 
 const form = reactive<ProductPayload>({
@@ -265,6 +267,7 @@ const resetForm = () => {
 
 const handleAdd = () => {
   editingId.value = null
+  editingVersion.value = undefined
   dialogTitle.value = '新增商品'
   resetForm()
   dialogVisible.value = true
@@ -272,6 +275,7 @@ const handleAdd = () => {
 
 const handleEdit = (row: Product) => {
   editingId.value = row.id
+  editingVersion.value = row.version
   dialogTitle.value = `编辑商品 #${row.id}`
   Object.assign(form, {
     productName: row.productName,
@@ -292,7 +296,8 @@ const handleSubmit = async () => {
       await updateProduct(editingId.value, {
         productName: form.productName,
         description: form.description,
-        price: Number(form.price)
+        price: Number(form.price),
+        version: editingVersion.value
       })
       ElMessage.success('更新成功')
     } else {

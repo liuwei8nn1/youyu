@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS `yy_merchant` (
     `contact_name` VARCHAR(50) DEFAULT NULL COMMENT '联系人',
     `contact_phone` VARCHAR(20) DEFAULT NULL COMMENT '联系电话',
     `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态: 0-停业, 1-营业',
+    `version` INT NOT NULL DEFAULT 0 COMMENT '乐观锁版本号(只拦商户资料并发编辑)',
     `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     `create_by` BIGINT DEFAULT NULL COMMENT '创建人',
@@ -74,8 +75,10 @@ CREATE TABLE IF NOT EXISTS `yy_address` (
     `create_by` BIGINT DEFAULT NULL COMMENT '创建人',
     `update_by` BIGINT DEFAULT NULL COMMENT '更新人',
     `delete_time` BIGINT NOT NULL DEFAULT 0 COMMENT '逻辑删除时间戳(0-未删除)',
+    `default_owner` BIGINT GENERATED ALWAYS AS (IF(`is_default` = 1 AND `delete_time` = 0, `user_id`, NULL)) STORED COMMENT '默认地址归属（仅为唯一索引服务，非默认/已删除为 NULL）',
     PRIMARY KEY (`id`),
-    KEY `idx_user_id` (`user_id`)
+    KEY `idx_user_id` (`user_id`),
+    UNIQUE KEY `uk_default_address_per_user` (`default_owner`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='收货地址表';
 
 -- ============================================

@@ -57,6 +57,7 @@ CREATE TABLE IF NOT EXISTS `yy_sys_role` (
     `data_scope` TINYINT NOT NULL DEFAULT 1 COMMENT '数据权限: 1-全部, 2-本部门, 3-本部门及下级, 4-仅本人, 5-指定商户',
     `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态: 0-禁用, 1-启用',
     `sort_order` INT NOT NULL DEFAULT 0 COMMENT '排序号',
+    `version` INT NOT NULL DEFAULT 0 COMMENT '乐观锁版本号（角色信息 / 菜单授权共用，任一改动都会递增）',
     `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     `create_by` BIGINT DEFAULT NULL COMMENT '创建人',

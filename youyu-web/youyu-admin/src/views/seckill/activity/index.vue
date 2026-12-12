@@ -252,6 +252,8 @@ const formRef = ref<FormInstance>()
 const editingStarted = ref(false)
 /** 编辑前的配置库存，用于把已开始活动的库存输入下限抬到当前值（只增不减） */
 const editingBaseStock = ref(1)
+/** 编辑回显时的版本号：补库存的增量按旧值算，不带版本号两次并发补货会算错 Redis 余量 */
+const editingVersion = ref<number | undefined>(undefined)
 
 /** 表单模型：全是可选，提交时才组装成后端要求的必填结构 */
 interface ActivityForm {
@@ -308,6 +310,7 @@ const handleAdd = () => {
   editingId.value = null
   editingStarted.value = false
   editingBaseStock.value = 1
+  editingVersion.value = undefined
   dialogTitle.value = '新增秒杀活动'
   resetForm()
   dialogVisible.value = true
@@ -317,6 +320,7 @@ const handleEdit = (row: SeckillActivity) => {
   editingId.value = row.id
   editingStarted.value = new Date(row.startTime).getTime() <= Date.now()
   editingBaseStock.value = row.stock
+  editingVersion.value = row.version
   dialogTitle.value = `编辑秒杀活动 #${row.id}`
   Object.assign(form, {
     productId: Number(row.productId),
@@ -354,7 +358,7 @@ const handleSubmit = async () => {
   submitLoading.value = true
   try {
     if (editingId.value) {
-      await updateSeckillActivity({ ...payload, id: editingId.value })
+      await updateSeckillActivity({ ...payload, id: editingId.value, version: editingVersion.value })
       ElMessage.success(
         editingStarted.value && addedStock > 0 ? `库存已增加 ${addedStock}` : '更新成功'
       )

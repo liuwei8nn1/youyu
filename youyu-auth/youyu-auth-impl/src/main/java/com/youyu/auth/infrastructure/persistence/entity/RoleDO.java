@@ -1,6 +1,9 @@
 package com.youyu.auth.infrastructure.persistence.entity;
 
+import com.baomidou.mybatisplus.annotation.FieldFill;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.baomidou.mybatisplus.annotation.Version;
 import com.youyu.common.context.UserType;
 import com.youyu.framework.datasource.mybatis.LogicDeleteBaseDO;
 import com.youyu.framework.datasource.mybatis.MerchantScoped;
@@ -48,6 +51,16 @@ public class RoleDO extends LogicDeleteBaseDO {
     private Integer status;
     private Integer sortOrder;
 
+    /**
+     * 乐观锁版本号
+     * <p>
+     * 角色的「信息」和「菜单授权」共用这一个版本号：一次授权保存 = 一次角色行更新，
+     * 两个人同时改同一个角色的菜单，后提交的一方会拿到 0 行更新而失败，不会互相覆盖。
+     */
+    @Version
+    @TableField(fill = FieldFill.INSERT)
+    private Integer version;
+
     // ==================== 字段常量定义 ====================
     public static final String ROLE_CODE = "role_code";
     public static final String ROLE_NAME = "role_name";
@@ -58,4 +71,5 @@ public class RoleDO extends LogicDeleteBaseDO {
     public static final String DATA_SCOPE = "data_scope";
     public static final String STATUS = "status";
     public static final String SORT_ORDER = "sort_order";
+    public static final String VERSION = "version";
 }

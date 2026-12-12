@@ -37,7 +37,8 @@ public interface SeckillActivityConverter {
                 source.getLimitPerUser(),
                 source.getSeckillPrice(),
                 source.getCreateTime(),
-                source.getUpdateTime()
+                source.getUpdateTime(),
+                source.getVersion()
         );
     }
 

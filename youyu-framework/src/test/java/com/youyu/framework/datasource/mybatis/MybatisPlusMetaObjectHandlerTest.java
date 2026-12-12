@@ -29,6 +29,7 @@ public class MybatisPlusMetaObjectHandlerTest {
     static void initTableInfo() {
         register(ScopedEntity.class);
         register(PlainEntity.class);
+        register(VersionedEntity.class);
     }
 
     @AfterEach
@@ -98,6 +99,15 @@ public class MybatisPlusMetaObjectHandlerTest {
         handler.insertFill(metaObject(entity));
     }
 
+    @Test
+    public void testInsertFillsVersionZero() {
+        VersionedEntity entity = new VersionedEntity();
+        handler.insertFill(metaObject(entity));
+
+        assertEquals(0, entity.getVersion(),
+                "乐观锁版本号必须在插入时落 0：留 null 会让同一次请求内紧接着的 updateById 跳过版本条件");
+    }
+
     // ==================== 更新 ====================
 
     @Test
@@ -151,5 +161,15 @@ public class MybatisPlusMetaObjectHandlerTest {
     @com.baomidou.mybatisplus.annotation.TableName("yy_test_handler_plain")
     public static class PlainEntity extends BaseDO {
         private String name;
+    }
+
+    @lombok.Data
+    @lombok.EqualsAndHashCode(callSuper = true)
+    @com.baomidou.mybatisplus.annotation.TableName("yy_test_handler_versioned")
+    public static class VersionedEntity extends BaseDO {
+        @com.baomidou.mybatisplus.annotation.Version
+        @com.baomidou.mybatisplus.annotation.TableField(
+                fill = com.baomidou.mybatisplus.annotation.FieldFill.INSERT)
+        private Integer version;
     }
 }

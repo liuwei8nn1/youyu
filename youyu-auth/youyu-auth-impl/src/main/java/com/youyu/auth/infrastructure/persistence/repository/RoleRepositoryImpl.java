@@ -36,8 +36,10 @@ public class RoleRepositoryImpl extends BaseRepositoryImpl<RoleDO, RoleMapper, L
 
     @Override
     public int update(Role role) {
-        RoleDO roleDO = RoleConverter.INSTANCE.toDO(role);
-        return this.update(roleDO);
+        // 走版本条件更新：0 行 = 角色已被他人改过（信息或菜单），直接判冲突，
+        // 不做「重新读一遍再写」——那只会把覆盖做得更隐蔽
+        this.updateChecked(RoleConverter.INSTANCE.toDO(role));
+        return 1;
     }
 
     @Override

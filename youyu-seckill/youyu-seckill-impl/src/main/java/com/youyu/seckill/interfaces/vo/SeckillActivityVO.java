@@ -33,4 +33,6 @@ public class SeckillActivityVO {
     private LocalDateTime createTime;
     @Schema(description = "更新时间")
     private LocalDateTime updateTime;
+    @Schema(description = "乐观锁版本号（编辑时回传）")
+    private Integer version;
 }

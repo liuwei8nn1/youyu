@@ -42,6 +42,14 @@ public class Result<T> implements Serializable {
     public static final String BUSINESS_ERROR = "400001";
     public static final String TOO_MANY_REQUESTS = "429";
     /**
+     * 并发更新冲突（乐观锁版本不匹配）
+     * <p>
+     * 归在「业务规则不满足」一类，保持 HTTP 200：它不是服务端故障，也不代表系统在出错，
+     * 前端据该码提示「数据已被他人更新，请刷新后重试」并保留表单内容。
+     * 提升成 HTTP 409 会让正常的并发拒绝污染 4xx 错误率与告警面板。
+     */
+    public static final String CONFLICT = "409001";
+    /**
      * 参数错误
      */
     public static final String BAD_REQUEST = "400";

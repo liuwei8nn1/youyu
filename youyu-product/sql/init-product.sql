@@ -38,6 +38,7 @@ CREATE TABLE IF NOT EXISTS `yy_product` (
     `seckill` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否参与秒杀',
     `seckill_start_time` DATETIME DEFAULT NULL COMMENT '秒杀开始时间',
     `seckill_end_time` DATETIME DEFAULT NULL COMMENT '秒杀结束时间',
+    `version` INT NOT NULL DEFAULT 0 COMMENT '乐观锁版本号(只拦人工编辑并发,库存由原子SQL维护)',
     `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     `create_by` BIGINT DEFAULT NULL COMMENT '创建人',

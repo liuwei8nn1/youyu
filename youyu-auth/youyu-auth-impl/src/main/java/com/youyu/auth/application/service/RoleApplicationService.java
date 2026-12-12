@@ -331,7 +331,7 @@ public class RoleApplicationService {
     // ==================== 角色-菜单分配 ====================
 
     @Transactional
-    public void assignMenusToRole(Long roleId, List<Long> menuIds) {
+    public void assignMenusToRole(Long roleId, List<Long> menuIds, Integer expectedVersion) {
         Role role = roleRepository.findById(roleId)
                 .orElseThrow(() -> new IllegalArgumentException("角色不存在: " + roleId));
         assertOperable(role);
@@ -405,6 +405,12 @@ public class RoleApplicationService {
                 throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_ROLE_MENU_NOT_OWNED, granting));
             }
         }
+
+        // 版本栅栏：菜单是整份替换，先占住这一行再删旧关联。
+        // 放在所有校验之后——校验失败不该白白吃掉别人的版本号，也不该白占行锁。
+        // 版本优先用前端带回来的：服务端「刚读到的版本」永远是对的，挡不住两个人各读一次再各写一次
+        role.setVersion(expectedVersion != null ? expectedVersion : role.getVersion());
+        roleRepository.update(role);
 
         roleMenuRepository.deleteByRoleId(roleId);
 
