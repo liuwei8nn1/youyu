@@ -6,7 +6,7 @@ import com.youyu.basics.domain.operlog.repository.OperLogRepository;
 import com.youyu.basics.infrastructure.operlog.persistence.converter.OperLogDOConverter;
 import com.youyu.basics.infrastructure.operlog.persistence.entity.OperLogDO;
 import com.youyu.basics.infrastructure.operlog.persistence.mapper.OperLogMapper;
-import com.youyu.framework.datasource.mybatis.MerchantScopedRepositoryImpl;
+import com.youyu.framework.datasource.mybatis.BaseRepositoryImpl;
 import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.framework.datasource.mybatis.SmartQueryWrapper;
 import org.springframework.stereotype.Repository;
@@ -14,14 +14,14 @@ import org.springframework.stereotype.Repository;
 /**
  * 操作日志仓储实现。
  * <p>
- * 继承 {@link MerchantScopedRepositoryImpl}：商户员工查询自动限定
+ * 继承 {@link MerchantScoped}：商户员工查询自动限定
  * {@code merchant_id}，平台员工可见全平台；写入入口（OperLogApplicationService）已用
- * {@code MerchantContextHolder.runAsPlatform} 显式声明平台身份，
+ * {@code MerchantContextHolder.runWithoutTenantScope} 显式声明平台身份，
  * 保证无登录上下文的内部调用也能落库。
  */
 @Repository
 public class OperLogRepositoryImpl
-        extends MerchantScopedRepositoryImpl<OperLogDO, OperLogMapper, Long>
+        extends BaseRepositoryImpl<OperLogDO, OperLogMapper, Long>
         implements OperLogRepository {
 
     @Override

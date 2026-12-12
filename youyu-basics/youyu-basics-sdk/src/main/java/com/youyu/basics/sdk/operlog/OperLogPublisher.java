@@ -5,6 +5,7 @@ import com.youyu.basics.api.operlog.OperLogServiceApi;
 import com.youyu.basics.api.operlog.dto.OperLogMessage;
 import com.youyu.common.model.Result;
 import com.youyu.common.util.StringUtil;
+import com.youyu.framework.context.MerchantContextHolder;
 import com.youyu.framework.context.UserContextHolder;
 import com.youyu.common.context.UserInfo;
 import com.youyu.framework.context.web.util.RequestContextUtil;
@@ -105,10 +106,11 @@ public class OperLogPublisher {
         if (StringUtil.isBlank(message.getOperatorName())) {
             message.setOperatorName(userInfo.getUsername());
         }
-        // 商户归属以当前上下文为准：商户员工的日志不允许写到别的商户名下；
-        // 平台员工（merchantId 为 0）与顾客（null）保留调用方显式指定的值（代商户操作场景）
-        if (userInfo.getMerchantId() != null && userInfo.getMerchantId() != UserInfo.PLATFORM_MERCHANT_ID) {
-            message.setMerchantId(userInfo.getMerchantId());
+        // 商户归属跟当前边界走：商户员工是本商户、平台自营是 0；
+        // 顾客与跨商户（null）没有归属，保留调用方显式指定的值
+        Long currentMerchantId = MerchantContextHolder.currentMerchantId();
+        if (currentMerchantId != null) {
+            message.setMerchantId(currentMerchantId);
         }
 
         if (StringUtil.isBlank(message.getTraceId())) {

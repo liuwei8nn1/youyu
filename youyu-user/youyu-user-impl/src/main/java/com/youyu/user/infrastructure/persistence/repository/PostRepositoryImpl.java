@@ -2,7 +2,7 @@ package com.youyu.user.infrastructure.persistence.repository;
 
 import com.youyu.common.util.ObjUtil;
 import com.youyu.framework.datasource.mybatis.MerchantScoped;
-import com.youyu.framework.datasource.mybatis.MerchantScopedRepositoryImpl;
+import com.youyu.framework.datasource.mybatis.BaseRepositoryImpl;
 import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.framework.datasource.mybatis.SmartQueryWrapper;
 import com.youyu.framework.web.util.PageUtil;
@@ -22,13 +22,13 @@ import java.util.Optional;
 /**
  * 岗位仓储实现
  * <p>
- * 继承 {@link MerchantScopedRepositoryImpl}，商户边界由基类保证。
+ * {@code PostDO} 实现 {@link MerchantScoped}，商户条件由租户插件追加。
  * {@link #existsByCode(String)} 必须走带 {@code merchant_id} 的 wrapper，
  * 否则会变成全局唯一，商户 A 建过的编码商户 B 就再也用不了。
  */
 @Slf4j
 @Repository
-public class PostRepositoryImpl extends MerchantScopedRepositoryImpl<PostDO, PostMapper, Long>
+public class PostRepositoryImpl extends BaseRepositoryImpl<PostDO, PostMapper, Long>
         implements PostRepository {
 
     @Override
@@ -78,7 +78,7 @@ public class PostRepositoryImpl extends MerchantScopedRepositoryImpl<PostDO, Pos
         }
         wrapper.orderByAsc(PostDO.SORT_ORDER);
 
-        Page<PostDO> doPage = baseDao.selectPage(ObjUtil.castType(page), scope(wrapper));
+        Page<PostDO> doPage = baseDao.selectPage(ObjUtil.castType(page), wrapper);
         return PageUtil.convert(doPage, PostConverter.INSTANCE::toDomain);
     }
 

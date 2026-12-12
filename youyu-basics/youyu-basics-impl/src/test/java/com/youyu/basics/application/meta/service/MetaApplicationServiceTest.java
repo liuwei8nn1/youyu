@@ -91,13 +91,14 @@ public class MetaApplicationServiceTest {
     }
 
     @Test
-    public void createShouldUseRequestedMerchantForPlatform() {
+    public void createShouldUseDeclaredMerchantScope() {
         FakeMetaRepository repository = new FakeMetaRepository();
         FakePublisher publisher = new FakePublisher();
         MetaApplicationService service = newService(repository, publisher);
-        MetaCreateRequest request = createRequest(7L);
+        MetaCreateRequest request = createRequest();
 
-        MerchantContextHolder.runAsPlatform(() -> service.create(request));
+        // 显式声明代表商户 7 建配置（系统流程 / 总台入口）：归属就是 7
+        MerchantContextHolder.runAsMerchant(7L, () -> service.create(request));
 
         assertNotNull(repository.saved);
         assertEquals(7L, repository.saved.merchantId().longValue());
@@ -105,11 +106,28 @@ public class MetaApplicationServiceTest {
     }
 
     @Test
+    public void createShouldFallBackToPlatformMerchantWhenNoScopeDeclared() {
+        FakeMetaRepository repository = new FakeMetaRepository();
+        MetaApplicationService service = newService(repository, new FakePublisher());
+
+        MerchantContextHolder.setMerchantId(MerchantContextHolder.PLATFORM_MERCHANT_ID);
+        try {
+            service.create(createRequest());
+        } finally {
+            MerchantContextHolder.clear();
+        }
+
+        assertNotNull(repository.saved);
+        assertEquals("平台自营建的配置归 0，不会落到别家名下",
+                0L, repository.saved.merchantId().longValue());
+    }
+
+    @Test
     public void createShouldForceCurrentMerchantForMerchantStaff() {
         FakeMetaRepository repository = new FakeMetaRepository();
         FakePublisher publisher = new FakePublisher();
         MetaApplicationService service = newService(repository, publisher);
-        MetaCreateRequest request = createRequest(7L);
+        MetaCreateRequest request = createRequest();
 
         MerchantContextHolder.runAsMerchant(5L, () -> service.create(request));
 
@@ -122,9 +140,8 @@ public class MetaApplicationServiceTest {
         return new MetaApplicationService(repository, new FakeObjectProvider<>(publisher));
     }
 
-    private MetaCreateRequest createRequest(Long merchantId) {
+    private MetaCreateRequest createRequest() {
         MetaCreateRequest request = new MetaCreateRequest();
-        request.setMerchantId(merchantId);
         request.setMetaType(MetaType.CUSTOMER_SERVICE.getValue());
         request.setName("客服");
         request.setValue("{\"phone\":\"400-000-0000\"}");

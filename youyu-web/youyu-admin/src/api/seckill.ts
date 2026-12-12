@@ -19,13 +19,26 @@ export interface SeckillActivityPayload {
 }
 
 /**
- * 活动分页列表（后端按身份裁剪：平台看全量，商户只看本店）
+ * 活动分页列表（后端按登录身份裁剪：商户员工本店、平台员工自营 0）
  */
 export function getSeckillActivities(params: PageRequest) {
   return request<PageResponse<SeckillActivity>>({
     url: '/seckill/list',
     method: 'get',
     params
+  })
+}
+
+/**
+ * 总台按商户查询活动（只读）
+ * <p>
+ * 平台专属入口，商户号显式传，不改变登录身份自己的边界。
+ */
+export function getPlatformSeckillActivities(merchantId: string, params: PageRequest) {
+  return request<PageResponse<SeckillActivity>>({
+    url: '/seckill/platformList',
+    method: 'get',
+    params: { ...params, merchantId }
   })
 }
 

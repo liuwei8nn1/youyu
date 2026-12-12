@@ -26,7 +26,7 @@ import org.springframework.web.bind.annotation.RestController;
  * <p>
  * 权限码 {@code meta:view / create / update / delete}。
  * 平台员工看全平台、可按商户筛选；商户员工只能看 / 改本商户
- * （商户边界由仓储层的 {@code MerchantScopedRepositoryImpl} 强制追加）。
+ * （商户边界由租户插件在 SQL 层强制追加）。
  * <p>
  * 配置类型集合由 {@code MetaType} 白名单封闭：后台只能改名称 / 值 / 状态，不能新增类型。
  */

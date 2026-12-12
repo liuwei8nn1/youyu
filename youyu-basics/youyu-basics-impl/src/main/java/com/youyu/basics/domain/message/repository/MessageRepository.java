@@ -9,7 +9,7 @@ import com.youyu.framework.datasource.mybatis.Page;
 /**
  * 消息仓储接口（公告 + 站内信）。
  * <p>
- * <b>为什么不用 MerchantScopedRepositoryImpl</b>：消息可见性是
+ * <b>为什么不用租户插件隔离</b>：消息可见性是
  * {@code sender_merchant_id IN (0, 当前商户)} 的 OR 语义，而非单商户等值；
  * 该条件由仓储层在自定义 SQL 里显式拼接，应用层不自行拼可见性条件。
  */

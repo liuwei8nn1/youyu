@@ -3,8 +3,12 @@ package com.youyu.order.interfaces.controller;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import com.youyu.auth.api.model.Permission;
+import com.youyu.common.constant.BaseI18nKey;
 import com.youyu.common.context.UserType;
+import com.youyu.common.exception.PermissionException;
+import com.youyu.common.i18n.I18N;
 import com.youyu.common.model.Result;
+import com.youyu.order.constant.OrderI18nKey;
 import com.youyu.framework.context.UserContextHolder;
 import com.youyu.framework.context.web.resolver.ProxyRequest;
 import com.youyu.framework.datasource.mybatis.Page;
@@ -45,17 +49,46 @@ public class OrderController {
     /**
      * 分页查询订单（管理端列表）
      * <p>
-     * 商户员工只能看到本商户订单，平台员工看全量 —— 边界在仓储层，不靠前端传参。
+     * 边界来自登录身份：商户员工只看本商户、平台员工只看平台自营（{@code merchant_id = 0}），
+     * 由租户插件在 SQL 层追加，不靠前端传参。
      *
      * @param q       分页上下文（page / pageSize）
      * @param request 查询条件
      * @return 订单分页结果
      */
-    @Operation(summary = "分页查询订单")
+    @Operation(summary = "分页查询订单", description = "可见范围 = 当前商户边界（商户员工本店、平台员工自营 0）")
     @GetMapping("/list")
     @Permission(value = "order:view", userType = UserType.STAFF)
     public Result<Page<OrderVO>> listOrders(ProxyRequest q, OrderQueryRequest request) {
         return Result.success(orderApplicationService.listOrders(q.getPage(), request));
+    }
+
+    /**
+     * 总台按商户查询订单（只读）
+     * <p>
+     * 与 {@code /list} 分开的理由：{@code /list} 的边界来自登录身份，这条的边界来自入参。
+     *
+     * @param q          分页上下文（page / pageSize）
+     * @param merchantId 目标商户ID（必须是入驻商户，{@code > 0}）
+     * @param request    查询条件
+     * @return 该商户的订单分页结果
+     */
+    @Operation(summary = "按商户查询订单（总台）", description = "平台专属只读入口，不改变登录身份自己的边界")
+    @GetMapping("/platformList")
+    @Permission(value = "platform:order:view", userType = UserType.STAFF)
+    public Result<Page<OrderVO>> listPlatformOrders(ProxyRequest q,
+                                                    @RequestParam("merchantId") Long merchantId,
+                                                    OrderQueryRequest request) {
+        // merchantId 缺失由 Spring 的必填参数校验挡掉（400）；0 是平台自营，不是「某个入驻商户」
+        if (merchantId <= 0) {
+            throw new IllegalArgumentException(I18N.msg(OrderI18nKey.ORDER_MERCHANT_ID_INVALID));
+        }
+        // 权限码是第一道闸（platform:order:view 只授平台角色）；这里再确认身份，
+        // 权限码被误授时也不会变成跨商户读通道
+        if (!UserContextHolder.getUserInfo().isPlatformStaff()) {
+            throw new PermissionException(I18N.msg(BaseI18nKey.PLATFORM_STAFF_ONLY));
+        }
+        return Result.success(orderApplicationService.listPlatformOrders(q.getPage(), merchantId, request));
     }
 
     /**

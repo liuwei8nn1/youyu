@@ -1,5 +1,7 @@
 package com.youyu.product.infrastructure.persistence.entity;
 
+import com.baomidou.mybatisplus.annotation.FieldFill;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.youyu.framework.datasource.mybatis.LogicDeleteBaseDO;
 import com.youyu.framework.datasource.mybatis.MerchantScoped;
@@ -19,6 +21,7 @@ import java.time.LocalDateTime;
 public class ProductDO extends LogicDeleteBaseDO implements MerchantScoped {
 
     /** 所属商户ID */
+    @TableField(fill = FieldFill.INSERT_UPDATE)
     private Long merchantId;
 
     private String productName;

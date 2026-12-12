@@ -329,7 +329,7 @@ emit(`youyu-${name}-impl/src/main/java/${pkgPath}/application/package-info.java`
 emit(`youyu-${name}-impl/src/main/java/${pkgPath}/domain/package-info.java`,
 	`/**\n * 领域层：实体、值对象、业务不变量。只守业务规则，不做入参格式校验（那是信任边界的事）。\n */\npackage ${pkg}.domain;\n`);
 emit(`youyu-${name}-impl/src/main/java/${pkgPath}/infrastructure/persistence/package-info.java`,
-	`/**\n * 持久层：DO、Mapper、Repository 实现。带 merchant_id 的表继承 MerchantScopedRepositoryImpl。\n */\npackage ${pkg}.infrastructure.persistence;\n`);
+	`/**\n * 持久层：DO、Mapper、Repository 实现。带 merchant_id 的表要让 DO 实现 MerchantScoped，并给 merchantId 标 @TableField(fill = FieldFill.INSERT_UPDATE)。\n */\npackage ${pkg}.infrastructure.persistence;\n`);
 emit(`youyu-${name}-impl/src/main/java/${pkgPath}/interfaces/package-info.java`,
 	`/**\n * 接口层：对外 Controller（@Permission + 文档注解）与 internal/ 内部接口（不加 @Permission）。\n */\npackage ${pkg}.interfaces;\n`);
 

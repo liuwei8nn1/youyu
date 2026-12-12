@@ -1,6 +1,6 @@
 package com.youyu.product.infrastructure.persistence.repository;
 
-import com.youyu.framework.datasource.mybatis.MerchantScopedRepositoryImpl;
+import com.youyu.framework.datasource.mybatis.BaseRepositoryImpl;
 import com.youyu.framework.datasource.mybatis.SmartQueryWrapper;
 import com.youyu.product.domain.model.PriceHistory;
 import com.youyu.product.domain.repository.PriceHistoryRepository;
@@ -15,7 +15,7 @@ import java.util.List;
 
 @Slf4j
 @Repository
-public class PriceHistoryRepositoryImpl extends MerchantScopedRepositoryImpl<PriceHistoryDO, PriceHistoryMapper, Long>
+public class PriceHistoryRepositoryImpl extends BaseRepositoryImpl<PriceHistoryDO, PriceHistoryMapper, Long>
         implements PriceHistoryRepository {
 
     @Override

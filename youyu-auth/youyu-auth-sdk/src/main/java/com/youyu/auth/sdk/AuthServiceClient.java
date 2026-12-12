@@ -54,7 +54,7 @@ import org.jspecify.annotations.Nullable;
  * <b>反模式</b>：不要用 {@code hasPermission(Long, Integer, String, UserType)} 这个
  * 「按 id 查」的 4 参重载去做「当前用户能否操作某条数据」鉴权 —— 它构造的 UserInfo
  * 不带 merchantId，{@code MERCHANT} 内置码会恒为 false（fail closed）。
- * 「能操作哪些数据」由 {@code MerchantScopedRepositoryImpl} 的 merchant_id 边界负责。
+ * 「能操作哪些数据」由 {@code MerchantTenantLineHandler} 追加的 merchant_id 条件负责。
  */
 @Slf4j
 public class AuthServiceClient implements CacheCleanHandler {

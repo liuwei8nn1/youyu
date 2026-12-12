@@ -26,7 +26,7 @@ import jakarta.annotation.Resource;
  * <p>
  * 权限码 {@code operlog:view}（导出追加为 {@code operlog:view:export}）：
  * 平台员工看全平台，商户员工只能看本商户
- * （商户边界由仓储层的 {@code MerchantScopedRepositoryImpl} 强制追加）。
+ * （商户边界由租户插件在 SQL 层强制追加）。
  */
 @Tag(name = "操作日志", description = "操作日志查询 / 导出（管理端）")
 @RestController

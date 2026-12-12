@@ -15,7 +15,7 @@ import lombok.Getter;
  * <p>
  * <b>注意</b>：权限级别只回答"哪类身份可以访问"，回答不了"能操作哪些商户数据"。
  * 后者由 {@code merchant_id} 数据边界保证，见
- * {@code MerchantScopedRepositoryImpl}。
+ * {@code MerchantTenantLineHandler}（读）+ {@code MybatisPlusMetaObjectHandler}（写）。
  *
  * @author LiuWei
  * @since 2026/9/28

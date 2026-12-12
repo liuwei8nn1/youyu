@@ -1,6 +1,6 @@
 package com.youyu.product.infrastructure.persistence.repository;
 
-import com.youyu.framework.datasource.mybatis.MerchantScopedRepositoryImpl;
+import com.youyu.framework.datasource.mybatis.BaseRepositoryImpl;
 import com.youyu.framework.datasource.mybatis.SmartQueryWrapper;
 import com.youyu.product.domain.model.StockFlow;
 import com.youyu.product.domain.repository.StockFlowRepository;
@@ -16,11 +16,11 @@ import java.util.List;
 
 /**
  * 库存流水仓储实现
- * <p>继承 {@link MerchantScopedRepositoryImpl}，商户员工只能看本商户的库存流水
+ * <p>继承 {@link MerchantScoped}，商户员工只能看本商户的库存流水
  */
 @Slf4j
 @Repository
-public class StockFlowRepositoryImpl extends MerchantScopedRepositoryImpl<StockFlowDO, StockFlowMapper, Long>
+public class StockFlowRepositoryImpl extends BaseRepositoryImpl<StockFlowDO, StockFlowMapper, Long>
         implements StockFlowRepository {
 
     @Override

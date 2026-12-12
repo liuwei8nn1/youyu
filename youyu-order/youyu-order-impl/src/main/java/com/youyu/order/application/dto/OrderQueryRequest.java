@@ -8,6 +8,9 @@ import java.time.LocalDateTime;
 
 /**
  * 订单分页查询条件（管理端入参）
+ * <p>
+ * 没有「商户ID」入参：可见范围由当前商户边界决定（商户员工本店、平台自营 {@code 0}）。
+ * 总台要看某个商户的订单走独立入口 {@code /orders/platformList}，商户号在那边显式传。
  */
 @Data
 @Schema(description = "订单分页查询条件")
@@ -34,8 +37,4 @@ public class OrderQueryRequest {
     @Schema(description = "创建时间止（含）")
     @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
     private LocalDateTime endTime;
-
-    /** 商户ID（仅平台身份生效；商户身份由登录上下文强制，忽略此参数） */
-    @Schema(description = "商户ID（仅平台身份生效）")
-    private Long merchantId;
 }

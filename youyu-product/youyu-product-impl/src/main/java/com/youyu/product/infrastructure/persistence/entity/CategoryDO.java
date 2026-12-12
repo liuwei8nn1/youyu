@@ -1,5 +1,7 @@
 package com.youyu.product.infrastructure.persistence.entity;
 
+import com.baomidou.mybatisplus.annotation.FieldFill;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.youyu.framework.datasource.mybatis.LogicDeleteBaseDO;
 import com.youyu.framework.datasource.mybatis.MerchantScoped;
@@ -16,6 +18,7 @@ import lombok.EqualsAndHashCode;
 public class CategoryDO extends LogicDeleteBaseDO implements MerchantScoped {
 
     /** 所属商户ID，0 表示平台公共分类 */
+    @TableField(fill = FieldFill.INSERT_UPDATE)
     private Long merchantId;
 
     private String categoryName;

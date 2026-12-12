@@ -28,6 +28,8 @@ public class OrderI18nKey extends BaseI18nKey {
     public static final String ORDER_TYPE_INVALID = "order.type.invalid";
     /** 秒杀订单必须关联活动ID */
     public static final String ORDER_SECKILL_ACTIVITY_REQUIRED = "order.seckill.activity.required";
+    /** 总台按商户查询时商户ID无效 */
+    public static final String ORDER_MERCHANT_ID_INVALID = "order.merchant.id.invalid";
 
     // ==================== 订单状态 ====================
     /** 只有待支付订单才能取消 */

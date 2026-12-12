@@ -10,7 +10,7 @@ import java.util.Optional;
 /**
  * 岗位仓储接口
  * <p>
- * 所有读写都由 {@code MerchantScopedRepositoryImpl} 追加 {@code merchant_id} 条件：
+ * 所有读写都由租户插件追加 {@code merchant_id} 条件：
  * 商户只能看到本商户岗位，平台员工看到全平台。
  */
 public interface PostRepository {

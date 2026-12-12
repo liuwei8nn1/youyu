@@ -35,7 +35,7 @@ public class InternalOrderController implements OrderFeignClient {
      */
     @GetMapping("/countUnfinished")
     public Result<Long> countUnfinishedByProduct(@RequestParam("productId") Long productId) {
-        return MerchantContextHolder.callAsPlatform(
+        return MerchantContextHolder.callWithoutTenantScope(
                 () -> Result.success(orderApplicationService.countUnfinishedOrdersByProduct(productId)));
     }
 }

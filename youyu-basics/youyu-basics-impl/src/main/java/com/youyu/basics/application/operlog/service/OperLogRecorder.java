@@ -2,6 +2,7 @@ package com.youyu.basics.application.operlog.service;
 
 import com.alibaba.fastjson2.JSON;
 import com.youyu.basics.api.operlog.dto.OperLogMessage;
+import com.youyu.framework.context.MerchantContextHolder;
 import com.youyu.framework.context.UserContextHolder;
 import com.youyu.common.context.UserInfo;
 import com.youyu.framework.context.web.util.RequestContextUtil;
@@ -64,9 +65,11 @@ public class OperLogRecorder {
         message.setOperatorId(userInfo.getSid());
         message.setOperatorType(userInfo.getUserType());
         message.setOperatorName(userInfo.getUsername());
-        // 商户员工强制覆盖为本商户；平台员工（0）与顾客（null）保留调用方显式指定的值（代商户操作场景）
-        if (userInfo.getMerchantId() != null && userInfo.getMerchantId() != UserInfo.PLATFORM_MERCHANT_ID) {
-            message.setMerchantId(userInfo.getMerchantId());
+        // 商户归属跟当前边界走：商户员工是本商户、平台自营是 0；
+        // 顾客与跨商户（null）没有归属，保留调用方显式指定的值
+        Long merchantId = MerchantContextHolder.currentMerchantId();
+        if (merchantId != null) {
+            message.setMerchantId(merchantId);
         }
 
         String fullTraceId = TraceIdGenerator.getCurFullTraceId();

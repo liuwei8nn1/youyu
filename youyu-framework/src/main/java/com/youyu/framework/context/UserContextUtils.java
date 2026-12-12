@@ -23,7 +23,7 @@ import org.jspecify.annotations.Nullable;
  *   <li>YY-User-Type: 用户类型（customer/staff）</li>
  *   <li>YY-User-Roles: 角色列表（逗号分隔）</li>
  *   <li>YY-Merchant-Id: 所属商户ID。<b>平台员工为 0，顾客没有这个 header</b>，
- *       平台员工解析为 0（不受商户数据边界约束），顾客为 null</li>
+ *       平台员工解析为 0（平台自营这一个商户），顾客为 null</li>
  *   <li>YY-Is-Owner: 是否商户主账号（true/false）</li>
  *   <li>YY-Device-Id: 设备ID</li>
  *   <li>YY-RootTrace-Id: 链路追踪ID</li>
@@ -66,7 +66,7 @@ public class UserContextUtils {
     public static final String USER_ROLE_IDS_HEADER = "YY-User-Role-Ids";
     /** 设备ID请求头 */
     public static final String DEVICE_ID_HEADER = "YY-Device-Id";
-    /** 所属商户ID请求头（0=平台，顾客不传） */
+    /** 所属商户ID请求头（0=平台自营，顾客不传） */
     public static final String MERCHANT_ID_HEADER = "YY-Merchant-Id";
     /** 是否商户主账号请求头 */
     public static final String IS_OWNER_HEADER = "YY-Is-Owner";

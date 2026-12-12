@@ -5,8 +5,10 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import com.alibaba.csp.sentinel.annotation.SentinelResource;
 import com.alibaba.csp.sentinel.slots.block.BlockException;
 import com.youyu.auth.api.model.Permission;
+import com.youyu.common.constant.BaseI18nKey;
 import com.youyu.common.context.UserType;
 import com.youyu.common.exception.DomainException;
+import com.youyu.common.exception.PermissionException;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.model.Result;
 import com.youyu.framework.context.UserContextHolder;
@@ -53,12 +55,39 @@ public class SeckillController {
 
     /**
      * 分页查询秒杀活动
+     * <p>
+     * 可见范围 = 当前商户边界（商户员工本店、平台员工自营 {@code 0}）。
      */
-    @Operation(summary = "分页查询秒杀活动")
+    @Operation(summary = "分页查询秒杀活动", description = "可见范围 = 当前商户边界（商户员工本店、平台员工自营 0）")
     @GetMapping("/list")
     @Permission(value = "seckill:activity:view", userType = UserType.STAFF)
     public Result<Page<SeckillActivityVO>> list(ProxyRequest q) {
         return Result.success(activityApplicationService.listPage(q.getPage()));
+    }
+
+    /**
+     * 总台按商户查询秒杀活动（只读）
+     * <p>
+     * 与 {@code /list} 分开的理由：{@code /list} 的边界来自登录身份，这条的边界来自入参。
+     *
+     * @param q          分页上下文（page / pageSize）
+     * @param merchantId 目标商户ID（必须是入驻商户，{@code > 0}）
+     */
+    @Operation(summary = "按商户查询秒杀活动（总台）", description = "平台专属只读入口，不改变登录身份自己的边界")
+    @GetMapping("/platformList")
+    @Permission(value = "platform:seckill:view", userType = UserType.STAFF)
+    public Result<Page<SeckillActivityVO>> listByMerchant(ProxyRequest q,
+                                                          @RequestParam("merchantId") Long merchantId) {
+        // merchantId 缺失由 Spring 的必填参数校验挡掉（400）；0 是平台自营，不是「某个入驻商户」
+        if (merchantId <= 0) {
+            throw new IllegalArgumentException(I18N.msg(SeckillI18nKey.SECKILL_MERCHANT_ID_INVALID));
+        }
+        // 权限码是第一道闸（platform:seckill:view 只授平台角色）；这里再确认身份，
+        // 权限码被误授时也不会变成跨商户读通道
+        if (!UserContextHolder.getUserInfo().isPlatformStaff()) {
+            throw new PermissionException(I18N.msg(BaseI18nKey.PLATFORM_STAFF_ONLY));
+        }
+        return Result.success(activityApplicationService.listPlatformPage(q.getPage(), merchantId));
     }
 
     /**

@@ -6,8 +6,6 @@ export interface ProductQuery extends PageRequest {
   productName?: string
   /** 1-上架 0-下架 */
   status?: number | null
-  /** 商户ID（仅平台身份生效） */
-  merchantId?: string
 }
 
 export interface ProductPayload {
@@ -20,13 +18,26 @@ export interface ProductPayload {
 /**
  * 分页查询商品
  * <p>
- * 商户身份由后端按登录上下文强制，平台身份可额外按商户筛选。
+ * 可见范围由后端按登录身份强制（商户员工本店、平台员工自营 0），不接受商户号入参。
  */
 export function getProductList(params: ProductQuery) {
   return request<PageResponse<Product>>({
     url: '/product/list',
     method: 'get',
     params
+  })
+}
+
+/**
+ * 总台按商户查询商品（只读）
+ * <p>
+ * 平台专属入口，商户号显式传，不改变登录身份自己的边界。
+ */
+export function getPlatformProductList(merchantId: string, params: ProductQuery) {
+  return request<PageResponse<Product>>({
+    url: '/product/platformList',
+    method: 'get',
+    params: { ...params, merchantId }
   })
 }
 

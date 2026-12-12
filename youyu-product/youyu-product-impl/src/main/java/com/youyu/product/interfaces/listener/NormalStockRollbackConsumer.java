@@ -31,8 +31,8 @@ public class NormalStockRollbackConsumer {
 
         // MQ 消费线程没有登录上下文（UserContextHolder 为 UserInfo.EMPTY）。
         // 库存回滚是按 productId 定位的系统级补偿操作，显式声明平台作用域
-        // 以通过 MerchantScopedRepositoryImpl 的 fail closed 校验。
-        MerchantContextHolder.runAsPlatform(() -> doHandle(message));
+        // 以通过租户插件的 fail closed 校验。
+        MerchantContextHolder.runWithoutTenantScope(() -> doHandle(message));
     }
 
     private void doHandle(String message) {

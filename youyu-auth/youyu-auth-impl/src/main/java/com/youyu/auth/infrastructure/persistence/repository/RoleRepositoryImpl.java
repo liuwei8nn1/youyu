@@ -22,7 +22,7 @@ import java.util.Optional;
 /**
  * 角色仓储实现
  * <p>
- * <b>为什么不继承 {@code MerchantScopedRepositoryImpl}</b>：基类把 {@code merchant_id == 0}
+ * <b>为什么 RoleDO 不实现 {@code MerchantScoped}</b>：租户插件把 {@code merchant_id == 0}
  * 视为「平台身份，不受限」，于是平台调用者能看到全部商户的角色 —— 那正是本次要去掉的漏洞。
  * 角色表的语义是「归属」，不是「被隔离的业务数据」：平台只能看 {@code merchant_id = 0}，
  * 商户只能看自己的。所以这里显式追加等值条件。

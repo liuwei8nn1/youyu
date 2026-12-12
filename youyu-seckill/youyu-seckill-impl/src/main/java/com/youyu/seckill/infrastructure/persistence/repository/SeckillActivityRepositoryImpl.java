@@ -1,6 +1,8 @@
 package com.youyu.seckill.infrastructure.persistence.repository;
 
-import com.youyu.framework.datasource.mybatis.MerchantScopedRepositoryImpl;
+import com.youyu.framework.datasource.mybatis.BaseRepositoryImpl;
+import com.youyu.framework.datasource.mybatis.MerchantScopeIgnore;
+import com.youyu.framework.datasource.mybatis.MerchantScoped;
 import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.framework.datasource.mybatis.SmartQueryWrapper;
 import com.youyu.seckill.domain.model.SeckillActivity;
@@ -17,17 +19,17 @@ import java.util.List;
 /**
  * 秒杀活动仓储实现（基础设施层）
  * <p>
- * 继承 {@link MerchantScopedRepositoryImpl}：活动归属商品所属商户，
+ * 继承 {@link MerchantScoped}：活动归属商品所属商户，
  * 商户员工只能读写本商户的活动，平台员工可见全量。
  * <p>
  * 顾客（无商户归属）不经过基类：C 端下单回源走 {@link #findByProductIdIgnoreScope(Long)}
  * 这条显式无边界查询；MQ 消费线程访问受约束的数据则必须显式
- * {@code MerchantContextHolder.runAsPlatform} / {@code runAsMerchant}。
+ * {@code MerchantContextHolder.runWithoutTenantScope} / {@code runAsMerchant}。
  */
 @Slf4j
 @Repository
 public class SeckillActivityRepositoryImpl
-        extends MerchantScopedRepositoryImpl<SeckillActivityDO, SeckillActivityMapper, Long>
+        extends BaseRepositoryImpl<SeckillActivityDO, SeckillActivityMapper, Long>
         implements SeckillActivityRepository {
 
     @Override
@@ -44,11 +46,11 @@ public class SeckillActivityRepositoryImpl
 
     @Override
     public SeckillActivity findByProductIdIgnoreScope(Long productId) {
-        // 直接走 baseDao（逻辑删除仍由 MP 处理），不经过 scope()：
-        // C 端顾客没有商户归属，这条查询本身就是跨商户的公开数据
+        // C 端顾客没有商户归属，这条查询本身就是跨商户的公开数据 → 显式关掉租户条件
         SmartQueryWrapper<SeckillActivityDO> wrapper = new SmartQueryWrapper<SeckillActivityDO>()
                 .eq(SeckillActivityDO.PRODUCT_ID, productId);
-        return SeckillActivityConverter.INSTANCE.toDomain(baseDao.selectOne(wrapper));
+        return MerchantScopeIgnore.call(
+                () -> SeckillActivityConverter.INSTANCE.toDomain(baseDao.selectOne(wrapper)));
     }
 
     @Override
@@ -65,8 +67,8 @@ public class SeckillActivityRepositoryImpl
                 .gt(SeckillActivityDO.END_TIME, now)
                 .orderByAsc(SeckillActivityDO.START_TIME)
                 .last("LIMIT " + safeLimit);
-        // C 端公开数据：顾客没有商户归属，直接走 baseDao，不经过 scope()
-        return baseDao.selectList(wrapper).stream()
+        // C 端公开数据：顾客没有商户归属，显式关掉租户条件
+        return MerchantScopeIgnore.call(() -> baseDao.selectList(wrapper)).stream()
                 .map(SeckillActivityConverter.INSTANCE::toDomain)
                 .toList();
     }

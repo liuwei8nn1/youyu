@@ -104,7 +104,7 @@ public class EmployeeApplicationService {
         assertDeptExists(request.getDeptId());
 
         // 2. 先落员工，拿到自增主键作为 userId
-        // 商户归属由当前登录者决定，MerchantScopedRepositoryImpl.save() 会强制覆盖，防请求体伪造
+        // 商户归属由当前登录者决定，MybatisPlusMetaObjectHandler 会强制覆盖，防请求体伪造
         Employee employee = Employee.create(request.getUsername(), request.getPhone(), request.getEmail(),
                 UserContextHolder.getMerchantId(), Boolean.FALSE);
         employee.setDeptId(request.getDeptId());

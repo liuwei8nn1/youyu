@@ -2,7 +2,9 @@ package com.youyu.order.infrastructure.persistence.repository;
 
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.youyu.framework.datasource.mybatis.BaseDO;
-import com.youyu.framework.datasource.mybatis.MerchantScopedRepositoryImpl;
+import com.youyu.framework.datasource.mybatis.BaseRepositoryImpl;
+import com.youyu.framework.datasource.mybatis.MerchantScopeIgnore;
+import com.youyu.framework.datasource.mybatis.MerchantScoped;
 import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.framework.datasource.mybatis.SmartQueryWrapper;
 import com.youyu.order.domain.model.Order;
@@ -21,11 +23,11 @@ import java.util.Optional;
 
 /**
  * 订单仓储实现
- * <p>继承 {@link MerchantScopedRepositoryImpl}，商户员工只能处理本商户的订单
+ * <p>继承 {@link MerchantScoped}，商户员工只能处理本商户的订单
  */
 @Slf4j
 @Repository
-public class OrderRepositoryImpl extends MerchantScopedRepositoryImpl<OrderDO, OrderMapper, Long>
+public class OrderRepositoryImpl extends BaseRepositoryImpl<OrderDO, OrderMapper, Long>
         implements OrderRepository {
 
     /**
@@ -53,10 +55,11 @@ public class OrderRepositoryImpl extends MerchantScopedRepositoryImpl<OrderDO, O
     }
 
     /**
-     * 条件支付：走 baseDao，不追加商户边界
+     * 条件支付：只按主键 + 状态更新
      * <p>
-     * 顾客没有商户归属，带边界会 fail closed；订单归属已由应用层按 {@code userId} 判定，
-     * 因此这里只按主键 + 状态做条件更新。
+     * 顾客没有商户归属，而租户插件对「无归属」是 fail closed，所以这里显式声明不加商户条件——
+     * 订单归属已由应用层按 {@code userId} 判定。若调用方声明了商户作用域（{@code runAsMerchant}），
+     * 会先补上 {@code merchant_id}，语义不变。
      */
     @Override
     public boolean markPaidIfPending(Long orderId, String payChannel, String payNo, LocalDateTime payTime) {
@@ -68,11 +71,11 @@ public class OrderRepositoryImpl extends MerchantScopedRepositoryImpl<OrderDO, O
         UpdateWrapper<OrderDO> wrapper = new UpdateWrapper<OrderDO>()
                 .eq(BaseDO.ID, orderId)
                 .eq(OrderDO.STATUS, Order.STATUS_PENDING);
-        return baseDao.update(patch, wrapper) > 0;
+        return MerchantScopeIgnore.call(() -> baseDao.update(patch, wrapper) > 0);
     }
 
     /**
-     * 条件超时：同样走 baseDao，只按主键 + 状态更新，避免与支付并发时互相覆盖
+     * 条件超时：同样只按主键 + 状态更新，避免与支付并发时互相覆盖
      */
     @Override
     public boolean markTimeoutIfPending(Long orderId) {
@@ -81,7 +84,7 @@ public class OrderRepositoryImpl extends MerchantScopedRepositoryImpl<OrderDO, O
         UpdateWrapper<OrderDO> wrapper = new UpdateWrapper<OrderDO>()
                 .eq(BaseDO.ID, orderId)
                 .eq(OrderDO.STATUS, Order.STATUS_PENDING);
-        return baseDao.update(patch, wrapper) > 0;
+        return MerchantScopeIgnore.call(() -> baseDao.update(patch, wrapper) > 0);
     }
 
     @Override
@@ -91,10 +94,10 @@ public class OrderRepositoryImpl extends MerchantScopedRepositoryImpl<OrderDO, O
 
     @Override
     public Optional<Order> findByIdIgnoreScope(Long orderId) {
-        // 直接走 baseDao.selectById（逻辑删除仍由 MP 处理），不经过 scope()：
-        // 幂等判定必须「真存在就认」，否则脏 merchantId 的消息会让已落库的订单被误判为不存在
-        return Optional.ofNullable(baseDao.selectById(orderId))
-                .map(OrderConverter.INSTANCE::toAggregate);
+        // 幂等判定必须「真存在就认」，否则脏 merchantId 的消息会让已落库的订单被误判为不存在。
+        // 逻辑删除仍由 MP 处理，这里只关掉租户条件。
+        return MerchantScopeIgnore.call(() -> Optional.ofNullable(baseDao.selectById(orderId))
+                .map(OrderConverter.INSTANCE::toAggregate));
     }
 
     @Override
@@ -105,9 +108,9 @@ public class OrderRepositoryImpl extends MerchantScopedRepositoryImpl<OrderDO, O
 
     @Override
     public Optional<Order> findByOrderNoIgnoreScope(String orderNo) {
-        // 同 findByIdIgnoreScope：不经过 scope()，供顾客查自己的订单用（归属由应用层按 userId 判）
+        // 供顾客查自己的订单用（归属由应用层按 userId 判），因此显式关掉租户条件
         SmartQueryWrapper<OrderDO> wrapper = new SmartQueryWrapper<OrderDO>().eq(OrderDO.ORDER_NO, orderNo);
-        return Optional.ofNullable(OrderConverter.INSTANCE.toAggregate(baseDao.selectOne(wrapper)));
+        return MerchantScopeIgnore.call(() -> Optional.ofNullable(OrderConverter.INSTANCE.toAggregate(baseDao.selectOne(wrapper))));
     }
 
     @Override
@@ -128,10 +131,8 @@ public class OrderRepositoryImpl extends MerchantScopedRepositoryImpl<OrderDO, O
         if (query.endTime() != null) {
             wrapper.le(OrderDO.CREATE_TIME, query.endTime());
         }
-        // 平台侧按商户筛选；商户身份的强制条件由基类追加，两者互不替代
-        if (query.merchantId() != null) {
-            wrapper.eq(OrderDO.MERCHANT_ID, query.merchantId());
-        }
+        // 商户条件只由租户插件按当前边界追加：这里再传一个 merchant_id 会变成
+        // 「merchant_id = 边界 AND merchant_id = 入参」，和边界不同就是空表
         // 订单列表按创建时间倒序：最新订单（含刚被 MQ 创建出来的秒杀订单）永远在第一页
         wrapper.orderByDesc(OrderDO.CREATE_TIME);
 

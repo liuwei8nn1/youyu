@@ -35,6 +35,8 @@ import org.springframework.beans.factory.annotation.Value;
  */
 public class GlobalLogFilter implements Filter {
 
+	private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(GlobalLogFilter.class);
+
 	@Value("${spring.application.name}-${spring.profiles.active}")
 	protected String appName;
 

@@ -123,7 +123,7 @@ AI 最高频的浪费是重写一个已经存在的东西。动手前按顺序�
 | `BeanUtils.copyProperties` | MapStruct `*Converter` |
 | 集合空安全取值 / 批量构造 / `filter` `map` 转换 | `CollectionUtil` |
 | 自定义分页对象 | framework 的 `Page` + `page.transform()` |
-| 手写 `merchant_id` 过滤 | `MerchantScopedRepositoryImpl` |
+| 手写 `merchant_id` 过滤 | DO 实现 `MerchantScoped` + `merchantId` 标 `@TableField(fill = FieldFill.INSERT_UPDATE)`（条件由租户插件加） |
 | 手写幂等 / 防重 | `@Idempotent` |
 | 手写权限判断 | `@Permission` |
 | 手写异常告警 | [告警通知](../框架组件/告警通知.md) |

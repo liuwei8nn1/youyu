@@ -17,7 +17,7 @@ public interface OperLogRepository {
     /**
      * 分页查询操作日志。
      * <p>
-     * 商户边界由仓储实现（{@code MerchantScopedRepositoryImpl}）强制追加，
+     * 商户条件由租户插件在 SQL 层强制追加，
      * 应用层不需要也不允许自行拼接 {@code merchant_id} 条件。
      *
      * @param page  分页参数

@@ -12,8 +12,8 @@ import org.springframework.stereotype.Component;
 /**
  * 员工账号创建完成事件消费者（auth → user）
  * <p>
- * {@code runAsPlatform} 是必须的：MQ 消费线程没有登录上下文，
- * {@code MerchantScopedRepositoryImpl} 对这种情况是 fail closed 直接抛异常的
+ * {@code runWithoutTenantScope} 是必须的：MQ 消费线程没有登录上下文，
+ * 租户插件（{@code MerchantTenantLineHandler}）对这种情况是 fail closed 直接抛异常的
  * （见 {@link MerchantContextHolder}），不是静默放行。
  * <p>
  * 消费失败交给框架重试（默认 5 次指数退避）→ 耗尽写死信表；
@@ -31,7 +31,7 @@ public class EmployeeAccountCreatedListener {
     public void onAccountCreated(EmployeeAccountCreatedMessage message) {
         log.info("收到员工账号创建完成事件，employeeId: {}, identityId: {}",
                 message.employeeId(), message.identityId());
-        MerchantContextHolder.runAsPlatform(
+        MerchantContextHolder.runWithoutTenantScope(
                 () -> employeeApplicationService.bindAccount(message));
     }
 }

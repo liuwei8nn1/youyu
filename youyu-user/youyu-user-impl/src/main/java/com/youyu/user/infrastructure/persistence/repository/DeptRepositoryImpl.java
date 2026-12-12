@@ -3,7 +3,7 @@ package com.youyu.user.infrastructure.persistence.repository;
 import java.util.List;
 import java.util.Optional;
 
-import com.youyu.framework.datasource.mybatis.MerchantScopedRepositoryImpl;
+import com.youyu.framework.datasource.mybatis.BaseRepositoryImpl;
 import com.youyu.framework.datasource.mybatis.SmartQueryWrapper;
 import com.youyu.user.domain.model.Dept;
 import com.youyu.user.domain.repository.DeptRepository;
@@ -16,12 +16,12 @@ import org.springframework.stereotype.Repository;
 /**
  * 部门仓储实现
  * <p>
- * 继承 {@link MerchantScopedRepositoryImpl}，商户边界由基类保证：
+ * {@code DeptDO} 实现 {@link MerchantScoped}，商户条件由租户插件追加：
  * 商户员工的部门树在本商户内自成体系，看不到也改不了别家（以及平台）的部门。
  */
 @Slf4j
 @Repository
-public class DeptRepositoryImpl extends MerchantScopedRepositoryImpl<DeptDO, DeptMapper, Long>
+public class DeptRepositoryImpl extends BaseRepositoryImpl<DeptDO, DeptMapper, Long>
         implements DeptRepository {
 
     @Override

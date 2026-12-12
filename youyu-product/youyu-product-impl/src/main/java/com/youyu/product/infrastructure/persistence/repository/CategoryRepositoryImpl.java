@@ -1,6 +1,6 @@
 package com.youyu.product.infrastructure.persistence.repository;
 
-import com.youyu.framework.datasource.mybatis.MerchantScopedRepositoryImpl;
+import com.youyu.framework.datasource.mybatis.BaseRepositoryImpl;
 import com.youyu.framework.datasource.mybatis.SmartQueryWrapper;
 import com.youyu.product.domain.model.Category;
 import com.youyu.product.domain.repository.CategoryRepository;
@@ -16,11 +16,11 @@ import java.util.Optional;
 
 /**
  * 分类仓储实现
- * <p>继承 {@link MerchantScopedRepositoryImpl}，商户员工只能看到/维护本商户的分类
+ * <p>继承 {@link MerchantScoped}，商户员工只能看到/维护本商户的分类
  */
 @Slf4j
 @Repository
-public class CategoryRepositoryImpl extends MerchantScopedRepositoryImpl<CategoryDO, CategoryMapper, Long>
+public class CategoryRepositoryImpl extends BaseRepositoryImpl<CategoryDO, CategoryMapper, Long>
         implements CategoryRepository {
 
     @Override

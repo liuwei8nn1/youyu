@@ -4,6 +4,7 @@ import com.youyu.basics.api.operlog.OperLogLimits;
 import com.youyu.basics.api.operlog.OperLogServiceApi;
 import com.youyu.basics.api.operlog.dto.OperLogMessage;
 import com.youyu.common.model.Result;
+import com.youyu.framework.context.MerchantContextHolder;
 import com.youyu.framework.context.UserContextHolder;
 import com.youyu.common.context.UserInfo;
 import org.junit.jupiter.api.AfterEach;
@@ -46,6 +47,7 @@ class OperLogPublisherTest {
     @AfterEach
     void clearContext() {
         UserContextHolder.clear();
+        MerchantContextHolder.clear();
     }
 
     @Test
@@ -58,6 +60,8 @@ class OperLogPublisherTest {
                 .userType(2)
                 .merchantId(9L)
                 .build());
+        // 请求入口会把登录态的商户号同步给商户边界（当前边界是审计归属的唯一来源）
+        MerchantContextHolder.setMerchantId(9L);
 
         publisher.publish(OperLogMessage.builder()
                 .module("product")
@@ -77,6 +81,7 @@ class OperLogPublisherTest {
     @DisplayName("商户员工的商户归属以当前上下文为准，调用方无法写到别的商户")
     void forcesMerchantIdFromContext() {
         UserContextHolder.setUserInfo(UserInfo.builder().sid(77L).userType(2).merchantId(9L).build());
+        MerchantContextHolder.setMerchantId(9L);
 
         publisher.publish(OperLogMessage.builder()
                 .module("product")

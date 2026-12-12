@@ -20,7 +20,7 @@ import org.springframework.util.StringUtils;
  * 商户仓储实现
  * <p>
  * <b>注意</b>：商户表是全局主数据（平台运营需要看到全部商户），
- * 因此不使用 {@code MerchantScopedRepositoryImpl}，隔离由
+ * 因此不实现 {@code MerchantScoped}（租户插件不会追加条件），隔离由
  * {@code MerchantApplicationService} 按调用者身份控制。
  */
 @Slf4j

@@ -13,15 +13,16 @@ import lombok.EqualsAndHashCode;
  * 角色按 {@code merchant_id} 归属租户，{@code 0} 表示平台。
  * {@code role_code} 在同一商户内唯一（{@code uk_merchant_role_code_delete_time}）。
  * <p>
- * <b>注意</b>：这里实现 {@link MerchantScoped} 只表达「有商户归属这一列」，
- * {@code RoleRepositoryImpl} <b>刻意不继承</b> {@code MerchantScopedRepositoryImpl} ——
- * 那个基类把 {@code merchant_id = 0} 当作「平台身份，不追加条件」，会让平台看到所有商户的角色。
- * 角色表的语义是「归属」而不是「被隔离的业务数据」，过滤条件必须显式写。
+ * <b>注意</b>：这里<b>没有</b>实现 {@link MerchantScoped}，租户插件因此不会给
+ * {@code yy_sys_role} 追加条件。原因是角色不需要「商户越权隔离」：
+ * 平台必须能看到并维护所有商户的角色（{@code merchant_id = 0} 才是它自己的内置角色），
+ * 而租户插件对 {@code 0} 的口径是「不加条件看全量」，两者语义正好相反。
+ * 因此角色表的过滤条件在 {@code RoleRepositoryImpl} 里显式写。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
 @TableName("yy_sys_role")
-public class RoleDO extends LogicDeleteBaseDO implements MerchantScoped {
+public class RoleDO extends LogicDeleteBaseDO {
 
     private String roleCode;
     private String roleName;

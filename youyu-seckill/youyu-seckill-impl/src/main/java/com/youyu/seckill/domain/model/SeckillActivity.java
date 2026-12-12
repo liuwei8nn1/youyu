@@ -31,7 +31,7 @@ public class SeckillActivity implements Serializable {
     /** 活动ID */
     private Long id;
 
-    /** 所属商户ID（从商品继承，平台代建也落到商品商户） */
+    /** 所属商户ID（从商品继承，与创建者的商户边界一致） */
     private Long merchantId;
 
     /** 商品ID */

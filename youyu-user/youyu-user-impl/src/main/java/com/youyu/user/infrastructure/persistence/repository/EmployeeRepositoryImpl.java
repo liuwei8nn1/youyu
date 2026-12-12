@@ -4,7 +4,7 @@ import java.util.List;
 import java.util.Optional;
 
 import com.youyu.common.util.ObjUtil;
-import com.youyu.framework.datasource.mybatis.MerchantScopedRepositoryImpl;
+import com.youyu.framework.datasource.mybatis.BaseRepositoryImpl;
 import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.framework.datasource.mybatis.SmartQueryWrapper;
 import com.youyu.framework.web.util.PageUtil;
@@ -21,7 +21,7 @@ import org.springframework.util.StringUtils;
 /**
  * 员工资料仓储实现
  * <p>
- * 继承 {@link MerchantScopedRepositoryImpl}，商户边界由基类保证：
+ * {@code EmployeeDO} 实现 {@link MerchantScoped}，商户条件由租户插件追加：
  * 商户员工只能读写本商户的员工，平台员工可见全平台。
  * <p>
  * <b>约定</b>：登录链路（findByUsername / findByPhone / findByEmail / existsByXxx）
@@ -29,7 +29,7 @@ import org.springframework.util.StringUtils;
  */
 @Slf4j
 @Repository
-public class EmployeeRepositoryImpl extends MerchantScopedRepositoryImpl<EmployeeDO, EmployeeMapper, Long>
+public class EmployeeRepositoryImpl extends BaseRepositoryImpl<EmployeeDO, EmployeeMapper, Long>
         implements EmployeeRepository {
 
     @Override
@@ -110,9 +110,9 @@ public class EmployeeRepositoryImpl extends MerchantScopedRepositoryImpl<Employe
         log.debug("查询员工列表 - page: {}, size: {}, query: {}",
                 page.getCurrent(), page.getSize(), query);
 
-        // 复用基类的 scope() 追加商户边界（baseDao 收到的是已加条件的 wrapper）
+        // 商户条件由租户插件按 employee 实体标记追加，这里只拼业务条件
         Page<EmployeeDO> doPage = baseDao.selectPage(
-                ObjUtil.castType(page), scope(buildListWrapper(query)));
+                ObjUtil.castType(page), buildListWrapper(query));
 
         log.debug("查询结果 - total: {}, records count: {}", doPage.getTotal(),
                 doPage.getRecords() != null ? doPage.getRecords().size() : 0);
@@ -159,7 +159,7 @@ public class EmployeeRepositoryImpl extends MerchantScopedRepositoryImpl<Employe
 
     @Override
     public void removeByIdentityId(Long identityId) {
-        int removed = baseDao.delete(scope(new SmartQueryWrapper<EmployeeDO>().eq(EmployeeDO.IDENTITY_ID, identityId)));
+        int removed = baseDao.delete(new SmartQueryWrapper<EmployeeDO>().eq(EmployeeDO.IDENTITY_ID, identityId));
         log.info("员工资料删除完成，identityId: {}, 影响行数: {}", identityId, removed);
     }
 

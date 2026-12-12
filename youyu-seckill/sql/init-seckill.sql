@@ -8,7 +8,7 @@ SET NAMES utf8mb4;
 
 CREATE TABLE IF NOT EXISTS `yy_seckill_activity` (
     `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '活动ID',
-    `merchant_id` BIGINT NOT NULL DEFAULT 0 COMMENT '所属商户ID(从商品继承，平台代建也落到商品商户)',
+    `merchant_id` BIGINT NOT NULL DEFAULT 0 COMMENT '所属商户ID(从商品继承)',
     `product_id` BIGINT NOT NULL COMMENT '商品ID',
     `start_time` DATETIME NOT NULL COMMENT '活动开始时间',
     `end_time` DATETIME NOT NULL COMMENT '活动结束时间',

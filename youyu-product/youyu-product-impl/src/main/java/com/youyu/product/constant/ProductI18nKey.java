@@ -16,6 +16,8 @@ public class ProductI18nKey extends BaseI18nKey {
     public static final String PRODUCT_STOCK_DEDUCT_FAILED = "product.stock.deduct.failed";
     /** 商品必须归属于某个商户 */
     public static final String PRODUCT_MERCHANT_REQUIRED = "product.merchant.required";
+    /** 总台按商户查询时商户ID无效 */
+    public static final String PRODUCT_MERCHANT_ID_INVALID = "product.merchant.id.invalid";
     /** 商品已删除 */
     public static final String PRODUCT_DELETED = "product.deleted";
     /** 商品未上架 */

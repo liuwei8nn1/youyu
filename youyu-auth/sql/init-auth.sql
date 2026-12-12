@@ -379,15 +379,23 @@ INSERT INTO `yy_sys_menu` (`id`, `parent_id`, `name`, `path`, `component`, `icon
 (139, 138, '查看配置', '', '', '', 'meta:view', 3, 2, 1, 1),
 (140, 138, '创建配置', '', '', '', 'meta:create', 3, 2, 1, 2),
 (141, 138, '修改配置', '', '', '', 'meta:update', 3, 2, 1, 3),
-(142, 138, '删除配置', '', '', '', 'meta:delete', 3, 2, 1, 4);
+(142, 138, '删除配置', '', '', '', 'meta:delete', 3, 2, 1, 4),
+-- 总台数据视角：平台查看入驻商户的业务数据（只读）。
+-- 与商户自己的「商品管理 / 订单管理 / 活动管理」是两套菜单：那套的边界是登录身份，
+-- 这套的边界是入参里选的商户，权限码也各自独立（platform:*:view）。
+(143, 20, '商户商品', '/platform/merchant-product', 'platform/merchantProduct/index', 'ShoppingBag', 'platform:product:view', 2, 2, 1, 6),
+(144, 20, '商户订单', '/platform/merchant-order', 'platform/merchantOrder/index', 'List', 'platform:order:view', 2, 2, 1, 7),
+(145, 20, '商户秒杀', '/platform/merchant-seckill', 'platform/merchantSeckill/index', 'Timer', 'platform:seckill:view', 2, 2, 1, 8);
 
 -- 菜单归属（scope 默认 1-仅平台）：
---   1-仅平台：平台专属功能（用户/角色/菜单管理、平台管理、登录日志、在线用户、MQ 补偿、消息管理）
+--   1-仅平台：平台专属功能（用户/角色/菜单管理、平台管理及其「商户商品/订单/秒杀」总台视角、
+--             登录日志、在线用户、MQ 补偿、消息管理）
 --   2-平台与商户：商户业务菜单（商品/交易/组织架构）+ 两边都要用的工具（系统管理目录、下载中心、操作日志、通用配置）
 -- 没有第三档：能不能给商户用是个布尔，C 端菜单只有平台角色能授，归 1。
 UPDATE `yy_sys_menu` SET `scope` = 1
 WHERE `id` IN (2, 13, 14, 15, 16, 17,
                20, 21, 22, 23, 24, 25, 127,
+               143, 144, 145,
                100, 102, 103, 104, 105, 106,
                109, 110, 111, 112, 113,
                117, 118, 119,

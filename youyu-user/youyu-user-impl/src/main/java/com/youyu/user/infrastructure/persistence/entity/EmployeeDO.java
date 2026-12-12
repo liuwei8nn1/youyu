@@ -25,6 +25,7 @@ public class EmployeeDO extends LogicDeleteBaseDO implements MerchantScoped {
     private Long identityId;
 
     /** 所属商户ID（0 = 平台员工） */
+    @TableField(fill = FieldFill.INSERT_UPDATE)
     private Long merchantId;
 
     /** 是否商户主账号 */

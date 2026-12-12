@@ -29,12 +29,6 @@
       <el-table v-loading="loading" :data="activities" border stripe>
         <el-table-column prop="id" label="活动ID" width="90" />
         <el-table-column prop="productId" label="商品ID" width="110" />
-        <el-table-column v-if="isPlatform" label="所属商户" min-width="150">
-          <template #default="{ row }">
-            <el-tag v-if="isPlatformMerchant(row.merchantId)" type="info" size="small">平台</el-tag>
-            <span v-else>{{ merchantName(row.merchantId) }}</span>
-          </template>
-        </el-table-column>
         <el-table-column label="秒杀价" width="120">
           <template #default="{ row }">
             <span class="price">¥{{ formatAmount(row.seckillPrice) }}</span>
@@ -176,7 +170,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import { Plus, Edit, Delete, Refresh } from '@element-plus/icons-vue'
 import {
@@ -187,18 +181,11 @@ import {
   type SeckillActivityPayload
 } from '@/api/seckill'
 import { getProductList } from '@/api/product'
-import { getMerchantOptions, type MerchantOption } from '@/api/merchant'
-import { useUserStore } from '@/stores/user'
 import type { Product, SeckillActivity } from '@/types'
-
-const userStore = useUserStore()
-/** 平台视角用 merchantId === '0' 判断，不要用权限码反推 */
-const isPlatform = computed(() => userStore.userInfo?.merchantId === '0')
 
 const activities = ref<SeckillActivity[]>([])
 const total = ref(0)
 const loading = ref(false)
-const merchantMap = ref<Record<string, string>>({})
 /** 商品下拉（含已下架：活动绑定的商品可能已下架，不能让它在下拉里消失） */
 const productOptions = ref<Product[]>([])
 
@@ -206,9 +193,6 @@ const query = reactive({ page: 1, pageSize: 20 })
 
 const formatDateTime = (value?: string) => (value ? value.replace('T', ' ').slice(0, 19) : '-')
 const formatAmount = (value?: number) => (value == null ? '-' : Number(value).toFixed(2))
-const isPlatformMerchant = (merchantId?: string) => !merchantId || merchantId === '0'
-const merchantName = (merchantId?: string) =>
-  (merchantId && merchantMap.value[merchantId]) || (merchantId ? `商户#${merchantId}` : '平台')
 
 const stockTagType = (remaining?: number) => {
   if (remaining == null) return 'info'
@@ -255,19 +239,6 @@ const loadProductOptions = async () => {
     productOptions.value = res.data.list || []
   } catch (error) {
     console.error('加载商品下拉失败:', error)
-  }
-}
-
-const loadMerchantOptions = async () => {
-  try {
-    const res = await getMerchantOptions()
-    const map: Record<string, string> = {}
-    ;(res.data.list || []).forEach((item: MerchantOption) => {
-      map[item.id] = item.merchantName
-    })
-    merchantMap.value = map
-  } catch (error) {
-    console.error('加载商户下拉失败:', error)
   }
 }
 
@@ -418,7 +389,6 @@ const handleDelete = async (row: SeckillActivity) => {
 }
 
 onMounted(() => {
-  if (isPlatform.value) loadMerchantOptions()
   loadProductOptions()
   loadActivities()
 })

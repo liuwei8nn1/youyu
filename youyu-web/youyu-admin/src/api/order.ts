@@ -11,20 +11,31 @@ export interface OrderQuery extends PageRequest {
   startTime?: string
   /** 创建时间止（含） */
   endTime?: string
-  /** 商户ID（仅平台身份生效，商户身份由后端按登录上下文强制） */
-  merchantId?: string
 }
 
 /**
  * 分页查询订单（管理端）
  * <p>
- * 商户员工只能看到本商户订单，平台员工看全量 —— 边界在后端仓储层，不靠前端传参。
+ * 可见范围由后端按登录身份强制（商户员工本店、平台员工自营 0），不接受商户号入参。
  */
 export function getOrderList(params: OrderQuery) {
   return request<PageResponse<Order>>({
     url: '/orders/list',
     method: 'get',
     params
+  })
+}
+
+/**
+ * 总台按商户查询订单（只读）
+ * <p>
+ * 平台专属入口，商户号显式传，不改变登录身份自己的边界。
+ */
+export function getPlatformOrderList(merchantId: string, params: OrderQuery) {
+  return request<PageResponse<Order>>({
+    url: '/orders/platformList',
+    method: 'get',
+    params: { ...params, merchantId }
   })
 }
 

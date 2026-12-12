@@ -7,7 +7,8 @@ import com.youyu.basics.infrastructure.meta.persistence.converter.MetaDOConverte
 import com.youyu.basics.infrastructure.meta.persistence.entity.MetaDO;
 import com.youyu.basics.infrastructure.meta.persistence.mapper.MetaMapper;
 import com.youyu.framework.datasource.mybatis.MerchantScoped;
-import com.youyu.framework.datasource.mybatis.MerchantScopedRepositoryImpl;
+import com.youyu.framework.datasource.mybatis.BaseRepositoryImpl;
+import com.youyu.framework.datasource.mybatis.MerchantScopeIgnore;
 import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.framework.datasource.mybatis.SmartQueryWrapper;
 import org.springframework.stereotype.Repository;
@@ -15,23 +16,23 @@ import org.springframework.stereotype.Repository;
 /**
  * meta 配置仓储实现。
  * <p>
- * 管理端读写继承 {@link MerchantScopedRepositoryImpl}，由基类强制追加商户条件；
- * 内部读取 {@link #findByDomainAndMerchantAndTypeIgnoreScope} 直接走 Mapper，因为服务间调用
- * 没有登录上下文，商户号由调用方显式给出（受控的无边界查询）。
+ * 管理端读写的商户条件由租户插件追加（{@code MetaDO} 实现 {@link MerchantScoped}）；
+ * 内部读取 {@link #findByDomainAndMerchantAndTypeIgnoreScope} 显式关掉租户条件，因为服务间调用
+ * 没有登录上下文，商户号由调用方给出（受控的无边界查询）。
  * <p>
  * 所有查询都额外追加 {@code domain = 当前模块}：{@code yy_meta} 是多服务共用的表，
  * {@code domain} 用来隔离各领域的数据，避免相互覆盖。
  */
 @Repository
-public class MetaRepositoryImpl extends MerchantScopedRepositoryImpl<MetaDO, MetaMapper, Long>
+public class MetaRepositoryImpl extends BaseRepositoryImpl<MetaDO, MetaMapper, Long>
         implements MetaRepository {
 
     @Override
     public MetaConfig findByDomainAndMerchantAndTypeIgnoreScope(String domain, Long merchantId, Integer metaType) {
-        MetaDO metaDO = baseDao.selectOne(new SmartQueryWrapper<MetaDO>()
+        MetaDO metaDO = MerchantScopeIgnore.call(() -> baseDao.selectOne(new SmartQueryWrapper<MetaDO>()
                 .eq(MetaDO.DOMAIN, domain)
                 .eq(MerchantScoped.MERCHANT_ID, merchantId)
-                .eq(MetaDO.META_TYPE, metaType));
+                .eq(MetaDO.META_TYPE, metaType)));
         return MetaDOConverter.toModel(metaDO);
     }
 

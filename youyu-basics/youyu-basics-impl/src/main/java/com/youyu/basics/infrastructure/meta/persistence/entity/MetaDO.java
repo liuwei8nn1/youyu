@@ -1,5 +1,7 @@
 package com.youyu.basics.infrastructure.meta.persistence.entity;
 
+import com.baomidou.mybatisplus.annotation.FieldFill;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.youyu.framework.datasource.mybatis.LogicDeleteBaseDO;
 import com.youyu.framework.datasource.mybatis.MerchantScoped;
@@ -14,7 +16,7 @@ import java.io.Serial;
  * 继承 {@link LogicDeleteBaseDO}：删除后保留历史行，唯一索引
  * {@code (domain, merchant_id, meta_type, delete_time)} 允许同类型重建。
  * <p>
- * 实现 {@link MerchantScoped}，由仓储基类强制注入商户边界；{@code domain} 是共享表的
+ * 实现 {@link MerchantScoped}，由租户插件强制追加商户条件；{@code domain} 是共享表的
  * 分区值（每个服务模块只读写自己的 {@code domain}），不是安全边界。
  */
 @Data
@@ -29,6 +31,7 @@ public class MetaDO extends LogicDeleteBaseDO implements MerchantScoped {
     private String domain;
 
     /** 商户ID（0=平台） */
+    @TableField(fill = FieldFill.INSERT_UPDATE)
     private Long merchantId;
 
     /** 配置类型（MetaType.value） */

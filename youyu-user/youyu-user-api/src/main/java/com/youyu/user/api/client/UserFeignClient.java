@@ -23,7 +23,7 @@ import java.util.List;
  * 隔离靠「网关不路由 {@code /internal/**}」——配置层默认拒绝，不依赖运行时代码。
  * <p>
  * <b>红线</b>：{@code /internal/**} 下禁止出现列表查询。无登录上下文时
- * {@code MerchantScopedRepositoryImpl} 不追加 {@code merchant_id} 条件，列表会跨商户泄漏。
+ * 租户插件会 fail closed 抛异常（没有商户归属），列表查询不该出现在这里。
  * <p>
  * 工作模式:
  * - 如果配置了 service.url.user-service: 直接使用该 URL(K8s 环境,负载均衡由 K8s 处理)

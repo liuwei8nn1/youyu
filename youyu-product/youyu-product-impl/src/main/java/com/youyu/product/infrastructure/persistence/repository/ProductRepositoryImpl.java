@@ -1,7 +1,9 @@
 package com.youyu.product.infrastructure.persistence.repository;
 
 import com.youyu.common.util.ObjUtil;
-import com.youyu.framework.datasource.mybatis.MerchantScopedRepositoryImpl;
+import com.youyu.framework.datasource.mybatis.BaseRepositoryImpl;
+import com.youyu.framework.datasource.mybatis.MerchantScopeIgnore;
+import com.youyu.framework.datasource.mybatis.MerchantScoped;
 import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.framework.datasource.mybatis.SmartQueryWrapper;
 import com.youyu.product.domain.model.Product;
@@ -19,7 +21,7 @@ import java.util.Optional;
 /**
  * 商品仓储实现
  * <p>
- * 继承 {@link MerchantScopedRepositoryImpl}：商户员工只能操作本商户的商品。
+ * {@link ProductDO} 实现 {@link MerchantScoped}：商户员工只能操作本商户的商品，条件由租户插件统一追加。
  * <p>
  * <b>注意</b>：{@link ProductMapper#deductStock} / {@link ProductMapper#rollbackStock}
  * 是手写 SQL，无法自动追加商户条件。但它们的入参 productId 必然来自已通过
@@ -27,7 +29,7 @@ import java.util.Optional;
  */
 @Slf4j
 @Repository
-public class ProductRepositoryImpl extends MerchantScopedRepositoryImpl<ProductDO, ProductMapper, Long>
+public class ProductRepositoryImpl extends BaseRepositoryImpl<ProductDO, ProductMapper, Long>
         implements ProductRepository {
 
     @Override
@@ -60,10 +62,8 @@ public class ProductRepositoryImpl extends MerchantScopedRepositoryImpl<ProductD
         if (query.status() != null) {
             wrapper.eq(ProductDO.STATUS, query.status());
         }
-        // 平台侧按商户筛选；商户身份的强制条件由基类追加
-        if (query.merchantId() != null) {
-            wrapper.eq(ProductDO.MERCHANT_ID, query.merchantId());
-        }
+        // 商户条件只由租户插件按当前边界追加：这里再传一个 merchant_id 会变成
+        // 「merchant_id = 边界 AND merchant_id = 入参」，和边界不同就是空表
         wrapper.orderByDesc(ProductDO.ID);
         return selectPage(page, wrapper).transform(ProductConverter.INSTANCE::toProduct);
     }
@@ -76,18 +76,20 @@ public class ProductRepositoryImpl extends MerchantScopedRepositoryImpl<ProductD
             wrapper.like(ProductDO.PRODUCT_NAME, keyword.trim());
         }
         wrapper.orderByDesc(ProductDO.ID);
-        // C 端公开数据：顾客没有商户归属，直接走 baseDao，不经过 scope()
-        Page<ProductDO> productPage = baseDao.selectPage(ObjUtil.castType(page), wrapper);
+        // C 端公开数据：顾客没有商户归属，必须显式声明「不加商户条件」，否则租户插件会 fail closed
+        Page<ProductDO> productPage = MerchantScopeIgnore.call(
+                () -> baseDao.selectPage(ObjUtil.castType(page), wrapper));
         return productPage.transform(ProductConverter.INSTANCE::toProduct);
     }
 
     @Override
     public Optional<Product> findPublicById(Long productId) {
-        // C 端公开数据：不经过 scope()，只认「上架」状态
+        // C 端公开数据：显式不带商户条件，只认「上架」状态
         SmartQueryWrapper<ProductDO> wrapper = new SmartQueryWrapper<ProductDO>()
                 .eq("id", productId)
                 .eq(ProductDO.STATUS, 1);
-        return Optional.ofNullable(ProductConverter.INSTANCE.toProduct(baseDao.selectOne(wrapper)));
+        return Optional.ofNullable(ProductConverter.INSTANCE.toProduct(
+                MerchantScopeIgnore.call(() -> baseDao.selectOne(wrapper))));
     }
 
     @Override

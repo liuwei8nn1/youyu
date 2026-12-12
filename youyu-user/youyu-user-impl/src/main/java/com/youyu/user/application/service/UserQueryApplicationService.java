@@ -27,7 +27,7 @@ import jakarta.annotation.Resource;
  * <p>
  * 登录链路是系统级查询：auth 经 Feign 调入时线程没有登录上下文，
  * 而员工表受商户边界约束，所以三个 findByXxx 统一用
- * {@link MerchantContextHolder#callAsPlatform} 显式声明平台身份。
+ * {@link MerchantContextHolder#callWithoutTenantScope} 显式声明平台身份。
  */
 @Slf4j
 @Service
@@ -48,7 +48,7 @@ public class UserQueryApplicationService {
     @Nullable
     public UserLoginInfo findByUsername(String username, Integer userType) {
         log.debug("根据用户名查询用户: {}, userType: {}", username, userType);
-        return MerchantContextHolder.callAsPlatform(() -> {
+        return MerchantContextHolder.callWithoutTenantScope(() -> {
             UserProfile profile = userProfileRepository.findByUsername(username);
             return profile == null ? null : convertToLoginInfo(profile, userType);
         });
@@ -63,7 +63,7 @@ public class UserQueryApplicationService {
     @Nullable
     public UserLoginInfo findByPhone(String phone, Integer userType) {
         log.debug("根据手机号查询用户: {}, userType: {}", phone, userType);
-        return MerchantContextHolder.callAsPlatform(() -> {
+        return MerchantContextHolder.callWithoutTenantScope(() -> {
             UserProfile profile = userProfileRepository.findByPhone(phone);
             return profile == null ? null : convertToLoginInfo(profile, userType);
         });
@@ -78,7 +78,7 @@ public class UserQueryApplicationService {
     @Nullable
     public UserLoginInfo findByEmail(String email, Integer userType) {
         log.debug("根据邮箱查询用户: {}, userType: {}", email, userType);
-        return MerchantContextHolder.callAsPlatform(() -> {
+        return MerchantContextHolder.callWithoutTenantScope(() -> {
             UserProfile profile = userProfileRepository.findByEmail(email);
             return profile == null ? null : convertToLoginInfo(profile, userType);
         });

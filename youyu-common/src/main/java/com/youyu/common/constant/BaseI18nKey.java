@@ -54,6 +54,9 @@ public class BaseI18nKey {
     
     /** 权限不足 */
     public static final String PERMISSION_DENIED = "permission.denied";
+
+    /** 仅平台员工可操作（总台跨商户入口的兜底校验） */
+    public static final String PLATFORM_STAFF_ONLY = "platform.staff.only";
     
     /** 未登录 */
     public static final String NOT_LOGGED_IN = "not.logged.in";

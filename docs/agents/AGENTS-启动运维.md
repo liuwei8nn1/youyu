@@ -293,7 +293,7 @@ CONFIG_ENCRYPT_KEY='生产密钥' java -cp youyu-framework/target/classes \
 - 服务间调用通过 Feign + SDK，禁止直接依赖其他服务的 impl 模块
 - `@Value` 必须设置默认值，否则启动可能失败
 - 枚举接口的 `types` 必须用小驼峰 key（`menuType` / `userType` / `enableStatus` / `roleScope`），`EnumRegistry` 精确匹配，大小写错了不报错但返回空
-- `MerchantScopedRepositoryImpl` 的 `scope()` 已内建在查询方法里，业务侧再手动 `eq(merchant_id)` 属重复过滤
+- `merchant_id` 条件由租户插件（`MerchantTenantLineHandler`）在 SQL 层加，业务侧再手动 `eq(merchant_id)` 属重复过滤（两条件不一致时会静默查不到）
 - 类上写了 `@Permission` 不代表方法生效：只要类里有任一个方法级注解，类级就不再生效，必须逐方法显式标注
 - 角色变更后需清权限缓存，靠 `CacheSyncPublisher.publishCacheClean("auth","permission", userId+":"+userType)`，且必须在事务提交后发
 - 网关路由有两份：`application-dev.yml`（本地）与 `nacos-config/gateway-service.yaml`（Nacos），改一处必须同步另一处

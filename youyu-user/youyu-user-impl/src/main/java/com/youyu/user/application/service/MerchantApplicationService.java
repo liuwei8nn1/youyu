@@ -29,11 +29,11 @@ import jakarta.annotation.Resource;
 /**
  * 商户管理应用服务
  * <p>
- * <b>这里是商户数据边界的手工实现</b>，与 {@code MerchantScopedRepositoryImpl} 的自动隔离互为补充：
+ * <b>这里是商户数据边界的手工实现</b>，与租户插件的自动隔离互为补充：
  * <ul>
  *     <li>{@code merchant} 表是<b>全局主数据</b>——平台运营需要看到全部商户，
- *         且它本身没有 {@code merchant_id} 字段，所以刻意没有继承
- *         {@code MerchantScopedRepositoryImpl}，代价就是隔离必须在这里显式写出来。</li>
+ *         且它本身没有 {@code merchant_id} 字段，所以刻意没有实现
+ *         {@code MerchantScoped}，代价就是隔离必须在这里显式写出来。</li>
  *     <li>平台员工（{@code userType=STAFF} 且 {@code merchantId IS NULL}）：全权</li>
  *     <li>商户员工（{@code merchantId} 非空）：只能读写自己那一个商户，
  *         且<b>不能改营业状态</b>——那是平台的开关</li>

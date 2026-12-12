@@ -45,7 +45,7 @@ import jakarta.annotation.Resource;
  * <b>红线</b>：
  * <ul>
  *   <li>禁止在本包内出现列表查询（{@code list/page/search}）。无登录上下文时框架层
- *       {@code MerchantScopedRepositoryImpl} 不加 {@code merchant_id} 条件，列表会跨商户泄漏</li>
+ *       租户插件会直接抛异常（fail closed），这类查询不该走到这里</li>
  *   <li>禁止在网关路由里给 {@code /internal/**} 加 Path 谓词</li>
  *   <li>需要外部调用的能力，走对外 Controller 并加 {@code @Permission}</li>
  * </ul>

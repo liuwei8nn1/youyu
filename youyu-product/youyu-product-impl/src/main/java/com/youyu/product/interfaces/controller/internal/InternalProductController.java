@@ -19,9 +19,9 @@ import jakarta.annotation.Resource;
  * <b>不要加 {@code @Permission}</b>：由 {@code ProductFeignClient} 在服务间调用，没有登录上下文。
  * 隔离靠网关不路由 {@code /internal/**}。
  * <p>
- * 这里统一用 {@link MerchantContextHolder#callAsPlatform} 声明平台作用域：调用方可能是
+ * 这里统一用 {@link MerchantContextHolder#callWithoutTenantScope} 声明平台作用域：调用方可能是
  * MQ 消费线程（如订单超时回补库存），线程上没有登录上下文。不声明的话，
- * {@code MerchantScopedRepositoryImpl} 会 fail closed 抛「无登录上下文」，表现为
+ * 租户插件会 fail closed 抛「没有商户归属」，表现为
  * 「秒杀订单建不出来 / 库存回补失败」——而根因只是身份没传过来。
  */
 @Slf4j
@@ -34,7 +34,7 @@ public class InternalProductController implements ProductFeignClient {
 
     @GetMapping("/detail")
     public Result<ProductDetailDTO> getProductDetail(@RequestParam("productId") Long productId) {
-        return MerchantContextHolder.callAsPlatform(
+        return MerchantContextHolder.callWithoutTenantScope(
                 () -> Result.success(productApplicationService.getProductDetail(productId)));
     }
 
@@ -42,7 +42,7 @@ public class InternalProductController implements ProductFeignClient {
     public Result<Boolean> deductStock(@RequestParam("productId") Long productId,
                                        @RequestParam("quantity") Integer quantity,
                                        @RequestParam(value = "orderNo", required = false) String orderNo) {
-        return MerchantContextHolder.callAsPlatform(
+        return MerchantContextHolder.callWithoutTenantScope(
                 () -> Result.success(productApplicationService.deductStock(productId, quantity, orderNo)));
     }
 
@@ -50,7 +50,7 @@ public class InternalProductController implements ProductFeignClient {
     public Result<Void> rollbackStock(@RequestParam("productId") Long productId,
                                       @RequestParam("quantity") Integer quantity,
                                       @RequestParam(value = "orderNo", required = false) String orderNo) {
-        MerchantContextHolder.runAsPlatform(
+        MerchantContextHolder.runWithoutTenantScope(
                 () -> productApplicationService.rollbackStock(productId, quantity, orderNo));
         return Result.success();
     }

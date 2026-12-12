@@ -1,5 +1,7 @@
 package com.youyu.basics.infrastructure.operlog.persistence.entity;
 
+import com.baomidou.mybatisplus.annotation.FieldFill;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.youyu.framework.datasource.mybatis.BaseDO;
 import com.youyu.framework.datasource.mybatis.MerchantScoped;
@@ -16,7 +18,7 @@ import java.time.LocalDateTime;
  * 没有状态流转与业务不变量，模型只做数据载体，DO ↔ 模型互转在 persistence 层完成。
  * <p>
  * 实现 {@link MerchantScoped}：查询时由
- * {@code MerchantScopedRepositoryImpl} 强制追加 {@code merchant_id} 条件，
+ * 租户插件强制追加 {@code merchant_id} 条件，
  * 商户员工的日志互相不可见。
  */
 @Data
@@ -52,6 +54,7 @@ public class OperLogDO extends BaseDO implements MerchantScoped {
     private String operatorName;
 
     /** 操作人所属商户ID（平台员工为 0，顾客为 null） */
+    @TableField(fill = FieldFill.INSERT_UPDATE)
     private Long merchantId;
 
     /** 请求参数（脱敏后的序列化字符串） */

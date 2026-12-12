@@ -34,22 +34,6 @@
             />
           </el-select>
         </el-form-item>
-        <el-form-item v-if="isPlatform" label="所属商户">
-          <el-select
-            v-model="query.merchantId"
-            placeholder="全部商户"
-            clearable
-            filterable
-            style="width: 200px"
-          >
-            <el-option
-              v-for="item in merchantOptions"
-              :key="item.id"
-              :label="item.merchantName"
-              :value="item.id"
-            />
-          </el-select>
-        </el-form-item>
         <el-form-item label="下单时间">
           <el-date-picker
             v-model="timeRange"
@@ -74,12 +58,6 @@
             <el-tag :type="row.orderType === 'SECKILL' ? 'danger' : 'info'" size="small">
               {{ row.orderType === 'SECKILL' ? '秒杀' : '普通' }}
             </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column v-if="isPlatform" label="所属商户" min-width="150">
-          <template #default="{ row }">
-            <el-tag v-if="isPlatformMerchant(row.merchantId)" type="info" size="small">平台</el-tag>
-            <span v-else>{{ merchantName(row.merchantId) }}</span>
           </template>
         </el-table-column>
         <el-table-column label="商品" min-width="180" show-overflow-tooltip>
@@ -141,9 +119,6 @@
         <el-descriptions-item label="订单金额">
           ¥{{ formatAmount(currentOrder.amount) }}
         </el-descriptions-item>
-        <el-descriptions-item label="所属商户">
-          {{ isPlatformMerchant(currentOrder.merchantId) ? '平台' : merchantName(currentOrder.merchantId) }}
-        </el-descriptions-item>
         <el-descriptions-item label="用户ID">{{ currentOrder.userId }}</el-descriptions-item>
         <el-descriptions-item label="商品">
           {{ currentOrder.productName || `商品#${currentOrder.productId}` }}
@@ -180,16 +155,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { onMounted, reactive, ref } from 'vue'
 import { Refresh, View } from '@element-plus/icons-vue'
 import { getOrderDetail, getOrderList } from '@/api/order'
-import { getMerchantOptions, type MerchantOption } from '@/api/merchant'
-import { useUserStore } from '@/stores/user'
 import type { Order } from '@/types'
-
-const userStore = useUserStore()
-/** 平台视角用 merchantId === '0' 判断，不要用权限码反推 */
-const isPlatform = computed(() => userStore.userInfo?.merchantId === '0')
 
 const statusOptions = [
   { label: '待支付', value: 0 },
@@ -202,8 +171,6 @@ const statusOptions = [
 const orders = ref<Order[]>([])
 const total = ref(0)
 const loading = ref(false)
-const merchantMap = ref<Record<string, string>>({})
-const merchantOptions = ref<MerchantOption[]>([])
 /** 时间控件绑定的数组，查询时拆成 startTime / endTime */
 const timeRange = ref<[string, string] | null>(null)
 
@@ -212,15 +179,11 @@ const query = reactive({
   pageSize: 10,
   orderNo: '',
   orderType: '',
-  status: null as number | null,
-  merchantId: undefined as string | undefined
+  status: null as number | null
 })
 
 const formatDateTime = (value?: string | null) => (value ? value.replace('T', ' ').slice(0, 19) : '-')
 const formatAmount = (value?: number | null) => (value == null ? '-' : Number(value).toFixed(2))
-const isPlatformMerchant = (merchantId?: string) => !merchantId || merchantId === '0'
-const merchantName = (merchantId?: string) =>
-  (merchantId && merchantMap.value[merchantId]) || (merchantId ? `商户#${merchantId}` : '平台')
 
 const statusText = (status: number) =>
   statusOptions.find((item) => item.value === status)?.label ?? `状态${status}`
@@ -242,7 +205,6 @@ const loadOrders = async () => {
       orderNo: query.orderNo.trim() || undefined,
       orderType: query.orderType || undefined,
       status: query.status,
-      merchantId: query.merchantId,
       startTime: timeRange.value?.[0],
       endTime: timeRange.value?.[1]
     })
@@ -264,23 +226,8 @@ const handleReset = () => {
   query.orderNo = ''
   query.orderType = ''
   query.status = null
-  query.merchantId = undefined
   timeRange.value = null
   handleQuery()
-}
-
-const loadMerchantOptions = async () => {
-  try {
-    const res = await getMerchantOptions()
-    merchantOptions.value = res.data.list || []
-    const map: Record<string, string> = {}
-    ;(res.data.list || []).forEach((item: MerchantOption) => {
-      map[item.id] = item.merchantName
-    })
-    merchantMap.value = map
-  } catch (error) {
-    console.error('加载商户下拉失败:', error)
-  }
 }
 
 // ==================== 详情 ====================
@@ -299,7 +246,6 @@ const handleDetail = async (row: Order) => {
 }
 
 onMounted(() => {
-  if (isPlatform.value) loadMerchantOptions()
   loadOrders()
 })
 </script>

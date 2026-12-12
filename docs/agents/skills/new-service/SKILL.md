@@ -51,4 +51,4 @@ node docs/agents/skills/new-service/scripts/scaffold.mjs --name inventory --port
 - 不自动注册根 pom module、不改网关与 Nacos 配置——涉及共享文件，由人确认后再改
 - MQ 三件套已预置且 dev 可直接验证（`youyu.mq` 走 redis_stream 后端，不连 Broker；MQ 能力由 youyu-framework 传递提供，impl 无需加依赖）；接真实业务时把 demo topic/tag 换成业务语义命名，带商户语义的消息记得 `MerchantContextHolder.runAsMerchant` 恢复作用域（见 [MQ使用指南](../../../框架组件/MQ使用指南.md)）
 - xxl-job 不在骨架里：prod yml 已带 `optional:nacos:common-xxl-job.yaml` 导入，需要时按现有服务接
-- 带 merchant_id 的表要接 `MerchantScopedRepositoryImpl`，骨架不含业务表所以未预置
+- 带 merchant_id 的表要让 DO 实现 `MerchantScoped` 并给 `merchantId` 标 `@TableField(fill = FieldFill.INSERT_UPDATE)`，骨架不含业务表所以未预置

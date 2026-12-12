@@ -22,7 +22,7 @@ import jakarta.annotation.Resource;
  * <p>
  * <b>不需要声明商户作用域</b>：回补 Redis 库存与限购记录只按 {@code productId} / {@code userId}
  * 定位，不碰受商户边界约束的仓储。将来回补逻辑真要读库时，fail closed 会直接把问题暴露出来，
- * 到那时再按语义补 {@code runAsMerchant} / {@code runAsPlatform}。
+ * 到那时再按语义补 {@code runAsMerchant} / {@code runWithoutTenantScope}。
  */
 @Slf4j
 @Component

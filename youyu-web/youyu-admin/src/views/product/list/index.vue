@@ -5,7 +5,6 @@
         <div class="card-header">
           <span>商品管理</span>
           <el-button
-            v-if="!isPlatform"
             v-permission="'product:create'"
             type="primary"
             :icon="Plus"
@@ -13,13 +12,6 @@
           >
             新增商品
           </el-button>
-          <el-tooltip
-            v-else
-            content="商品必须归属某个商户，平台身份不能建商品；请用商户账号操作"
-            placement="bottom"
-          >
-            <span class="disabled-hint">平台身份不支持建商品</span>
-          </el-tooltip>
         </div>
       </template>
 
@@ -39,22 +31,6 @@
             <el-option label="下架" :value="0" />
           </el-select>
         </el-form-item>
-        <el-form-item v-if="isPlatform" label="所属商户">
-          <el-select
-            v-model="query.merchantId"
-            placeholder="全部商户"
-            clearable
-            filterable
-            style="width: 200px"
-          >
-            <el-option
-              v-for="item in merchantOptions"
-              :key="item.id"
-              :label="item.merchantName"
-              :value="item.id"
-            />
-          </el-select>
-        </el-form-item>
         <el-form-item>
           <el-button type="primary" :icon="Search" @click="handleSearch">查询</el-button>
           <el-button :icon="Refresh" @click="handleReset">重置</el-button>
@@ -66,9 +42,6 @@
         <el-table-column prop="productName" label="商品名称" min-width="180" show-overflow-tooltip />
         <el-table-column prop="description" label="描述" min-width="200" show-overflow-tooltip>
           <template #default="{ row }">{{ row.description || '-' }}</template>
-        </el-table-column>
-        <el-table-column v-if="isPlatform" label="所属商户" min-width="150">
-          <template #default="{ row }">{{ merchantName(row.merchantId) }}</template>
         </el-table-column>
         <el-table-column label="售价" width="120">
           <template #default="{ row }">
@@ -225,33 +198,20 @@ import {
   type ProductQuery,
   type ProductPayload
 } from '@/api/product'
-import { getMerchantOptions, type MerchantOption } from '@/api/merchant'
-import { useUserStore } from '@/stores/user'
 import type { Product } from '@/types'
-
-const userStore = useUserStore()
-/** 平台视角用 merchantId === '0' 判断，不要用权限码反推 */
-const isPlatform = computed(() => userStore.userInfo?.merchantId === '0')
 
 const products = ref<Product[]>([])
 const total = ref(0)
 const loading = ref(false)
-const merchantOptions = ref<MerchantOption[]>([])
 
 const query = reactive<ProductQuery>({
   page: 1,
   pageSize: 20,
   productName: '',
-  status: null,
-  merchantId: undefined
+  status: null
 })
 
 const formatAmount = (value?: number) => (value == null ? '-' : Number(value).toFixed(2))
-const merchantName = (merchantId?: string) => {
-  if (!merchantId || merchantId === '0') return '平台'
-  const hit = merchantOptions.value.find((item) => item.id === merchantId)
-  return hit ? hit.merchantName : `商户#${merchantId}`
-}
 
 const loadProducts = async () => {
   loading.value = true
@@ -266,15 +226,6 @@ const loadProducts = async () => {
   }
 }
 
-const loadMerchantOptions = async () => {
-  try {
-    const res = await getMerchantOptions()
-    merchantOptions.value = res.data.list || []
-  } catch (error) {
-    console.error('加载商户下拉失败:', error)
-  }
-}
-
 const handleSearch = () => {
   query.page = 1
   loadProducts()
@@ -283,7 +234,6 @@ const handleSearch = () => {
 const handleReset = () => {
   query.productName = ''
   query.status = null
-  query.merchantId = undefined
   query.page = 1
   loadProducts()
 }
@@ -431,7 +381,6 @@ const handleDelete = async (row: Product) => {
 }
 
 onMounted(() => {
-  if (isPlatform.value) loadMerchantOptions()
   loadProducts()
 })
 </script>
@@ -462,11 +411,6 @@ onMounted(() => {
   .will-negative {
     color: var(--el-color-danger);
     font-weight: 600;
-  }
-
-  .disabled-hint {
-    color: var(--el-text-color-secondary);
-    font-size: 13px;
   }
 }
 </style>

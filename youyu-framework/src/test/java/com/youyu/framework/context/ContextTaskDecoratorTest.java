@@ -92,14 +92,14 @@ class ContextTaskDecoratorTest {
     }
 
     @Test
-    @DisplayName("不透传 runAsPlatform 的显式作用域，只透传登录态商户号")
+    @DisplayName("不透传 runWithoutTenantScope 的显式作用域，只透传登录态商户号")
     void doesNotPropagateDeclaredScope() throws Exception {
         UserContextHolder.setUserInfo(UserInfo.builder().userId(1001L).merchantId(10L).build());
         MerchantContextHolder.setMerchantId(10L);
 
         AtomicReference<Boolean> hasScope = new AtomicReference<>();
         AtomicReference<Long> merchantId = new AtomicReference<>();
-        MerchantContextHolder.runAsPlatform(() -> {
+        MerchantContextHolder.runWithoutTenantScope(() -> {
             Runnable decorated = ContextTaskDecorator.INSTANCE.decorate(() -> {
                 hasScope.set(MerchantContextHolder.hasScope());
                 merchantId.set(MerchantContextHolder.currentMerchantId());

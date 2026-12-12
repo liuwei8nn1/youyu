@@ -105,7 +105,8 @@ public class OrderApplicationService {
         //    （落库失败要补，否则用户重试会再扣一次；超时消息发不出去也要补，
         //     因为事务回滚后订单并不存在，扣掉的库存就成了永久差额）
         try {
-            orderRepository.save(order);
+            // 顾客下单没有商户归属：按订单所属商户声明作用域，租户表落库才不会 fail closed
+            MerchantContextHolder.runAsMerchant(order.getMerchantId(), () -> orderRepository.save(order));
             // 带商户号：消费端据此恢复商户作用域
             orderTimeoutMessageProducer.sendOrderTimeoutMessage(
                 order.getId(),
@@ -368,7 +369,7 @@ public class OrderApplicationService {
      * <p>
      * <b>先取回、再判归属</b>：顾客没有商户归属，走商户边界只会得到 fail closed 的 500，
      * 而顾客看自己的订单本来就是合法请求。归属判定统一交给 {@link #canView}
-     * （平台全量 / 商户限本商户 / 顾客限本人），仓储边界只在有商户身份时继续兜一层。
+     * （显式跨商户才全量 / 其余按当前商户边界 / 顾客限本人），仓储边界只在有商户身份时继续兜一层。
      *
      * @throws DomainException 订单不存在或当前用户无权查看
      */
@@ -492,50 +493,70 @@ public class OrderApplicationService {
     /**
      * 分页查询订单（管理端列表）
      * <p>
-     * 可见范围由仓储层按登录身份追加 {@code merchant_id}：平台员工看全量、
-     * 商户员工只看本商户。这里不再做二次过滤，避免两处口径不一致。
+     * 可见范围 = 当前商户边界（商户员工本店、平台员工自营 {@code 0}），由租户插件在 SQL 层追加，
+     * 这里不做二次过滤。平台要看某个入驻商户的订单走 {@link #listPlatformOrders}。
      *
      * @param page    分页参数
      * @param request 查询条件
      * @return 订单分页结果
      */
     public Page<OrderVO> listOrders(Page<?> page, OrderQueryRequest request) {
-        // 商户筛选只对平台身份开放；商户员工传了也不生效，可见范围永远由仓储基类按身份强制
-        Long merchantId = UserContextHolder.getUserInfo().isPlatformStaff() ? request.getMerchantId() : null;
-        OrderQuery query = new OrderQuery(
+        return orderRepository.listPage(page, toQuery(request)).transform(OrderConverter.INSTANCE::toVO);
+    }
+
+    /**
+     * 分页查询指定商户的订单（总台入口，只读）
+     * <p>
+     * 边界来自入参而不是登录身份：平台运营在总台查看入驻商户订单时用，不影响平台自营（{@code 0}）的边界。
+     * 权限由 {@code platform:order:view} 单独控制，不占用商户侧的 {@code order:view}。
+     *
+     * @param page       分页参数
+     * @param merchantId 目标商户ID（必须是入驻商户，{@code > 0}）
+     * @param request    查询条件
+     * @return 该商户的订单分页结果
+     */
+    public Page<OrderVO> listPlatformOrders(Page<?> page, Long merchantId, OrderQueryRequest request) {
+        // 声明作用域而不是关掉边界：租户插件照常追加 merchant_id = 入参商户
+        return MerchantContextHolder.callAsMerchant(merchantId,
+                () -> orderRepository.listPage(page, toQuery(request)).transform(OrderConverter.INSTANCE::toVO));
+    }
+
+    private OrderQuery toQuery(OrderQueryRequest request) {
+        return new OrderQuery(
                 request.getOrderNo(),
                 request.getStatus(),
                 request.getOrderType(),
                 request.getStartTime(),
-                request.getEndTime(),
-                merchantId
+                request.getEndTime()
         );
-        return orderRepository.listPage(page, query).transform(OrderConverter.INSTANCE::toVO);
     }
 
     /**
      * 统计某商品下未完成的订单数（商品删除前校验）
      * <p>
-     * 系统级查询，调用方需声明平台作用域（内部接口用 {@code callAsPlatform} 包了）。
+     * 系统级查询，调用方需声明平台作用域（内部接口用 {@code callWithoutTenantScope} 包了）。
      */
     public long countUnfinishedOrdersByProduct(Long productId) {
         return orderRepository.countUnfinishedByProduct(productId);
     }
 
     /**
-     * 订单可见范围：平台员工全平台 / 商户员工限本商户 / 其他限本人。
+     * 订单可见范围：有商户边界（商户员工本店、平台员工自营 {@code 0}）限该商户 / 顾客限本人。
      * <p>
      * 身份来自登录上下文，不是请求参数。这是数据级判断，{@code @Permission} 替代不了。
      */
     private boolean canView(Order order) {
-        UserInfo userInfo = UserContextHolder.getUserInfo();
-        if (userInfo.isPlatformStaff()) {
+        if (MerchantContextHolder.isCrossMerchant()) {
+            // 显式跨商户视角（系统任务/内部接口/跨商户总览）才允许看全部商户
             return true;
         }
-        if (userInfo.isMerchantStaff()) {
-            return Objects.equals(order.getMerchantId(), userInfo.getMerchantId());
+        Long boundary = MerchantContextHolder.currentMerchantId();
+        if (boundary == null) {
+            // 顾客：只能看自己的订单
+            return Objects.equals(order.getUserId(), UserContextHolder.getUserInfo().getUserId());
         }
-        return Objects.equals(order.getUserId(), userInfo.getUserId());
+        // 商户员工 / 平台自营（0）/ 总台按商户查询时声明的商户：只看该商户的订单
+        return Objects.equals(order.getMerchantId(), boundary);
     }
 
     /**

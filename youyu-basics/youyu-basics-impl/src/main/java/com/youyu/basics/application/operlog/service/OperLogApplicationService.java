@@ -42,7 +42,7 @@ public class OperLogApplicationService {
             log.warn("[oper-log] 收到空消息，跳过落库");
             return;
         }
-        MerchantContextHolder.runAsPlatform(() -> doRecord(message));
+        MerchantContextHolder.runWithoutTenantScope(() -> doRecord(message));
     }
 
     private void doRecord(OperLogMessage message) {

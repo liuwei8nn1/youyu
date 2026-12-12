@@ -60,7 +60,7 @@ spring:
                 - StripPrefix=2
 
             # B 端：角色权限 / 用户角色分配 / 商户功能权限（仅平台员工 + 商户员工）
-            # 商户数据边界由下游 MerchantScopedRepositoryImpl 保证，此处只管身份
+            # 商户数据边界由下游租户插件（MerchantTenantLineHandler）保证，此处只管身份
             # 必须排在 auth-protected 之前，否则会被 LOGIN 级路由先匹配掉
             - id: auth-staff
               uri: lb://auth-service

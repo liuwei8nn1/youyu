@@ -6,8 +6,13 @@ import java.math.BigDecimal;
 import java.util.List;
 
 import com.youyu.auth.api.model.Permission;
+import com.youyu.common.constant.BaseI18nKey;
 import com.youyu.common.context.UserType;
+import com.youyu.common.exception.PermissionException;
+import com.youyu.common.i18n.I18N;
 import com.youyu.common.model.Result;
+import com.youyu.product.constant.ProductI18nKey;
+import com.youyu.framework.context.UserContextHolder;
 import com.youyu.framework.context.web.resolver.ProxyRequest;
 import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.product.api.dto.ProductDetailDTO;
@@ -57,10 +62,39 @@ public class ProductController {
     }
 
     @Permission(value = "product:view", userType = UserType.STAFF)
-    @Operation(summary = "分页查询商品")
+    @Operation(summary = "分页查询商品", description = "可见范围 = 当前商户边界（商户员工本店、平台员工自营 0）")
     @GetMapping("/list")
     public Result<Page<ProductVO>> listProducts(ProxyRequest q, ProductQueryRequest request) {
         return Result.success(productApplicationService.listPage(q.getPage(), request));
+    }
+
+    /**
+     * 总台按商户查询商品（只读）
+     * <p>
+     * 与 {@code /list} 分开的理由：{@code /list} 的边界来自登录身份，这条的边界来自入参。
+     * 合成一个接口就要靠「传了 merchantId 就跨商户」隐式放宽边界，等于把越权面做进参数。
+     *
+     * @param q          分页上下文（page / pageSize）
+     * @param merchantId 目标商户ID（必须是入驻商户，{@code > 0}）
+     * @param request    查询条件
+     * @return 该商户的商品分页结果
+     */
+    @Permission(value = "platform:product:view", userType = UserType.STAFF)
+    @Operation(summary = "按商户查询商品（总台）", description = "平台专属只读入口，不改变登录身份自己的边界")
+    @GetMapping("/platformList")
+    public Result<Page<ProductVO>> listPlatformProducts(ProxyRequest q,
+                                                        @RequestParam("merchantId") Long merchantId,
+                                                        ProductQueryRequest request) {
+        // merchantId 缺失由 Spring 的必填参数校验挡掉（400）；0 是平台自营，不是「某个入驻商户」
+        if (merchantId <= 0) {
+            throw new IllegalArgumentException(I18N.msg(ProductI18nKey.PRODUCT_MERCHANT_ID_INVALID));
+        }
+        // 权限码是第一道闸（platform:product:view 只授平台角色）；这里再确认身份，
+        // 权限码被误授时也不会变成跨商户读通道
+        if (!UserContextHolder.getUserInfo().isPlatformStaff()) {
+            throw new PermissionException(I18N.msg(BaseI18nKey.PLATFORM_STAFF_ONLY));
+        }
+        return Result.success(productApplicationService.listPlatformPage(q.getPage(), merchantId, request));
     }
 
     @Operation(summary = "查询商品库存")

@@ -16,7 +16,7 @@ import lombok.*;
  * <ol>
  *   <li>{@link #EMPTY} 是<b>全局共享的单例</b>，任何一处 {@code UserInfo.EMPTY.setMerchantId(x)}
  *       都会让之后所有「未登录」请求都带上这个商户 —— 于是
- *       {@code MerchantScopedRepositoryImpl} 的 {@code merchant_id} 边界被整体绕过，
+ *       租户插件的 {@code merchant_id} 边界被整体绕过，
  *       且污染范围是整个进程、跨请求、跨用户</li>
  *   <li>它承载的是<b>鉴权与数据边界</b>（{@link #isPlatformStaff()} /
  *       {@link #isMerchantStaff()} 直接决定能看到哪些数据），可变的身份对象

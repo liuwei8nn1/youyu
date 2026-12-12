@@ -12,7 +12,7 @@ public interface ProductMapper extends BaseDao<ProductDO> {
     /**
      * 扣减库存（数据库乐观锁：靠 {@code stock >= quantity} 保证不会扣成负数）
      * <p>
-     * <b>注意</b>：这是手写 SQL，无法像 {@code MerchantScopedRepositoryImpl} 那样自动追加
+     * <b>注意</b>：这是手写 SQL，无法像租户插件那样自动追加
      * {@code merchant_id} 条件。安全性依赖于入参 {@code productId} 必然来自
      * {@link ProductRepositoryImpl#findById} 这类已受商户边界保护的查询——
      * 商户员工传不出别家商户的 productId。若将来出现可任意指定 productId 的入口，

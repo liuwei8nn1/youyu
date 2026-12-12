@@ -2,6 +2,8 @@ package com.youyu.seckill.infrastructure.persistence.entity;
 
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.FieldFill;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.youyu.framework.datasource.mybatis.Bean;
 import com.youyu.framework.datasource.mybatis.MerchantScoped;
@@ -16,7 +18,7 @@ import java.time.LocalDateTime;
  * 秒杀活动DO（基础设施层 - 数据库实体）
  * <p>
  * 实现 {@link MerchantScoped}：活动归属商品所属商户，
- * 仓储继承 {@code MerchantScopedRepositoryImpl} 后，商户员工只能看到/修改本商户的活动。
+ * 租户插件据此给商户员工追加 {@code merchant_id}，只能看到/修改本商户的活动。
  */
 @Data
 @TableName("yy_seckill_activity")
@@ -29,6 +31,7 @@ public class SeckillActivityDO implements Bean<Long>, MerchantScoped, Serializab
     private Long id;
 
     /** 所属商户ID（从商品继承） */
+    @TableField(fill = FieldFill.INSERT_UPDATE)
     private Long merchantId;
 
     private Long productId;

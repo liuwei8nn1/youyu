@@ -6,7 +6,7 @@ import com.youyu.basics.sdk.operlog.OperLogPublisher;
 import com.youyu.common.exception.DomainException;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.util.CollectionUtil;
-import com.youyu.framework.context.UserContextHolder;
+import com.youyu.framework.context.MerchantContextHolder;
 import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.product.api.dto.ProductDetailDTO;
 import com.youyu.seckill.application.dto.SeckillActivityRequest;
@@ -61,13 +61,34 @@ public class SeckillActivityApplicationService {
     private OperLogPublisher operLogPublisher;
 
     /**
-     * 活动分页列表（按当前身份裁剪，平台员工看全量）
+     * 活动分页列表（可见范围 = 当前商户边界：商户员工本店、平台员工自营 {@code 0}）
      * <p>
      * 剩余库存来自 Redis（预热后的实时值）：<b>整页一次 MGET</b>，不逐条读，
      * 否则页大小一放大就是几十次 RTT。
      */
     public Page<SeckillActivityVO> listPage(Page<?> page) {
-        Page<SeckillActivity> activityPage = activityRepository.listPage(page);
+        return toVOWithStock(activityRepository.listPage(page));
+    }
+
+    /**
+     * 分页查询指定商户的活动（总台入口，只读）
+     * <p>
+     * 边界来自入参而不是登录身份：平台运营在总台查看入驻商户的活动时用，
+     * 不影响平台自营（{@code 0}）的边界。权限由 {@code platform:seckill:view} 单独控制。
+     *
+     * @param page       分页参数
+     * @param merchantId 目标商户ID（必须是入驻商户，{@code > 0}）
+     */
+    public Page<SeckillActivityVO> listPlatformPage(Page<?> page, Long merchantId) {
+        // 声明作用域而不是关掉边界：租户插件照常追加 merchant_id = 入参商户
+        return MerchantContextHolder.callAsMerchant(merchantId,
+                () -> toVOWithStock(activityRepository.listPage(page)));
+    }
+
+    /**
+     * 活动分页结果补上 Redis 里的实时剩余库存
+     */
+    private Page<SeckillActivityVO> toVOWithStock(Page<SeckillActivity> activityPage) {
         // 必须在 transform 之前取快照：transform 是原地替换 list 里的元素
         List<Long> productIds = CollectionUtil.toList(activityPage.getRecords(), SeckillActivity::getProductId);
         Map<Long, Long> stockMap = stockDomainService.getStocks(productIds);
@@ -312,8 +333,8 @@ public class SeckillActivityApplicationService {
     /**
      * 写操作日志（审计）
      * <p>
-     * 商户归属显式取活动上的 {@code merchantId}：平台员工代建时上下文是平台（0），
-     * 不显式传会记成平台操作，商户侧查不到这条审计。
+     * 商户归属显式取活动上的 {@code merchantId}：审计要落在活动所属商户名下，
+     * 否则商户侧查自己的日志时看不到这条记录。
      */
     private void publishOperLog(String operation, SeckillActivity activity, Map<String, Object> params) {
         operLogPublisher.publish(OperLogMessage.builder()
@@ -327,15 +348,18 @@ public class SeckillActivityApplicationService {
     /**
      * 回源商品并校验归属
      * <p>
-     * 商户员工只能给本商户的商品配活动；平台员工代建时活动归属商品的商户。
+     * <b>只能给本商户边界内的商品配活动</b>，平台自营（{@code 0}）也不例外：
+     * 平台不替入驻商户建活动（要给别家配就由该商户自己的员工操作），
+     * 这样「写入归属 = 登录身份」这一条不需要例外。
+     * <p>
+     * 商品回源走内部接口（跨商户查询），所以这里必须自己判归属，不能靠商品服务加条件。
      */
     private ProductDetailDTO requireAccessibleProduct(Long productId) {
         ProductDetailDTO product = productRepository.findById(productId)
                 .orElseThrow(() -> new DomainException(I18N.msg(SeckillI18nKey.SECKILL_PRODUCT_NOT_FOUND)));
 
-        Long currentMerchantId = UserContextHolder.getMerchantId();
-        boolean merchantScoped = currentMerchantId != null && currentMerchantId != 0L;
-        if (merchantScoped && !Objects.equals(currentMerchantId, product.getMerchantId())) {
+        Long currentMerchantId = MerchantContextHolder.currentMerchantId();
+        if (currentMerchantId == null || !Objects.equals(currentMerchantId, product.getMerchantId())) {
             throw new DomainException(I18N.msg(SeckillI18nKey.SECKILL_PRODUCT_NOT_OWNED));
         }
         return product;

@@ -15,7 +15,7 @@ import java.util.Objects;
 /**
  * 操作日志导出数据源。
  * <p>
- * 按 OFFSET 分批取数，商户边界由仓储层（{@code MerchantScopedRepositoryImpl}）保证：
+ * 按 OFFSET 分批取数，商户边界由租户插件保证：
  * 商户员工导出的只会是本商户日志。审计日志可能较多，导出走框架的行数上限保护。
  */
 public class OperLogExportProvider implements ExportDataProvider<OperLogExportRow> {

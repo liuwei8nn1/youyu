@@ -12,6 +12,7 @@ import java.util.Map;
 import com.youyu.basics.api.operlog.dto.OperLogMessage;
 import com.youyu.basics.sdk.operlog.OperLogParams;
 import com.youyu.basics.sdk.operlog.OperLogPublisher;
+import com.youyu.framework.context.MerchantContextHolder;
 import com.youyu.framework.context.UserContextHolder;
 import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.order.api.client.OrderFeignClient;
@@ -50,13 +51,30 @@ public class ProductApplicationService {
     /**
      * 分页查询商品（管理端列表）
      * <p>
-     * 可见范围由仓储层按登录身份追加 {@code merchant_id}：平台员工看全量、
-     * 商户员工只看本商户。商户筛选参数只对平台身份生效。
+     * 可见范围就是当前商户边界：商户员工看本商户、平台员工看平台自营（{@code merchant_id = 0}）。
+     * 平台要看某个入驻商户的商品走 {@link #listPlatformPage}，那是总台的独立入口。
      */
     public Page<ProductVO> listPage(Page<?> page, ProductQueryRequest request) {
-        Long merchantId = UserContextHolder.getUserInfo().isPlatformStaff() ? request.getMerchantId() : null;
-        ProductQuery query = new ProductQuery(request.getProductName(), request.getStatus(), merchantId);
+        ProductQuery query = new ProductQuery(request.getProductName(), request.getStatus());
         return productRepository.listPage(page, query).transform(ProductConverter.INSTANCE::toVO);
+    }
+
+    /**
+     * 分页查询指定商户的商品（总台入口，只读）
+     * <p>
+     * 与 {@link #listPage} 的区别：这条按<b>入参指定的商户</b>取数，供平台运营在总台查看入驻商户的商品，
+     * 不改变登录身份自己的边界（平台自营仍是 {@code 0}）。商户号来自入参而不是请求头，
+     * 权限由 {@code platform:product:view} 单独控制，不占用商户侧的 {@code product:view}。
+     *
+     * @param page       分页参数
+     * @param merchantId 目标商户ID，必须是入驻商户（{@code > 0}）
+     * @param request    查询条件
+     */
+    public Page<ProductVO> listPlatformPage(Page<?> page, Long merchantId, ProductQueryRequest request) {
+        ProductQuery query = new ProductQuery(request.getProductName(), request.getStatus());
+        // 声明作用域而不是关掉边界：租户插件照常追加 merchant_id = 入参商户，写不进来也越不过去
+        return MerchantContextHolder.callAsMerchant(merchantId,
+                () -> productRepository.listPage(page, query).transform(ProductConverter.INSTANCE::toVO));
     }
 
     /**
@@ -225,11 +243,11 @@ public class ProductApplicationService {
     public Long createProduct(String productName, String description, BigDecimal price, Long stock) {
         log.info("开始创建商品，productName: {}", productName);
 
-        // 一商品一商户：商品必须归属于某个商户。
-        // 平台员工（merchantId 为 0）没有店铺身份，无法建商品——这是刻意的 fail closed，
-        // 否则会插入 merchant_id=0 的孤儿商品，后续商户后台永远看不到也清理不掉。
-        Long merchantId = UserContextHolder.getMerchantId();
-        if (merchantId == null || merchantId == 0L) {
+        // 一商品一商户：归属取当前商户边界。
+        // 平台自营也是 0 号商户（可以上自己的商品）；平台不替入驻商户建商品，
+        // 商品只能由该商户自己的员工创建（越权建到别家由 MybatisPlusMetaObjectHandler 拦）。
+        Long merchantId = MerchantContextHolder.currentMerchantId();
+        if (merchantId == null) {
             throw new IllegalArgumentException(I18N.msg(ProductI18nKey.PRODUCT_MERCHANT_REQUIRED));
         }
 

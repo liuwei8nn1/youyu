@@ -11,7 +11,7 @@ import org.springframework.core.task.TaskDecorator;
  * 任务结束后恢复执行线程原有上下文。
  * <p>
  * 只透传登录态商户号（{@link MerchantContextHolder#getLoginMerchantId()}），
- * <b>不透传</b> {@code runAsPlatform} / {@code runAsMerchant} 的显式作用域：
+ * <b>不透传</b> {@code runWithoutTenantScope} / {@code runAsMerchant} 的显式作用域：
  * 异步任务如果需要跨商户或平台权限，应由任务自己显式声明，避免隐式越权。
  * <p>
  * 用于 {@code ThreadPoolTaskExecutor} 时直接 {@code setTaskDecorator(INSTANCE)}；

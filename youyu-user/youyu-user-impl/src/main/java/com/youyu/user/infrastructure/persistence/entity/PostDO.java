@@ -3,6 +3,8 @@ package com.youyu.user.infrastructure.persistence.entity;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableLogic;
+import com.baomidou.mybatisplus.annotation.FieldFill;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.youyu.framework.datasource.mybatis.Bean;
 import com.youyu.framework.datasource.mybatis.MerchantScoped;
@@ -28,6 +30,7 @@ public class PostDO implements Bean<Long>, MerchantScoped, Serializable {
     private Long id;
 
     /** 所属商户ID（0 = 平台岗位） */
+    @TableField(fill = FieldFill.INSERT_UPDATE)
     private Long merchantId;
 
     /** 岗位编码 */

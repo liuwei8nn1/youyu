@@ -188,16 +188,36 @@ class OrderApplicationServiceVisibilityTest {
     }
 
     @Nested
-    @DisplayName("平台员工")
+    @DisplayName("平台")
     class PlatformStaff {
 
         @Test
-        @DisplayName("看任意商户的订单可以")
-        void canViewAnyOrder() {
+        @DisplayName("平台自营（0）看别家商户的订单被拒")
+        void cannotViewOtherMerchantOrderAsPlatformSelf() {
             givenOrder(orderOf(9999L, 7777L));
             loginAsPlatformStaff();
 
-            assertNotNull(orderApplicationService.getOrderById(ORDER_ID));
+            assertThrows(DomainException.class, () -> orderApplicationService.getOrderById(ORDER_ID));
+        }
+
+        @Test
+        @DisplayName("平台运营切换到该商户后可以看")
+        void canViewAfterSwitchingMerchant() {
+            givenOrder(orderOf(9999L, 7777L));
+            loginAsPlatformStaff();
+
+            MerchantContextHolder.runAsMerchant(7777L, () ->
+                    assertNotNull(orderApplicationService.getOrderById(ORDER_ID)));
+        }
+
+        @Test
+        @DisplayName("显式跨商户视角可以看任意商户的订单")
+        void canViewAnyOrderUnderCrossMerchantScope() {
+            givenOrder(orderOf(9999L, 7777L));
+            loginAsPlatformStaff();
+
+            MerchantContextHolder.runWithoutTenantScope(() ->
+                    assertNotNull(orderApplicationService.getOrderById(ORDER_ID)));
         }
     }
 

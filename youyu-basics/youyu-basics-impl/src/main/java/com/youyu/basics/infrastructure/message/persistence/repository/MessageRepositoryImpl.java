@@ -18,7 +18,7 @@ import org.springframework.stereotype.Repository;
 /**
  * 消息仓储实现。
  * <p>
- * 不继承 {@code MerchantScopedRepositoryImpl}：消息可见性是
+ * 不实现 {@code MerchantScoped}（否则插件会加等值条件）：消息可见性是
  * {@code sender_merchant_id IN (0, 当前商户)} 的 OR 语义，非单商户等值；
  * 用户端查询的可见性条件统一在 {@link MessageMapper} 的 SQL 片段里拼接。
  */

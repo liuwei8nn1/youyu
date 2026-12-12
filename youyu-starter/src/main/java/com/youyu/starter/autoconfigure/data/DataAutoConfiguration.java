@@ -3,7 +3,9 @@ package com.youyu.starter.autoconfigure.data;
 import com.baomidou.mybatisplus.annotation.DbType;
 import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerInterceptor;
+import com.baomidou.mybatisplus.extension.plugins.inner.TenantLineInnerInterceptor;
 import com.youyu.framework.datasource.mybatis.DynamicTableNameRegistry;
+import com.youyu.framework.datasource.mybatis.MerchantTenantLineHandler;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.context.annotation.Bean;
@@ -40,14 +42,20 @@ public class DataAutoConfiguration {
 	}
 
 	/**
-	 * 配置 MyBatis-Plus 分页插件
+	 * 配置 MyBatis-Plus 拦截器链
 	 * <p>
-	 * 注意：必须配置此插件，否则分页查询不会执行 count 语句，
+	 * <b>顺序不能乱</b>：租户插件必须在分页插件之前。分页会在库里再发一次 count 查询，
+	 * 只有先追加了 {@code merchant_id} 条件，count 才不会跨商户统计。
+	 * <p>
+	 * 注意：分页插件必须配置，否则分页查询不会执行 count 语句，
 	 * 导致 Page.getTotal() 返回 0
 	 */
 	@Bean
 	public MybatisPlusInterceptor mybatisPlusInterceptor() {
 		MybatisPlusInterceptor interceptor = new MybatisPlusInterceptor();
+
+		// 商户行级隔离：只对实现了 MerchantScoped 的表追加 merchant_id 条件
+		interceptor.addInnerInterceptor(new TenantLineInnerInterceptor(new MerchantTenantLineHandler()));
 
 		// 分页插件，指定数据库类型为 MySQL
 		PaginationInnerInterceptor paginationInterceptor = new PaginationInnerInterceptor(DbType.MYSQL);

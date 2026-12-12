@@ -24,7 +24,7 @@ import jakarta.annotation.Resource;
  * 3. 消费异常由框架层自动触发重试 → 耗尽进死信
  * <p>
  * <b>为什么要按商户执行</b>：MQ 消费线程没有登录上下文（{@code UserInfo.EMPTY}），
- * 直接读仓储会被 fail closed 拒掉。用 {@code runAsMerchant} 而不是 {@code runAsPlatform}，
+ * 直接读仓储会被 fail closed 拒掉。用 {@code runAsMerchant} 而不是 {@code runWithoutTenantScope}，
  * 是因为消息里已经有可信的商户号（活动归属），按商户执行能让仓储继续追加
  * {@code merchant_id}，数据边界不会在异步链路里失效。
  * <p>

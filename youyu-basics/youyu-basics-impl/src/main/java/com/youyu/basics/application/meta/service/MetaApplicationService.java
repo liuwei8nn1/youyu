@@ -31,7 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.util.Map;
-import java.util.Objects;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -43,7 +43,7 @@ import java.util.Optional;
  * 框架对 {@code delay>0} 的处理是「提交后立即清一次 + 2 秒后再清一次」，
  * 第二次用来兜住「提交前有并发读把旧值重新装回缓存」的极端窗口。
  * <p>
- * <b>商户边界</b>：管理端读写由仓储基类强制追加 {@code merchant_id}；内部读取的商户号
+ * <b>商户边界</b>：管理端读写由租户插件强制追加 {@code merchant_id}；内部读取的商户号
  * 由调用方显式传入，不做商户 → 平台回落。
  * <p>
  * <b>领域分区</b>：{@code yy_meta} 是多服务共用的表，所有读写都带 {@code domain}
@@ -137,11 +137,12 @@ public class MetaApplicationService implements CacheCleanHandler {
     /**
      * 新建配置。
      * <p>
-     * 商户员工强制写入本商户；平台员工可以指定目标商户（0=平台级），用于代管商户配置。
+     * 归属就是当前商户边界：商户员工写本商户、平台员工写平台自营（{@code 0}），
+     * 不接受请求体自报商户号。
      */
     @Transactional
     public void create(MetaCreateRequest request) {
-        Long merchantId = resolveCreateMerchantId(requireCurrentMerchantId(), request.getMerchantId());
+        Long merchantId = requireCurrentMerchantId();
         MetaType type = requireType(request.getMetaType());
         String name = requireName(request.getName());
         validateValue(type, request.getValue());
@@ -255,18 +256,6 @@ public class MetaApplicationService implements CacheCleanHandler {
             throw new IllegalStateException("当前线程没有商户归属，无法写 meta 配置");
         }
         return merchantId;
-    }
-
-    /**
-     * 解析新建配置的商户归属。
-     * <p>
-     * 商户员工只能写本商户；平台员工可以指定目标商户（不传则写平台级 0）。
-     */
-    private Long resolveCreateMerchantId(Long currentMerchantId, Long requestedMerchantId) {
-        if (!Objects.equals(currentMerchantId, MerchantContextHolder.PLATFORM_MERCHANT_ID)) {
-            return currentMerchantId;
-        }
-        return requestedMerchantId == null ? MerchantContextHolder.PLATFORM_MERCHANT_ID : requestedMerchantId;
     }
 
     /**
