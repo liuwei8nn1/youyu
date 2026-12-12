@@ -262,7 +262,7 @@ public class FileApplicationService {
             return List.of();
         }
         List<Long> distinct = fileIds.stream().filter(Objects::nonNull).distinct().toList();
-        List<File> files = fileRepository.findByIds(distinct);
+        List<File> files = fileRepository.findPublishedByIds(distinct);
         Map<Long, File> byId = new LinkedHashMap<>(files.size());
         files.forEach(f -> byId.put(f.getFileId(), f));
 
@@ -308,7 +308,7 @@ public class FileApplicationService {
         if (ids.isEmpty()) {
             return List.of();
         }
-        List<File> files = fileRepository.findByIds(ids);
+        List<File> files = fileRepository.findPublishedByIds(ids);
         Map<Long, File> byId = new LinkedHashMap<>(files.size());
         files.forEach(f -> byId.put(f.getFileId(), f));
 

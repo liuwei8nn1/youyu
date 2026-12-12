@@ -93,7 +93,7 @@ public class DownloadRecordApplicationService {
                 .filter(Objects::nonNull)
                 .distinct()
                 .toList();
-        List<File> byIds = fileRepository.findByIds(fileIds);
+        List<File> byIds = fileRepository.findPublishedByIds(fileIds);
         HashMap<Long, String> urlMap = new HashMap<>(byIds.size());
         byIds.forEach(file -> urlMap.put(file.getFileId(), fileUrlService.buildUrl(file)));
 

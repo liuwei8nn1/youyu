@@ -26,8 +26,11 @@ public interface FileRepository {
 
     /**
      * 按 fileId 批量查询<b>已发布</b>文件。
+     * <p>
+     * 名字不能叫 {@code findByIds}：仓储基类有同签名的 {@code findByIds(Collection<K>)}，
+     * 但返回的是 DO 列表，泛型擦除后与领域模型的返回类型冲突，只能改名区分。
      */
-    List<File> findByIds(Collection<Long> fileIds);
+    List<File> findPublishedByIds(Collection<Long> fileIds);
 
     /**
      * 按 fileId 查询，<b>包含 PENDING</b>（仅上传链路使用）。

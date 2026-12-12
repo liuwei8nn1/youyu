@@ -9,6 +9,7 @@ import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableLogic;
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.youyu.framework.datasource.mybatis.Bean;
 import lombok.Data;
 
 /**
@@ -20,13 +21,19 @@ import lombok.Data;
  * 而本表主键由应用层的 {@code SnowflakeIdGenerator} 生成（需要走项目统一的
  * Redis workerId 分配，不能用 MyBatis-Plus 自带的 {@code ASSIGN_ID}，否则多实例有重复风险）。
  * 子类无法改写父类字段上的 {@code @TableId}，因此这里完整声明字段。
+ * <p>
+ * 关于 {@code AUTO} + 手工赋值的边界：单条 insert 的 SQL 里主键列是
+ * {@code <if test="id != null">}（{@code insert-ignore-auto-increment-column} 默认 false），
+ * 赋了值确实会带上，所以「继承 AUTO 再 set 雪花 ID」单条插入能跑通。但语义仍是「库自增」：
+ * 表里 {@code id} 是 {@code BIGINT NOT NULL} 且没有 {@code AUTO_INCREMENT}，漏赋值会直接报错；
+ * 一旦打开上面那个全局开关或换用批量注入方法，主键列会被整列排除。故这里显式 {@code INPUT}。
  * 逻辑删除语义与基类一致（{@code delete_time} 时间戳 + {@link TableLogic}）。
  * <p>
  * 不存访问 URL：地址由文件服务实时生成（{@code buildAccessUrl}），域名或存储迁移不影响历史记录。
  */
 @Data
 @TableName("yy_file")
-public class FileDO {
+public class FileDO implements Bean<Long> {
 
     @Serial
     private static final long serialVersionUID = 1L;

@@ -8,6 +8,7 @@ import com.youyu.basics.domain.file.repository.FileShortLinkRepository;
 import com.youyu.basics.infrastructure.file.persistence.converter.FileShortLinkDOConverter;
 import com.youyu.basics.infrastructure.file.persistence.entity.FileShortLinkDO;
 import com.youyu.basics.infrastructure.file.persistence.mapper.FileShortLinkMapper;
+import com.youyu.framework.datasource.mybatis.BaseRepositoryImpl;
 import com.youyu.framework.datasource.mybatis.SmartQueryWrapper;
 import org.springframework.stereotype.Repository;
 
@@ -18,14 +19,13 @@ import org.springframework.stereotype.Repository;
  * {@code delete_time = 0}，撤销后的短链天然查不到、更新不到。
  */
 @Repository
-public class FileShortLinkRepositoryImpl
-        extends com.baomidou.mybatisplus.extension.service.impl.ServiceImpl<FileShortLinkMapper, FileShortLinkDO>
+public class FileShortLinkRepositoryImpl extends BaseRepositoryImpl<FileShortLinkDO, FileShortLinkMapper, Long>
         implements FileShortLinkRepository {
 
     @Override
     public boolean save(FileShortLink link) {
         // 短码冲突会抛 DuplicateKeyException，由应用层换码重试
-        return super.save(FileShortLinkDOConverter.INSTANCE.toDO(link));
+        return baseDao.insert(FileShortLinkDOConverter.INSTANCE.toDO(link)) > 0;
     }
 
     @Override
@@ -33,20 +33,20 @@ public class FileShortLinkRepositoryImpl
         if (code == null || code.isBlank()) {
             return null;
         }
-        FileShortLinkDO linkDO = getOne(new SmartQueryWrapper<FileShortLinkDO>()
-                .eq(FileShortLinkDO.CODE, code), false);
+        FileShortLinkDO linkDO = getFirst(new SmartQueryWrapper<FileShortLinkDO>()
+                .eq(FileShortLinkDO.CODE, code));
         return FileShortLinkDOConverter.INSTANCE.toModel(linkDO);
     }
 
     @Override
     public boolean revoke(Long id) {
-        // removeById 会被 @TableLogic 转成 UPDATE delete_time = unix_timestamp()
-        return removeById(id);
+        // deleteById 会被 @TableLogic 转成 UPDATE delete_time = unix_timestamp()
+        return baseDao.deleteById(id) > 0;
     }
 
     @Override
     public void touch(Long id) {
-        update(null, new UpdateWrapper<FileShortLinkDO>()
+        update(new UpdateWrapper<FileShortLinkDO>()
                 .eq(FileShortLinkDO.ID, id)
                 // 用 SQL 自增而不是「读出来 +1 再写回」，避免并发丢计数
                 .setSql(FileShortLinkDO.ACCESS_COUNT + " = " + FileShortLinkDO.ACCESS_COUNT + " + 1")

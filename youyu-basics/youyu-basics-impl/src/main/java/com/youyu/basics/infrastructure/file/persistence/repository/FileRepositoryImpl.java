@@ -11,6 +11,7 @@ import com.youyu.basics.infrastructure.file.persistence.converter.FileDOConverte
 import com.youyu.basics.infrastructure.file.persistence.entity.FileDO;
 import com.youyu.basics.infrastructure.file.persistence.mapper.FileMapper;
 import com.youyu.common.util.CollectionUtil;
+import com.youyu.framework.datasource.mybatis.BaseRepositoryImpl;
 import com.youyu.framework.datasource.mybatis.SmartQueryWrapper;
 import org.springframework.stereotype.Repository;
 
@@ -21,12 +22,12 @@ import org.springframework.stereotype.Repository;
  * 但文件还在临时区，若漏到业务侧会拼出 404 链接。
  */
 @Repository
-public class FileRepositoryImpl extends com.baomidou.mybatisplus.extension.service.impl.ServiceImpl<FileMapper, FileDO>
+public class FileRepositoryImpl extends BaseRepositoryImpl<FileDO, FileMapper, Long>
         implements FileRepository {
 
     @Override
     public boolean save(File file) {
-        return super.save(FileDOConverter.INSTANCE.toDO(file));
+        return baseDao.insert(FileDOConverter.INSTANCE.toDO(file)) > 0;
     }
 
     @Override
@@ -34,18 +35,18 @@ public class FileRepositoryImpl extends com.baomidou.mybatisplus.extension.servi
         if (fileId == null) {
             return null;
         }
-        FileDO fileDO = getOne(new SmartQueryWrapper<FileDO>()
+        FileDO fileDO = getFirst(new SmartQueryWrapper<FileDO>()
                 .eq(FileDO.ID, fileId)
-                .eq(FileDO.STATE, FileState.PUBLISHED), false);
+                .eq(FileDO.STATE, FileState.PUBLISHED));
         return FileDOConverter.INSTANCE.toModel(fileDO);
     }
 
     @Override
-    public List<File> findByIds(Collection<Long> fileIds) {
+    public List<File> findPublishedByIds(Collection<Long> fileIds) {
         if (fileIds == null || fileIds.isEmpty()) {
             return List.of();
         }
-        return CollectionUtil.toList(list(new SmartQueryWrapper<FileDO>()
+        return CollectionUtil.toList(selectList(new SmartQueryWrapper<FileDO>()
                         .in(FileDO.ID, fileIds)
                         .eq(FileDO.STATE, FileState.PUBLISHED)),
                 FileDOConverter.INSTANCE::toModel);
@@ -53,30 +54,26 @@ public class FileRepositoryImpl extends com.baomidou.mybatisplus.extension.servi
 
     @Override
     public File findByIdIncludePending(Long fileId) {
-        if (fileId == null) {
-            return null;
-        }
-        FileDO fileDO = getById(fileId);
-        return FileDOConverter.INSTANCE.toModel(fileDO);
+        return FileDOConverter.INSTANCE.toModel(get(fileId));
     }
 
     @Override
     public boolean publish(Long fileId, long actualSize) {
         // 条件里带 state = PENDING：已发布过的记录不重复更新，天然幂等
-        return update(null, new UpdateWrapper<FileDO>()
+        return update(new UpdateWrapper<FileDO>()
                 .eq(FileDO.ID, fileId)
                 .eq(FileDO.STATE, FileState.PENDING)
                 .set(FileDO.STATE, FileState.PUBLISHED)
                 .set(FileDO.FILE_SIZE, actualSize)
-                .set(FileDO.EXPIRE_AT, null));
+                .set(FileDO.EXPIRE_AT, null)) > 0;
     }
 
     @Override
     public boolean renewExpire(Long fileId, long expireAt) {
-        return update(null, new UpdateWrapper<FileDO>()
+        return update(new UpdateWrapper<FileDO>()
                 .eq(FileDO.ID, fileId)
                 .eq(FileDO.STATE, FileState.PENDING)
-                .set(FileDO.EXPIRE_AT, expireAt));
+                .set(FileDO.EXPIRE_AT, expireAt)) > 0;
     }
 
     @Override
@@ -95,7 +92,7 @@ public class FileRepositoryImpl extends com.baomidou.mybatisplus.extension.servi
         if (ownerUserId == null) {
             return 0;
         }
-        return baseMapper.selectPublishedBytes(ownerUserId);
+        return baseDao.selectPublishedBytes(ownerUserId);
     }
 
     @Override
@@ -104,7 +101,7 @@ public class FileRepositoryImpl extends com.baomidou.mybatisplus.extension.servi
         if (fileIds == null || fileIds.isEmpty() || ownerUserId == null) {
             return List.of();
         }
-        return CollectionUtil.toList(list(new SmartQueryWrapper<FileDO>()
+        return CollectionUtil.toList(selectList(new SmartQueryWrapper<FileDO>()
                         .select(FileDO.ID)
                         .in(FileDO.ID, fileIds)
                         .eq(FileDO.OWNER_USER_ID, ownerUserId)
@@ -114,7 +111,7 @@ public class FileRepositoryImpl extends com.baomidou.mybatisplus.extension.servi
 
     @Override
     public void delete(Long fileId) {
-        removeById(fileId);
+        baseDao.deleteById(fileId);
     }
 
     @Override
@@ -122,7 +119,7 @@ public class FileRepositoryImpl extends com.baomidou.mybatisplus.extension.servi
         // 必须带 isNotNull：expire_at 为空的 PENDING 属于异常数据（正常一定有值），
         // 用 lt 比较时 NULL 不会命中，会变成永远清不掉的残留记录
         return CollectionUtil.toList(
-                list(new SmartQueryWrapper<FileDO>()
+                selectList(new SmartQueryWrapper<FileDO>()
                         .eq(FileDO.STATE, FileState.PENDING)
                         .isNotNull(FileDO.EXPIRE_AT)
                         .lt(FileDO.EXPIRE_AT, expireBefore)
@@ -133,12 +130,12 @@ public class FileRepositoryImpl extends com.baomidou.mybatisplus.extension.servi
 
     @Override
     public List<File> findDeletedBefore(long deleteBefore, int limit) {
-        return CollectionUtil.toList(baseMapper.selectDeletedBefore(deleteBefore, Math.max(1, limit)),
+        return CollectionUtil.toList(baseDao.selectDeletedBefore(deleteBefore, Math.max(1, limit)),
                 FileDOConverter.INSTANCE::toModel);
     }
 
     @Override
     public void removePhysically(Long fileId) {
-        baseMapper.deletePhysically(fileId);
+        baseDao.deletePhysically(fileId);
     }
 }
