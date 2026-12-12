@@ -63,6 +63,10 @@ spring:
 
 # MyBatis-Plus 配置（开发环境开启 SQL 日志）
 mybatis-plus:
+  # 全局主键兜底：交给数据库自增（实体上的 @TableId(type = ...) 优先，如 BaseDO 显式 AUTO）
+  global-config:
+    db-config:
+      id-type: auto
   configuration:
     map-underscore-to-camel-case: true
 #    log-impl不配置则会自动探测，也就是最终会使用slf4j日志实现,StdOutImpl的意思是指打印到控制台日志。

@@ -80,6 +80,15 @@ knife4j:
   setting:
     language: zh_cn
 
+# ========================================
+# MyBatis-Plus 全局配置
+# ========================================
+mybatis-plus:
+  # 全局主键兜底：交给数据库自增（实体上的 @TableId(type = ...) 优先，如 BaseDO 显式 AUTO）
+  global-config:
+    db-config:
+      id-type: auto
+
 # 日志配置（开发环境详细日志）
 logging:
   level:

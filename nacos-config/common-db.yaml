@@ -35,3 +35,14 @@ spring:
       idle-timeout: 600000          # 空闲连接超时时间（毫秒）
       max-lifetime: 1800000         # 连接最大生命周期（毫秒）
       pool-name: HikariCP-Prod-Pool # 连接池名称
+
+# ========================================
+# MyBatis-Plus 全局配置
+# ========================================
+# 仅作兜底，实体上的 @TableId(type = ...) 优先级更高（BaseDO 显式 AUTO）。
+# 某服务要换策略，在自己服务的 <spring.application.name>.yaml 里覆盖即可：
+# spring.config.import 里后导入的配置优先级更高，服务专属 yaml 排在 common-db 之后。
+mybatis-plus:
+  global-config:
+    db-config:
+      id-type: auto

@@ -68,6 +68,10 @@ spring:
 
 # MyBatis-Plus 配置（开发环境开启 SQL 日志）
 mybatis-plus:
+  # 全局主键兜底：交给数据库自增（实体上的 @TableId(type = ...) 优先，如 BaseDO 显式 AUTO）
+  global-config:
+    db-config:
+      id-type: auto
   mapper-locations: classpath*:mapper/**/*.xml
   type-aliases-package: com.youyu.order.entity
   configuration:
