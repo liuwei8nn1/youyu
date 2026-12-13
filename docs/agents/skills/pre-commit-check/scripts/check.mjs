@@ -9,6 +9,7 @@
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
+import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -31,6 +32,76 @@ function run(name, command, commandArgs, cwd = ROOT, useShell = true) {
 }
 
 const failed = [];
+
+/**
+ * 表单注解自检（静态扫源码，不启动 Spring）：
+ * 1. 实现 Form 的类必须自己标 @CheckForm —— 接口上不能标，漏标则 @Valid 根本不触发校验
+ * 2. 带规则注解（@NotEmpty / @Size / @Email ...）的字段必须标 @Check ——
+ *    这些是自定义 @Rule 标记，不是 jakarta @Constraint，漏标就是「静默不校验」
+ */
+async function formAnnotationCheck() {
+  console.log('\n▶ form-annotation-check');
+  const SKIP_DIRS = new Set(['node_modules', 'target', '.git', 'dist', '.idea']);
+  const RULES = [
+    'NotEmpty', 'Size', 'Range', 'Email', 'Phone', 'RealName',
+    'RegExp', 'XssCheck', 'TimeRange', 'EnumSet', 'StrSet', 'IntSet', 'IntBool',
+  ];
+  const ruleRe = new RegExp(`^\\s*@(${RULES.join('|')})\\b`);
+  const problems = [];
+
+  async function walk(dir, out = []) {
+    let entries;
+    try {
+      entries = await readdir(dir, { withFileTypes: true });
+    } catch {
+      return out;
+    }
+    for (const e of entries) {
+      if (e.isDirectory()) {
+        if (!SKIP_DIRS.has(e.name)) await walk(path.join(dir, e.name), out);
+      } else if (e.name.endsWith('.java')) {
+        out.push(path.join(dir, e.name));
+      }
+    }
+    return out;
+  }
+
+  let formCount = 0;
+  for (const file of await walk(ROOT)) {
+    const text = await readFile(file, 'utf8');
+    if (!/implements\s+[^{]*\bForm\b/.test(text)) continue;
+    const rel = path.relative(ROOT, file).split(path.sep).join('/');
+    formCount++;
+    if (!text.includes('@CheckForm')) {
+      problems.push(`${rel} 实现 Form 却没有标 @CheckForm`);
+      continue;
+    }
+    const lines = text.split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      if (!ruleRe.test(lines[i])) continue;
+      // 只看紧邻上方连续的一段注解行：固定回看 N 行会跨过上一个字段，造成漏报
+      const block = [];
+      for (let j = i - 1; j >= 0 && lines[j].trim().startsWith('@'); j--) {
+        block.push(lines[j].trim());
+      }
+      if (!block.some((line) => /^@Check\b/.test(line))) {
+        problems.push(`${rel}:${i + 1} ${lines[i].trim()} 所在字段缺少 @Check`);
+      }
+    }
+  }
+
+  if (problems.length === 0) {
+    console.log(`✓ form-annotation-check（${formCount} 个 Form 实现）`);
+    return true;
+  }
+  for (const p of problems) console.error(`✗ ${p}`);
+  console.error(`\nform-annotation-check 失败：${problems.length} 处`);
+  return false;
+}
+
+if (!(await formAnnotationCheck())) {
+  failed.push('form-annotation-check');
+}
 
 if (
   !run(
