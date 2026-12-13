@@ -2,9 +2,9 @@
 
 > 本文件是 `youyu-ai` 的唯一推进清单。一项完成即把 `[ ]` 改成 `[x]`，并在对应服务文档补实现细节；**不做的事**写在文末，不要在迭代里顺手加。
 > 定位：开源脚手架项目，非线上产品。验收标准围绕「别人能跑通、维护者能讲清楚」。
-> **产品视角（做什么功能、给谁用、分几期）见 [AI产品功能规划](./AI产品功能规划.md)**；本文只回答「怎么实现」，任务编号 AI-xx 与产品功能 Fx-x 的映射见该文第十二节。
+> **产品视角（做什么功能、给谁用、分几期）见 [AI产品功能规划](./AI产品功能规划.md)**；本文只回答「怎么实现」，任务编号 AI-xx 与产品功能 F* 的映射见该文第十六节。
 
-**当前阶段**：Phase 2B 阶段 A（C 端会话地基）—— Phase 0 的 AI-00 / AI-01 / AI-02 / AI-03 / AI-07 已完成；AI-04（额度）/ AI-05（完整降级）/ AI-06（面板）按 2026-12-13 产品重排**降级或后置**，先做 C 端有状态能力。
+**当前阶段**：Phase B（平台政策资料库与 RAG）—— Phase 0 的 AI-00 / AI-01 / AI-02 / AI-03 / AI-07 与 Phase A 的 AI-16 / AI-18 / AI-14 已完成（2026-12-13，后端；前端入口未接）。本期执行顺序为 **A 会话地基 → B 资料库 RAG → C 应用内只读工具 → D 压缩与润色**；MCP 与写操作（E）在工具稳定后做。
 **最后更新**：2026-12-13
 
 ---
@@ -13,12 +13,13 @@
 
 | 项 | 现状 | 影响 |
 | --- | --- | --- |
-| 调用方 | 除 `youyu-ai` 自身外，全仓库无一处依赖 `youyu-ai-sdk`、无一处调用 `AiFeignClient` | AI 是孤岛，商品服务的「AI 集成示例」只是文档设想 |
-| 调用记录 | `yy_ai_call_record` / `yy_ai_usage_stats` 已建表并有写入：`AiTextApplicationService` 每次调用落账（成功失败都记），`AiUsageStatsTask` 定时重算聚合 | 成本与效果可度量，AI-04 额度、AI-06 指标有了数据源 |
+| 调用方 | 除 `youyu-ai` 自身外，全仓库无一处依赖 `youyu-ai-sdk`、无一处调用 `AiFeignClient`（商品服务的润色示例仅是文档设想） | AI 是孤岛；阶段 D 的润色接入是第一次真实落地 |
+| 调用记录 | `yy_ai_call_record` / `yy_ai_usage_stats` 已建表并有写入：`AiTextApplicationService` 每次调用落账（成功失败都记），`AiUsageStatsTask` 定时重算聚合 | 成本与效果可度量，是各阶段的验证依据 |
 | Token 计量 | 取模型返回的真实 `Usage`（prompt / completion），`estimateTokens()` 已删除；成本按「分/千 token」整数微元计 | 成本账准，可做配额与报价 |
 | 默认模型 | `ProviderCatalog` 只认 DB 中 `is_default=1` 的那一个；仅一个可用时它就是默认；多个启用却没设默认直接报配置错误 | 已消除「取 Map 第一个」的不确定性 |
-| 配置机制 | `yy_ai_provider_config` / `yy_ai_scene_route` 落库，`ProviderCatalog` + `SceneRouteCatalog` 在内存持有快照，变更走框架 CacheSync 广播（`ai` / `config`，Redis Stream 可靠投递）触发重建；`youyu.ai.providers` 已删除 | 启动不再需要 key，改配置不重启 |
-| 能力面 | 仅 polish / generate 两个同步文本接口，**无会话、无状态** | 这是本期的核心缺口：没有会话就没有压缩、画像、工具与检索的挂载点 |
+| 配置机制 | `yy_ai_provider_config` / `yy_ai_scene_route` 落库，`ProviderCatalog` + `SceneRouteCatalog` 内存快照，变更走框架 CacheSync 广播（`ai` / `config`，Redis Stream 可靠投递）触发重建 | 启动不需要 key，改配置不重启 |
+| 能力面 | 仅 polish / generate 两个同步文本接口，**无会话、无状态** | 这是本期的核心缺口：没有会话就没有压缩、工具、检索溯源的挂载点 |
+| 订单内部契约 | `OrderFeignClient` 只有 `countUnfinishedByProduct`（商品删除前校验）；`InternalOrderController` 无登录上下文，靠网关不路由 `/internal/**` 隔离 | 「我的订单」需新增契约，归属靠显式传已认证 userId + 订单侧数据过滤 |
 | 数据源 | 与主库同库 `youyu_db`（`application-dev.yml`）；`youyu_ai` 库已废弃 | 单库运维，AI 表可与业务表关联 |
 | 密钥 | dev 仍是本地明文（个人项目、仅本机）；API Key 落库为密文 | 开源前需把 dev 密码改环境变量 |
 
@@ -29,8 +30,8 @@
 任何新增能力先过这三条，不过就不做：
 
 1. **无 Key 不崩、不伪造**：访客 clone 后能启动，AI 功能明确提示「未配置」并给出配置路径，不返回假内容；真实效果靠 README 录屏与评测报告证明。
-2. **咬住已有闭环**：只做商品 / 秒杀 / 订单相关的 AI，不做通用聊天。
-3. **每层对应一个后端工程问题**：成本、并发、限流、降级、权限、评测，至少能讲清一个。
+2. **咬住已有闭环**：只做商城商品 / 政策 / 本人订单相关的 AI，不做通用聊天，不碰交易链路。
+3. **每层对应一个后端工程问题**：成本、并发、权限、归属、检索溯源、上下文成本，至少能讲清一个。
 
 ---
 
@@ -90,13 +91,13 @@
 
 | 字段 | 说明 |
 | --- | --- |
-| `scene_code` | `PRODUCT_DESC` / `PRODUCT_QA` / `ORDER_ASSIST` / `DEFAULT` |
+| `scene_code` | `PRODUCT_QA` / `PRODUCT_DESC` / `SUMMARIZE` / `DEFAULT`（画像场景本期不建） |
 | `provider_code` | 主提供商 |
 | `fallback_code` | 降级提供商，可空 |
 | `model_override` / `temperature` / `max_tokens` | 场景级参数覆盖 |
-| `daily_quota` | 场景级日额度，空则继承全局 |
+| `daily_quota` | 场景级日额度，空则继承全局（额度本期后置，字段保留） |
 
-`yy_ai_call_record` — 调用明细（AI-03 已落地）
+`yy_ai_call_record` — 调用明细（AI-03 已落地，**本期作为账本保留**）
 
 | 字段 | 说明 |
 | --- | --- |
@@ -117,7 +118,9 @@
 | `prompt_tokens` / `completion_tokens` / `total_tokens` | token 汇总 |
 | `cost_micros` / `total_processing_time_ms` | 成本与耗时汇总 |
 
-聚合触发是 `interfaces/task/AiUsageStatsTask` 的 `@Scheduled`，每次重算「今天 + 昨天」，先删后插，天然幂等；不做增量累加，避免漏算/重算对不上。任务只做调度，核心逻辑在 `AiUsageStatsApplicationService#rebuildRecent()`；触发属「协议」层（以后可能是 xxl-job、HTTP、MQ），所以放 `interfaces/task` 而不是 `/internal` 的服务间契约。默认启动 60s 后首跑、之后每 5 分钟（`youyu.ai.usage.rebuild-initial-delay-ms` / `rebuild-interval-ms`）。
+聚合触发是 `interfaces/task/AiUsageStatsTask` 的 `@Scheduled`，每次重算「今天 + 昨天」，先删后插，天然幂等；不做增量累加，避免漏算/重算对不上。任务只做调度，核心逻辑在 `AiUsageStatsApplicationService#rebuildRecent()`；触发属「协议」层，所以放 `interfaces/task` 而不是 `/internal` 的服务间契约。默认启动 60s 后首跑、之后每 5 分钟（`youyu.ai.usage.rebuild-initial-delay-ms` / `rebuild-interval-ms`）。
+
+> **本期新增的表在对应任务里描述**：会话 / 消息（AI-16）、政策资料 / 切块（AI-11）。原则不变：MySQL 是真源，索引 / 缓存可重建。
 
 ### 3.4 生效机制（已落地）
 
@@ -159,234 +162,182 @@ GET    /usage?from=&to=                  用量与成本汇总（未做，属 AI
 
 ## 四、任务清单
 
-### Phase 0 · 地基（先做，做完再谈业务）
+### Phase 0 · 地基（已完成，本期不投入）
 
 #### [x] AI-00 清理与基线
 - **目标**：把现状里的事实性坑填平，给出可对比的起点。
-- **改动**：
-  - `application-dev.yml` 数据库密码改为环境变量 + 本地覆盖文件（开源前必做）。
-  - 移除 `youyu.ai.providers` 与 `spring.ai.dashscope` 两套配置：官方 starter 用 `spring.ai.model.chat=none` 中和掉自动配置，自建配置类整体删除（后续由 DB 取代）。
-  - `init-ai.sql` 只建表结构，**不 seed 可用 provider**（避免把假数据当默认）。
-  - README 增加「AI 模块在没有 Key 时的行为」一节：能启动、功能不可用、去哪配。
-- **验收**：`grep` 不到明文密码；不配任何 key 能启动，AI 接口返回 `AI_NOT_CONFIGURED` 而非伪造内容；不再有两个 `ChatModel` Bean 竞争。
+- **改动**：`application-dev.yml` 密码改环境变量 + 本地覆盖；移除 `youyu.ai.providers` / `spring.ai.dashscope` 两套配置，官方 starter 用 `spring.ai.model.chat=none` 中和；`init-ai.sql` 只建结构不 seed；README 增加「无 Key 时的行为」。
+- **验收**：`grep` 不到明文密码；不配 key 能启动且返回 `AI_NOT_CONFIGURED`；不再有两个 `ChatModel` Bean 竞争。
 - **依赖**：无 · **预估**：0.5–1 人日
 - **完成情况（2026-12-13）**：`AiClientConfig` / `AiProvidersConfig` 已删除；`youyu.ai.providers` 段移除；`init-ai.sql` 重写为 4 张表且不 seed；表空启动 + `AI_NOT_CONFIGURED` 已实测（`code=400001`，中文文案来自 `messages_zh_CN.properties`）。dev 数据库密码按决定保留明文（仅本机）。
 
 #### [x] AI-01 提供商注册表与场景路由（懒加载）
 - **目标**：消灭「取 Map 第一个」和「启动期就要 key」，模型选择可配置、可解释。
-- **改动**：`ProviderCatalog`（`provider_code → AiProviderConfig`，内存快照 + 原子替换）；`SceneRoutePolicy`（`scene → provider + 参数覆盖`，纯规则）；`ChatGateway` / `SpringAiChatGateway`（构建并缓存 ChatClient，按 `config_version` 惰性重建）；默认 provider 取 DB 中 `is_default` —— 仅一个启用时它即默认，多个启用但未设默认则报配置错误，零个启用则返回 `AI_NOT_CONFIGURED`。
-- **验收**：单测覆盖「表空 → 启动成功、调用返回 `AI_NOT_CONFIGURED`」「场景未命中 → 走 DEFAULT」「路由指向不存在 code → 明确异常」「修改配置后旧实例不再被取用」。
+- **改动**：`ProviderCatalog`（内存快照 + 原子替换）；`SceneRoutePolicy`（纯规则）；`SpringAiChatGateway`（按 `config_version` 缓存 ChatClient）；默认 provider 取 DB `is_default`。
+- **验收**：表空 → 启动成功、调用返回 `AI_NOT_CONFIGURED`；场景未命中 → DEFAULT；修改配置后旧实例不再被取用。
 - **依赖**：AI-00 · **预估**：1.5–2 人日
-- **完成情况（2026-12-13）**：`ProviderCatalog`（Caffeine 懒加载快照 + 广播失效）、`SceneRouteCatalog`（同套路）、`SceneRoutePolicy`（场景 → DEFAULT → 默认提供商三级回落，纯规则）、`SpringAiChatGateway` + `ChatClientFactory` / `OpenAiChatClientFactory`（唯一持有 `ChatClient` 的适配层，按 `config_version` 缓存客户端）。刷新入口：框架 CacheSync 广播（`type=ai` / `subType=config`，两个快照持有者各自实现 `CacheCleanHandler`）。**同日分层归位**：`AiTextServiceImpl`（原 `infrastructure/external/adapter`）迁为 `application/service/AiTextApplicationService`；`ProviderRegistry` / `SceneRouter` 收敛为 `domain/service` 的 `ProviderCatalog` / `SceneRouteCatalog` / `SceneRoutePolicy` + `external/adapter/chat` 适配器，纠正「业务代码堆在 external」的问题（口径见 `docs/架构/DDD分层.md`「框架接口不是分层依据」）。入参校验走项目自研 `@CheckForm` + `implements Form`（`AiGenerateRequest` / `AiPolishRequest` 的 `validate()` 抛 `ValidateException`，Controller 只加 `@Valid`），文案键集中在 `youyu-ai-api` 的 `AiI18nKey`；DTO 不再写 `@Schema`，描述由 javadoc + therapi 生成。一个偏离原描述的细节：**启动不预热**，首次调用才回源 DB——表只有几十行，预热只是把一次查询提前，收益不抵复杂度。**同日二次收尾**：`ChatGateway` 从 `domain/service` 挪到 `domain/repository`（与 `order` 的 `PaymentGateway` 同构，`domain/service` 只留业务规则）；删掉单实现的 `AiTextService` 用例接口，`AiApplicationService` 直接调 `AiTextApplicationService`（它原来还是「领域定义端口、应用层实现」，项目里没有这种先例）。
+- **完成情况（2026-12-13）**：`ProviderCatalog`（Caffeine 懒加载快照 + 广播失效）、`SceneRouteCatalog`、`SceneRoutePolicy`（场景 → DEFAULT → 默认提供商三级回落）、`SpringAiChatGateway` + `ChatClientFactory` / `OpenAiChatClientFactory`。刷新走框架 CacheSync 广播（`type=ai` / `subType=config`）。分层归位：业务代码从 `infrastructure/external/adapter` 迁到 `application/service`，`ProviderRegistry` / `SceneRouter` 收敛为 `domain/service` 的 `ProviderCatalog` / `SceneRouteCatalog` / `SceneRoutePolicy` + `external/adapter/chat`；入参校验走 `@CheckForm` + `Form`，文案键集中在 `youyu-ai-api` 的 `AiI18nKey`。一个偏离原描述的细节：**启动不预热**，首次调用才回源 DB。
 
 #### [x] AI-02 Mock ChatModel（仅测试作用域）
-- **目标**：单测不花钱、不依赖网络、能注入故障；**不进入生产装配，不作为产品默认行为**。
-- **改动**：
-  - `MockChatModel` 实现 Spring AI `ChatModel`，确定性输出 + 固定 `usage`；放在 `src/test`（或 `@Profile("test")` 且从生产包排除）。
-  - 支持故障注入：正常 / 超时 / 抛异常 / 限流，用于验证重试、降级顺序与熔断。
-  - 生产配置不提供 mock 选项，界面无「模拟模式」开关；未配置即不可用。
-- **验收**：`mvn test` 全程无网络、无 Key；单测能断言重试次数、降级顺序、熔断打开；打出的 jar 中检索不到 `MockChatModel`。
+- **目标**：单测不花钱、不依赖网络、能注入故障；不进入生产装配。
+- **验收**：`mvn test` 全程无网络无 Key；打出的 jar 中检索不到 `MockChatModel`。
 - **依赖**：AI-01 · **预估**：1 人日
-- **完成情况（2026-12-13）**：`src/test/java/com/youyu/ai/support/MockChatModel.java` 实现 `call` / `stream` 并记录最后一次 `Prompt`；`youyu-ai-impl` 加 `spring-boot-starter-test`（test 作用域）。分层归位后单测 21 条全绿（`AiTextApplicationServiceTest` 5 / `SceneRoutePolicyTest` 4 / `ProviderCatalogTest` 6 / `SceneRouteCatalogTest` 2 / `SpringAiChatGatewayTest` 3 / `AiConfigConverterTest` 1），全程无网络无 Key。`jar tf` 确认生产包中没有 `MockChatModel`。故障注入（超时 / 异常 / 限流）尚未做，等 AI-04 重试与降级真正落地时一起补，否则现在写了也没消费者。
+- **完成情况（2026-12-13）**：`src/test/java/com/youyu/ai/support/MockChatModel.java` 实现 `call` / `stream` 并记录最后一次 `Prompt`；单测 21 条全绿；`jar tf` 确认生产包中没有 `MockChatModel`。故障注入（超时 / 异常 / 限流）尚未做，等需要重试链时一起补。
 
 #### [x] AI-03 真实用量与成本账
-- **目标**：从「字符数估算」变成「模型返回的真实 token + 可核对成本」。
-- **改动**：
-  - 用 `ChatResponse.getMetadata().getUsage()` 取 prompt / completion / total tokens，删除 `estimateTokens()`。
-  - 落 `yy_ai_call_record`：补 `request_id`、`provider_code`、`scene_code`、`model`、`prompt_tokens`、`completion_tokens`、`cost_micros`、`status`、`error_code`、`trace_id`；**请求/响应正文脱敏后截断存储，可配置关闭**。
-  - `yy_ai_usage_stats` 按 `user × scene × date` 聚合，由 `interfaces/task` 的定时任务触发（不阻塞主调用）。
-  - 成本 = `prompt_tokens × 输入单价 + completion_tokens × 输出单价`，整数分存储。
-- **验收**：单测断言成本计算零误差；一次真实调用后库里有一条记录且 token 与模型返回一致；管理端能按天查总量与金额。
-- **依赖**：AI-01、AI-07（单价字段）· **预估**：2 人日
-- **完成情况（2026-12-13）**：
-  - 表：`yy_ai_call_record`（21 列，唯一键 `request_id`，索引 `idx_user_time` / `idx_scene_time` / `idx_create_time`，`BaseDO` 物理删除）、`yy_ai_usage_stats`（唯一键 `user_id + scene_code + stat_date`，同样是 `BaseDO` —— 派生数据可整段重算，不留逻辑删除）。
-  - 代码：`domain/model`（`AiCallRecord` 值对象）+ `domain/repository`（两个仓储接口）、`infrastructure/persistence`（DO / Mapper / Converter / RepositoryImpl）、`AiUsageStatsApplicationService`（重算 today + yesterday，先删后插保证幂等）+ `interfaces/task/AiUsageStatsTask` 的 `@Scheduled` 触发（非 `/internal` 端点）；`AiTextApplicationService` 改为从 `Usage` 取真实 token，记账失败只打日志不影响用户请求。
-  - 单价口径：两列单位都是「分 / 千 token」，`cost_micros = (prompt × 输入单价 + completion × 输出单价) × 10`，**整数微元**（1 微元 = 1e-6 元），不是分——比原计划更细一档，避免小额调用全被抹成 0。
-  - 验证：单测 15 条全绿（含成本 454500 微元断言、失败也记账、记账失败不影响调用）；本机假端点实测 `POST /internal/ai/generate` 返回 `tokensUsed=168`，库里 `prompt_tokens=123 / completion_tokens=45 / cost_micros=454500`；再触发一次聚合后聚合表出现 `call_count=2 / success=1 / fail=1 / total_tokens=170 / cost_micros=480000`（两条合成记录）。`AiUsageStatsTask` 首跑实测（13:51:15 起、13:51:16 完成，重算 2026-12-13 与 2026-12-12）。
-  - 一个环境坑：`spring-ai-openai` 带 okhttp 4.12.1（okio 3.6.0），`opentelemetry-exporter-sender-okhttp` 带 okhttp-jvm 5.3.2（要 okio 3.16+），两者类名相同，运行时抛 `NoSuchMethodError: Okio.socket`。根 pom 统一把 `okio-jvm` 抬到 3.16.4 解决（okhttp 4 向后兼容 3.16 的 okio）。
-
-#### [ ] AI-04 配额与限流（后置，与 AI-17 同批）
-
-> **2026-12-13 调整**：C 端本期必须登录，没有匿名入口；三层额度的真实消费方是 AI-17。本任务**不占 A–E 阶段时间**，等对外开放匿名或需要控成本时再做。
-
-- **目标**：成本可控，滥用可挡。
-- **改动**：Redis 日额度（用户级 / 场景级 / 全局级三层，取最严）；超限返回 `AI_QUOTA_EXCEEDED` 而非 500；额度变更即时生效；复用框架现有 Redis 限流组件，不另造轮子。
-- **验收**：并发打满额度时只有允许的请求通过；跨实例计数一致；次日自动重置。
-- **依赖**：AI-03、AI-17 · **预估**：1–1.5 人日（后置）
-
-#### [ ] AI-05 超时、重试与降级链（只保留最小内核）
-
-> **2026-12-13 调整**：完整版（Sentinel 熔断 + 多级 fallback）**后置**。A–E 阶段只做三件，缺了请求会挂死：
-> 1. 连接超时 / 读取超时分开（消费 `yy_ai_provider_config.timeout_ms`）；
-> 2. 失败返回 `AI_UNAVAILABLE`，**绝不返回伪造内容**；
-> 3. 一次 fallback：切到 `yy_ai_scene_route.fallback_code` 指向的 provider，仍失败则报错。
->
-> 这三件不叫「降级链」，叫「请求别挂死 + 用户看得懂错误」。流式（AI-14）的中途失败由它自己的 `event: error` 处理，不需要等这一项。
-
-- **完整版改动（后置）**：仅对幂等的 5xx/超时重试，最多 N 次；熔断复用 Sentinel；降级次数进指标。
-- **验收（最小内核）**：模型不回包时 10 秒内返回 `AI_UNAVAILABLE`；fallback 生效时调用记录里能看到切过的 provider；界面不出现伪造内容。
-- **依赖**：AI-01 · **预估**：最小内核 0.5 人日；完整版再 1 人日（按需）
-
-#### [ ] AI-06 指标与可观测（压缩版）
-
-- **目标**：能拿出可信的「AI 调用大盘」，并作为 A–E 阶段每次改动的验证依据。
-- **改动（4 个指标）**：`ai_call_total{provider,scene,status}`、`ai_latency_seconds`、`ai_tokens_total{type}`、`ai_cost_micros_total`；日志带 `trace_id` + `config_version`。
-- **不做**：Grafana 面板（有真实流量再画）、`ai_fallback_total`（等 AI-05 完整版）。
-- **验收**：`/actuator/prometheus` 能看到上述 4 个指标，数值与 `yy_ai_call_record` 对得上。
-- **依赖**：AI-03 · **预估**：0.5 人日
+- **目标**：从「字符数估算」变成「真实 token + 可核对成本」；**本期作为账本继续保留**。
+- **改动**：取 `ChatResponse.getMetadata().getUsage()`；落 `yy_ai_call_record`；`yy_ai_usage_stats` 定时先删后插聚合；成本整数微元。
+- **验收**：单测成本零误差；真实调用后库里 token 与模型一致；按天查总量与金额一致。
+- **依赖**：AI-01、AI-07 · **预估**：2 人日
+- **完成情况（2026-12-13）**：表结构与代码全落地；单价「分/千 token」，`cost_micros = (prompt×输入单价 + completion×输出单价)×10`；实测 token / 成本与模型返回一致；打包版本兼容已通过（okio-jvm 抬到 3.16.4 解决 `NoSuchMethodError: Okio.socket`）。
 
 #### [x] AI-07 管理端「AI 提供商配置」页面（2026-12-13 完成）
-- **目标**：把 3.3 的方案落地成可点的界面。
-- **改动**：按 3.6 接口实现后端（密钥 `@EncryptedField`、掩码回显、`@Permission`、操作日志）；前端 `youyu-admin` 新增菜单与页面（列表 / 编辑 / 测试连通 / 切默认 / 启停）；场景路由与额度同页。
-- **验收**：新增一个 provider 后 10 秒内生效、无需重启；全表 `api_key` 列均为密文；无权限用户 403；每次修改有操作日志；页面上永远看不到明文 key。
+- **目标**：把 3.3 方案落地成可点的界面。
+- **验收**：新增 provider 10 秒内生效；全表 `api_key` 密文；无权限 403；每次修改有操作日志；页面看不到明文 key。
 - **依赖**：AI-01、AI-02 · **预估**：3–4 人日（前端占一半）
-- **完成情况（2026-12-13）**：
-  - 后端 `/ai/provider` 七个端点 + `/ai/scene-route` 四个端点，权限码 `ai:provider:*` / `ai:route:*`，全部 `@Permission(userType = UserType.STAFF)`；请求走 `@CheckForm` + `Form`，文案中英双份。
-  - 写路径统一「落库 → CacheSync 广播（`ai` / `config` / `ai:config`）→ 操作日志」，dev 关掉 cache-sync 时退化为直接刷新注册表。
-  - 业务规则：编码唯一、默认唯一、停用不可设默认、被路由引用不可删、删路由回落默认；连通性测试真打一次模型并回写 `health_status` / `last_check_time`。
-  - 前端：平台运营 → AI 模型配置（`/platform/ai-provider`，组件 `platform/aiProvider/index`），两个页签（提供商 / 场景路由），`vue-tsc` 与 `vite build` 均通过；菜单种子 id 160–168 已进 `youyu-auth/sql/init-auth.sql`（scope=1，平台超管/平台运营默认授权）。
-  - 实跑：本地 auth(9001) + ai(9010) + 假 OpenAI 服务（18080），新增/编辑/设默认/测试/删引用保护/场景路由全部按预期；`/internal/ai/polish` 走 `PRODUCT_DESC`、`/internal/ai/generate` 走 `DEFAULT`，调用账落 `yy_ai_call_record`（tokens 与模型返回一致）。
+- **完成情况（2026-12-13）**：后端 `/ai/provider` 七端点 + `/ai/scene-route` 四端点，权限码 `ai:provider:*` / `ai:route:*`；写路径统一「落库 → CacheSync 广播 → 操作日志」；前端「平台运营 → AI 模型配置」（`platform/aiProvider/index.vue`），菜单 id 160–168 进 `init-auth.sql`；本地 + 假 OpenAI 端点全链路实跑通过。
 
 ---
 
-### Phase 1 · 业务闭环
+### Phase A · 会话地基与用户端入口（AI-16 / AI-18）
 
-#### [ ] AI-08 商品文案生成闭环（最小版 + RAG 语料生产）
+> 对应产品 F-A1 / F-A2 / F-A3 / F-A4。会话只归属用户，`productId` 按消息携带；**用户端 SSE 流式、登录必需**（管理端仍 JSON 同步）。
 
-> **2026-12-13 调整**：定位从「运营提效」改为「给 RAG 生产干净语料」。先只做最小闭环，模板版本与人工发布后置。
-
-- **目标**：管理端能「生成 → 改两个字 → 保存到商品」，且结果带结构（卖点 / 参数 / 适用场景），可直接进知识库。
-- **改动（最小版）**：一个生成接口 + 一个保存接口；Prompt 模板先用代码常量（DB 版本号后置）；要求模型输出 JSON 并按 schema 校验，失败重试一次后转人工。
-- **不做（后置）**：模板版本管理（F1-2）、内容校验与发布门禁（F1-3）、历史回滚。
-- **验收**：管理端完成一次生成并成功落库；JSON 不合法时不写入脏数据。
-- **依赖**：AI-07 · **预估**：1–1.5 人日
-
-#### [ ] AI-09 内容安全与人工确认
-- **目标**：AI 产出不直接对外，可追溯、可拦截。
-- **改动**：敏感词 / 违禁词 / 长度 / 格式校验；生成内容默认 `draft` 状态，必须人工发布；记录 prompt 版本、模型、操作人。
-- **验收**：命中敏感词的内容无法发布并给出原因；每次发布可在日志里追到「谁、用哪个模型、哪版 prompt」。
-- **依赖**：AI-08 · **预估**：1.5 人日
-
-#### [ ] AI-10 SDK 与缓存改造
-- **目标**：缓存不返回错误结果，不跨配置串味。
-- **改动**：缓存 key 加入 `provider + model + config_version + prompt 版本`；失败不缓存；超时与降级开关可配置；暴露 `clearCache` 运维入口。
-- **验收**：切换默认模型后旧缓存不再命中；失败调用 100% 不落缓存。
-- **依赖**：AI-01、AI-07 · **预估**：1 人日
-
----
-
-### Phase 2 · 知识库与只读工具（核心能力）
-
-#### [ ] AI-11 商品知识库 RAG
-> **2026-12-13 定稿选型：嵌入式 Lucene 10**。不引 Milvus / ES / Qdrant，不新增任何容器。索引目录 `data/ai-index/knowledge/`（gitignore），MySQL `yy_ai_knowledge_chunk` 是唯一真源，索引随时可重建。
-> 测试用 `ByteBuffersDirectory`（堆内存、不落盘），生产用 `MMapDirectory`，同一份代码只换 `Directory` 实现。
-
-- **目标**：能回答「这个商品和竞品差在哪」这类需要检索的问题。
+#### [x] AI-16 会话与消息存储（含历史删除）　`2026-12-13 完成`
+- **目标**：登录用户能新建会话、续聊、翻历史、删会话；消息可选携带 `productId`，商品上下文按消息生效。
 - **改动**：
-  - 商品数据（名称 / 卖点 / 参数 / 详情）→ 语义切块 → embedding（DashScope `text-embedding-v3`，**锁 1024 维**）→ 写索引；`KnnFloatVectorField` 的维度上限就是 1024，超了直接抛异常；
-  - 字段：`docId` / `sourceType` / `sourceId` / `sku`（`StringField` 精确串，不参与分词）/ `title`、`content`（`CJKBigramFilter` 分词）/ `embedding`（HNSW，COSINE）/ `updatedAt`；
-  - 检索：词项通道（BM25，Lucene 默认 `BM25Similarity`）与向量通道（`KnnFloatVectorQuery`，filter 带 `sourceType` / `sourceId`）各取 Top 20，**Java 侧 RRF（k=60）融合**后取 Top 8；
-  - 增量：`content_hash` 未变则跳过，`updateDocument` 做单商品局部重建，下架走 `deleteDocuments`；
-  - `manifest.json` 记 `{model, dim}`，启动校验不一致就拒绝启动并提示重建（HNSW 图不能改维度）。
-- **明确不做**：自研 BM25、IK 分词（用 `CJKBigramFilter`）、cross-encoder 重排（Top 8 直接进 prompt）。
-- **验收**：固定问题集命中正确商品；回答必须带来源商品 ID；商品下架后检索不到；**换个说法的同义问法也能召回**（这一条专门验证向量通道没被 BM25 压死）。
-- **依赖**：AI-03（成本）、AI-08（文案/结构化基础）· **预估**：2–3 人日（含中文分词与 RRF 调参）
+  - 会话表（`yy_ai_conversation`）：用户、状态、轮数、摘要、最后消息时间；消息表（`yy_ai_message`）：会话 ID、角色、内容、来源、`productId`、`token`、耗时、`request_id`。**会话与消息都带 `user_id`，且以登录态为准，接口不接收客户端传入的 `userId`**。
+  - 能力：新建、续聊、历史列表（按更新时间倒序）、详情（完整消息流）、**删除会话（一并删消息与摘要）**。
+  - **正文口径**：聊天消息存**原文**（聊天记录是业务数据，不受「调用日志正文」开关影响）；只有调用账本的 `request_content` / `response_content` 受开关控制，默认不存。
+  - **删除账本口径**：删会话时按会话内消息的 `request_id` 抹掉账本正文（`clear_content`），账本其余元数据（时间、用户标识、场景、模型、token、成本、耗时、状态、错误码、trace_id）保留供统计。
+  - 轮数上限 20（`youyu.ai.conversation.turn-limit`）；轮数用 SQL 原子自增（`turn_count = turn_count + 1`），并发下不丢更新。
+  - 会话标题：新建时用入参 `title`，没给则用默认文案（`ai.conversation.default.title`）；**「首条消息自动命名」后置**，首版列表里未命名的会话都显示默认标题。
+- **验收**：关页再进能接着聊；A 用户拿 B 的会话 ID 查 / 删被拒；删除会话后消息不可查、账本正文被抹掉但统计仍在；默认配置（不记正文）下历史消息内容完整非空。
+- **依赖**：AI-01 · **预估**：2 人日
+- **明确不做（本期）**：管理端会话回放（F-X5）——复用同两张表，后置再做。
 
-#### [ ] AI-12 只读工具调用
-- **目标**：让模型查真实数据，同时守住权限边界。
-- **改动**：工具白名单（查库存 / 查秒杀活动 / 查订单状态），全部只读；工具入参校验 + 调用方身份透传；禁止拼接 SQL；单次对话工具调用次数上限。
-- **验收**：模型能正确调用工具并引用返回值；越权查询被拒；工具超时不拖垮整个回答。
-- **依赖**：AI-11 · **预估**：3 人日
+#### [x] AI-18 C 端接口与网关接入（SSE，登录必需）　`2026-12-13 完成`
+- **目标**：用户侧可调、权限清晰，管理端不受牵连；商品页带上下文、首页普通问答。
+- **改动**：
+  - 接口（网关视角 `/api/ai/**`，`StripPrefix=2`，Controller 挂在 `/conversation`）：
+    ```
+    POST /api/ai/conversation/create            新建会话 → 会话 ID
+    GET  /api/ai/conversation/list              历史会话列表
+    GET  /api/ai/conversation/detail?id=        会话详情（完整消息流）
+    POST /api/ai/conversation/delete?id=        删除会话（含消息与摘要、抹账本正文）
+    POST /api/ai/conversation/chat/stream       发送消息（SSE）：{ conversationId, text, productId? }
+                                                → event: delta / sources / done / error
+    GET  /api/ai/conversation/bootstrap         入口可用性、轮数上限、预置问题
+    ```
+  - **用户端发消息走 SSE**（F-A4 / AI-14，见下）；管理端接口一律 JSON 同步，不流式。
+  - `productId` 来自消息入参（可选）：商品页入口带当前商品，首页入口不带；首版仅把商品 ID 写进系统提示，商品事实由阶段 C 的只读工具注入。
+  - **上下文构成（阶段 A）**：系统提示 + 可选商品锚点 + 最近 10 条历史消息 + 本条提问。历史用 `listRecent` 在落库当前消息**之前**取，避免把本条重复拼两次；阶段 D 再换成「摘要 + 滑窗 + 阈值控制」（AI-21）。
+  - SSE 帧的 `data` 由 Jackson 序列化（`JacksonJsonUtil`），不手拼 JSON；业务异常（会话无权 / 轮数上限）透传自身文案，技术异常统一 `ai.unavailable`。
+  - **已知技术债（阶段 B 一并改）**：`MessageVO.sources` 与消息表的 `sources` 列目前是 JSON 文本，前端要自己 parse；阶段 B 引入真实来源时改为结构化 VO。
+  - 网关要求登录态、C 端与管理端限流分离；入口可用性由后端下发，前端不硬编码。
+- **验收**：未登录调用被拒并引导登录；不可用 bootstrap 返回不可用、前端隐藏入口；商品页消息带 `productId`、首页消息不带；SSE 逐片输出且带来源事件（阶段 A 为空列表）。
+- **依赖**：AI-16 · **预估**：1.5 人日（会话 CRUD）+ 流式见 AI-14
 
-#### [ ] AI-13 评测集与回归脚本
-- **目标**：把「感觉还行」变成「可对比的数字」。
-- **改动**：20–30 条固定用例（输入 + 期望要点 + 评分方式）；脚本批量跑，输出准确率 / P95 延迟 / 单次成本；结果表进 README，作为能力基线。
-- **验收**：一条命令跑完并生成报告；换模型 / 改 prompt 前后可对比。
-- **依赖**：AI-08、AI-11 · **预估**：2 人日
+#### [x] AI-14 用户端流式输出（SSE）　`2026-12-13 完成`
+> **2026-12-13 调整**：从后置提前到阶段 A——用户端对话必须流式，否则首字等待体验极差；管理端仍 JSON 同步。**不依赖 AI-05 完整降级链**：失败语义由本任务自己定义。
 
-#### [ ] AI-14 流式输出（SSE，仅 C 端，后置）
-
-> **2026-12-13 调整**：管理端永远 JSON，不做流式；本任务只服务 C 端对话，排在 F 阶段。C 端第一版接口（AI-18）先走 JSON。
-> **不依赖 AI-05**：流式的失败语义由本任务自己定义，不必等重试链做完。
-
-- **目标**：C 端对话首字可感知，同时讲清「网关 + 虚拟线程 + 断流」的坑。
-- **改动**：`/api/ai/chat/stream` SSE；网关关闭缓冲；前端打字机；断流后的错误提示。
+- **目标**：用户端对话首字可感知，讲清「网关缓冲 + 虚拟线程 + 断流」三个坑。
+- **改动**：`POST /api/ai/conversation/chat/stream` SSE（`produces=text/event-stream`）；请求线程取 `userId` 后交给虚拟线程（MDC 用 `ContextTaskDecorator` 透传）；前端打字机；来源事件随正文下发。
 - **流式比 JSON 多出来的四件事**（是工作量，不是阻碍）：
-  1. **计量改成增量**：边转发边累加；厂商在末块回 `usage`（OpenAI 用 `stream_options.include_usage`）就直接用，不回就用累加值兜底 —— 不需要估。
-  2. **调用记录两段写**：开流前插 `RUNNING`，正常结束改 `SUCCESS`；客户端断开改 `PARTIAL` 并记已发出的 token，这就是「半截回答算多少」的答案。
-  3. **失败位置分成三种**：首 token 之前 → 仍能返 HTTP 错误并可 fallback；首 token 之后 → 只能 `event: error` + 客户端保留半截文本；进程被杀 → 没人写终态，靠 TTL 扫描把卡在 `RUNNING` 的记录收掉。
+  1. **计量改成增量**：边转发边累加；厂商在末块回 `usage`（OpenAI `stream_options.include_usage`）就直接用，不回则用片段累加兜底 —— 不需要估。
+  2. **调用记录两段写**：开流前插 `RUNNING`，正常结束改 `SUCCESS`；**首 token 之后中断**改 `PARTIAL` 并保留半截回答；**首 token 之前失败**改 `FAIL`。客户端断开时服务端继续生成并落库（发送异常只吞，不影响账本与消息）。
+  3. **失败位置分成三种**：首 token 之前 → 可切降级提供商（一次）；首 token 之后 → 只发 `event: error`，客户端保留半截文本；进程被杀 → 没人写终态，靠 `AiStreamReaperTask` 把卡在 `RUNNING` 的记录收掉。
   4. **重试只在首 token 之前有意义**：吐过字再重试会让用户看到两段回答。
-- **验收**：首字延迟 < 1s（真实模型）；中途断开落 `PARTIAL` 而不是 `SUCCESS`；进程被 kill 后 10 分钟内孤儿记录被收掉；网关不缓冲整包。
-- **依赖**：AI-18 · **预估**：2 人日
+  - **降级时账本要跟着改**：`settle` 同时回填实际使用的 `provider_code` / `model`，否则成本（按降级单价算）和提供商（记的是主提供商）互相矛盾。
+  - **孤儿收尾**：默认阈值 35 分钟（= SSE 超时 30 分钟 + 5 分钟缓冲），每 5 分钟扫一次；阈值必须大于 SSE 超时，否则正常长回答会被误判。配置项 `youyu.ai.stream.orphan-timeout-ms` / `reap-interval-ms` / `reap-initial-delay-ms`。
+- **验收**：真实模型下首字可感知地快于整段返回；已吐字后断流落 `PARTIAL` 且历史保留半截；未吐字失败落 `FAIL`；进程 kill 后孤儿记录被收掉；网关不缓冲整包。
+- **测试**：`AiChatApplicationServiceTest` 覆盖归属拒绝、轮数上限、事件序列、正文非空落库、账本两段写、断流 PARTIAL。
 
 ---
 
-### Phase 2B · C 端能力（2026-12-12 新增）
+### Phase B · 资料库管理与 RAG（AI-11）
 
-> 产品依据见 [AI产品功能规划](./AI产品功能规划.md) P2。C 端只加「问答」，不加任何交易动作。
+> 对应产品 F-B1 / F-B2 / F-B3。知识库收敛为**管理端上传平台政策资料**（首版 PDF / DOCX / TXT），不再自动同步商品数据；商品事实走阶段 C 的只读工具。
 
-#### [ ] AI-16 C 端会话与多轮上下文（阶段 A 首项）
+#### [ ] AI-11 平台政策资料库与 RAG
+> **选型定稿**：嵌入式 Lucene 10。不引 Milvus / ES / Qdrant，不新增容器。索引目录 `data/ai-index/knowledge/`（gitignore），MySQL `yy_ai_knowledge_chunk` 是真源，索引可重建。测试用 `ByteBuffersDirectory`（堆内存、不落盘），生产用 `MMapDirectory`，同一份代码只换 `Directory` 实现。
 
-- **目标**：登录用户能连续追问，会话可恢复、可回放、可控成本。
-- **改动**：会话表（用户、商品 ID、轮数、状态、起止时间、摘要）+ 消息表（角色、内容脱敏、来源、token、耗时）；Redis 存热会话（TTL 30 分钟）；轮数上限 20；消息落库前脱敏。
-- **配套**：管理端「AI 会话」回放（F2-12），只读，复用同两张表。
-- **验收**：关闭页面再进能接着聊；第 3 轮能正确引用第 1 轮上下文；超 20 轮拒绝并给新会话入口；库中无明文手机号 / 地址。
-- **依赖**：AI-01 · **预估**：1.5–2 人日
+- **目标**：管理端上传政策资料→解析→切块→索引；用户提问召回原文并溯源，查不到就明说、不虚构。
+- **改动**：
+  - **资料表** `yy_ai_knowledge_doc`：`docId` / 文件名 / `fileId`（复用现有文件上传能力，`businessType=ai-policy`）/ 状态 / 切块数 / 上传时间 / 操作人。**处理状态**：`PENDING → PROCESSING → READY / FAILED`。
+  - **切块表** `yy_ai_knowledge_chunk`：`docId` / `sourceId` / `title` / `content` / `embedding` / `content_hash` / `updatedAt`；embedding 用 DashScope `text-embedding-v3`，**锁 1024 维**（`KnnFloatVectorField` 上限就是 1024）；`manifest.json` 记 `{model, dim}`，启动校验不一致拒绝启动并提示重建。
+  - **管理动作**：上传、列表（含处理状态）、查看处理状态、删除、**重新处理（FAILED 重跑）**。首版格式白名单 PDF / DOCX / TXT，扩展名与 MIME 走现有文件上传白名单；解析抽取文本 → 语义切块 → embedding → 写 MySQL → 建索引。
+  - **检索**：词项通道（BM25，Lucene 默认 `BM25Similarity`）与向量通道（`KnnFloatVectorQuery`，COSINE，filter 限定 `sourceType` + **只取 READY 资料**）各取 Top 20，Java 侧 RRF（k=60）融合取 Top 8 进 prompt。中文分词用 `CJKBigramFilter`，不自研 BM25、不引 IK、不做 cross-encoder 重排。
+  - **溯源**：事实性句子带来源标记（资料名 + 片段 + 更新时间）；价格 / 时间 / 库存 / 限制四类断言对不上片段就改写为「以页面 / 规则为准」。
+  - **兜底**：检索为空或置信度低于阈值 → 「没查到这条信息」+ 出口；禁止用模型常识补全参数 / 政策 / 时效。
+  - **删除**：删资料按 `docId` / `sourceId` 同步 `deleteDocuments` 清索引，不留孤儿片段；**未 READY 的资料不进检索结果**。
+- **验收**：传 PDF 处理完状态 READY 且能检索到原文；损坏文件 FAILED 且不进检索；删资料后检索不到、重新处理后恢复；回答四类断言 100% 带来源；问资料里没有的规格得到「未提供该信息」且无虚构数值；换个说法的同义问法也能召回（验证向量通道没被 BM25 压死）。
+- **依赖**：AI-03（成本）、现有文件上传能力 · **预估**：3 人日（含解析、中文分词与 RRF 调参）
 
-#### [ ] AI-17 C 端登录额度与频控（匿名后置）
+---
 
-> **2026-12-13 调整**：C 端必须登录，匿名入口本期不做；本节只保留登录用户的按天额度与频控，与 AI-04 同批，排在 F 阶段。
+### Phase C · 应用内只读工具（AI-12）
 
-- **目标**：登录用户正常使用，成本不失控。
-- **改动**：登录用户日额度（默认 20 次，按 `daily_quota` 配置）+ 简单频控；超限返回 `AI_QUOTA_EXCEEDED` 与恢复时间。
-- **不做（后置）**：匿名额度、设备指纹、IP 计数、全局预算。
-- **验收**：超限提示明确、不返回 500；跨实例计数一致；次日 0 点重置。
-- **依赖**：AI-04 · **预估**：1 人日
+> 对应产品 F-C1 / F-C2。用 Spring AI 工具调用查结构化事实：当前商品 + **登录用户本人订单**。工具先应用内稳定，MCP 后置（AI-15）。
 
-#### [ ] AI-18 C 端接口与网关接入（第一版 JSON，登录必需）
+#### [ ] AI-12 只读工具调用 + 本人订单 SDK 契约
+- **目标**：模型查真实数据、答案有据；订单严格按本人归属、字段最小化；越权被拒。
+- **改动**：
+  - **工具白名单**（查商品事实 / 查本人订单），全部只读；工具入参校验 + 调用方身份透传；禁止拼接 SQL；单次对话工具调用次数上限；可单独启停。
+  - **商品事实工具**：按消息 `productId` 查名称 / 卖点 / 参数 / 规格 / 类目 / 库存状态 / 活动配置；商品上下文由消息携带的 `productId` 决定，模型不能自行换商品。
+  - **本人订单工具 + 订单服务 SDK 契约**（本期新增，跨服务）：
+    - 在 `OrderFeignClient` 新增契约，调用 `InternalOrderController` 的新端点（路径对齐现有 `/internal/orders` 短路径，**不加 `@Permission`**，服务间调用无登录上下文，隔离靠网关不路由 `/internal/**`）。
+    - **入参**：`userId`（**由 AI 服务从登录态解析后显式透传，不接受消息体 / 查询参数里的 `userId`**）+ 分页 / 可选状态过滤。
+    - **归属校验**：订单服务侧用该 `userId` 做数据过滤（`WHERE user_id = ?`），只返回本人订单；查不到 / 不属于本人的订单号明确回「查不到」并记审计。这是「在订单服务侧验证用户归属」的落点，不靠 AI 侧自称。
+    - **响应字段白名单**：订单 ID、状态 / 状态文案、商品（ID / 名称 / 规格 / 数量）、金额（实付）、创建 / 支付时间。**明确不返回收货地址、电话、支付流水号**——DTO 层面就不定义这些字段，而不是「定义了不填」。
+    - SDK 放 `youyu-order-sdk`，AI 通过 Feign 调用；AI 不直接依赖 `youyu-order-impl`。
+  - 工具超时不拖垮整个回答：注明「部分信息未取到」并给详情页 / 订单页跳转。
+- **验收**：模型正确选工具并引用返回值；查本人订单正确、查他人订单被拒并记审计；响应 JSON 中检索不到地址 / 电话 / 支付流水号；工具超时回答仍可用；越权调用 0 通过。
+- **依赖**：AI-16（会话与身份）、订单 SDK 契约 · **预估**：3 人日（含跨服务契约与归属校验）
 
-- **目标**：C 端可调、权限清晰，管理端不受牵连。
-- **改动（第一版）**：`/api/ai/chat` 走 JSON 同步返回；`/api/ai/bootstrap` 返回入口可用性、预置问题、剩余额度；网关要求登录态、CORS 放行、C 端与管理端限流分离；入口可用性由后端下发，前端不硬编码。
-- **第二阶段（后置）**：加 `/api/ai/chat/stream` SSE（AI-14）与匿名准入。
-- **验收**：未登录调用被拒并引导登录；不可用时 bootstrap 返回不可用、前端隐藏入口；管理端接口不受 C 端限流影响。
-- **依赖**：AI-16 · **预估**：1.5 人日（JSON 版）
+---
 
+### Phase D · 上下文压缩与润色接入（AI-21 / AI-08）
 
-#### [ ] AI-21 上下文压缩与记忆（C 端核心）
-
+#### [ ] AI-21 上下文压缩（C 端核心）
 - **目标**：20 轮后仍记得当前商品与用户说过的话，成本不随轮数线性增长。
-- **改动（三段式，不做向量记忆）**：① 系统提示 + 商品锚点 `product_id`（永不压缩）；② 会话摘要（早期轮次 ≤ 200 字，增量更新，存会话表）；③ 最近 K 轮原文（默认 6，可配）。触发：消息数或估算 token 超预算时把最早一批轮次并入摘要；摘要超长则二次压缩。
-- **规则**：压缩只影响发给模型的内容，不影响用户可见消息；摘要失败退化为滑窗；摘要生成走独立 scene（便于单独控成本）。
+- **改动（三段式，不做向量记忆）**：① 系统提示 + 商品锚点 `productId`（永不压缩）；② 会话摘要（早期轮次 ≤ 200 字，增量更新，存会话表）；③ 最近 K 轮原文（默认 6，可配）。触发：消息数超阈值或估算 token 超预算时把最早一批轮次并入摘要；摘要超长则二次压缩。
+- **规则**：压缩只影响发给模型的内容，不影响用户可见消息；**摘要失败退化为滑窗，对话继续**；摘要走独立 scene（便于单独控成本），scene_code `SUMMARIZE`。
 - **验收**：20 轮后能答「刚才那件商品的尺寸」；第 20 轮 token ≤ 第 1 轮 2 倍；摘要失败时对话不中断。
-- **依赖**：AI-16 · **预估**：1.5–2 人日
+- **依赖**：AI-16（需真实长会话调阈值） · **预估**：1.5–2 人日
 
+#### [ ] AI-08 商品描述润色接入（预览 / 应用 / 保存）
+> **2026-12-13 调整**：从「文案生成闭环 / RAG 语料生产」改为「把现有 `POST /internal/ai/polish` 接进商品编辑页」。政策资料库（AI-11）不再依赖商品文案语料。
 
-#### [ ] AI-22 个人画像最小版
-
-- **目标**：记住「用户自己说过 / 自己做过」的可解释数据，让回答有连续性。
-- **改动**：三源——会话内显式偏好（模型抽取 + 用户可改）、已购/收藏聚合（跨服务只读）、会话摘要（AI-21 产物）；以「系统提示里的几行事实」注入，不做 embedding 检索。
-- **红线**：不做行为推断（价格敏感度、家庭结构、消费能力）；手机号 / 地址等敏感字段不进画像；用户可查看、可清除、可关闭。
-- **验收**：说过尺码后下一轮直接命中；清除后不再引用；关闭后按无画像回答。
-- **依赖**：AI-21 · **预估**：1.5 人日（含已购聚合）/ 1 人日（仅显式偏好）
-
-#### [ ] AI-19 双向内容安全
-- **目标**：输入不被套、输出不越界。
-- **改动**：输入侧注入 / 越狱 / 辱骂规则 + 长度与频率限制；输出侧敏感词、绝对化用语、医疗功效、价格承诺词典 + 改写；命中留痕（脱敏）；规则可配置、可关闭（默认开）。
-- **验收**：20 条攻击用例 0 命中系统提示或他人数据；输出侧绝对化用语 0 出现；规则更新不需重启。
-- **依赖**：AI-18 · **预估**：2.5 人日
-
-#### [ ] AI-20 反馈与 badcase 闭环
-- **目标**：把点踩变成可回归的用例。
-- **改动**：`/api/ai/feedback`（👍/👎 + 原因）；badcase 表 + 管理端列表；一键转评测用例；同一问题 7 天内重复点踩超阈值告警。
-- **验收**：点踩 5 分钟内管理端可见；转用例后下次回归覆盖；告警可关闭。
-- **依赖**：AI-13、AI-18 · **预估**：1.5 人日
+- **目标**：运营在商品编辑页触发润色，结果先预览、再应用、最后保存；AI 产出不自动落库。
+- **改动**：复用 `AiFeignClient#polishText`（现有接口，无需新 AI 能力）；商品编辑页加「AI 润色」按钮 → 预览抽屉（可编辑 / 重生成）→「应用」写回表单 →「保存」才落库；失败保留原文并给可重试提示。
+- **验收**：全链路可走通；未点保存前商品描述不变；失败时原文不被覆盖。
+- **依赖**：AI-07（现有 polish 能力已在线） · **预估**：1 人日（主要是前端）
 
 ---
 
-### Phase 3 · 可选
+### Phase E · 后置扩展（工具稳定后）
 
-#### [ ] AI-15 商品查询 MCP Server
-- 把只读工具包装成 MCP Server，供外部 AI 客户端接入。可选项，前两阶段没稳定前不做。**预估**：2 人日
+#### [ ] AI-15 只读 MCP Server（后置扩展）
+- **定位**：把应用内已稳定的只读能力（商品事实 / 本人订单）**以 MCP 形式对外暴露**，是工具能力的扩展出口，不是本期交付。前置是 AI-12 工具契约与权限边界稳定；MCP 端沿用同样的归属约束与字段最小化。
+
+#### [ ] AI-23 写操作确认链（地址等，后续阶段）
+- **定位**：新增收货地址等写操作，交互链路固定为 **AI 生成待执行内容 → 用户检查并明确确认 → 后端执行**，三步缺一不可，AI 不得自行提交。涉及资金 / 账户的动作另行评估，本期一律不做。
+- **验收**：未经明确确认后端不执行任何写操作；确认卡片展示待写入内容；执行结果可追溯。
+
+---
+
+### 后置与按需（本期不占 A–D 时间）
+
+| 任务 | 内容 | 依赖 / 触发 |
+| --- | --- | --- |
+| AI-04 / AI-17 | 配额与限流、C 端登录额度与频控（默认 20 次 / 日） | 对外放量或要控成本时；与匿名准入同批 |
+| AI-05 | 超时 / 重试 / 降级链完整版（Sentinel 熔断 + 多级 fallback） | A–D 只保留「连接 / 读超时 + 一次 fallback + 明确错误码」最小内核，缺了请求会挂死 |
+| AI-06 | 指标与可观测（压缩版 4 个指标：`ai_call_total` / `ai_latency_seconds` / `ai_tokens_total` / `ai_cost_micros_total`） | 随时可插；不做 Grafana 面板 |
+| AI-13 | 评测集与回归脚本（含「无依据不虚构」「越权 / 泄露」用例） | 需要真实 Key，走环境变量注入 |
+| AI-19 | 双向内容安全完整版 | A–D 先做基础防线（注入拦截 + 输出不承诺 + 不虚构）。规则可配置、可关闭 |
+| AI-20 | 反馈与 badcase 闭环 | 上线有真实流量后 |
+| AI-22 | 个人画像（**本期移除**） | 会话摘要已覆盖「记得住」；画像的隐私与跨服务成本本期不值。恢复时再做行为无关的最小版 |
 
 ---
 
@@ -394,42 +345,39 @@ GET    /usage?from=&to=                  用量与成本汇总（未做，属 AI
 
 ```
 Phase 0 地基（已完成）：AI-00 → AI-01 → AI-02 → AI-07
-                               ↘ AI-03
+                               ↘ AI-03（账本，本期继续保留）
 
-C 端主线（本期）：
-  A 会话地基     AI-16
-  B 工具调用     AI-12（只读白名单）
-  C RAG         AI-11
-  D 上下文压缩    AI-21
-  E 个人画像      AI-22
-  F 收尾         AI-19 → AI-17 → AI-14 → AI-20
+本期主线：
+  A 会话地基  AI-16 → AI-18 → AI-14（SSE，用户端流式）　✅ 2026-12-13 后端完成，前端未接
+  B 资料库RAG AI-11（依赖 AI-03 账本 + 现有文件上传）
+  C 只读工具  AI-12（依赖 AI-16 身份/会话 + 订单 SDK 契约）
+  D 压缩润色  AI-21（依赖 AI-16 真实长会话）、AI-08（依赖现有 polish）
 
-后置/按需：AI-04（与 AI-17 同批）· AI-05 完整版（最小内核在 A 之前顺手做）· AI-06（4 个指标，随时可插）· AI-08 最小版（喂 RAG 语料）
+后置/扩展：E AI-15（依赖 AI-12 稳定）、AI-23；以及 AI-04/05/06/13/17/19/20（按需）
+本期移除：AI-22 画像、跨商品比较
 ```
 
-- **先 A 后 B**：会话先立起来，否则上下文、回放、额度都没有挂载点；工具调用是「查真实数据」的最短路径，不需要 RAG 就能验证模型会不会正确选工具。
-- **B 之后才 C**：先用工具拿到结构化事实（价格 / 库存 / 活动规则），再用检索补「这段描述说了什么」。两者混做时，分不清是工具选错还是召回错。
-- **D 必须等 A 跑出真实长会话**：没有 20 轮真实数据，压缩阈值和摘要长度只能拍脑袋。
-- **E 放在 D 之后**：画像需要「长期记忆载体」，而载体就是会话摘要；没有它，画像只能每轮重复塞 system prompt。
-- **F 最后**：安全、额度、流式、反馈都是「对外放量前的门槛」。内部先跑通 A–E，才知道要拦什么、限多少、流式断在哪。
-- **AI-04 后置**：C 端必须登录，三层额度的真实消费方是匿名场景；登录用户额度（AI-17）跟着 F 走就够。
-- **AI-08 降级**：只保留最小版，作用是给 RAG 生产结构化语料，不再作为独立业务目标。
+- **A 最先**：会话先立起来，否则上下文压缩、溯源、工具都没有挂载点；身份归属也在这里定死（接口不接客户端 `userId`）。
+- **A → B → C**：先把「有据可依、查不到不虚构」做实（B 政策资料库），再接结构化事实工具（C 商品 / 本人订单）。两者职责分开：政策规则走检索，结构化事实走工具；混做时分不清是召回错还是工具选错。
+- **C 才接订单**：本人订单必须先有会话里的已认证用户身份，且订单 SDK 契约在订单服务侧做归属过滤，不能靠 AI 自称。
+- **D 在 A 之后**：压缩阈值 / 摘要长度要依据真实长会话调，没有会话数据只能拍脑袋；润色接入复用现有 polish，独立可插。
+- **E 最后**：MCP 是工具稳定后的扩展出口；写操作（地址等）需要独立的确认链设计，都排在 A–D 之后。
+- **只保留最小内核**：A–D 期间降级只做「连接 / 读超时 + 一次 fallback + 明确错误码」，完整熔断链推到后置；流式不后置——用户端在 A 阶段就用 SSE，失败语义由 AI-14 自己定义。
+- **账本不关**：AI-03 的成本调用记录在所有阶段保留，是验证与成本核算的唯一数据源。
 
 ---
 
 ## 六、明确不做（不要顺手加）
 
 - **匿名使用（本期）**：C 端必须登录；匿名体验与防刷等有真实开放需求再做。
-- **管理端流式**：管理端一律 JSON 同步返回，流式只服务 C 端对话。
-- **行为推断式画像**：价格敏感度、家庭结构、消费能力推断一律不做；画像只收「用户自己说过 / 自己做过」的数据。
-- 图片 / 视频 / 语音生成：成本高、和电商后端闭环无关、展示不了工程深度。
-- 自研模型、微调、私有化推理部署。
-- 通用聊天机器人 / 通用 Agent 平台。
-- **C 端交易动作**：代下单、代改地址、代领券、代退款 —— 涉及资金与账户安全，责任无法界定。
-- **开放式闲聊 / 非本商城商品的通用问答**：无业务落点，幻觉与合规风险都不可控。
-- 多智能体编排框架堆叠。
+- **管理端流式**：管理端一律 JSON 同步返回（数据量小，无需流式）；流式只服务用户端，且在阶段 A 就做。
+- **用户画像 / 行为推断（本期移除，AI-22）**：价格敏感度、家庭结构、消费能力推断一律不做；会话摘要已覆盖记忆需求。
+- **跨商品比较（本期移除）**：会引入多商品上下文归因与推荐边界问题；消息只携带一个可选 `productId`。
+- **C 端交易动作**：代下单、代改地址、代领券、代退款 —— 涉及资金与账户安全；写操作后置阶段也必须走确认链。
+- **通用聊天 / 非本商城商品问答**：无业务落点，幻觉与合规风险都不可控。
+- 图片 / 视频 / 语音生成；自研模型、微调、私有化推理部署；多智能体编排框架堆叠。
 - **用模拟数据充当演示结果**：演示用真实 Key 录制，Mock 只服务于单元测试。
-- Milvus / ES 集群级向量检索（单机够用，等有真实规模再说）。
+- Milvus / ES 集群级向量检索（单机 Lucene 够用，等有真实规模再说）。
 - **把 AI 调用放进秒杀下单主链路**：AI 必须旁路、可失败、有兜底，任何情况下不能拖慢或阻断交易。
 
 ---
@@ -440,11 +388,11 @@ C 端主线（本期）：
 - [ ] 无 Key 可启动，AI 功能给出明确「未配置」提示；README 首屏放录屏 + 「5 分钟配通」接入指引
 - [ ] LICENSE 与英文摘要
 - [ ] 演示 GIF 里包含一次**真实** AI 调用（用真实 Key 录制，注意遮挡 Key）
-- [ ] README 贴评测表：准确率 / P95 / 单次成本
+- [ ] README 贴评测表：准确率 / P95 / 单次成本 / 无依据虚构率 / 越权泄露率
 
 ---
 
 ## 相关文档
 
-- [AI服务说明](./AI服务说明.md) · [模块结构](./模块结构.md) · [多模型配置指南](./多模型配置指南.md)
-- [数据库字段加密](../../框架组件/数据库字段加密.md) · [权限鉴权使用指南](../../框架组件/权限鉴权使用指南.md) · [指标埋点规范](../../规范/指标埋点规范.md)
+- [AI产品功能规划](./AI产品功能规划.md) · [AI服务说明](./AI服务说明.md) · [模块结构](./模块结构.md) · [多模型配置指南](./多模型配置指南.md)
+- [文件上传](../../框架组件/文件上传.md)（资料上传复用的现有能力） · [权限鉴权使用指南](../../框架组件/权限鉴权使用指南.md) · [指标埋点规范](../../规范/指标埋点规范.md)

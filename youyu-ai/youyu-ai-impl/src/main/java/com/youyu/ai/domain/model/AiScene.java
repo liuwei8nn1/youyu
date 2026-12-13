@@ -3,8 +3,8 @@ package com.youyu.ai.domain.model;
 /**
  * AI 调用场景。
  * <p>
- * 一期只上两个：{@link #DEFAULT} 是兜底，{@link #PRODUCT_DESC} 给商品文案；
- * 新增场景要同时改这里和 {@code yy_ai_scene_route} 的 scene_code，避免字符串散落。
+ * {@link #DEFAULT} 兜底、{@link #PRODUCT_DESC} 商品文案、{@link #PRODUCT_QA} 用户端商城助理问答、
+ * {@link #SUMMARIZE} 上下文压缩（阶段 D）。新增场景要同时改这里和 {@code yy_ai_scene_route} 的 scene_code。
  */
 public enum AiScene {
 
@@ -12,7 +12,13 @@ public enum AiScene {
     DEFAULT("DEFAULT"),
 
     /** 商品文案（润色 / 生成） */
-    PRODUCT_DESC("PRODUCT_DESC");
+    PRODUCT_DESC("PRODUCT_DESC"),
+
+    /** 用户端商城助理问答（SSE） */
+    PRODUCT_QA("PRODUCT_QA"),
+
+    /** 上下文压缩摘要（阶段 D，路由单独控成本） */
+    SUMMARIZE("SUMMARIZE");
 
     private final String code;
 
@@ -50,6 +56,8 @@ public enum AiScene {
         return switch (scene) {
             case DEFAULT -> "默认兜底";
             case PRODUCT_DESC -> "商品文案";
+            case PRODUCT_QA -> "商城助理问答";
+            case SUMMARIZE -> "会话摘要压缩";
         };
     }
 }

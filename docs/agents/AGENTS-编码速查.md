@@ -8,7 +8,9 @@
 - **Lombok + MapStruct**：编译器插件已配置 `lombok-mapstruct-binding`，不要手动修改 annotationProcessorPaths 顺序
 - **API 模块纯净**：`*-api` 只能依赖 youyu-common，不能依赖 impl 或 framework
 - **循环依赖**：严禁模块间循环依赖
-- **全量编译**：必须从根目录执行 `mvn clean install -DskipTests`
+- **编译范围**：改了哪个模块就编译哪个模块（`mvn -pl youyu-<svc>/youyu-<svc>-impl test-compile`），
+  不要每次小改都全量 `mvn clean install -DskipTests`；全量只用于多服务同时改、公共模块签名变化、合并前验证。
+  细则见 `docs/规范/测试规范.md` §二
 
 ## DDD 分层速查
 

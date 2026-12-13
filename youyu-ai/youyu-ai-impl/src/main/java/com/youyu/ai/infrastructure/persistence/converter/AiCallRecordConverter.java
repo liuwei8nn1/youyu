@@ -29,7 +29,7 @@ public final class AiCallRecordConverter {
         entity.setCompletionTokens(record.getCompletionTokens());
         entity.setTotalTokens(record.totalTokens());
         entity.setCostMicros(record.getCostMicros());
-        entity.setStatus(record.isSuccess() ? 1 : 0);
+        entity.setStatus(record.getStatus());
         entity.setErrorCode(record.getErrorCode());
         entity.setProcessingTimeMs(record.getProcessingTimeMs());
         entity.setRequestContent(record.getRequestContent());

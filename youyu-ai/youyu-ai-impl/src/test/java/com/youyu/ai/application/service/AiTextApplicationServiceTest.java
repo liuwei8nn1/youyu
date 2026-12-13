@@ -42,7 +42,7 @@ class AiTextApplicationServiceTest {
     void polishUsesSceneRouteAndModelOverride() {
         FakeGateway gateway = new FakeGateway(new ChatResult("润色后的文案", "override-model", 12, 8));
         RecordingCallRecordRepository ledger = new RecordingCallRecordRepository();
-        AiTextApplicationService service = service(gateway, ledger::save, config(),
+        AiTextApplicationService service = service(gateway, ledger, config(),
                 route("PRODUCT_DESC", "mock", "override-model", 0.2, 256));
 
         AiTextResult result = service.polishText(TextPolishCmd.create("原文本", "marketing", "zh", 100));
@@ -66,7 +66,7 @@ class AiTextApplicationServiceTest {
     void tokensAndCostComeFromUsage() {
         FakeGateway gateway = new FakeGateway(new ChatResult("生成的文案", "base-model", 120, 80));
         RecordingCallRecordRepository ledger = new RecordingCallRecordRepository();
-        AiTextApplicationService service = service(gateway, ledger::save, config(), null);
+        AiTextApplicationService service = service(gateway, ledger, config(), null);
 
         AiTextResult result = service.generateText(
                 TextGenerateCmd.create("写一段介绍", "智能手表", "medium", 0.7, 300));
@@ -87,7 +87,7 @@ class AiTextApplicationServiceTest {
     @DisplayName("生成没有专用路由：用默认提供商的默认模型")
     void generateFallsBackToDefaultProvider() {
         FakeGateway gateway = new FakeGateway(new ChatResult("生成的文案", "base-model", 1, 1));
-        AiTextApplicationService service = service(gateway, new RecordingCallRecordRepository()::save,
+        AiTextApplicationService service = service(gateway, new RecordingCallRecordRepository(),
                 config(), null);
 
         AiTextResult result = service.generateText(
@@ -103,7 +103,7 @@ class AiTextApplicationServiceTest {
     void failureIsRecordedAndRethrown() {
         FakeGateway gateway = new FakeGateway(new IllegalStateException("boom"));
         RecordingCallRecordRepository ledger = new RecordingCallRecordRepository();
-        AiTextApplicationService service = service(gateway, ledger::save, config(), null);
+        AiTextApplicationService service = service(gateway, ledger, config(), null);
 
         assertThrows(IllegalStateException.class, () -> service.generateText(
                 TextGenerateCmd.create("写一段介绍", null, null, null, null)));
@@ -119,8 +119,26 @@ class AiTextApplicationServiceTest {
     @DisplayName("记账失败不影响调用结果")
     void ledgerFailureDoesNotBreakCall() {
         FakeGateway gateway = new FakeGateway(new ChatResult("生成的文案", "base-model", 1, 1));
-        AiCallRecordRepository brokenLedger = record -> {
-            throw new IllegalStateException("db down");
+        AiCallRecordRepository brokenLedger = new AiCallRecordRepository() {
+            @Override
+            public void save(AiCallRecord record) {
+                throw new IllegalStateException("db down");
+            }
+
+            @Override
+            public void settle(String requestId, com.youyu.ai.domain.model.CallSettlement settlement) {
+                throw new IllegalStateException("db down");
+            }
+
+            @Override
+            public int failStaleRunning(long olderThanMs) {
+                throw new IllegalStateException("db down");
+            }
+
+            @Override
+            public int clearContent(java.util.List<String> requestIds) {
+                throw new IllegalStateException("db down");
+            }
         };
         AiTextApplicationService service = service(gateway, brokenLedger, config(), null);
 
@@ -185,6 +203,12 @@ class AiTextApplicationServiceTest {
                 throw failure;
             }
             return result;
+        }
+
+        @Override
+        public void chatStream(AiProviderConfig config, ChatRequest request,
+                               java.util.function.Consumer<com.youyu.ai.domain.model.StreamChunk> onChunk) {
+            throw new UnsupportedOperationException("测试用例不涉及流式调用");
         }
 
         @Override

@@ -5,6 +5,7 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import com.youyu.ai.domain.model.AiProviderConfig;
 import com.youyu.ai.domain.model.ChatRequest;
 import com.youyu.ai.domain.model.ChatResult;
+import com.youyu.ai.domain.model.StreamChunk;
 import com.youyu.ai.domain.repository.ChatGateway;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -15,6 +16,7 @@ import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
+import java.util.function.Consumer;
 
 /**
  * 基于 Spring AI 的模型调用适配器（实现 {@link ChatGateway}）。
@@ -67,6 +69,39 @@ public class SpringAiChatGateway implements ChatGateway {
         spec = spec.options(options);
 
         return toResult(spec.call().chatResponse(), request.model());
+    }
+
+    @Override
+    public void chatStream(AiProviderConfig config, ChatRequest request, Consumer<StreamChunk> onChunk) {
+        ChatClient client = clientOf(config);
+        ChatClient.ChatClientRequestSpec spec = client.prompt().user(request.prompt());
+
+        ChatOptions.Builder<?> options = ChatOptions.builder();
+        options.model(request.model());
+        if (request.temperature() != null) {
+            options.temperature(request.temperature());
+        }
+        if (request.maxTokens() != null) {
+            options.maxTokens(request.maxTokens());
+        }
+        spec = spec.options(options);
+
+        // OpenAI 兼容实现在末块回 usage（stream_options.include_usage），部分厂商不回，上层兜底。
+        // 文本与 usage 分开处理：个别厂商会在同一块里既给文本又给 usage，写成互斥分支会丢最后几个字。
+        // timeout 必须有：没有它，厂商 hang 住时虚拟线程会一直等，账本也永远停在 RUNNING。
+        spec.stream().chatResponse()
+                .timeout(Duration.ofMillis(config.getTimeoutMs()))
+                .doOnNext(response -> {
+                    String text = response.getResult() == null ? "" : response.getResult().getOutput().getText();
+                    Usage usage = response.getMetadata() == null ? null : response.getMetadata().getUsage();
+                    if (text != null && !text.isEmpty()) {
+                        onChunk.accept(StreamChunk.text(text));
+                    }
+                    if (usage != null && (usage.getPromptTokens() != null || usage.getCompletionTokens() != null)) {
+                        onChunk.accept(StreamChunk.usage("", usage.getPromptTokens(), usage.getCompletionTokens()));
+                    }
+                })
+                .blockLast();
     }
 
     @Override

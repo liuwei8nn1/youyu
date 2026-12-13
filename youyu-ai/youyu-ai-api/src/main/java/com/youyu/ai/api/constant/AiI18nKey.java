@@ -126,4 +126,36 @@ public class AiI18nKey extends BaseI18nKey {
 
     /** 日额度不能为负数 */
     public static final String AI_ROUTE_QUOTA_INVALID = "ai.route.quota.invalid";
+
+    // ==================== C 端会话与消息 ====================
+
+    /** 会话ID不能为空 */
+    public static final String AI_CONVERSATION_ID_REQUIRED = "ai.conversation.id.required";
+
+    /** 消息文本不能为空 */
+    public static final String AI_MESSAGE_TEXT_REQUIRED = "ai.message.text.required";
+
+    /** 消息文本超过长度上限: {0} */
+    public static final String AI_MESSAGE_TEXT_TOO_LONG = "ai.message.text.too.long";
+
+    /** 会话不存在或无权访问 */
+    public static final String AI_CONVERSATION_FORBIDDEN = "ai.conversation.forbidden";
+
+    /** 会话轮数已达上限，请开启新会话 */
+    public static final String AI_CONVERSATION_TURN_LIMIT = "ai.conversation.turn.limit";
+
+    /** 新建会话的默认标题 */
+    public static final String AI_CONVERSATION_DEFAULT_TITLE = "ai.conversation.default.title";
+
+    /** AI 服务暂不可用，请稍后再试 */
+    public static final String AI_UNAVAILABLE = "ai.unavailable";
+
+    /** 入口预置问题 1：商品适用场景 */
+    public static final String AI_PRESET_QUESTION_PRODUCT = "ai.preset.question.product";
+
+    /** 入口预置问题 2：发货与退换 */
+    public static final String AI_PRESET_QUESTION_SHIPPING = "ai.preset.question.shipping";
+
+    /** 入口预置问题 3：秒杀规则 */
+    public static final String AI_PRESET_QUESTION_SECKILL = "ai.preset.question.seckill";
 }

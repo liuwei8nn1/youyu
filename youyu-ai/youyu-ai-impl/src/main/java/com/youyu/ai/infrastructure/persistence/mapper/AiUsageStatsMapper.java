@@ -27,6 +27,10 @@ public interface AiUsageStatsMapper extends BaseDao<AiUsageStatsDO> {
      * 按 user × scene 重算某天。
      * <p>
      * 审计列显式写 0 / NOW()：这是原生聚合 SQL，不经过框架的自动填充。
+     * <p>
+     * {@code call_count} 只数**终态**（0 失败 / 1 成功 / 3 部分）：流式开流前插入的 RUNNING(2)
+     * 是临时态，算进去会让当天的总数虚高；{@code success_count} / {@code fail_count} 仍按 1 / 0 取，
+     * 因此「总数 ≥ 成功 + 失败」，差额是部分成功（有产出但被中断）——这是刻意保留的三段关系。
      */
     @Insert("""
             INSERT INTO """ + AiUsageStatsDO.TABLE + """
@@ -34,7 +38,7 @@ public interface AiUsageStatsMapper extends BaseDao<AiUsageStatsDO> {
                  prompt_tokens, completion_tokens, total_tokens, cost_micros, total_processing_time_ms,
                  create_time, update_time, create_by, update_by)
             SELECT user_id, scene_code, #{date},
-                   COUNT(*),
+                   COALESCE(SUM(status IN (0, 1, 3)), 0),
                    COALESCE(SUM(status = 1), 0),
                    COALESCE(SUM(status = 0), 0),
                    COALESCE(SUM(prompt_tokens), 0),

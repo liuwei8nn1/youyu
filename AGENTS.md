@@ -18,7 +18,9 @@
 ## 全局约束（始终加载）
 
 - **Java 25**：低版本无法编译
-- **全量编译**：必须从根目录执行 `mvn clean install -DskipTests`
+- **编译范围**：改了哪个模块就编译哪个模块（`mvn -pl youyu-<svc>/youyu-<svc>-impl test-compile`），
+  不要在每次小改后跑全量 `mvn clean install -DskipTests`（一次 7~8 分钟）；
+  全量编译只用于**多服务同时改**、**common / framework / starter 签名变了**、或合并前验证。详见 `docs/规范/测试规范.md` §二
 - **服务间调用**：通过 Feign + SDK，禁止直接依赖其他服务的 impl 模块
 - **API 模块纯净**：`*-api` 只能依赖 youyu-common。跨服务共享的数据契约（`UserInfo` / `UserType` 等）放 common 的 `com.youyu.common.context`，不放 framework；唯一例外是 `auth-api` 为 `PermissionCodeResolver` 声明 `jakarta.servlet-api`（provided，不传递）
 - **循环依赖**：严禁模块间循环依赖

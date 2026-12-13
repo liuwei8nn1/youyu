@@ -14,6 +14,15 @@ import lombok.Getter;
 @Getter
 public class AiCallRecord {
 
+    /** 调用状态：失败 */
+    public static final int STATUS_FAIL = 0;
+    /** 调用状态：成功（完整返回） */
+    public static final int STATUS_SUCCESS = 1;
+    /** 调用状态：运行中（流式开流前插入，未结算） */
+    public static final int STATUS_RUNNING = 2;
+    /** 调用状态：部分返回（流式客户端中断，已计数已发出 token） */
+    public static final int STATUS_PARTIAL = 3;
+
     /** 单次调用唯一标识，用于把日志、记录串起来 */
     private final String requestId;
     /** 用户 ID；null 表示匿名，落库时写 0（唯一索引里 NULL 互不相等，不能用 null） */
@@ -26,6 +35,8 @@ public class AiCallRecord {
     private final int completionTokens;
     private final long costMicros;
     private final boolean success;
+    /** 调用状态：0失败 1成功 2运行中 3部分（流式）；isSuccess 仅由 success/fail 两个终态使用 */
+    private final int status;
     private final String errorCode;
     private final long processingTimeMs;
     /** 默认不记录正文；开启后按长度截断 */
@@ -35,8 +46,8 @@ public class AiCallRecord {
 
     private AiCallRecord(String requestId, Long userId, String sceneCode, String providerCode, String callType,
                          String model, int promptTokens, int completionTokens, long costMicros, boolean success,
-                         String errorCode, long processingTimeMs, String requestContent, String responseContent,
-                         String traceId) {
+                         int status, String errorCode, long processingTimeMs, String requestContent,
+                         String responseContent, String traceId) {
         this.requestId = requestId;
         this.userId = userId;
         this.sceneCode = sceneCode;
@@ -47,6 +58,7 @@ public class AiCallRecord {
         this.completionTokens = completionTokens;
         this.costMicros = costMicros;
         this.success = success;
+        this.status = status;
         this.errorCode = errorCode;
         this.processingTimeMs = processingTimeMs;
         this.requestContent = requestContent;
@@ -60,14 +72,21 @@ public class AiCallRecord {
                                        String requestContent, String responseContent, String traceId) {
         return new AiCallRecord(requestId, userId, sceneCode, providerCode, callType, model, promptTokens,
                 completionTokens, costMicros(promptTokens, completionTokens, inputPricePer1k, outputPricePer1k),
-                true, null, processingTimeMs, requestContent, responseContent, traceId);
+                true, STATUS_SUCCESS, null, processingTimeMs, requestContent, responseContent, traceId);
     }
 
     public static AiCallRecord failure(String requestId, Long userId, String sceneCode, String providerCode,
                                        String callType, String model, String errorCode, long processingTimeMs,
                                        String requestContent, String traceId) {
         return new AiCallRecord(requestId, userId, sceneCode, providerCode, callType, model, 0, 0, 0L, false,
-                errorCode, processingTimeMs, requestContent, null, traceId);
+                STATUS_FAIL, errorCode, processingTimeMs, requestContent, null, traceId);
+    }
+
+    /** 流式开流前插入：状态 RUNNING，未结算 token */
+    public static AiCallRecord running(String requestId, Long userId, String sceneCode, String providerCode,
+                                       String callType, String model, String requestContent, String traceId) {
+        return new AiCallRecord(requestId, userId, sceneCode, providerCode, callType, model, 0, 0, 0L, false,
+                STATUS_RUNNING, null, 0L, requestContent, null, traceId);
     }
 
     /** 成本（微元）；单价为「分/千 token」 */

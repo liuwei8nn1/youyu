@@ -34,7 +34,7 @@ public class AiCallRecordDO extends BaseDO {
     /** 实际使用的提供商编码 */
     private String providerCode;
 
-    /** 调用类型：polish / generate */
+    /** 调用类型：polish / generate / chat */
     private String callType;
 
     /** 实际使用的模型 */
@@ -52,7 +52,7 @@ public class AiCallRecordDO extends BaseDO {
     /** 成本（微元，1e-6 元） */
     private Long costMicros;
 
-    /** 状态：0-失败，1-成功 */
+    /** 状态：0-失败，1-成功，2-运行中（流式未结算），3-部分（流式中断，有半截回答） */
     private Integer status;
 
     /** 失败时的错误码或异常类型 */

@@ -61,16 +61,16 @@ CREATE TABLE IF NOT EXISTS `yy_ai_call_record` (
     `user_id` BIGINT NOT NULL DEFAULT 0 COMMENT '用户ID，0 = 匿名/未登录',
     `scene_code` VARCHAR(64) NOT NULL COMMENT '场景编码，如 PRODUCT_DESC / DEFAULT',
     `provider_code` VARCHAR(64) NOT NULL COMMENT '实际使用的提供商编码',
-    `call_type` VARCHAR(32) NOT NULL COMMENT '调用类型: polish-润色, generate-生成',
+    `call_type` VARCHAR(32) NOT NULL COMMENT '调用类型: polish-润色, generate-生成, chat-会话问答',
     `model` VARCHAR(100) DEFAULT NULL COMMENT '实际使用的模型',
     `prompt_tokens` INT NOT NULL DEFAULT 0 COMMENT '输入 token（来自模型返回的 usage）',
     `completion_tokens` INT NOT NULL DEFAULT 0 COMMENT '输出 token（来自模型返回的 usage）',
     `total_tokens` INT NOT NULL DEFAULT 0 COMMENT '总 token = 输入 + 输出',
     `cost_micros` BIGINT NOT NULL DEFAULT 0 COMMENT '成本（微元，1 微元 = 1e-6 元；分/千token × token × 10）',
-    `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态: 0-失败, 1-成功',
+    `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态: 0-失败, 1-成功, 2-运行中(流式未结算), 3-部分(流式中断)',
     `error_code` VARCHAR(100) DEFAULT NULL COMMENT '失败时的错误码或异常类型',
     `processing_time_ms` BIGINT NOT NULL DEFAULT 0 COMMENT '处理耗时（毫秒）',
-    `request_content` TEXT COMMENT '请求内容（脱敏截断，默认不记录，见 youyu.ai.call-log.content-enabled）',
+    `request_content` TEXT COMMENT '请求内容（默认不记录，开启 youyu.ai.call-log.content-enabled 后按长度截断）',
     `response_content` TEXT COMMENT '响应内容（同上）',
     `trace_id` VARCHAR(64) DEFAULT NULL COMMENT '链路 TraceId（取自 MDC）',
     `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -106,3 +106,46 @@ CREATE TABLE IF NOT EXISTS `yy_ai_usage_stats` (
     UNIQUE KEY `uk_user_scene_date` (`user_id`, `scene_code`, `stat_date`),
     KEY `idx_stat_date` (`stat_date`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='AI 使用统计表（派生）';
+
+-- ========================================
+-- 阶段 A：C 端会话与消息（AI-16 / AI-18 / AI-14）
+-- 会话只归属用户，消息可选携带 productId；删除会话级联删消息与摘要
+-- ========================================
+
+-- AI 会话
+CREATE TABLE IF NOT EXISTS `yy_ai_conversation` (
+    `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+    `user_id` BIGINT NOT NULL COMMENT '归属用户ID（登录态，非客户端入参）',
+    `title` VARCHAR(200) DEFAULT NULL COMMENT '会话标题（可由首条消息生成）',
+    `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态: 1-正常, 0-已删除',
+    `turn_count` INT NOT NULL DEFAULT 0 COMMENT '轮数（用户消息数），上限由配置控制',
+    `summary` TEXT COMMENT '会话摘要（上下文压缩用，阶段 D 启用）',
+    `last_message_at` DATETIME DEFAULT NULL COMMENT '最后一条消息时间（历史列表排序）',
+    `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    `create_by` BIGINT DEFAULT NULL COMMENT '创建人',
+    `update_by` BIGINT DEFAULT NULL COMMENT '更新人',
+    PRIMARY KEY (`id`),
+    KEY `idx_user_updated` (`user_id`, `update_time`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='AI 会话';
+
+-- AI 消息（含角色、可选商品上下文、引用来源、逐条 token）
+CREATE TABLE IF NOT EXISTS `yy_ai_message` (
+    `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+    `conversation_id` BIGINT NOT NULL COMMENT '所属会话ID',
+    `user_id` BIGINT NOT NULL COMMENT '归属用户ID（冗余，便于归属校验与清理）',
+    `role` VARCHAR(16) NOT NULL COMMENT '角色: user / assistant',
+    `content` TEXT COMMENT '消息正文（原文；聊天记录不受调用日志正文开关影响）',
+    `product_id` BIGINT DEFAULT NULL COMMENT '可选商品上下文：该条回答引用的商品',
+    `sources` TEXT COMMENT '引用来源 JSON 数组（阶段 B 起由检索填充）',
+    `prompt_tokens` INT NOT NULL DEFAULT 0 COMMENT '本条输入 token（模型 usage）',
+    `completion_tokens` INT NOT NULL DEFAULT 0 COMMENT '本条输出 token（模型 usage）',
+    `processing_time_ms` BIGINT NOT NULL DEFAULT 0 COMMENT '本条耗时（毫秒）',
+    `request_id` VARCHAR(64) DEFAULT NULL COMMENT '对应的调用记录 request_id（串联账本）',
+    `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    `create_by` BIGINT DEFAULT NULL COMMENT '创建人',
+    `update_by` BIGINT DEFAULT NULL COMMENT '更新人',
+    PRIMARY KEY (`id`),
+    KEY `idx_conversation_id` (`conversation_id`, `id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='AI 会话消息';

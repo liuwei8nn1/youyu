@@ -4,7 +4,7 @@
 
 ## 一、服务概述
 
-> **本期路线（2026-12-13 重排）**：本文描述的是「当前已有能力」（无状态、单轮）；下一阶段主线是 C 端有状态对话（会话 → 工具 → RAG → 压缩 → 画像），见 [AI 模块规划](./AI模块规划.md) 与 [AI 产品功能规划](./AI产品功能规划.md)。
+> **本期路线（2026-12-13 重排）**：服务已同时具备「无状态单轮」能力（润色 / 生成）与「有状态多轮」能力（用户端会话 + SSE 流式，阶段 A 已落地）。后续按 [AI 模块规划](./AI模块规划.md) 推进：政策资料库 RAG → 应用内只读工具 → 上下文压缩 → MCP 与写操作。
 
 YouYu AI Service 是一个独立的 AI 能力微服务，提供文本润色、文本生成等 AI 功能。基于 Spring AI 框架实现，支持多种 AI 提供商（阿里云通义千问、OpenAI、硅基流动等）。
 
@@ -152,6 +152,27 @@ Content-Type: application/json
 | POST | `/ai/scene-route/delete?id=` | `ai:route:delete` | 删除：删完该场景回落到 `DEFAULT` → 注册表默认提供商 |
 
 业务规则集中在校验层与应用服务里：编码唯一、默认唯一、停用不可设默认、被引用不可删；温度 0–1、`maxTokens` 1–8192、单价 ≥ 0、超时 1000–300000ms、重试 0–5 次。请求 DTO 全部 `@CheckForm` + `implements Form`，文案走 `AiI18nKey`（中英两份）。每个方法显式 `@Permission(value = ..., userType = UserType.STAFF)`——方法级注解一旦存在类级不参与，只写 value 会丢掉员工身份校验。
+
+### 4. 用户端会话与流式问答（C 端）
+
+网关 `/api/ai/**` + **LOGIN**，Controller 挂在 `/conversation`。会话归属一律取登录态，接口不接收 `userId`。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/ai/conversation/bootstrap` | 入口可用性、轮数上限、预置问题 |
+| POST | `/ai/conversation/create` | 新建会话（body `{ title? }`），返回会话 ID |
+| GET | `/ai/conversation/list` | 历史会话列表（按更新时间倒序） |
+| GET | `/ai/conversation/detail?id=` | 会话详情（完整消息流） |
+| POST | `/ai/conversation/delete?id=` | 删除会话（消息 + 摘要 + 账本正文；账单元数据保留） |
+| POST | `/ai/conversation/chat/stream` | 发送消息，**SSE** 流式返回 |
+
+- **上下文**：首版为「系统提示 + 可选商品锚点 + 本条消息」；`productId` 按消息携带，同一会话不同消息可指向不同商品。
+- **SSE 事件**：`delta`（增量文本）/ `sources`（引用来源，阶段 A 空数组）/ `done`（完整回答）/ `error`（用户可见提示）。
+- **账本两段写**：开流前 `RUNNING` → `SUCCESS`；首 token 后中断 `PARTIAL`（并保留半截回答）；首 token 前失败 `FAIL`。降级成功时账本回填实际 `provider_code` / `model` 与对应单价。
+- **正文口径**：聊天消息存原文；账本正文默认不存（`youyu.ai.call-log.content-enabled=false`）。删会话会抹掉账本里这些调用的正文。
+- **孤儿收尾**：进程被杀留下的 `RUNNING` 由 `AiStreamReaperTask` 定时收成 `FAIL(STREAM_ABANDONED)`（默认阈值 35 分钟、5 分钟一扫）。
+
+完整接口与配置速查见 [快速参考](./快速参考.md)；代码组织见 [模块结构](./模块结构.md)。
 
 ## 六、在其他服务中使用（SDK 集成）
 
