@@ -1,6 +1,6 @@
 package com.youyu.auth.application.service;
 
-import com.youyu.auth.constant.AuthI18nKey;
+import com.youyu.auth.api.constant.AuthI18nKey;
 import com.youyu.auth.domain.model.Role;
 import com.youyu.auth.domain.model.UserIdentity;
 import com.youyu.auth.domain.model.UserRole;

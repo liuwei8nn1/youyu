@@ -14,7 +14,7 @@ import com.youyu.seckill.application.dto.SeckillOrderRequest;
 import com.youyu.seckill.domain.repository.UserRepository;
 import com.youyu.common.model.Result;
 import com.youyu.seckill.application.dto.SeckillOrderResponse;
-import com.youyu.seckill.constant.SeckillI18nKey;
+import com.youyu.seckill.api.constant.SeckillI18nKey;
 import com.youyu.seckill.domain.model.SeckillActivity;
 import com.youyu.seckill.domain.service.SeckillStockDomainService;
 import com.youyu.seckill.infrastructure.messaging.SeckillOrderMessageProducer;

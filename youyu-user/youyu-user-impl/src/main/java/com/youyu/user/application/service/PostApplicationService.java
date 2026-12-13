@@ -16,7 +16,7 @@ import com.youyu.user.application.converter.PostQueryConverter;
 import com.youyu.user.application.dto.CreatePostRequest;
 import com.youyu.user.application.dto.PostQueryRequest;
 import com.youyu.user.application.dto.UpdatePostRequest;
-import com.youyu.user.constant.UserI18nKey;
+import com.youyu.user.api.constant.UserI18nKey;
 import com.youyu.user.domain.model.Merchant;
 import com.youyu.user.domain.query.PostQuery;
 import com.youyu.user.domain.model.Post;

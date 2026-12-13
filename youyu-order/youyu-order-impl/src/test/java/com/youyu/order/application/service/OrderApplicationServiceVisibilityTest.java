@@ -6,7 +6,7 @@ import com.youyu.framework.context.MerchantContextHolder;
 import com.youyu.framework.context.UserContextHolder;
 import com.youyu.common.context.UserInfo;
 import com.youyu.common.context.UserType;
-import com.youyu.order.constant.OrderI18nKey;
+import com.youyu.order.api.constant.OrderI18nKey;
 import com.youyu.order.domain.model.Order;
 import com.youyu.order.domain.repository.OrderRepository;
 import com.youyu.order.domain.service.OrderDomainService;

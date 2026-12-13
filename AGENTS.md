@@ -29,7 +29,7 @@
   - 只有「资金 / 库存 / 权益不一致」的核心链路才上 MQ / 补偿，普通跨服务调用失败就抛
   - Controller 不写 try-catch：参数不合法抛 `IllegalArgumentException`，业务规则违反抛 `DomainException`；不写推测性防御，确实要加并发 / 安全防护，先说清风险与代价
   - 写之前先搜仓库（已有组件 / 等价实现优先复用，派生值不当独立入参）；只改需求涉及的行，不顺手重构、不留临时文件
-  - 面向用户的文案走 `I18N.msg(key)` + `XxxI18nKey` 常量，不写中文字面量；英文、中文两份文案都要加（详见 `docs/规范/国际化规范.md`）
+  - 面向用户的文案走 `I18N.msg(key)` + `XxxI18nKey` 常量，不写中文字面量；英文、中文两份文案都要加。常量放本服务 `*-api/constant`（api 层 DTO 也要用），文案放 `*-impl` 的 `messages*.properties`；只有 gateway / framework 共用的才留 `BaseI18nKey` + `base.properties`（详见 `docs/规范/国际化规范.md`）
 
 ## 模块架构速览
 

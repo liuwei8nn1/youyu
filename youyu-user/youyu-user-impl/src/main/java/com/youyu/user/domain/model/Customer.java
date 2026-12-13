@@ -1,9 +1,8 @@
 package com.youyu.user.domain.model;
 
-import com.youyu.common.constant.BaseI18nKey;
 import com.youyu.common.i18n.I18N;
 import com.youyu.framework.datasource.mybatis.BaseDO;
-import com.youyu.user.constant.UserI18nKey;
+import com.youyu.user.api.constant.UserI18nKey;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -47,7 +46,7 @@ public class Customer extends BaseDO implements Serializable {
             throw new IllegalArgumentException(I18N.msg(UserI18nKey.USER_ID_POSITIVE));
         }
         if (username == null || username.trim().isEmpty()) {
-            throw new IllegalArgumentException(I18N.msg(BaseI18nKey.USER_USERNAME_REQUIRED));
+            throw new IllegalArgumentException(I18N.msg(UserI18nKey.USER_USERNAME_REQUIRED));
         }
 
         Customer customer = new Customer();

@@ -65,4 +65,4 @@ spring:
 
 ## 四、本项目的选择
 
-不用这套：`youyu-ai-bootstrap/application.yml` 里 `spring.ai.model.*` 全为 `none`，官方装配整体关闭；`ChatClient` 由 `ProviderRegistry` 从 DB（`yy_ai_provider_config`）读取后统一构建。省掉的正是这套自动装配与「key 必须在 yml」的耦合，设计原因见 [技术选型](./技术选型.md) 与 [AI模块规划](./AI模块规划.md) 3.2。
+不用这套：`youyu-ai-bootstrap/application.yml` 里 `spring.ai.model.*` 全为 `none`，官方装配整体关闭；`ChatClient` 由 `SpringAiChatGateway`（`infrastructure/external/adapter/chat`）按 `ProviderCatalog` 的快照统一构建，DB 为 `yy_ai_provider_config`。省掉的正是这套自动装配与「key 必须在 yml」的耦合，设计原因见 [技术选型](./技术选型.md) 与 [AI模块规划](./AI模块规划.md) 3.2。

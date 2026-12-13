@@ -26,7 +26,7 @@ import com.youyu.user.application.dto.UpdateEmployeeRequest;
 import com.youyu.user.application.dto.UpdateEmployeeStatusRequest;
 import com.youyu.user.application.export.EmployeeExportProvider;
 import com.youyu.user.application.export.EmployeeExportRow;
-import com.youyu.user.constant.UserI18nKey;
+import com.youyu.user.api.constant.UserI18nKey;
 import com.youyu.user.domain.command.UpdateProfileCmd;
 import com.youyu.user.domain.model.Dept;
 import com.youyu.user.domain.model.Employee;

@@ -13,7 +13,7 @@ import com.youyu.framework.context.UserContextHolder;
 import com.youyu.user.application.converter.DeptRequestConverter;
 import com.youyu.user.application.dto.CreateDeptRequest;
 import com.youyu.user.application.dto.UpdateDeptRequest;
-import com.youyu.user.constant.UserI18nKey;
+import com.youyu.user.api.constant.UserI18nKey;
 import com.youyu.user.domain.command.CreateDeptCmd;
 import com.youyu.user.domain.command.UpdateDeptCmd;
 import com.youyu.user.domain.model.Dept;

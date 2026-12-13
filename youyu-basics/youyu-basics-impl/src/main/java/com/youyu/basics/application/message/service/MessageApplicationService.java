@@ -6,7 +6,7 @@ import com.youyu.basics.application.message.dto.MessageCreateRequest;
 import com.youyu.basics.application.message.dto.MessagePageRequest;
 import com.youyu.basics.application.message.dto.MessageUpdateRequest;
 import com.youyu.basics.application.operlog.service.OperLogRecorder;
-import com.youyu.basics.constant.BasicsI18nKey;
+import com.youyu.basics.api.constant.BasicsI18nKey;
 import com.youyu.basics.domain.message.command.MessageCreateCmd;
 import com.youyu.basics.domain.message.enums.ActionType;
 import com.youyu.basics.domain.message.enums.AudienceType;

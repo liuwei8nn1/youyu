@@ -1,5 +1,7 @@
 package com.youyu.basics.api.meta;
 
+import com.youyu.basics.api.constant.BasicsI18nKey;
+
 import com.youyu.common.enums.LabelI18nProxy;
 import com.youyu.common.enums.ValueProxy;
 import lombok.Getter;
@@ -16,7 +18,7 @@ import lombok.Getter;
 public enum MetaDomain implements LabelI18nProxy<MetaDomain, String> {
 
     /** 基础 / 系统级配置 */
-    BASICS("basics", MetaI18nKey.DOMAIN_BASICS);
+    BASICS("basics", BasicsI18nKey.META_DOMAIN_BASICS);
 
     /** 枚举常量缓存（避免每次 values() 拷贝） */
     public static final MetaDomain[] CACHE = values();

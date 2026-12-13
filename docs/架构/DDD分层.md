@@ -31,7 +31,7 @@ DDD 分层架构由 Eric Evans 在《领域驱动设计》一书中系统提出�
 | 数据库/消息等变化导致业务重写 | 依赖倒置，领域层依赖抽象不依赖实现 |
 | 新人无法快速理解代码结构 | 目录结构即架构，分包即分层 |
 
-> 💡 分层不是目的，**可维护性和业务表达能力**才是目的。分层的终极形态是：领域层成为可以脱离框架、脱离数据库独立运行和测试的核心资产。
+> 💡 分层不是目的，**可维护性和业务表达能力**才是目的。分层的终极形态是：领域层不依赖数据库、消息、外部服务等基础设施实现，可以独立实例化并测试的核心资产（`@Service` 这类容器装配注解只是注册元数据，不构成依赖）。
 
 ---
 
@@ -67,7 +67,7 @@ interfaces → application → domain ← infrastructure
 
 - `interfaces`、`application` 依赖 `domain`
 - `infrastructure` 依赖 `domain`（通过实现 `domain` 定义的接口）
-- `domain` **不依赖**任何其他层
+- `domain` **不依赖**任何其他层（通用基础库如 `common`、`Caffeine`、缓存同步接口例外，见「领域层-关键原则」）
 - `application` 不依赖 `infrastructure`（通过 `domain` 的 Repository 接口访问数据）
 
 ---
@@ -186,7 +186,8 @@ interfaces → application → domain ← infrastructure
 - ✅ 依赖倒置：领域层定义 Repository 接口，通过该接口间接访问数据
 - ✅ 领域对象可以持有值对象、自身状态和领域方法
 - ❌ 禁止依赖 MyBatis Mapper、RedisTemplate、JdbcTemplate 等具体实现类
-- ❌ 禁止使用 Spring 注解（`@Service`、`@Transactional` 等）污染领域对象
+- ✅ 允许 `@Service` / `@Component` 这类**只负责容器装配、不改变业务语义**的注解；使用 `@Resource` 注入仓储端口
+- ❌ 禁止 `@Transactional` 等把事务/框架运行语义压到领域对象的注解，禁止依赖 `infrastructure/**` 的具体实现（数据访问一律走 `domain/repository` 端口）；`Caffeine`、`RedisUtil` 等基础工具允许使用（见 [开发规范](../规范/开发规范.md)）
 - ❌ 禁止出现"贫血模型"（领域对象只有 getter/setter，没有行为）
 
 ### 二级分包
@@ -201,7 +202,9 @@ interfaces → application → domain ← infrastructure
 | `factory` | 领域工厂（可选），封装复杂聚合的创建逻辑 |
 | `specification` | 规格模式（可选），封装可组合的业务校验规则 |
 
-> 💡 判断规则：如果领域层代码改动需要动到数据库、改到框架配置，说明领域层已经被污染；反之，领域层应该可以脱离 Spring、脱离数据库独立测试。
+> 💡 判断规则：如果领域层代码改动需要动到数据库、改到框架配置，说明领域层已经被污染；反之，领域逻辑应该可以不启动 Spring 容器、直接 `new` 出来测试（`@Service` 等装配注解不影响这一点）。
+>
+> 📌 本服务的 `*-api` 模块（跨服务契约：`*Request` / `*VO` / 枚举 / `XxxI18nKey`）**允许被领域层引用**：`*-api` 只依赖 `youyu-common`，不反向依赖 `*-impl`，引用它不构成环。所以领域模型抛业务异常时可以直接用 `UserI18nKey.XXX` 这类本服务 key，不必再绕到 common 的 `BaseI18nKey`。
 
 ---
 
@@ -239,6 +242,10 @@ interfaces → application → domain ← infrastructure
 
 > 💡 本项目不设 `client` 包：调用其他微服务统一通过 `external/adapter`（有 SDK 时）或 `external/acl`（裸 HTTP 时）完成。服务特定实现（如 auth 的 `security`）可按需增设子包，但不得承载业务规则。
 
+> ⚠️ **框架接口不是分层依据**：实现 `CacheCleanHandler`、`ApplicationRunner`、`InitializingBean`、`@Scheduled` 等框架提供的接口，只能说明"它需要响应某个触发"，不能据此判定它属于基础设施层。判定永远看**职责**：业务编排属于应用层，纯规则属于领域层，纯技术实现（换库/换中间件就重写）才属于基础设施层。
+>
+> 本地缓存同理：**谁持有缓存，谁实现 `CacheCleanHandler`**（`SeckillStockDomainService`、`ProviderCatalog` 都是这么放的），不要再拆一个只做转发的监听器；Caffeine 允许出现在领域/应用层，只有依赖外部中间件的缓存封装（Redis 客户端等）必须留在基础设施层。
+
 > 💡 判断规则：本层代码一换技术栈就要重写，这是正常的，甚至说明本层"名至实归"；如果换个数据库业务代码也要改，说明依赖倒置没有做好。
 
 ---
@@ -251,7 +258,7 @@ interfaces → application → domain ← infrastructure
 |----|--------|----------|
 | Interfaces | Application、Domain | 外部调用方 |
 | Application | Domain | Interfaces |
-| Domain | 无（只依赖自身模型） | 其他所有层 |
+| Domain | 自身模型 + 通用基础库（不依赖 `infrastructure/**` 与中间件实现） | 其他所有层 |
 | Infrastructure | Domain | 无（被 Spring 容器装配） |
 
 ### 依赖倒置原则（DIP）在四层中的体现
@@ -271,7 +278,7 @@ interfaces → application → domain ← infrastructure
 |----|----------|----------|------|
 | Interfaces | `*Controller` / `*VO` / `*Request` / `*Listener` / `*Task` | `@RestController` `@RequestMapping` | `OrderController` |
 | Application | `*ApplicationService` / `*DTO` | `@Service` `@Transactional` | `OrderApplicationService` |
-| Domain | 领域模型（无后缀） / `*DomainService` / `*Repository` | 无（纯净） | `Order` / `OrderRepository` |
+| Domain | 领域模型（无后缀） / `*DomainService` / `*Repository` | `@Service`（仅装配，禁事务/基础设施实现） | `Order` / `OrderDomainService` / `OrderRepository` |
 | Infrastructure | `*RepositoryImpl` / `*Mapper` / `*DO` | `@Mapper` `@Component` | `OrderRepositoryImpl` / `OrderDO` |
 
 ### 分层协作时序（概念示例）

@@ -1,6 +1,6 @@
 package com.youyu.basics.domain.file;
 
-import com.youyu.basics.constant.BasicsI18nKey;
+import com.youyu.basics.api.constant.BasicsI18nKey;
 import com.youyu.common.exception.DomainException;
 
 import com.youyu.common.i18n.I18N;

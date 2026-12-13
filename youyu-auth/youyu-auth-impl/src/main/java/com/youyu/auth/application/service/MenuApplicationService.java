@@ -5,7 +5,7 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import com.youyu.auth.application.converter.MenuRequestConverter;
 import com.youyu.auth.application.dto.CreateMenuRequest;
 import com.youyu.auth.application.dto.UpdateMenuRequest;
-import com.youyu.auth.constant.AuthI18nKey;
+import com.youyu.auth.api.constant.AuthI18nKey;
 import com.youyu.auth.domain.model.Menu;
 import com.youyu.auth.domain.model.Role;
 import com.youyu.auth.domain.model.UserIdentity;

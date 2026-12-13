@@ -1,4 +1,4 @@
-package com.youyu.user.constant;
+package com.youyu.user.api.constant;
 
 import com.youyu.common.constant.BaseI18nKey;
 
@@ -110,6 +110,8 @@ public class UserI18nKey extends BaseI18nKey {
     public static final String USER_TYPE_UNSUPPORTED = "user.type.unsupported";
     /** 未知用户类型 */
     public static final String USER_TYPE_UNKNOWN = "user.type.unknown";
+    /** 用户名不能为空 */
+    public static final String USER_USERNAME_REQUIRED = "user.username.required";
     /** 用户名已存在 */
     public static final String USER_USERNAME_EXISTS = "user.username.exists";
     /** 手机号已被注册 */

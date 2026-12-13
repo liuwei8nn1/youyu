@@ -17,7 +17,7 @@ import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.order.api.dto.SeckillOrderTimeoutMessage;
 import com.youyu.order.application.dto.CreateOrderRequest;
 import com.youyu.order.application.dto.OrderQueryRequest;
-import com.youyu.order.constant.OrderI18nKey;
+import com.youyu.order.api.constant.OrderI18nKey;
 import com.youyu.order.domain.command.SeckillOrderCreateCmd;
 import com.youyu.order.domain.model.*;
 import com.youyu.order.domain.query.OrderQuery;

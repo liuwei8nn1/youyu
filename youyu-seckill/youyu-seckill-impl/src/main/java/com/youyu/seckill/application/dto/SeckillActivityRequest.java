@@ -3,7 +3,7 @@ package com.youyu.seckill.application.dto;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
-import com.youyu.seckill.constant.SeckillI18nKey;
+import com.youyu.seckill.api.constant.SeckillI18nKey;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 

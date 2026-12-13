@@ -1,7 +1,7 @@
 package com.youyu.seckill.domain.model;
 
 import com.youyu.common.i18n.I18N;
-import com.youyu.seckill.constant.SeckillI18nKey;
+import com.youyu.seckill.api.constant.SeckillI18nKey;
 import lombok.Getter;
 
 import com.youyu.common.exception.DomainException;

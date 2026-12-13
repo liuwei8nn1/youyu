@@ -1,26 +1,26 @@
-package com.youyu.ai.infrastructure.external.adapter;
+package com.youyu.ai.application.service;
 
 import com.youyu.ai.domain.command.TextGenerateCmd;
 import com.youyu.ai.domain.command.TextPolishCmd;
 import com.youyu.ai.domain.model.AiCallRecord;
-import com.youyu.ai.domain.repository.AiCallRecordRepository;
-import com.youyu.ai.domain.model.AiTextResult;
+import com.youyu.ai.domain.model.AiProviderConfig;
 import com.youyu.ai.domain.model.AiScene;
-import com.youyu.ai.domain.service.AiTextService;
-import com.youyu.ai.infrastructure.external.registry.ProviderClient;
-import com.youyu.ai.infrastructure.external.registry.ProviderRegistry;
-import com.youyu.ai.infrastructure.external.registry.ResolvedChatTarget;
-import com.youyu.ai.infrastructure.external.registry.SceneRouter;
+import com.youyu.ai.domain.model.AiSceneRoute;
+import com.youyu.ai.domain.model.AiTextResult;
+import com.youyu.ai.domain.model.ChatRequest;
+import com.youyu.ai.domain.model.ChatResult;
+import com.youyu.ai.domain.model.ChatTarget;
+import com.youyu.ai.domain.repository.AiCallRecordRepository;
+import com.youyu.ai.domain.repository.ChatGateway;
+import com.youyu.ai.domain.service.ProviderCatalog;
+import com.youyu.ai.domain.service.SceneRouteCatalog;
+import com.youyu.ai.domain.service.SceneRoutePolicy;
 import com.youyu.common.exception.DomainException;
 import com.youyu.framework.context.UserContextHolder;
 import com.youyu.framework.context.web.util.TraceIdGenerator;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
-import org.springframework.ai.chat.client.ChatClient;
-import org.springframework.ai.chat.metadata.Usage;
-import org.springframework.ai.chat.model.ChatResponse;
-import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -29,29 +29,28 @@ import java.util.Locale;
 import java.util.UUID;
 
 /**
- * AI 文本服务实现：场景路由 → 注册表取客户端 → 调用 → 记账。
- * <p>
- * 模型与密钥全部来自 DB（{@code yy_ai_provider_config} / {@code yy_ai_scene_route}），
- * 本类不再读任何 {@code application.yml} 里的 provider 配置，也不持有 Map&lt;String, ChatClient&gt;。
+ * AI 文本用例编排（应用层）：解析场景 → 取提供商 → 调模型 → 记账。
  * <p>
  * 场景映射：润色走 {@link AiScene#PRODUCT_DESC}（商品文案），生成走 {@link AiScene#DEFAULT}；
- * 场景未配置路由时由 DEFAULT 或注册表默认 provider 兜底。
+ * 场景未配置路由时按 {@link SceneRoutePolicy} 回落到 DEFAULT 或默认提供商。
  * <p>
- * Token 与成本：取模型返回的 {@code usage}，模型没返回就记 0，不用字符数估算伪造；
  * 记账写库失败只记日志，不允许把「账本故障」变成「用户请求失败」。
  */
 @Slf4j
 @Service
-public class AiTextServiceImpl implements AiTextService {
+public class AiTextApplicationService {
 
     private static final String CALL_TYPE_POLISH = "polish";
     private static final String CALL_TYPE_GENERATE = "generate";
 
     @Resource
-    private ProviderRegistry providerRegistry;
+    private ProviderCatalog providerCatalog;
 
     @Resource
-    private SceneRouter sceneRouter;
+    private SceneRouteCatalog sceneRouteCatalog;
+
+    @Resource
+    private ChatGateway chatGateway;
 
     @Resource
     private AiCallRecordRepository callRecordRepository;
@@ -64,18 +63,16 @@ public class AiTextServiceImpl implements AiTextService {
     @Value("${youyu.ai.call-log.content-max-length:2000}")
     private int contentMaxLength;
 
-    @Override
     public AiTextResult polishText(TextPolishCmd command) {
         return invoke(AiScene.PRODUCT_DESC, CALL_TYPE_POLISH, buildPolishPrompt(command));
     }
 
-    @Override
     public AiTextResult generateText(TextGenerateCmd command) {
         return invoke(AiScene.DEFAULT, CALL_TYPE_GENERATE, buildGeneratePrompt(command));
     }
 
     /**
-     * 统一的调用路径：解析场景 → 取客户端 → 应用场景级参数覆盖 → 调用 → 记账 → 组装结果。
+     * 统一调用路径。
      */
     private AiTextResult invoke(AiScene scene, String callType, String prompt) {
         long startTime = System.currentTimeMillis();
@@ -84,61 +81,35 @@ public class AiTextServiceImpl implements AiTextService {
         Long userId = UserContextHolder.getUserId();
 
         // 解析失败（未配置 / 默认不唯一）属于配置错误，没有真正发起调用，不记账
-        ResolvedChatTarget target = sceneRouter.resolve(scene);
-        ProviderClient providerClient = providerRegistry.client(target.providerCode());
-        String model = StringUtils.hasText(target.model()) ? target.model() : providerClient.model();
-
-        ChatClient.ChatClientRequestSpec request = providerClient.client().prompt().user(prompt);
-        ChatOptions.Builder<?> options = ChatOptions.builder();
-        boolean overridden = false;
-        if (StringUtils.hasText(target.model())) {
-            options.model(target.model());
-            overridden = true;
-        }
-        if (target.temperature() != null) {
-            options.temperature(target.temperature());
-            overridden = true;
-        }
-        if (target.maxTokens() != null) {
-            options.maxTokens(target.maxTokens());
-            overridden = true;
-        }
-        if (overridden) {
-            request = request.options(options);
-        }
+        AiSceneRoute sceneRoute = sceneRouteCatalog.find(scene.getCode());
+        AiSceneRoute defaultRoute = scene == AiScene.DEFAULT ? null
+                : sceneRouteCatalog.find(AiScene.DEFAULT.getCode());
+        ChatTarget target = SceneRoutePolicy.resolve(scene, sceneRoute, defaultRoute);
+        AiProviderConfig config = providerCatalog.require(target.providerCode());
+        String model = StringUtils.hasText(target.model()) ? target.model() : config.getModel();
 
         log.debug("调用 AI 模型: requestId={}, provider={}, model={}, scene={}", requestId,
-                providerClient.providerCode(), model, scene.getCode());
+                config.getProviderCode(), model, scene.getCode());
 
-        ChatResponse response;
+        ChatRequest request = new ChatRequest(model, target.temperature(), target.maxTokens(), prompt);
+        ChatResult result;
         try {
-            response = request.call().chatResponse();
+            result = chatGateway.chat(config, request);
         } catch (RuntimeException e) {
             long costTime = System.currentTimeMillis() - startTime;
-            persist(AiCallRecord.failure(requestId, userId, scene.getCode(), providerClient.providerCode(),
+            persist(AiCallRecord.failure(requestId, userId, scene.getCode(), config.getProviderCode(),
                     callType, model, errorCodeOf(e), costTime, contentOf(prompt), traceId));
             throw e;
         }
 
-        String result = response.getResult() == null ? ""
-                : response.getResult().getOutput().getText();
-        Usage usage = response.getMetadata() == null ? null : response.getMetadata().getUsage();
-        if (usage == null) {
-            // 个别 OpenAI 兼容实现对非流式请求也可能不回 usage；记 0 而不是估算
-            log.debug("模型未返回 usage，token 记 0: requestId={}, provider={}", requestId,
-                    providerClient.providerCode());
-        }
-        int promptTokens = usage == null ? 0 : nullToZero(usage.getPromptTokens());
-        int completionTokens = usage == null ? 0 : nullToZero(usage.getCompletionTokens());
         long costTime = System.currentTimeMillis() - startTime;
-
         AiCallRecord record = AiCallRecord.success(requestId, userId, scene.getCode(),
-                providerClient.providerCode(), callType, model, promptTokens, completionTokens,
-                providerClient.inputPricePer1k(), providerClient.outputPricePer1k(), costTime,
-                contentOf(prompt), contentOf(result), traceId);
+                config.getProviderCode(), callType, result.model(), result.promptTokens(),
+                result.completionTokens(), config.getInputPricePer1k(), config.getOutputPricePer1k(),
+                costTime, contentOf(prompt), contentOf(result.content()), traceId);
         persist(record);
 
-        return AiTextResult.create(result, model, record.totalTokens(), costTime);
+        return AiTextResult.create(result.content(), result.model(), record.totalTokens(), costTime);
     }
 
     /**
@@ -165,10 +136,6 @@ public class AiTextServiceImpl implements AiTextService {
             return domainException.getCode();
         }
         return e.getClass().getSimpleName();
-    }
-
-    private int nullToZero(Integer value) {
-        return value == null ? 0 : value;
     }
 
     /**

@@ -3,7 +3,7 @@ package com.youyu.auth.application.service;
 import com.youyu.auth.application.converter.RoleRequestConverter;
 import com.youyu.auth.application.dto.CreateRoleRequest;
 import com.youyu.auth.application.dto.UpdateRoleRequest;
-import com.youyu.auth.constant.AuthI18nKey;
+import com.youyu.auth.api.constant.AuthI18nKey;
 import com.youyu.auth.domain.command.CreateRoleCmd;
 import com.youyu.auth.domain.model.Menu;
 import com.youyu.auth.domain.model.Role;

@@ -1,6 +1,6 @@
 package com.youyu.basics.infrastructure.security;
 
-import com.youyu.basics.constant.BasicsI18nKey;
+import com.youyu.basics.api.constant.BasicsI18nKey;
 import com.youyu.basics.domain.file.FileTokenCodec;
 import com.youyu.basics.infrastructure.file.FileStorageProperties;
 import com.youyu.common.exception.DomainException;

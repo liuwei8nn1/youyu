@@ -1,4 +1,4 @@
-package com.youyu.ai.infrastructure.external.chat;
+package com.youyu.ai.infrastructure.external.adapter.chat;
 
 import com.openai.client.OpenAIClient;
 import com.openai.client.OpenAIClientAsync;

@@ -1,6 +1,6 @@
 package com.youyu.basics.domain.message.model;
 
-import com.youyu.basics.constant.BasicsI18nKey;
+import com.youyu.basics.api.constant.BasicsI18nKey;
 import com.youyu.basics.domain.message.command.MessageCreateCmd;
 import com.youyu.basics.domain.message.command.MessageEditAudienceCmd;
 import com.youyu.basics.domain.message.command.MessageEditContentCmd;

@@ -3,7 +3,7 @@ package com.youyu.basics.application.file.service;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.youyu.basics.api.file.dto.FileUrlVO;
-import com.youyu.basics.constant.BasicsI18nKey;
+import com.youyu.basics.api.constant.BasicsI18nKey;
 import com.youyu.basics.domain.file.FileStorageGateway;
 import com.youyu.basics.domain.file.FileTokenCodec;
 import com.youyu.basics.domain.file.FileUploadPolicy;

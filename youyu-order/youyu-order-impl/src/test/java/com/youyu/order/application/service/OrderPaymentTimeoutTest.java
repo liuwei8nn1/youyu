@@ -6,7 +6,7 @@ import com.youyu.common.exception.DomainException;
 import com.youyu.common.i18n.I18N;
 import com.youyu.framework.context.MerchantContextHolder;
 import com.youyu.order.api.dto.SeckillOrderTimeoutMessage;
-import com.youyu.order.constant.OrderI18nKey;
+import com.youyu.order.api.constant.OrderI18nKey;
 import com.youyu.order.domain.model.Order;
 import com.youyu.order.domain.model.PayResult;
 import com.youyu.order.domain.repository.OrderRepository;

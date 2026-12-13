@@ -3,7 +3,7 @@ package com.youyu.order.application.dto;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
-import com.youyu.order.constant.OrderI18nKey;
+import com.youyu.order.api.constant.OrderI18nKey;
 import lombok.Data;
 
 /** 普通下单请求，地址必须是当前用户拥有的地址。 */

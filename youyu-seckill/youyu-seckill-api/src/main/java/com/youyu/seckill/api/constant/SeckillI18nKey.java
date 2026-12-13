@@ -1,4 +1,4 @@
-package com.youyu.seckill.constant;
+package com.youyu.seckill.api.constant;
 
 import com.youyu.common.constant.BaseI18nKey;
 

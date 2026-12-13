@@ -5,7 +5,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import com.youyu.auth.api.model.Permission;
 import com.youyu.auth.application.dto.LoginLogQueryRequest;
 import com.youyu.auth.application.service.LoginLogService;
-import com.youyu.auth.constant.AuthI18nKey;
+import com.youyu.auth.api.constant.AuthI18nKey;
 import com.youyu.auth.domain.model.LoginLog;
 import com.youyu.auth.interfaces.converter.LoginLogConverter;
 import com.youyu.auth.interfaces.vo.LoginLogVO;

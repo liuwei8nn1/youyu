@@ -198,7 +198,7 @@ VALUES
   ('dashscope', '通义千问', 'https://dashscope.aliyuncs.com/compatible-mode/v1', 'qwen-plus', '<密文>', 1, 1, 30000, 2, 1);
 ```
 
-`api_key_cipher` 是 `@EncryptedField` 加密后的密文，不是明文（正常走管理端页面写入，明文只在那一次请求里出现；SQL 兜底时可用 `FieldCryptoService#encrypt(plainKey, "ai.provider.api_key", false)` 生成）；主密钥 `youyu.crypto.master-key` 走环境变量。写入后管理端会调一次 `CacheSyncPublisher.publishCacheClean("ai", "config", "ai:config")` 让所有实例重载（不重启），不依赖 Nacos 刷新，也没有自建轮询兜底——CacheSync 底层是 Redis Stream + 消费者组 + ACK/重试，丢消息不会静默丢配置。运行时由 `ProviderRegistry` 按 `provider_code` 取客户端，默认 provider 只认 `is_default=1` 的那一个。
+`api_key_cipher` 是 `@EncryptedField` 加密后的密文，不是明文（正常走管理端页面写入，明文只在那一次请求里出现；SQL 兜底时可用 `FieldCryptoService#encrypt(plainKey, "ai.provider.api_key", false)` 生成）；主密钥 `youyu.crypto.master-key` 走环境变量。写入后管理端会调一次 `CacheSyncPublisher.publishCacheClean("ai", "config", "ai:config")` 让所有实例重载（不重启），不依赖 Nacos 刷新，也没有自建轮询兜底——CacheSync 底层是 Redis Stream + 消费者组 + ACK/重试，丢消息不会静默丢配置。运行时由 `ProviderCatalog` 按 `provider_code` 取配置、`SpringAiChatGateway` 按 `config_version` 缓存客户端，默认 provider 只认 `is_default=1` 的那一个。
 
 ### 2. 智能缓存机制
 

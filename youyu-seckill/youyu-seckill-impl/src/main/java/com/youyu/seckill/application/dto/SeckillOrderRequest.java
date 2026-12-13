@@ -3,7 +3,7 @@ package com.youyu.seckill.application.dto;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
-import com.youyu.seckill.constant.SeckillI18nKey;
+import com.youyu.seckill.api.constant.SeckillI18nKey;
 import lombok.Data;
 
 /** 秒杀下单请求，所选地址在占用配额前校验并固定快照。 */

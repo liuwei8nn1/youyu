@@ -2,7 +2,7 @@ package com.youyu.product.domain.model;
 
 import com.youyu.common.exception.DomainException;
 import com.youyu.common.i18n.I18N;
-import com.youyu.product.constant.ProductI18nKey;
+import com.youyu.product.api.constant.ProductI18nKey;
 import lombok.Getter;
 import lombok.Setter;
 

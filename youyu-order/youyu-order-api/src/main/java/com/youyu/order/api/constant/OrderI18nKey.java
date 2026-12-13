@@ -1,4 +1,4 @@
-package com.youyu.order.constant;
+package com.youyu.order.api.constant;
 
 import com.youyu.common.constant.BaseI18nKey;
 

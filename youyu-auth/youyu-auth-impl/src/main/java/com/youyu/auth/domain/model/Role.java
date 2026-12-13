@@ -1,6 +1,6 @@
 package com.youyu.auth.domain.model;
 
-import com.youyu.auth.constant.AuthI18nKey;
+import com.youyu.auth.api.constant.AuthI18nKey;
 import com.youyu.common.exception.DomainException;
 import com.youyu.common.i18n.I18N;
 import java.time.LocalDateTime;

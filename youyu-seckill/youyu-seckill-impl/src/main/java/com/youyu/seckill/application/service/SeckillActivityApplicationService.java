@@ -10,7 +10,7 @@ import com.youyu.framework.context.MerchantContextHolder;
 import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.product.api.dto.ProductDetailDTO;
 import com.youyu.seckill.application.dto.SeckillActivityRequest;
-import com.youyu.seckill.constant.SeckillI18nKey;
+import com.youyu.seckill.api.constant.SeckillI18nKey;
 import com.youyu.seckill.domain.model.SeckillActivity;
 import com.youyu.seckill.domain.repository.ProductRepository;
 import com.youyu.seckill.domain.repository.SeckillActivityRepository;

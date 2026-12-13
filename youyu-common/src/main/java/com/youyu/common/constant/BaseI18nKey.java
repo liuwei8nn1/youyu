@@ -81,9 +81,6 @@ public class BaseI18nKey {
     /** 权限不足 */
     public static final String AUTH_PERMISSION_DENIED = "auth.permission.denied";
 
-    /** 无效的菜单类型值 */
-    public static final String AUTH_MENU_TYPE_INVALID = "auth.menu.type.invalid";
-
     /** 设备未登录或已被踢下线 */
     public static final String AUTH_DEVICE_OFFLINE = "auth.device.offline";
 
@@ -103,12 +100,6 @@ public class BaseI18nKey {
     public static final String DIGEST_REQUIRED = "digest.required";
 
     // ==================== 用户字段 ====================
-    /** 用户名长度区间 */
-    public static final String USER_USERNAME_SIZE = "user.username.size";
-
-    /** 用户名不能为空 */
-    public static final String USER_USERNAME_REQUIRED = "user.username.required";
-
     /** 密码不能为空 */
     public static final String USER_PASSWORD_REQUIRED = "user.password.required";
 

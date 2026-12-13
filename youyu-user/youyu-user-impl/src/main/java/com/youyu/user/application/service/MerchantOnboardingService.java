@@ -2,7 +2,7 @@ package com.youyu.user.application.service;
 
 import com.youyu.common.exception.DomainException;
 import com.youyu.common.i18n.I18N;
-import com.youyu.user.constant.UserI18nKey;
+import com.youyu.user.api.constant.UserI18nKey;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;

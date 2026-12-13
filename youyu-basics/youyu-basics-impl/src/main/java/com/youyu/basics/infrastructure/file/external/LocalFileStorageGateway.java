@@ -1,6 +1,6 @@
 package com.youyu.basics.infrastructure.file.external;
 
-import com.youyu.basics.constant.BasicsI18nKey;
+import com.youyu.basics.api.constant.BasicsI18nKey;
 import com.youyu.basics.domain.file.FileStorageGateway;
 import com.youyu.basics.domain.file.FileTypeDetector;
 import com.youyu.basics.domain.file.StoragePathRules;

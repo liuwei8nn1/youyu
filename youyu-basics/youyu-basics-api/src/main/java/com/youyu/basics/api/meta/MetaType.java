@@ -1,5 +1,7 @@
 package com.youyu.basics.api.meta;
 
+import com.youyu.basics.api.constant.BasicsI18nKey;
+
 import com.youyu.basics.api.meta.model.CustomerServiceConfig;
 import com.youyu.common.enums.LabelI18nProxy;
 import com.youyu.common.enums.ValueProxy;
@@ -30,7 +32,7 @@ import lombok.Getter;
 public enum MetaType implements LabelI18nProxy<MetaType, Integer> {
 
     /** 客服联系方式（商户级） */
-    CUSTOMER_SERVICE(1, MetaI18nKey.TYPE_CUSTOMER_SERVICE, CustomerServiceConfig.class);
+    CUSTOMER_SERVICE(1, BasicsI18nKey.META_TYPE_CUSTOMER_SERVICE, CustomerServiceConfig.class);
 
     /** 枚举常量缓存（避免每次 values() 拷贝） */
     public static final MetaType[] CACHE = values();

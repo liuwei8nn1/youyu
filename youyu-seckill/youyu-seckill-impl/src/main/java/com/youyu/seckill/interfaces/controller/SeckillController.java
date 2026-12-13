@@ -19,7 +19,7 @@ import com.youyu.seckill.application.dto.SeckillOrderResponse;
 import com.youyu.seckill.application.dto.SeckillOrderRequest;
 import com.youyu.seckill.application.service.SeckillActivityApplicationService;
 import com.youyu.seckill.application.service.SeckillOrderApplicationService;
-import com.youyu.seckill.constant.SeckillI18nKey;
+import com.youyu.seckill.api.constant.SeckillI18nKey;
 import com.youyu.seckill.interfaces.vo.SeckillActivityVO;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;

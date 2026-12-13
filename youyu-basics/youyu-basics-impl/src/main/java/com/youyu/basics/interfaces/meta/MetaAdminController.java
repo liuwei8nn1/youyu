@@ -8,7 +8,7 @@ import com.youyu.basics.application.meta.dto.MetaIdRequest;
 import com.youyu.basics.application.meta.dto.MetaPageRequest;
 import com.youyu.basics.application.meta.dto.MetaUpdateRequest;
 import com.youyu.basics.application.meta.service.MetaApplicationService;
-import com.youyu.basics.constant.BasicsI18nKey;
+import com.youyu.basics.api.constant.BasicsI18nKey;
 import com.youyu.basics.domain.meta.model.MetaConfig;
 import com.youyu.basics.interfaces.meta.vo.MetaDefaultVO;
 import com.youyu.basics.interfaces.meta.vo.MetaDetailVO;

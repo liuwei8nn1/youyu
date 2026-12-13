@@ -1,4 +1,4 @@
-package com.youyu.basics.constant;
+package com.youyu.basics.api.constant;
 
 import com.youyu.common.constant.BaseI18nKey;
 
@@ -235,5 +235,13 @@ public class BasicsI18nKey extends BaseI18nKey {
     public static final String META_DELETE_FAILED = "meta.delete.failed";
     /** 读取配置时商户ID不能为空 */
     public static final String META_MERCHANT_REQUIRED = "meta.merchant.required";
+
+    // ==================== meta 枚举 / 值对象（api 侧，label 与值对象校验用） ====================
+    /** 领域：基础服务 */
+    public static final String META_DOMAIN_BASICS = "meta.domain.basics";
+    /** 类型：客服联系方式 */
+    public static final String META_TYPE_CUSTOMER_SERVICE = "meta.type.customer.service";
+    /** 客服联系方式至少填写一项 */
+    public static final String META_TYPE_CUSTOMER_SERVICE_CONTACT_REQUIRED = "meta.type.customer.service.contact.required";
 
 }

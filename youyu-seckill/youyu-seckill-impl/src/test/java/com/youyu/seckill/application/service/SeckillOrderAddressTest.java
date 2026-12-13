@@ -5,7 +5,7 @@ import com.youyu.common.exception.DomainException;
 import com.youyu.common.i18n.I18N;
 import com.youyu.order.api.dto.SeckillOrderMessage;
 import com.youyu.seckill.application.dto.SeckillOrderRequest;
-import com.youyu.seckill.constant.SeckillI18nKey;
+import com.youyu.seckill.api.constant.SeckillI18nKey;
 import com.youyu.seckill.domain.model.SeckillActivity;
 import com.youyu.seckill.domain.repository.UserRepository;
 import com.youyu.seckill.domain.service.SeckillStockDomainService;

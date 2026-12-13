@@ -1,7 +1,7 @@
 package com.youyu.seckill.domain.service;
 
 import com.youyu.common.i18n.I18N;
-import com.youyu.seckill.constant.SeckillI18nKey;
+import com.youyu.seckill.api.constant.SeckillI18nKey;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;

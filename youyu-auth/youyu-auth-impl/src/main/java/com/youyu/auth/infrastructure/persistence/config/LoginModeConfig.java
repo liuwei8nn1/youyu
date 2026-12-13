@@ -1,6 +1,6 @@
 package com.youyu.auth.infrastructure.persistence.config;
 
-import com.youyu.auth.constant.AuthI18nKey;
+import com.youyu.auth.api.constant.AuthI18nKey;
 import com.youyu.common.i18n.I18N;
 import lombok.*;
 import org.springframework.boot.context.properties.ConfigurationProperties;

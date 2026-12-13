@@ -2,7 +2,7 @@ package com.youyu.auth.application.service;
 
 import com.youyu.auth.api.model.AuthRedisKey;
 import com.youyu.auth.application.dto.*;
-import com.youyu.auth.constant.AuthI18nKey;
+import com.youyu.auth.api.constant.AuthI18nKey;
 import com.youyu.auth.domain.command.LoginLogRecordCmd;
 import com.youyu.auth.domain.model.Role;
 import com.youyu.auth.domain.model.UserDevice;

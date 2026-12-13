@@ -1,4 +1,4 @@
-package com.youyu.ai.infrastructure.external.chat;
+package com.youyu.ai.infrastructure.external.adapter.chat;
 
 import com.youyu.ai.domain.model.AiProviderConfig;
 import org.springframework.ai.chat.client.ChatClient;

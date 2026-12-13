@@ -2,7 +2,7 @@ package com.youyu.auth.interfaces.controller;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import com.youyu.auth.constant.AuthI18nKey;
+import com.youyu.auth.api.constant.AuthI18nKey;
 import com.youyu.common.constant.ApiHeaderConstants;
 import com.youyu.auth.api.JwtTokenProvider;
 import com.youyu.auth.api.model.Permission;

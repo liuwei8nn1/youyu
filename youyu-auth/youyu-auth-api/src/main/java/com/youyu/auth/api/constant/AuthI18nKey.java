@@ -1,4 +1,4 @@
-package com.youyu.auth.constant;
+package com.youyu.auth.api.constant;
 
 import com.youyu.common.constant.BaseI18nKey;
 
@@ -86,6 +86,8 @@ public class AuthI18nKey extends BaseI18nKey {
     public static final String AUTH_PASSWORD_OLD_MISMATCH = "auth.password.old.mismatch";
 
     // ==================== 菜单 ====================
+    /** 无效的菜单类型值 */
+    public static final String AUTH_MENU_TYPE_INVALID = "auth.menu.type.invalid";
     /** 菜单下存在子菜单，无法删除 */
     public static final String AUTH_MENU_HAS_CHILDREN = "auth.menu.has.children";
     /** 菜单不存在 */
@@ -154,6 +156,8 @@ public class AuthI18nKey extends BaseI18nKey {
     public static final String AUTH_USERNAME_EXISTS = "auth.username.exists";
     /** 用户名不能为空 */
     public static final String AUTH_IDENTITY_USERNAME_REQUIRED = "auth.identity.username.required";
+    /** 用户名长度必须在 {0}-{1} 之间 */
+    public static final String AUTH_IDENTITY_USERNAME_SIZE = "auth.identity.username.size";
     /** 密码不能为空 */
     public static final String AUTH_IDENTITY_PASSWORD_REQUIRED = "auth.identity.password.required";
     /** 业务用户ID必须大于0 */

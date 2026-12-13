@@ -10,9 +10,9 @@ import com.youyu.ai.domain.model.AiScene;
 import com.youyu.ai.domain.model.AiSceneRoute;
 import com.youyu.ai.domain.repository.AiProviderConfigRepository;
 import com.youyu.ai.domain.repository.AiSceneRouteRepository;
-import com.youyu.ai.infrastructure.external.chat.ChatClientFactory;
-import com.youyu.ai.infrastructure.external.registry.ProviderRegistry;
-import com.youyu.ai.infrastructure.external.registry.SceneRouter;
+import com.youyu.ai.domain.repository.ChatGateway;
+import com.youyu.ai.domain.service.ProviderCatalog;
+import com.youyu.ai.domain.service.SceneRouteCatalog;
 import com.youyu.ai.interfaces.converter.AiConfigConverter;
 import com.youyu.ai.interfaces.vo.AiProviderVO;
 import com.youyu.ai.interfaces.vo.AiSceneRouteVO;
@@ -25,9 +25,6 @@ import com.youyu.common.model.Result;
 import com.youyu.framework.cache.sync.core.CacheSyncPublisher;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.ai.chat.client.ChatClient;
-import org.springframework.ai.chat.model.ChatResponse;
-import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -45,7 +42,7 @@ import java.util.Map;
  * <ul>
  *   <li>密钥只在写入时出现明文，落库由 {@code @EncryptedField} 加密，读接口只回掩码；</li>
  *   <li>任何影响客户端构建的变更都会让 {@code config_version} +1，
- *       {@code ProviderRegistry} / {@code SceneRouter} 收到 {@code ai:config} 广播后重载快照；</li>
+ *       {@link ProviderCatalog} / {@link SceneRouteCatalog} 收到 {@code ai:config} 广播后重载快照；</li>
  *   <li>缓存同步未启用时（本地关掉 Redis Stream 的场景）退化为直接刷新本机注册表，
  *       保证「管理端改完立刻生效」这件事不依赖中间件可用性。</li>
  * </ul>
@@ -53,12 +50,6 @@ import java.util.Map;
 @Slf4j
 @Service
 public class AiConfigApplicationService {
-
-    /** 连通性测试用的最小提示词，不产生业务含义 */
-    private static final String PING_PROMPT = "ping";
-
-    /** 连通性测试只让它回 1 个 token，少花钱 */
-    private static final int PING_MAX_TOKENS = 1;
 
     private static final int DEFAULT_TIMEOUT_MS = 30_000;
     private static final int DEFAULT_MAX_RETRIES = 2;
@@ -70,13 +61,13 @@ public class AiConfigApplicationService {
     private AiSceneRouteRepository sceneRouteRepository;
 
     @Resource
-    private ChatClientFactory chatClientFactory;
+    private ChatGateway chatGateway;
 
     @Resource
-    private ProviderRegistry providerRegistry;
+    private ProviderCatalog providerCatalog;
 
     @Resource
-    private SceneRouter sceneRouter;
+    private SceneRouteCatalog sceneRouteCatalog;
 
     @Resource
     private ObjectProvider<CacheSyncPublisher> cacheSyncPublisherProvider;
@@ -207,12 +198,8 @@ public class AiConfigApplicationService {
         String health;
         String failReason = null;
         try {
-            ChatClient client = chatClientFactory.create(config);
-            // Spring AI 2.0 的 ChatClientRequestSpec#options 收的是 Builder，不是已 build 的 Options
-            ChatResponse chatResponse = client.prompt().user(PING_PROMPT)
-                    .options(ChatOptions.builder().maxTokens(PING_MAX_TOKENS))
-                    .call().chatResponse();
-            log.info("AI 提供商连通性测试成功: code={}, response={}", config.getProviderCode(), chatResponse);
+            chatGateway.ping(config);
+            log.info("AI 提供商连通性测试成功: code={}", config.getProviderCode());
             health = AiProviderConfig.HealthStatus.OK;
         } catch (RuntimeException e) {
             health = AiProviderConfig.HealthStatus.FAIL;
@@ -322,8 +309,8 @@ public class AiConfigApplicationService {
     private void refreshConfig(String action) {
         CacheSyncPublisher publisher = cacheSyncPublisherProvider.getIfAvailable();
         if (publisher == null) {
-            providerRegistry.refresh();
-            sceneRouter.refresh();
+            providerCatalog.refresh();
+            sceneRouteCatalog.refresh();
             log.info("缓存同步未启用，已直接刷新本机 AI 配置: {}", action);
             return;
         }

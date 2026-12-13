@@ -1,7 +1,7 @@
 package com.youyu.user.application.service;
 
 import com.youyu.common.i18n.I18N;
-import com.youyu.user.constant.UserI18nKey;
+import com.youyu.user.api.constant.UserI18nKey;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;

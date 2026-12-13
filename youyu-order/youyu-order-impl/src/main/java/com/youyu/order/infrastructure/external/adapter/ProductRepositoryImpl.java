@@ -3,7 +3,7 @@ package com.youyu.order.infrastructure.external.adapter;
 import com.youyu.common.exception.DomainException;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.model.Result;
-import com.youyu.order.constant.OrderI18nKey;
+import com.youyu.order.api.constant.OrderI18nKey;
 import com.youyu.order.domain.repository.ProductRepository;
 import com.youyu.product.api.client.ProductFeignClient;
 import com.youyu.product.api.dto.ProductDetailDTO;

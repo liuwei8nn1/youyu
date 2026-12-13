@@ -2,7 +2,7 @@ package com.youyu.basics.application.message.service;
 
 import com.youyu.basics.application.message.dto.MessageReadAllRequest;
 import com.youyu.basics.application.message.dto.MyMessagePageRequest;
-import com.youyu.basics.constant.BasicsI18nKey;
+import com.youyu.basics.api.constant.BasicsI18nKey;
 import com.youyu.basics.domain.message.model.Message;
 import com.youyu.basics.domain.message.model.MessageUnreadCount;
 import com.youyu.basics.domain.message.query.MessageVisibleQuery;

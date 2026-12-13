@@ -11,7 +11,7 @@ import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.common.context.UserInfo;
 import com.youyu.user.application.dto.CreateMerchantRequest;
 import com.youyu.user.application.dto.UpdateMerchantRequest;
-import com.youyu.user.constant.UserI18nKey;
+import com.youyu.user.api.constant.UserI18nKey;
 import com.youyu.user.domain.model.Merchant;
 import com.youyu.user.domain.repository.MerchantRepository;
 import com.youyu.user.interfaces.converter.MerchantConverter;

@@ -11,7 +11,7 @@ import com.youyu.common.context.UserType;
 import com.youyu.common.exception.PermissionException;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.model.Result;
-import com.youyu.product.constant.ProductI18nKey;
+import com.youyu.product.api.constant.ProductI18nKey;
 import com.youyu.framework.context.UserContextHolder;
 import com.youyu.framework.context.web.resolver.ProxyRequest;
 import com.youyu.framework.datasource.mybatis.Page;

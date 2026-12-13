@@ -9,7 +9,7 @@
 # provider 的 key / base-url / model 已全部落库（yy_ai_provider_config），
 # 这里不再保留 youyu.ai.providers 段，改配置走管理端「平台运营 → AI 模型配置」。
 youyu:
-  # 缓存同步：接收 AI 配置变更广播（ProviderRegistry / SceneRouter 各自实现 CacheCleanHandler）
+  # 缓存同步：接收 AI 配置变更广播（ProviderCatalog / SceneRouteCatalog 各自实现 CacheCleanHandler）
   cache-sync:
     enabled: true
 

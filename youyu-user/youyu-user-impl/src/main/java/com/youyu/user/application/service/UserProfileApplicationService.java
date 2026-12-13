@@ -16,7 +16,7 @@ import com.youyu.user.application.converter.UserProfileRequestConverter;
 import com.youyu.user.application.dto.AddAddressRequest;
 import com.youyu.user.application.dto.SaveUserProfileRequest;
 import com.youyu.user.application.dto.UpdateAddressRequest;
-import com.youyu.user.constant.UserI18nKey;
+import com.youyu.user.api.constant.UserI18nKey;
 import com.youyu.user.domain.command.CreateAddressCmd;
 import com.youyu.user.domain.command.UpdateProfileCmd;
 import com.youyu.user.domain.model.UserProfile;

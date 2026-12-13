@@ -1,7 +1,7 @@
 package com.youyu.auth.application.service;
 
 import com.youyu.auth.api.model.AuthRedisKey;
-import com.youyu.auth.constant.AuthI18nKey;
+import com.youyu.auth.api.constant.AuthI18nKey;
 import com.youyu.auth.domain.repository.SmsCodeSender;
 import com.youyu.auth.infrastructure.persistence.config.SmsCodeConfig;
 import com.youyu.auth.infrastructure.persistence.redis.SmsCodeRedisService;

@@ -1,9 +1,8 @@
 package com.youyu.user.domain.model;
 
-import com.youyu.common.constant.BaseI18nKey;
 import com.youyu.common.i18n.I18N;
 import com.youyu.framework.datasource.mybatis.BaseDO;
-import com.youyu.user.constant.UserI18nKey;
+import com.youyu.user.api.constant.UserI18nKey;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -78,7 +77,7 @@ public class Employee extends BaseDO implements Serializable {
     public static Employee create(String username, String phone, String email,
                                   Long merchantId, Boolean owner) {
         if (username == null || username.trim().isEmpty()) {
-            throw new IllegalArgumentException(I18N.msg(BaseI18nKey.USER_USERNAME_REQUIRED));
+            throw new IllegalArgumentException(I18N.msg(UserI18nKey.USER_USERNAME_REQUIRED));
         }
         // 主账号必然属于某个商户，否则"主账号"概念无意义；平台员工(0)不是任何商户的主账号
         if (Boolean.TRUE.equals(owner) && (merchantId == null || merchantId == 0L)) {
