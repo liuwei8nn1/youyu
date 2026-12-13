@@ -278,10 +278,19 @@ GET    /usage?from=&to=                  用量与成本汇总（未做，属 AI
 ### Phase 2 · 知识库与只读工具（核心能力）
 
 #### [ ] AI-11 商品知识库 RAG
+> **2026-12-13 定稿选型：嵌入式 Lucene 10**。不引 Milvus / ES / Qdrant，不新增任何容器。索引目录 `data/ai-index/knowledge/`（gitignore），MySQL `yy_ai_knowledge_chunk` 是唯一真源，索引随时可重建。
+> 测试用 `ByteBuffersDirectory`（堆内存、不落盘），生产用 `MMapDirectory`，同一份代码只换 `Directory` 实现。
+
 - **目标**：能回答「这个商品和竞品差在哪」这类需要检索的问题。
-- **改动**：商品数据 → 分块 → 向量化 → 存储（**先单机 / MySQL，不上 Milvus**）；增量更新与删除；检索结果带 `product_id` 与字段来源。
-- **验收**：固定问题集命中正确商品；回答必须带来源商品 ID；商品下架后检索不到。
-- **依赖**：AI-03（成本）、AI-08（文案/结构化基础）· **预估**：3–4 人日
+- **改动**：
+  - 商品数据（名称 / 卖点 / 参数 / 详情）→ 语义切块 → embedding（DashScope `text-embedding-v3`，**锁 1024 维**）→ 写索引；`KnnFloatVectorField` 的维度上限就是 1024，超了直接抛异常；
+  - 字段：`docId` / `sourceType` / `sourceId` / `sku`（`StringField` 精确串，不参与分词）/ `title`、`content`（`CJKBigramFilter` 分词）/ `embedding`（HNSW，COSINE）/ `updatedAt`；
+  - 检索：词项通道（BM25，Lucene 默认 `BM25Similarity`）与向量通道（`KnnFloatVectorQuery`，filter 带 `sourceType` / `sourceId`）各取 Top 20，**Java 侧 RRF（k=60）融合**后取 Top 8；
+  - 增量：`content_hash` 未变则跳过，`updateDocument` 做单商品局部重建，下架走 `deleteDocuments`；
+  - `manifest.json` 记 `{model, dim}`，启动校验不一致就拒绝启动并提示重建（HNSW 图不能改维度）。
+- **明确不做**：自研 BM25、IK 分词（用 `CJKBigramFilter`）、cross-encoder 重排（Top 8 直接进 prompt）。
+- **验收**：固定问题集命中正确商品；回答必须带来源商品 ID；商品下架后检索不到；**换个说法的同义问法也能召回**（这一条专门验证向量通道没被 BM25 压死）。
+- **依赖**：AI-03（成本）、AI-08（文案/结构化基础）· **预估**：2–3 人日（含中文分词与 RRF 调参）
 
 #### [ ] AI-12 只读工具调用
 - **目标**：让模型查真实数据，同时守住权限边界。
