@@ -4,23 +4,23 @@
 > 定位：开源脚手架项目，非线上产品。验收标准围绕「别人能跑通、维护者能讲清楚」。
 > **产品视角（做什么功能、给谁用、分几期）见 [AI产品功能规划](./AI产品功能规划.md)**；本文只回答「怎么实现」，任务编号 AI-xx 与产品功能 Fx-x 的映射见该文第十二节。
 
-**当前阶段**：Phase 0（地基）未开始
-**最后更新**：2026-12-11
+**当前阶段**：Phase 0（地基）—— AI-00 / AI-01 / AI-02 / AI-03 / AI-07 已完成，下一步 AI-04（配额与限流）
+**最后更新**：2026-12-13
 
 ---
 
-## 一、现状（2026-12-11 代码核对，非文档描述）
+## 一、现状（2026-12-13 代码核对，非文档描述）
 
 | 项 | 现状 | 影响 |
 | --- | --- | --- |
 | 调用方 | 除 `youyu-ai` 自身外，全仓库无一处依赖 `youyu-ai-sdk`、无一处调用 `AiFeignClient` | AI 是孤岛，商品服务的「AI 集成示例」只是文档设想 |
 | 调用记录 | `yy_ai_call_record` / `yy_ai_usage_stats` 已建表，但无 entity / mapper / 写入代码 | 没有账本，成本与效果都无法度量 |
 | Token 计量 | `estimateTokens()` 按字符数估算 | 成本账不准，无法做配额和报价 |
-| 默认模型 | `getDefaultChatClient()` 取 `Map` 第一个 value | HashMap 顺序不稳定，实际用哪个模型不可控 |
-| 配置机制 | 原为 `youyu.ai.providers` 自建 + `spring.ai.dashscope` 官方两套并行；2026-12-12 升级后官方自动装配关闭，只剩 `youyu.ai.providers` 一套 | 双套并行的排查隐患已消除 |
+| 默认模型 | `ProviderRegistry` 只认 DB 中 `is_default=1` 的那一个；仅一个可用时它就是默认；多个启用却没设默认直接报配置错误 | 已消除「取 Map 第一个」的不确定性 |
+| 配置机制 | `yy_ai_provider_config` / `yy_ai_scene_route` 落库，`ProviderRegistry` + `SceneRouter` 在内存持有快照，变更走框架 CacheSync 广播（`ai` / `config`，Redis Stream 可靠投递）触发重建；`youyu.ai.providers` 已删除 | 启动不再需要 key，改配置不重启 |
 | 能力面 | 仅 polish / generate 两个同步文本接口 | 无流式、无工具调用、无检索、无结构化输出 |
-| 数据源 | 独立库 `youyu_ai`（`application-dev.yml`） | 与主库分离，跨库查询不可用，运维多一套 |
-| 密钥 | `application-dev.yml` 中数据库密码明文硬编码 | 开源前必须处理 |
+| 数据源 | 与主库同库 `youyu_db`（`application-dev.yml`）；`youyu_ai` 库已废弃 | 单库运维，AI 表可与业务表关联 |
+| 密钥 | dev 仍是本地明文（个人项目、仅本机）；API Key 落库为密文 | 开源前需把 dev 密码改环境变量 |
 
 ---
 
@@ -61,16 +61,14 @@
 
 `youyu.crypto.master-key` **必须来自环境变量**，不能和密文放同一个库 —— 否则拖库时密文和钥匙一起被拿走，加密等于没加。同理，DB 连接串走 `common-db.yaml`/环境变量。除此之外，AI 服务不再从 Nacos 读任何 provider 配置。
 
-### 3.2.2 启动期依赖（改造的关键，否则 DB 方案落不了地）
+### 3.2.2 启动期依赖（已落地）
 
-现状是**启动期就把 Client 建好了**：`AiClientConfig#chatClients()` 是 `@Bean`，从 `youyu.ai.providers` 读配置装配 `Map<String, ChatClient>`，要求「启动时就有 key」，与「key 在 DB」直接冲突。（2026-12-12 升级 Spring AI 2.0.3 后已移除 `spring-ai-alibaba-starter-dashscope`，官方自动配置改用 `spring.ai.model.*=none` 中和，见 [技术选型](./技术选型.md)。）
+改造前是**启动期就把 Client 建好了**：`AiClientConfig#chatClients()` 是 `@Bean`，从 `youyu.ai.providers` 读配置装配 `Map<String, ChatClient>`，要求「启动时就有 key」，与「key 在 DB」直接冲突。现已按下面四条改完（`AiClientConfig` / `AiProvidersConfig` 已删除）：
 
-改造要求：
-
-1. **删掉启动期 `@Bean Map<String, ChatClient>`**，改为 `ProviderRegistry` 懒加载：首次用到某个 `provider_code` 时 `SELECT` → 解密 → 建 `ChatModel` → 按 `config_version` 缓存到 `ConcurrentHashMap`。
-2. **中和官方 starter 的自动配置**：`spring.ai.model.chat=none`（或 exclude 对应 AutoConfiguration），避免它在启动时索要 key、也避免和自建注册表抢同一个 `ChatModel` Bean。
-3. **表空可启动，但不伪造**：`init-ai.sql` 只建结构，**不 seed 任何可用 provider**；表空时服务正常启动，AI 接口返回 `AI_NOT_CONFIGURED`，管理端展示「去配置」引导。测试用 Mock 放在 test 源码里，生产包不装配。
-4. **代价与补偿**：首个请求多几毫秒（可接受）；管理端「测试连通性」天然完成预热；DB 不可用时 AI 不可用，但 AI 服务本来就依赖 DB 记账，不算新增故障点。
+1. **`ProviderRegistry` 持有内存快照**：`@PostConstruct` 时 `SELECT` 全表 → 解密 → 建 `ChatClient`，整表原子替换 `Map<String, Entry>`；单个 provider 建失败只跳过并记日志，不影响其余。重建按 `config_version` 判断——版本没变就复用旧实例，避免每次刷新都新建连接池。
+2. **中和官方 starter 的自动配置**：`spring.ai.model.*` 全为 `none`，官方不再抢 `ChatModel` Bean，也不会在启动时索要 key。
+3. **表空可启动，但不伪造**：`init-ai.sql` 只建结构，**不 seed 任何可用 provider**；表空时服务正常启动，AI 接口返回 `AI_NOT_CONFIGURED`，文案由 `messages*.properties` 提供。测试用 `MockChatModel` 放在 `src/test`，生产 jar 里检索不到。
+4. **代价与补偿**：启动时多一次全表查询（毫秒级）；管理端「测试连通性」天然完成预热；DB 不可用时 AI 不可用，但 AI 服务本来就依赖 DB 记账，不算新增故障点。
 
 ### 3.3 表设计（草案，落地时按 `规范/数据库设计规范.md` 补全字段）
 
@@ -98,12 +96,35 @@
 | `model_override` / `temperature` / `max_tokens` | 场景级参数覆盖 |
 | `daily_quota` | 场景级日额度，空则继承全局 |
 
-### 3.4 生效机制
+`yy_ai_call_record` — 调用明细（AI-03 已落地）
+
+| 字段 | 说明 |
+| --- | --- |
+| `request_id` | 唯一键，一次调用一个 UUID |
+| `user_id` / `scene_code` / `provider_code` / `model` / `call_type` | 归属与路由结果；匿名调用 `user_id=0`（唯一索引里 NULL 不相等，所以不用 NULL） |
+| `prompt_tokens` / `completion_tokens` / `total_tokens` | 模型返回的真实 usage，取不到时记 0，不估算 |
+| `cost_micros` | 整数微元（1e-6 元），`(prompt×输入单价 + completion×输出单价)×10` |
+| `status` / `error_code` | 1 成功 / 0 失败；失败时记异常码 |
+| `processing_time_ms` / `trace_id` | 耗时、链路 id |
+| `request_content` / `response_content` | TEXT，默认不写，开启后按 `youyu.ai.call-log.content-max-length` 截断 |
+
+`yy_ai_usage_stats` — 日聚合（派生数据，可随时重算）
+
+| 字段 | 说明 |
+| --- | --- |
+| `user_id` + `scene_code` + `stat_date` | 唯一键，聚合维度 |
+| `call_count` / `success_count` / `fail_count` | 调用量 |
+| `prompt_tokens` / `completion_tokens` / `total_tokens` | token 汇总 |
+| `cost_micros` / `total_processing_time_ms` | 成本与耗时汇总 |
+
+聚合触发是 `interfaces/task/AiUsageStatsTask` 的 `@Scheduled`，每次重算「今天 + 昨天」，先删后插，天然幂等；不做增量累加，避免漏算/重算对不上。任务只做调度，核心逻辑在 `AiUsageStatsApplicationService#rebuildRecent()`；触发属「协议」层（以后可能是 xxl-job、HTTP、MQ），所以放 `interfaces/task` 而不是 `/internal` 的服务间契约。默认启动 60s 后首跑、之后每 5 分钟（`youyu.ai.usage.rebuild-initial-delay-ms` / `rebuild-interval-ms`）。
+
+### 3.4 生效机制（已落地）
 
 1. 管理端保存 → 写库（`api_key` 加密）→ `config_version + 1`。
-2. 发布一条 Redis 消息，各实例收到后重建对应 `ChatModel` / `ChatClient`，`ConcurrentHashMap` 原子替换。
-3. SDK 侧 Caffeine 缓存 key 加入 `provider_code + model + config_version`，配置变更天然不命中旧缓存；**失败结果不缓存**。
-4. 目标：配置变更 **10 秒内生效，不重启**。
+2. 调 `CacheSyncPublisher.publishCacheClean("ai", "config", "ai:config")` 发一条缓存同步消息；框架的 CacheSync 消费者（Redis Stream + 消费者组 + ACK/重试）投递到本服务，`ProviderRegistry` 与 `SceneRouter` 各自实现 `CacheCleanHandler`，收到后各刷自己的快照，`config_version` 未变的 provider 不重建。
+3. 不再自建 Redis 发布订阅、不再有 60s 轮询兜底——可靠性由 CacheSync 组件负责；也不针对 Redis 宕机做额外降级，Redis 挂了业务整体不可用，AI 不是特例。
+4. 本机实测（2026-12-13）：启动日志可见 3 个 `CacheCleanHandler`（含 `providerRegistry` / `sceneRouter`，`ai:config`）；`XADD cache:sync:stream` 发一条 `__type=ai __subType=config` → 日志同一秒出现「收到缓存同步消息 [ai:config]」并完成两个快照重载。目标「10 秒内生效、不重启」达成。
 
 ### 3.5 安全红线
 
@@ -113,18 +134,25 @@
 - 密钥禁止出现在日志、异常堆栈、测试桩响应、前端 sourcemap 中；异常信息统一脱敏。
 - 连通性测试只发 `max_tokens=1` 的最小请求，避免被当成免费额度刷。
 
-### 3.6 接口草案
+### 3.6 接口（已按此落地，路径与前缀见「快速参考」）
+
+草案原写的是 `/admin/ai/providers/{code}` RESTful 风格，落地时改成与仓库其它管理端一致的「单段动作 + 查询参数」写法
+（`/provider/list`、`/provider/set-default?id=` …）；注意网关是 `Path=/api/ai/**` + `StripPrefix=2`，
+Controller 上只写 `/provider`，`/ai` 是网关前缀，写进 `@RequestMapping` 会 404。鉴权与网关前缀沿用现有约定，避免为一处新造一套 URL 风格：
 
 ```
-GET    /admin/ai/providers                列表（掩码）
-POST   /admin/ai/providers                新增
-PUT    /admin/ai/providers/{code}         修改（key 传空表示不改）
-POST   /admin/ai/providers/{code}/test    连通性测试
-PUT    /admin/ai/providers/{code}/default 设为默认
-PUT    /admin/ai/providers/{code}/status  启停
-GET    /admin/ai/routes                   场景路由
-PUT    /admin/ai/routes/{scene}           修改路由与额度
-GET    /admin/ai/usage?from=&to=          用量与成本汇总
+GET    /provider/list                    列表（掩码）
+GET    /provider/detail?id=              详情
+POST   /provider/create                  新增
+POST   /provider/update                  修改（key 传空表示不改；启停也是它，enabled 字段）
+POST   /provider/set-default?id=         设为默认
+POST   /provider/test?id=                连通性测试
+POST   /provider/delete?id=              删除（被路由引用时拒绝）
+GET    /scene-route/list                 场景路由
+GET    /scene-route/scenes               场景下拉
+POST   /scene-route/save                 新增/修改路由（id 空 = 新增）
+POST   /scene-route/delete?id=           删除路由
+GET    /usage?from=&to=                  用量与成本汇总（未做，属 AI-06）
 ```
 
 ---
@@ -133,7 +161,7 @@ GET    /admin/ai/usage?from=&to=          用量与成本汇总
 
 ### Phase 0 · 地基（先做，做完再谈业务）
 
-#### [ ] AI-00 清理与基线
+#### [x] AI-00 清理与基线
 - **目标**：把现状里的事实性坑填平，给出可对比的起点。
 - **改动**：
   - `application-dev.yml` 数据库密码改为环境变量 + 本地覆盖文件（开源前必做）。
@@ -142,14 +170,16 @@ GET    /admin/ai/usage?from=&to=          用量与成本汇总
   - README 增加「AI 模块在没有 Key 时的行为」一节：能启动、功能不可用、去哪配。
 - **验收**：`grep` 不到明文密码；不配任何 key 能启动，AI 接口返回 `AI_NOT_CONFIGURED` 而非伪造内容；不再有两个 `ChatModel` Bean 竞争。
 - **依赖**：无 · **预估**：0.5–1 人日
+- **完成情况（2026-12-13）**：`AiClientConfig` / `AiProvidersConfig` 已删除；`youyu.ai.providers` 段移除；`init-ai.sql` 重写为 4 张表且不 seed；表空启动 + `AI_NOT_CONFIGURED` 已实测（`code=400001`，中文文案来自 `messages_zh_CN.properties`）。dev 数据库密码按决定保留明文（仅本机）。
 
-#### [ ] AI-01 提供商注册表与场景路由（懒加载）
+#### [x] AI-01 提供商注册表与场景路由（懒加载）
 - **目标**：消灭「取 Map 第一个」和「启动期就要 key」，模型选择可配置、可解释。
 - **改动**：`ProviderRegistry`（`provider_code → ChatClient`，按 `config_version` 懒加载 + 原子替换）；`SceneRouter`（`scene → provider + 参数覆盖`）；默认 provider 取 DB 中 `is_default` —— 仅一个启用时它即默认，多个启用但未设默认则报配置错误，零个启用则返回 `AI_NOT_CONFIGURED`。
 - **验收**：单测覆盖「表空 → 启动成功、调用返回 `AI_NOT_CONFIGURED`」「场景未命中 → 走 DEFAULT」「路由指向不存在 code → 明确异常」「修改配置后旧实例不再被取用」。
 - **依赖**：AI-00 · **预估**：1.5–2 人日
+- **完成情况（2026-12-13）**：`ProviderRegistry`（构造时全量加载 + `config_version` 增量重建 + volatile 快照原子替换）、`SceneRouter`（场景 → DEFAULT → 注册表默认三级回落）、`ChatClientFactory` / `OpenAiChatClientFactory`（把旧 `AiClientConfig` 的构建逻辑搬成可替换 seam）。刷新入口：框架 CacheSync 广播（`type=ai` / `subType=config`，两个类各自实现 `CacheCleanHandler`）。入参校验走项目自研 `@CheckForm` + `implements Form`（`AiGenerateRequest` / `AiPolishRequest` 的 `validate()` 抛 `ValidateException`，Controller 只加 `@Valid`），文案键集中在 `youyu-ai-api` 的 `AiI18nKey`；DTO 不再写 `@Schema`，描述由 javadoc + therapi 生成。一个偏离原描述的细节：**不是懒加载**，而是启动时全量加载、变更时重建——表只有几十行，懒加载要多一层并发判空，收益不抵复杂度。
 
-#### [ ] AI-02 Mock ChatModel（仅测试作用域）
+#### [x] AI-02 Mock ChatModel（仅测试作用域）
 - **目标**：单测不花钱、不依赖网络、能注入故障；**不进入生产装配，不作为产品默认行为**。
 - **改动**：
   - `MockChatModel` 实现 Spring AI `ChatModel`，确定性输出 + 固定 `usage`；放在 `src/test`（或 `@Profile("test")` 且从生产包排除）。
@@ -157,16 +187,23 @@ GET    /admin/ai/usage?from=&to=          用量与成本汇总
   - 生产配置不提供 mock 选项，界面无「模拟模式」开关；未配置即不可用。
 - **验收**：`mvn test` 全程无网络、无 Key；单测能断言重试次数、降级顺序、熔断打开；打出的 jar 中检索不到 `MockChatModel`。
 - **依赖**：AI-01 · **预估**：1 人日
+- **完成情况（2026-12-13）**：`src/test/java/com/youyu/ai/support/MockChatModel.java` 实现 `call` / `stream` 并记录最后一次 `Prompt`；`youyu-ai-impl` 加 `spring-boot-starter-test`（test 作用域）。单测 12 条全绿（`ProviderRegistryTest` 6 / `SceneRouterTest` 4 / `AiTextServiceImplTest` 2），全程无网络无 Key。`jar tf` 确认生产包中没有 `MockChatModel`。故障注入（超时 / 异常 / 限流）尚未做，等 AI-04 重试与降级真正落地时一起补，否则现在写了也没消费者。
 
-#### [ ] AI-03 真实用量与成本账
+#### [x] AI-03 真实用量与成本账
 - **目标**：从「字符数估算」变成「模型返回的真实 token + 可核对成本」。
 - **改动**：
   - 用 `ChatResponse.getMetadata().getUsage()` 取 prompt / completion / total tokens，删除 `estimateTokens()`。
   - 落 `yy_ai_call_record`：补 `request_id`、`provider_code`、`scene_code`、`model`、`prompt_tokens`、`completion_tokens`、`cost_micros`、`status`、`error_code`、`trace_id`；**请求/响应正文脱敏后截断存储，可配置关闭**。
-  - `yy_ai_usage_stats` 按 `user × scene × date` 聚合，用定时任务或事件异步写，不阻塞主调用。
+  - `yy_ai_usage_stats` 按 `user × scene × date` 聚合，由 `interfaces/task` 的定时任务触发（不阻塞主调用）。
   - 成本 = `prompt_tokens × 输入单价 + completion_tokens × 输出单价`，整数分存储。
 - **验收**：单测断言成本计算零误差；一次真实调用后库里有一条记录且 token 与模型返回一致；管理端能按天查总量与金额。
 - **依赖**：AI-01、AI-07（单价字段）· **预估**：2 人日
+- **完成情况（2026-12-13）**：
+  - 表：`yy_ai_call_record`（21 列，唯一键 `request_id`，索引 `idx_user_time` / `idx_scene_time` / `idx_create_time`，`BaseDO` 物理删除）、`yy_ai_usage_stats`（唯一键 `user_id + scene_code + stat_date`，同样是 `BaseDO` —— 派生数据可整段重算，不留逻辑删除）。
+  - 代码：`domain/model`（`AiCallRecord` 值对象）+ `domain/repository`（两个仓储接口）、`infrastructure/persistence`（DO / Mapper / Converter / RepositoryImpl）、`AiUsageStatsApplicationService`（重算 today + yesterday，先删后插保证幂等）+ `interfaces/task/AiUsageStatsTask` 的 `@Scheduled` 触发（非 `/internal` 端点）；`AiTextServiceImpl` 改为从 `Usage` 取真实 token，记账失败只打日志不影响用户请求。
+  - 单价口径：两列单位都是「分 / 千 token」，`cost_micros = (prompt × 输入单价 + completion × 输出单价) × 10`，**整数微元**（1 微元 = 1e-6 元），不是分——比原计划更细一档，避免小额调用全被抹成 0。
+  - 验证：单测 15 条全绿（含成本 454500 微元断言、失败也记账、记账失败不影响调用）；本机假端点实测 `POST /internal/ai/generate` 返回 `tokensUsed=168`，库里 `prompt_tokens=123 / completion_tokens=45 / cost_micros=454500`；再触发一次聚合后聚合表出现 `call_count=2 / success=1 / fail=1 / total_tokens=170 / cost_micros=480000`（两条合成记录）。`AiUsageStatsTask` 首跑实测（13:51:15 起、13:51:16 完成，重算 2026-12-13 与 2026-12-12）。
+  - 一个环境坑：`spring-ai-openai` 带 okhttp 4.12.1（okio 3.6.0），`opentelemetry-exporter-sender-okhttp` 带 okhttp-jvm 5.3.2（要 okio 3.16+），两者类名相同，运行时抛 `NoSuchMethodError: Okio.socket`。根 pom 统一把 `okio-jvm` 抬到 3.16.4 解决（okhttp 4 向后兼容 3.16 的 okio）。
 
 #### [ ] AI-04 配额与限流
 - **目标**：成本可控，滥用可挡。
@@ -186,11 +223,17 @@ GET    /admin/ai/usage?from=&to=          用量与成本汇总
 - **验收**：`/actuator/prometheus` 能看到上述指标；Grafana 加一个 AI 面板（QPS / P95 / 失败率 / 每日成本）。
 - **依赖**：AI-03 · **预估**：1 人日
 
-#### [ ] AI-07 管理端「AI 提供商配置」页面
+#### [x] AI-07 管理端「AI 提供商配置」页面（2026-12-13 完成）
 - **目标**：把 3.3 的方案落地成可点的界面。
 - **改动**：按 3.6 接口实现后端（密钥 `@EncryptedField`、掩码回显、`@Permission`、操作日志）；前端 `youyu-admin` 新增菜单与页面（列表 / 编辑 / 测试连通 / 切默认 / 启停）；场景路由与额度同页。
 - **验收**：新增一个 provider 后 10 秒内生效、无需重启；全表 `api_key` 列均为密文；无权限用户 403；每次修改有操作日志；页面上永远看不到明文 key。
 - **依赖**：AI-01、AI-02 · **预估**：3–4 人日（前端占一半）
+- **完成情况（2026-12-13）**：
+  - 后端 `/ai/provider` 七个端点 + `/ai/scene-route` 四个端点，权限码 `ai:provider:*` / `ai:route:*`，全部 `@Permission(userType = UserType.STAFF)`；请求走 `@CheckForm` + `Form`，文案中英双份。
+  - 写路径统一「落库 → CacheSync 广播（`ai` / `config` / `ai:config`）→ 操作日志」，dev 关掉 cache-sync 时退化为直接刷新注册表。
+  - 业务规则：编码唯一、默认唯一、停用不可设默认、被路由引用不可删、删路由回落默认；连通性测试真打一次模型并回写 `health_status` / `last_check_time`。
+  - 前端：平台运营 → AI 模型配置（`/platform/ai-provider`，组件 `platform/aiProvider/index`），两个页签（提供商 / 场景路由），`vue-tsc` 与 `vite build` 均通过；菜单种子 id 160–168 已进 `youyu-auth/sql/init-auth.sql`（scope=1，平台超管/平台运营默认授权）。
+  - 实跑：本地 auth(9001) + ai(9010) + 假 OpenAI 服务（18080），新增/编辑/设默认/测试/删引用保护/场景路由全部按预期；`/internal/ai/polish` 走 `PRODUCT_DESC`、`/internal/ai/generate` 走 `DEFAULT`，调用账落 `yy_ai_call_record`（tokens 与模型返回一致）。
 
 ---
 

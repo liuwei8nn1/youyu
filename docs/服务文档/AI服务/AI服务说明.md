@@ -37,7 +37,7 @@ youyu-ai/
 
 ## 四、支持的 AI 提供商
 
-1. **阿里云通义千问** - 默认
+1. **阿里云通义千问** - 主力推荐（是否默认以库里 `is_default=1` 为准）
    - 模型：qwen-turbo, qwen-plus, qwen-max
    - 接入方式：`base-url: https://dashscope.aliyuncs.com/compatible-mode/v1`（OpenAI 兼容端点，不依赖 DashScope 专有 SDK）
    - 优势：中文处理能力强，成本低
@@ -46,18 +46,18 @@ youyu-ai/
    - 优势：国际通用，生态完善
 3. **硅基流动（SiliconFlow）** 等 OpenAI 兼容接口
 
-选型建议：中文场景推荐通义千问（成本低、中文处理好）；国际场景推荐 OpenAI；也可按场景混合使用。所有提供商都通过同一个 OpenAI SDK 访问，新增厂商只需在 `youyu.ai.providers` 里改 `base-url`。多提供商配置详见 [多模型配置指南.md](./多模型配置指南.md)。
+选型建议：中文场景推荐通义千问（成本低、中文处理好）；国际场景推荐 OpenAI；也可按场景混合使用。所有提供商都通过同一个 OpenAI SDK 访问，新增厂商只需在 `yy_ai_provider_config` 里加一行（`base_url` + `model` + `api_key`）。多提供商配置详见 [多模型配置指南.md](./多模型配置指南.md)。
 
 ## 五、核心功能
 
-### 1. 文本润色 `POST /ai/polish`
+### 1. 文本润色 `POST /internal/ai/polish`
 
 - 支持多种风格（professional / casual / marketing / concise）
 - 支持多语言、长度限制
 
 **请求：**
 ```http
-POST /ai/polish
+POST /internal/ai/polish
 Content-Type: application/json
 
 {
@@ -75,21 +75,21 @@ Content-Type: application/json
   "message": "success",
   "data": {
     "polishedText": "这款产品以其卓越的性能和人性化的设计，为用户带来前所未有的使用体验...",
-    "modelName": "dashscope",
+    "modelName": "qwen-plus",
     "tokensUsed": 85,
     "processingTimeMs": 1250
   }
 }
 ```
 
-### 2. 文本生成 `POST /ai/generate`
+### 2. 文本生成 `POST /internal/ai/generate`
 
 - 支持自定义提示词、主题指定
 - 支持长度（short/medium/long）和创造性程度控制
 
 **请求：**
 ```http
-POST /ai/generate
+POST /internal/ai/generate
 Content-Type: application/json
 
 {
@@ -107,12 +107,49 @@ Content-Type: application/json
   "message": "success",
   "data": {
     "generatedText": "全新智能手表，融合科技与时尚...",
-    "modelName": "dashscope",
+    "modelName": "qwen-plus",
     "tokensUsed": 120,
     "processingTimeMs": 1800
   }
 }
 ```
+
+**入参校验**（`@CheckForm` + `Form.validate()`，失败返回 `400` + 中文文案）：
+
+| 字段 | 规则 |
+| --- | --- |
+| `prompt` | 必填，≤ 4000 字 |
+| `topic` | 可选，≤ 200 字符（主题会拼进提示词，不设限等于绕过 prompt 上限） |
+| `length` | 可选，`short` / `medium` / `long` |
+| `temperature` | 可选，0–1 |
+| `maxTokens` | 可选，1–8192 |
+| 润色侧 `originalText` | 必填，≤ 4000 字 |
+| 润色侧 `style` | 可选，`professional` / `casual` / `marketing` / `concise` |
+| 润色侧 `targetLanguage` | 可选，≤ 32 字符 |
+| 润色侧 `maxLength` | 可选，1–20000 |
+
+> 上面两个路径是**服务间契约**（`/internal/ai/**`，网关不路由）。业务方通过 `AiFeignClient` 调用。
+
+### 3. 配置管理（管理端）
+
+网关 `/api/ai/**` → `ai-service`（`StripPrefix=2`），前端页面「平台运营 → AI 模型配置」（`youyu-admin/src/views/platform/aiProvider/index.vue`）。
+下表是网关视角路径，Controller 实际映射为 `/provider/**` / `/scene-route/**`。
+
+| 方法 | 路径 | 权限码 | 说明 |
+| --- | --- | --- | --- |
+| GET | `/ai/provider/list` | `ai:provider:view` | 列表（只回 `maskedApiKey` + `hasApiKey`） |
+| GET | `/ai/provider/detail?id=` | `ai:provider:view` | 详情 |
+| POST | `/ai/provider/create` | `ai:provider:create` | 新增：编码唯一（`^[a-z0-9_-]{1,64}$`），明文密钥必填，落库前加密 |
+| POST | `/ai/provider/update` | `ai:provider:update` | 编辑：`apiKey` 留空表示不改；改密钥会把健康状态重置为 `UNKNOWN` |
+| POST | `/ai/provider/delete?id=` | `ai:provider:delete` | 删除：仍被场景路由（主/降级）引用时拒绝，并列出 `sceneCode` |
+| POST | `/ai/provider/set-default?id=` | `ai:provider:update` | 设默认：先清掉其它行的 `is_default`；停用的提供商不允许设默认 |
+| POST | `/ai/provider/test?id=` | `ai:provider:test` | 连通性测试：用库里这套配置真打一次（`ping` / `maxTokens=1`），写 `health_status` + `last_check_time` |
+| GET | `/ai/scene-route/list` | `ai:route:view` | 路由列表（带 `sceneName`） |
+| GET | `/ai/scene-route/scenes` | `ai:route:view` | 场景下拉（`code` + `name`，来自 `AiScene` 枚举） |
+| POST | `/ai/scene-route/save` | `ai:route:update` | 保存：`id` 空即新增，一个场景最多一条；`sceneCode` 不可改 |
+| POST | `/ai/scene-route/delete?id=` | `ai:route:delete` | 删除：删完该场景回落到 `DEFAULT` → 注册表默认提供商 |
+
+业务规则集中在校验层与应用服务里：编码唯一、默认唯一、停用不可设默认、被引用不可删；温度 0–1、`maxTokens` 1–8192、单价 ≥ 0、超时 1000–300000ms、重试 0–5 次。请求 DTO 全部 `@CheckForm` + `implements Form`，文案走 `AiI18nKey`（中英两份）。每个方法显式 `@Permission(value = ..., userType = UserType.STAFF)`——方法级注解一旦存在类级不参与，只写 value 会丢掉员工身份校验。
 
 ## 六、在其他服务中使用（SDK 集成）
 
@@ -152,19 +189,16 @@ public class ProductApplicationService {
 
 ### 1. 灵活的 AI 提供商切换
 
-通过配置新增/切换提供商（所有厂商统一 OpenAI 兼容协议，只改 `base-url` 与 `model`）：
+提供商配置是业务数据，落在 `youyu_db.yy_ai_provider_config`，不写 YAML。所有厂商统一 OpenAI 兼容协议，新增一家就是页面上「新增提供商」，或后端插一行：
 
-```yaml
-youyu:
-  ai:
-    providers:
-      dashscope:
-        api-key: ${DASHSCOPE_API_KEY}
-        base-url: https://dashscope.aliyuncs.com/compatible-mode/v1
-        model: qwen-plus
+```sql
+INSERT INTO yy_ai_provider_config
+  (provider_code, display_name, base_url, model, api_key_cipher, enabled, is_default, timeout_ms, max_retries, config_version)
+VALUES
+  ('dashscope', '通义千问', 'https://dashscope.aliyuncs.com/compatible-mode/v1', 'qwen-plus', '<密文>', 1, 1, 30000, 2, 1);
 ```
 
-调用方按 provider key 取 `ChatClient`：`aiTextService.getChatClient("dashscope")`。
+`api_key_cipher` 是 `@EncryptedField` 加密后的密文，不是明文（正常走管理端页面写入，明文只在那一次请求里出现；SQL 兜底时可用 `FieldCryptoService#encrypt(plainKey, "ai.provider.api_key", false)` 生成）；主密钥 `youyu.crypto.master-key` 走环境变量。写入后管理端会调一次 `CacheSyncPublisher.publishCacheClean("ai", "config", "ai:config")` 让所有实例重载（不重启），不依赖 Nacos 刷新，也没有自建轮询兜底——CacheSync 底层是 Redis Stream + 消费者组 + ACK/重试，丢消息不会静默丢配置。运行时由 `ProviderRegistry` 按 `provider_code` 取客户端，默认 provider 只认 `is_default=1` 的那一个。
 
 ### 2. 智能缓存机制
 
@@ -186,15 +220,20 @@ AI 服务不可用时返回友好错误信息，不影响主业务流程，并�
 
 ### 5. 调用统计
 
-- Token 使用量估算、处理耗时统计
-- 数据库两张表支撑监控：`yy_ai_call_record`（每次调用明细）、`yy_ai_usage_stats`（按用户和日期聚合）
+- Token 取模型返回的真实 usage（`ChatResponse.getMetadata().getUsage()`），不再按字符数估算；模型不返回 usage 时记 0，不猜
+- 成本按 provider 配置的单价计算，落 `cost_micros`（整数微元，1 微元 = 1e-6 元），单价单位是「分 / 千 token」
+- 数据库两张表支撑监控：`yy_ai_call_record`（每次调用明细，含 `request_id` / 场景 / 模型 / token / 成本 / 状态 / 耗时 / `trace_id`）、`yy_ai_usage_stats`（按 `user_id + scene_code + stat_date` 聚合）
+- 聚合口径：重算「今天 + 昨天」，先删后插，天然幂等（跨零点的记录可能落在前一天，所以顺带重算昨天）
+- 触发方式：`interfaces/task/AiUsageStatsTask` 的 `@Scheduled`（默认启动 60s 后首跑，之后每 5 分钟一次；`youyu.ai.usage.rebuild-initial-delay-ms` / `rebuild-interval-ms` 可调），只负责调 `AiUsageStatsApplicationService#rebuildRecent()`，核心逻辑在应用层。触发属「协议」层，所以不放在 `/internal` 服务间契约里；上生产把 bootstrap 的 `@EnableScheduling` 去掉，用 xxl-job handler 调同一个应用服务方法即可
+- 记账失败只打 error 日志，绝不影响用户的这次调用；调用正文默认不落库，可用 `youyu.ai.call-log.content-enabled` 打开并按长度截断
 
 ## 八、注意事项
 
-1. **API Key 安全**：不要将 API Key 硬编码在代码中，使用环境变量、Nacos 配置中心或密钥管理服务
+1. **API Key 安全**：API Key 只以密文落库（`@EncryptedField`），读接口只回掩码；主密钥经环境变量 `YOUYU_CRYPTO_MASTER_KEY` 注入，禁止与密文同库、禁止提交仓库
 2. **成本控制**：建议设置每日调用上限、单用户调用频率限制、预算告警通知
 3. **内容合规**：AI 生成内容建议增加敏感词过滤与人工审核，保留调用日志便于追溯
 4. **错误处理**：AI 服务可能因网络或配额问题失败，业务方需做好降级处理
+5. **okhttp / okio 版本**：`spring-ai-openai` 传递 okhttp 4.12.1（okio 3.6.0），`opentelemetry-exporter-sender-okhttp` 传递 okhttp-jvm 5.3.2（要求 okio 3.16+），两者类名相同，不统一会抛 `NoSuchMethodError: Okio.socket`。根 pom 已把 `okio-jvm` 统一到 3.16.4（`${okio.version}`），升级 Spring AI 或 OTel 时别把这个覆盖删掉
 
 ## 九、常见问题
 
