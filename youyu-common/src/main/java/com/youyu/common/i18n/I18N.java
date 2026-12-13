@@ -31,20 +31,25 @@ public class I18N {
 
     /**
      * 根据消息代码获取国际化消息（带参数）
-     * 自动从HTTP请求头 Accept-Language 解析当前语言
-     * 
+     * <p>
+     * 自动从HTTP请求头 Accept-Language 解析当前语言。
+     * <p>
+     * <b>永不抛异常</b>：MessageSource 未初始化（MQ 消费者 / 定时任务 / 单测）或 key 找不到时返回 code 本身。
+     * 这里刻意不抛 IllegalStateException —— 调用点大量位于非 Web 线程，抛出去会把「参数错误」变成服务端故障。
+     * 需要拿到「key 不存在」这个事实时，用 {@link #msgOrDefault(String, String)} 并比对返回值。
+     *
      * @param code 消息代码，如 "user.welcome"
      * @param args 消息参数，用于替换占位符 {0}, {1} 等
      * @return 国际化后的消息文本
      */
     public static String msg(String code, Object... args) {
         if (messageSource == null) {
-            throw new IllegalStateException("MessageSource not initialized. Please ensure I18nAutoConfiguration is loaded.");
+            return code;
         }
-        
+
         // 从当前请求上下文获取Locale（基于Accept-Language请求头）
         Locale locale = localeSupplier.get();
-        
+
         // 获取国际化消息，如果找不到则返回code本身
         try {
             return messageSource.getMessage(code, args, locale);
@@ -76,37 +81,34 @@ public class I18N {
 
     /**
      * 根据消息代码获取国际化消息（带默认值）
-     * 
-     * @param code 消息代码
+     * <p>
+     * 找不到对应 key 时返回 defaultMessage，用于「文案可有可无」的导出表头、枚举标签等场景。
+     * <p>
+     * 不叫 msg 是刻意的：`msg(code, Object...)` 与 `msg(code, String)` 并存时，
+     * 第二个参数静态类型是 String 的调用会在重载第一阶段就命中后者，
+     * 想传的格式化参数会被当成默认文案吞掉（{0} 原样输出，且不报错）。
+     *
+     * @param code           消息代码
      * @param defaultMessage 默认消息（当找不到对应code时返回）
      * @return 国际化后的消息文本
      */
-    public static String msg(String code, String defaultMessage) {
-        if (messageSource == null) {
-            return defaultMessage;
-        }
-        
-        Locale locale = localeSupplier.get();
-        try {
-            return messageSource.getMessage(code, null, defaultMessage, locale);
-        } catch (Exception e) {
-            return defaultMessage;
-        }
+    public static String msgOrDefault(String code, String defaultMessage) {
+        return msgOrDefault(code, null, defaultMessage);
     }
 
     /**
      * 根据消息代码获取国际化消息（带参数和默认值）
-     * 
-     * @param code 消息代码
-     * @param args 消息参数
+     *
+     * @param code           消息代码
+     * @param args           消息参数
      * @param defaultMessage 默认消息
      * @return 国际化后的消息文本
      */
-    public static String msg(String code, Object[] args, String defaultMessage) {
+    public static String msgOrDefault(String code, Object[] args, String defaultMessage) {
         if (messageSource == null) {
             return defaultMessage;
         }
-        
+
         Locale locale = localeSupplier.get();
         try {
             return messageSource.getMessage(code, args, defaultMessage, locale);

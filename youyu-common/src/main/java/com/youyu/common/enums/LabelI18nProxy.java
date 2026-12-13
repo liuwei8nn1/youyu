@@ -48,7 +48,7 @@ public interface LabelI18nProxy<E extends Enum<E>, V extends java.io.Serializabl
 	@Override
 	default String getLabel() {
 		String code = getProxy().getLabel();
-		return I18N.msg(code, code);
+		return I18N.msgOrDefault(code, code);
 	}
 
 	default String getLabel(@NonNull Locale locale) {

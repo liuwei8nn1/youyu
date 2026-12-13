@@ -392,7 +392,7 @@ public class ExportResponseBodyAdvice implements ResponseBodyAdvice<Object> {
         List<String> headers = new ArrayList<>(fieldNames.size());
         for (String field : fieldNames) {
             String key = export.i18nPrefix() + field;
-            headers.add(I18N.msg(key, field));
+            headers.add(I18N.msgOrDefault(key, field));
         }
         return headers;
     }

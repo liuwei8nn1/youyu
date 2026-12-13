@@ -55,8 +55,8 @@ public class OperLogExportProvider implements ExportDataProvider<OperLogExportRo
         row.setRequestUri(nullToEmpty(log.getRequestUri()));
         row.setIp(nullToEmpty(log.getIp()));
         row.setStatusLabel(Objects.equals(log.getStatus(), 1)
-                ? I18N.msg("operlog.status.success", "成功")
-                : I18N.msg("operlog.status.fail", "失败"));
+                ? I18N.msgOrDefault("operlog.status.success", "成功")
+                : I18N.msgOrDefault("operlog.status.fail", "失败"));
         row.setCostTime(log.getCostTime() == null ? "" : String.valueOf(log.getCostTime()));
         row.setErrorMsg(nullToEmpty(log.getErrorMsg()));
         return row;
@@ -64,12 +64,12 @@ public class OperLogExportProvider implements ExportDataProvider<OperLogExportRo
 
     private String operatorTypeLabel(Integer operatorType) {
         if (operatorType == null) {
-            return I18N.msg("operlog.operator.unknown", "未知");
+            return I18N.msgOrDefault("operlog.operator.unknown", "未知");
         }
         return switch (operatorType) {
-            case 1 -> I18N.msg("operlog.operator.customer", "顾客");
-            case 2 -> I18N.msg("operlog.operator.staff", "员工");
-            default -> I18N.msg("operlog.operator.unknown", "未知");
+            case 1 -> I18N.msgOrDefault("operlog.operator.customer", "顾客");
+            case 2 -> I18N.msgOrDefault("operlog.operator.staff", "员工");
+            default -> I18N.msgOrDefault("operlog.operator.unknown", "未知");
         };
     }
 

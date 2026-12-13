@@ -76,9 +76,9 @@ public class EmployeeExportProvider implements ExportDataProvider<EmployeeExport
 
     private String statusLabel(Integer status) {
         if (Objects.equals(status, 1)) {
-            return I18N.msg("employee.status.enabled", "启用");
+            return I18N.msgOrDefault("employee.status.enabled", "启用");
         }
-        return I18N.msg("employee.status.disabled", "禁用");
+        return I18N.msgOrDefault("employee.status.disabled", "禁用");
     }
 
     private String formatTime(LocalDateTime time) {

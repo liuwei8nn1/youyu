@@ -309,7 +309,7 @@ public class MetaApplicationService implements CacheCleanHandler {
             throw new DomainException(I18N.msg(BasicsI18nKey.META_VALUE_INVALID, reason));
         }
         if (parsed == null) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.META_VALUE_INVALID, "value must not be null"));
+            throw new DomainException(I18N.msgOrDefault(BasicsI18nKey.META_VALUE_INVALID, "value must not be null"));
         }
         parsed.validate();
     }
