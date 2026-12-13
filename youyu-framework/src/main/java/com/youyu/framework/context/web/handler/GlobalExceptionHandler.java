@@ -1,6 +1,7 @@
 package com.youyu.framework.context.web.handler;
 
 import java.util.List;
+import java.util.regex.Pattern;
 
 import com.alibaba.csp.sentinel.slots.block.BlockException;
 import com.alibaba.csp.sentinel.slots.block.authority.AuthorityException;
@@ -20,6 +21,7 @@ import com.youyu.common.validator.ValidateException;
 import com.youyu.framework.metrics.ApiErrorMetrics;
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.ValidationException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -45,6 +47,9 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 @RestControllerAdvice
 @Slf4j
 public class GlobalExceptionHandler {
+
+    /** i18n key 形态：至少一段点分隔、无空白（user.username.required）。纯文本文案不会命中 */
+    private static final Pattern KEY_LIKE = Pattern.compile("[A-Za-z0-9_\\-]+(\\.[A-Za-z0-9_\\-]+)+");
 
     @Resource
     private ApiErrorMetrics apiErrorMetrics;
@@ -187,7 +192,7 @@ public class GlobalExceptionHandler {
             if (!sb.isEmpty()) {
                 sb.append("\r\n");
             }
-            sb.append(I18N.msg(text));
+            sb.append(resolveValidateMessage(text));
         }
         if (sb.isEmpty()) {
             return Result.error(Result.BAD_REQUEST,
@@ -195,6 +200,51 @@ public class GlobalExceptionHandler {
         }
         String message = sb.toString();
         log.warn("参数校验失败: {}", message);
+        return Result.error(Result.BAD_REQUEST, message);
+    }
+
+    /**
+     * 解析单条校验提示。
+     * <p>
+     * 进来的可能是已格式化的文案（"用户名不能为空"），也可能是 i18n key
+     * （DTO 注解上的 {@code message = "user.username.required"}，或 {@code ValidateError} 的 "@validate.required"）。
+     * <p>
+     * key 解析不到时不能原样返回：调用方看到 {@code @validate.required} / {@code user.username.required}
+     * 既看不懂，也把内部约定漏了出去。这里降级成通用文案并留一条 warn，方便补文案。
+     */
+    private String resolveValidateMessage(String text) {
+        String key = text.startsWith("@") ? text.substring(1) : text;
+        String resolved = I18N.msg(key);
+        if (resolved.equals(key) && KEY_LIKE.matcher(key).matches()) {
+            log.warn("参数校验文案缺少 i18n 配置: {}", key);
+            return I18N.msg(BaseI18nKey.COMMON_INVALID_PARAM);
+        }
+        return resolved;
+    }
+
+    /**
+     * 校验器内部异常（Hibernate 包装的 HV000028、{@code @Validated} 方法级校验的 ConstraintViolationException）。
+     * <p>
+     * {@code Form} 的 preHandle / validate / postHandle 里抛出的 RuntimeException 会被 Hibernate 包成
+     * {@link ValidationException}；不接就会落进兜底 500，把「参数/规则问题」误报成服务端故障。
+     * 这里统一按 400 返回：只有 cause 是调用方语义明确的几类才透传文案，
+     * 其他（NPE 等真 bug）用通用文案 + error 日志，避免把内部细节写进响应。
+     */
+    @ExceptionHandler(ValidationException.class)
+    public Result<Object> handleValidationInternalException(ValidationException ex, HttpServletResponse response) {
+        Throwable cause = ex.getCause() == null ? ex : ex.getCause();
+        boolean clientFacing = cause instanceof ValidateException
+                || cause instanceof IllegalArgumentException
+                || cause instanceof AssertException;
+        if (clientFacing) {
+            log.warn("校验异常[{}]: {}", cause.getClass().getSimpleName(), cause.getMessage());
+        } else {
+            log.error("校验器内部异常：", cause);
+        }
+        response.setStatus(HttpStatus.BAD_REQUEST.value());
+        String message = clientFacing && cause.getMessage() != null && !cause.getMessage().isBlank()
+                ? cause.getMessage()
+                : I18N.msg(BaseI18nKey.COMMON_INVALID_PARAM);
         return Result.error(Result.BAD_REQUEST, message);
     }
 

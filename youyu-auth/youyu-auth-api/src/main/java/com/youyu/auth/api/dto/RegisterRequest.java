@@ -15,19 +15,21 @@ import lombok.Data;
 public class RegisterRequest implements Form {
 
     @Schema(description = "用户名（3-50 位）")
-    @Check
+    @Check(value = "用户名")
     private String username;
     @Schema(description = "密码")
-    @Check
+    @Check(value = "密码")
     private String password;
     @Schema(description = "手机号")
+    @Check(value = "手机号", required = false)
     @Phone
     private String phone;
     @Schema(description = "邮箱")
+    @Check(value = "邮箱", required = false)
     @Email
     private String email;
     @Schema(description = "昵称")
-    @Check
+    @Check(value = "昵称")
     private String nickname;
 
     @Override

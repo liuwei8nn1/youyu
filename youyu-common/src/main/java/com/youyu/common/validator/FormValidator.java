@@ -145,7 +145,14 @@ public class FormValidator implements ConstraintValidator<CheckForm, Object> {
 			// throw new ValidateException(errors.get(0).get());
 		}
 		if (form != null) {
-			form.validate();
+			try {
+				form.validate();
+			} catch (ValidateException e) {
+				// 自定义校验失败也要走「约束违规」通道：直接抛出会被 Hibernate Validator 包成
+				// ValidationException（HV000028），最终落到 500，把参数错误误报成服务端故障
+				context.buildConstraintViolationWithTemplate(e.getMessage()).addConstraintViolation();
+				return false;
+			}
 			form.postHandle();
 		}
 		return true;
@@ -191,6 +198,11 @@ public class FormValidator implements ConstraintValidator<CheckForm, Object> {
 			}
 			Map<String, ValidateContext.ValidateItemInfo> items = new LinkedHashMap<>(fields.length, 1F);
 			final List<ValidateContext.AnnotatedValidatorEntry> list = new ArrayList<>(5);
+			final Set<String> checkedNames = new HashSet<>(fieldGetters.keySet());
+			for (Field field : fields) {
+				checkedNames.add(field.getName());
+			}
+			warnFieldsWithoutCheck(clazz, checkedNames);
 			for (Field field : fields) {
 				Annotation[] annotations = field.getAnnotations();
 				Check fieldCheck = field.getAnnotation(Check.class);
@@ -206,6 +218,26 @@ public class FormValidator implements ConstraintValidator<CheckForm, Object> {
 				list.clear();
 			}
 			return new BeanInfo(rootInfo, items);
+		}
+
+		/**
+		 * 发现「带规则注解（@NotEmpty / @Size / @Email ...）但没标 @Check」的字段。
+		 * <p>
+		 * 这些规则注解是自定义 {@link Rule} 标记，不是 jakarta {@code @Constraint}，Hibernate 完全不认识；
+		 * 没有 @Check 就不会进 items，表现为「静默不校验」——比报错更难查，所以构建期打一条 error。
+		 * BeanInfo 有缓存，每个类只会打一次。
+		 */
+		private static void warnFieldsWithoutCheck(Class<?> clazz, Set<String> checkedNames) {
+			for (Field field : FieldUtils.getAllFields(clazz)) {
+				if (Modifier.isStatic(field.getModifiers()) || checkedNames.contains(field.getName())) {
+					continue;
+				}
+				boolean hasRule = Arrays.stream(field.getAnnotations())
+						.anyMatch(a -> a.annotationType().isAnnotationPresent(Rule.class));
+				if (hasRule) {
+					log.error("表单字段缺少 @Check，配置的校验规则不会生效: {}.{}", clazz.getName(), field.getName());
+				}
+			}
 		}
 
 		protected static void extractRules(List<ValidateContext.AnnotatedValidatorEntry> list, Annotation[] annotations) throws InstantiationException, IllegalAccessException, InvocationTargetException, NoSuchMethodException {

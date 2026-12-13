@@ -8,6 +8,10 @@ import java.io.Serializable;
  * 所有需要验证的表单类都应该实现此接口。
  * 提供了三个生命周期方法，可以在验证的不同阶段执行自定义逻辑。
  * <p>
+ * <b>实现类必须自己标 {@link CheckForm}（带 label）</b>：本接口刻意不加该注解——
+ * 注解标在接口上会让每个实现被校验两遍（类上和接口上的约束都会被 Hibernate Validator 收集），
+ * 表现为错误文案重复两遍。
+ * <p>
  * 生命周期：
  * 1. preHandle() - 验证前处理（如数据清洗、格式转换）
  * 2. validate() - 自定义验证逻辑（补充注解无法表达的复杂验证）
@@ -45,7 +49,6 @@ import java.io.Serializable;
  * @see FormHelper 表单辅助工具
  * @since 1.0
  */
-@CheckForm(label = "表单数据")
 public interface Form extends FormHelper, Serializable {
 
 	/**

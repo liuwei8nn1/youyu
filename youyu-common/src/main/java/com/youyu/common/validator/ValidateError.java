@@ -1,9 +1,9 @@
 package com.youyu.common.validator;
 
 import java.text.MessageFormat;
-import java.util.function.BiFunction;
 import java.util.function.Supplier;
 
+import com.youyu.common.i18n.I18N;
 import org.apache.commons.lang3.ArrayUtils;
 
 /**
@@ -13,8 +13,12 @@ import org.apache.commons.lang3.ArrayUtils;
  * 使用延迟生成策略，只有在真正需要展示错误时才计算消息内容。
  * <p>
  * 错误消息格式：
- * - 以 "@" 开头的 key 会被视为国际化 key，需要通过 errorResolver 解析
- * - 其他字符串直接作为错误消息返回
+ * - 以 "@" 开头的 key 会被交给 {@link I18N} 解析（"@validate.required" → "validate.required"）
+ * - 其他字符串按 {@link MessageFormat} 模板处理，纯文本原样返回
+ * <p>
+ * 解析过程中<b>绝不抛异常</b>：key 漏配时退回 key 本身，模板写坏时退回原文。
+ * 这些消息最终会被塞进 Hibernate 的约束违规模板，从 {@code isValid} 里抛出去会被包成
+ * {@code ValidationException}（HV000028）→ 500，把参数错误误报成服务端故障。
  * <p>
  * 使用示例：
  * <pre>{@code
@@ -63,7 +67,7 @@ public class ValidateError implements Supplier<String> {
 	/** 时间验证：晚于最大时间 */
 	time_max_invalid = "@validate.time.max.invalid",
 	/** 当前时间标记 */
-	now = "@now",
+	now = "@validate.now",
 	/** 字符串长度：小于最小长度 */
 	size_string_min_invalid = "@validate.size.string.min.invalid",
 	/** 字符串长度：超过最大长度 */
@@ -77,13 +81,6 @@ public class ValidateError implements Supplier<String> {
 	protected String key;
 	/** 错误消息参数（第一个参数通常是字段标签） */
 	protected Object[] args;
-
-	/**
-	 * 错误消息解析器
-	 * <p>
-	 * 默认使用 MessageFormat 进行格式化，可以自定义以支持国际化框架
-	 */
-	static BiFunction<String, Object[], String> errorResolver = MessageFormat::format;
 
 	/**
 	 * 构造空错误消息
@@ -103,17 +100,6 @@ public class ValidateError implements Supplier<String> {
 	}
 
 	/**
-	 * 设置错误消息解析器
-	 * <p>
-	 * 可以自定义解析器以支持不同的国际化框架
-	 *
-	 * @param errorResolver 新的解析器
-	 */
-	public static void setErrorResolver(BiFunction<String, Object[], String> errorResolver) {
-		ValidateError.errorResolver = errorResolver;
-	}
-
-	/**
 	 * 获取错误消息（延迟生成）
 	 * <p>
 	 * 只有在调用此方法时才会真正解析错误消息
@@ -127,7 +113,7 @@ public class ValidateError implements Supplier<String> {
 	/**
 	 * 解析错误消息
 	 * <p>
-	 * 如果 key 以 "@" 开头，则通过 errorResolver 进行国际化解析
+	 * 如果 key 以 "@" 开头，则交给 {@link I18N} 解析
 	 * 第一个参数（label）也会进行国际化处理
 	 *
 	 * @param key  错误消息 key
@@ -135,10 +121,32 @@ public class ValidateError implements Supplier<String> {
 	 * @return 解析后的错误消息
 	 */
 	public static String resolveError(String key, Object... args) {
-		if (args != null && args.length > 0) { // 第一个是 label，一般也需要国际化
-			args[0] = errorResolver.apply((String) args[0], ArrayUtils.EMPTY_OBJECT_ARRAY);
+		if (args != null && args.length > 0 && args[0] instanceof String label) { // 第一个是 label，一般也需要国际化
+			args[0] = resolveText(label, ArrayUtils.EMPTY_OBJECT_ARRAY);
 		}
-		return errorResolver.apply(key, args);
+		return resolveText(key, args);
+	}
+
+	/**
+	 * 把 key 解析成文案：{@code "@"} 前缀走国际化，其余按 MessageFormat 模板处理。
+	 * <p>
+	 * 任何情况下都不抛异常 —— 这些文案最终会进 Hibernate 的约束违规模板，
+	 * 从这里抛出去会被包成 {@code ValidationException}（HV000028）→ 500。
+	 */
+	private static String resolveText(String key, Object[] args) {
+		if (key == null) {
+			return null;
+		}
+		if (key.startsWith("@")) {
+			// I18N 内部已 try/catch：key 不存在时返回去掉 "@" 的 code
+			return I18N.msg(key.substring(1), args);
+		}
+		try {
+			return MessageFormat.format(key, args);
+		} catch (IllegalArgumentException e) {
+			// 模板本身写坏（如 "{0" 未闭合）时退回原文，而不是让整次校验失败
+			return key;
+		}
 	}
 
 	/**
