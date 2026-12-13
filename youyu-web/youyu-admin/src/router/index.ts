@@ -92,6 +92,7 @@ function generateRoutes(menus: MenuItem[]): any[] {
     'platform/merchantOrder/index': () => import('@/views/platform/merchantOrder/index.vue'),
     'platform/merchantSeckill/index': () => import('@/views/platform/merchantSeckill/index.vue'),
     'platform/meta/index': () => import('@/views/platform/meta/index.vue'),
+    'platform/aiProvider/index': () => import('@/views/platform/aiProvider/index.vue'),
     'system/loginLog/index': () => import('@/views/system/loginLog/index.vue'),
     'system/online/index': () => import('@/views/system/online/index.vue'),
     'system/operLog/index': () => import('@/views/system/operLog/index.vue'),

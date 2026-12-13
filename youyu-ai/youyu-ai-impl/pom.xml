@@ -96,6 +96,13 @@
                 </exclusion>
             </exclusions>
         </dependency>
+
+        <!-- 测试：MockChatModel 只在 test 作用域，生产包不含 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>

@@ -2,43 +2,107 @@ SET NAMES utf8mb4;
 
 -- ========================================
 -- YouYu AI Service 数据库初始化脚本
+-- 表统一落在 youyu_db（AI 独立库 youyu_ai 已废弃：跨库没法 join 用户/商品/订单）
+-- 不 seed 任何可用 provider：表空时服务要能启动，接口返回 AI_NOT_CONFIGURED
 -- ========================================
 
-CREATE DATABASE IF NOT EXISTS `youyu_ai` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-
-USE `youyu_ai`;
-
--- AI 调用记录表
-CREATE TABLE IF NOT EXISTS `yy_ai_call_record` (
-    `id` BIGINT NOT NULL COMMENT '主键ID',
-    `user_id` BIGINT DEFAULT NULL COMMENT '用户ID',
-    `call_type` VARCHAR(50) NOT NULL COMMENT '调用类型: polish-润色, generate-生成',
-    `request_content` TEXT COMMENT '请求内容',
-    `response_content` TEXT COMMENT '响应内容',
-    `model_name` VARCHAR(100) DEFAULT NULL COMMENT '使用的模型名称',
-    `tokens_used` INT DEFAULT 0 COMMENT '消耗的 Token 数量',
-    `processing_time_ms` BIGINT DEFAULT 0 COMMENT '处理耗时（毫秒）',
-    `status` TINYINT DEFAULT 1 COMMENT '状态: 0-失败, 1-成功',
-    `error_message` TEXT COMMENT '错误信息',
+-- AI 提供商实例（密钥密文落库，见 @EncryptedField）
+CREATE TABLE IF NOT EXISTS `yy_ai_provider_config` (
+    `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+    `provider_code` VARCHAR(64) NOT NULL COMMENT '提供商编码，如 dashscope / siliconflow',
+    `display_name` VARCHAR(100) NOT NULL COMMENT '展示名',
+    `base_url` VARCHAR(255) NOT NULL COMMENT 'OpenAI 兼容接口地址',
+    `model` VARCHAR(100) NOT NULL COMMENT '默认模型',
+    `api_key_cipher` VARCHAR(1024) NOT NULL DEFAULT '' COMMENT 'API Key 密文（明文由 @EncryptedField 影子字段承载，不落库）',
+    `enabled` TINYINT NOT NULL DEFAULT 1 COMMENT '是否启用: 0-停用, 1-启用',
+    `is_default` TINYINT NOT NULL DEFAULT 0 COMMENT '是否默认: 0-否, 1-是（全局最多一条启用）',
+    `timeout_ms` INT NOT NULL DEFAULT 30000 COMMENT '单次调用超时（毫秒）',
+    `max_retries` INT NOT NULL DEFAULT 2 COMMENT '最大重试次数',
+    `input_price_per_1k` INT NOT NULL DEFAULT 0 COMMENT '输入单价（分/千 token）',
+    `output_price_per_1k` INT NOT NULL DEFAULT 0 COMMENT '输出单价（分/千 token）',
+    `health_status` VARCHAR(20) DEFAULT NULL COMMENT '连通性状态: OK / FAIL / UNKNOWN',
+    `last_check_time` DATETIME DEFAULT NULL COMMENT '最近一次连通性测试时间',
+    `config_version` BIGINT NOT NULL DEFAULT 1 COMMENT '配置版本，变更自增，驱动缓存失效',
+    `remark` VARCHAR(255) DEFAULT NULL COMMENT '备注',
     `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    `create_by` BIGINT DEFAULT NULL COMMENT '创建人',
+    `update_by` BIGINT DEFAULT NULL COMMENT '更新人',
+    `delete_time` BIGINT NOT NULL DEFAULT 0 COMMENT '逻辑删除: 0-未删除, 非0-删除时间戳（秒）',
     PRIMARY KEY (`id`),
-    KEY `idx_user_id` (`user_id`),
-    KEY `idx_call_type` (`call_type`),
+    UNIQUE KEY `uk_provider_code_delete_time` (`provider_code`, `delete_time`),
+    KEY `idx_enabled_default` (`enabled`, `is_default`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='AI 提供商实例配置';
+
+-- AI 场景路由（scene → provider + 参数覆盖）
+CREATE TABLE IF NOT EXISTS `yy_ai_scene_route` (
+    `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+    `scene_code` VARCHAR(64) NOT NULL COMMENT '场景编码，如 PRODUCT_DESC / DEFAULT',
+    `provider_code` VARCHAR(64) NOT NULL COMMENT '主提供商编码',
+    `fallback_code` VARCHAR(64) DEFAULT NULL COMMENT '降级提供商编码，可空',
+    `model_override` VARCHAR(100) DEFAULT NULL COMMENT '场景级模型覆盖，空则用 provider 默认模型',
+    `temperature` DECIMAL(3,2) DEFAULT NULL COMMENT '场景级温度覆盖',
+    `max_tokens` INT DEFAULT NULL COMMENT '场景级最大输出 token 覆盖',
+    `daily_quota` INT DEFAULT NULL COMMENT '场景级日额度，空则继承全局',
+    `config_version` BIGINT NOT NULL DEFAULT 1 COMMENT '配置版本，变更自增',
+    `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    `create_by` BIGINT DEFAULT NULL COMMENT '创建人',
+    `update_by` BIGINT DEFAULT NULL COMMENT '更新人',
+    `delete_time` BIGINT NOT NULL DEFAULT 0 COMMENT '逻辑删除: 0-未删除, 非0-删除时间戳（秒）',
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_scene_code_delete_time` (`scene_code`, `delete_time`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='AI 场景路由';
+
+-- AI 调用记录表（一次调用一行，记账的原始事实）
+CREATE TABLE IF NOT EXISTS `yy_ai_call_record` (
+    `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+    `request_id` VARCHAR(64) NOT NULL COMMENT '单次调用唯一标识（应用生成，用于串联日志）',
+    `user_id` BIGINT NOT NULL DEFAULT 0 COMMENT '用户ID，0 = 匿名/未登录',
+    `scene_code` VARCHAR(64) NOT NULL COMMENT '场景编码，如 PRODUCT_DESC / DEFAULT',
+    `provider_code` VARCHAR(64) NOT NULL COMMENT '实际使用的提供商编码',
+    `call_type` VARCHAR(32) NOT NULL COMMENT '调用类型: polish-润色, generate-生成',
+    `model` VARCHAR(100) DEFAULT NULL COMMENT '实际使用的模型',
+    `prompt_tokens` INT NOT NULL DEFAULT 0 COMMENT '输入 token（来自模型返回的 usage）',
+    `completion_tokens` INT NOT NULL DEFAULT 0 COMMENT '输出 token（来自模型返回的 usage）',
+    `total_tokens` INT NOT NULL DEFAULT 0 COMMENT '总 token = 输入 + 输出',
+    `cost_micros` BIGINT NOT NULL DEFAULT 0 COMMENT '成本（微元，1 微元 = 1e-6 元；分/千token × token × 10）',
+    `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态: 0-失败, 1-成功',
+    `error_code` VARCHAR(100) DEFAULT NULL COMMENT '失败时的错误码或异常类型',
+    `processing_time_ms` BIGINT NOT NULL DEFAULT 0 COMMENT '处理耗时（毫秒）',
+    `request_content` TEXT COMMENT '请求内容（脱敏截断，默认不记录，见 youyu.ai.call-log.content-enabled）',
+    `response_content` TEXT COMMENT '响应内容（同上）',
+    `trace_id` VARCHAR(64) DEFAULT NULL COMMENT '链路 TraceId（取自 MDC）',
+    `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    `create_by` BIGINT DEFAULT NULL COMMENT '创建人',
+    `update_by` BIGINT DEFAULT NULL COMMENT '更新人',
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_request_id` (`request_id`),
+    KEY `idx_user_time` (`user_id`, `create_time`),
+    KEY `idx_scene_time` (`scene_code`, `create_time`),
     KEY `idx_create_time` (`create_time`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='AI 调用记录表';
 
--- AI 使用统计表
+-- AI 使用统计表（派生数据：由 call_record 按天重算，可随时重建）
 CREATE TABLE IF NOT EXISTS `yy_ai_usage_stats` (
-    `id` BIGINT NOT NULL COMMENT '主键ID',
-    `user_id` BIGINT DEFAULT NULL COMMENT '用户ID',
+    `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+    `user_id` BIGINT NOT NULL DEFAULT 0 COMMENT '用户ID，0 = 匿名/未登录',
+    `scene_code` VARCHAR(64) NOT NULL COMMENT '场景编码',
     `stat_date` DATE NOT NULL COMMENT '统计日期',
-    `call_count` INT DEFAULT 0 COMMENT '调用次数',
-    `total_tokens` INT DEFAULT 0 COMMENT '总 Token 消耗',
-    `total_processing_time_ms` BIGINT DEFAULT 0 COMMENT '总处理耗时（毫秒）',
+    `call_count` INT NOT NULL DEFAULT 0 COMMENT '调用次数',
+    `success_count` INT NOT NULL DEFAULT 0 COMMENT '成功次数',
+    `fail_count` INT NOT NULL DEFAULT 0 COMMENT '失败次数',
+    `prompt_tokens` INT NOT NULL DEFAULT 0 COMMENT '输入 token 合计',
+    `completion_tokens` INT NOT NULL DEFAULT 0 COMMENT '输出 token 合计',
+    `total_tokens` INT NOT NULL DEFAULT 0 COMMENT 'token 合计',
+    `cost_micros` BIGINT NOT NULL DEFAULT 0 COMMENT '成本合计（微元）',
+    `total_processing_time_ms` BIGINT NOT NULL DEFAULT 0 COMMENT '处理耗时合计（毫秒）',
     `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    `create_by` BIGINT DEFAULT NULL COMMENT '创建人',
+    `update_by` BIGINT DEFAULT NULL COMMENT '更新人',
     PRIMARY KEY (`id`),
-    UNIQUE KEY `uk_user_date` (`user_id`, `stat_date`),
+    UNIQUE KEY `uk_user_scene_date` (`user_id`, `scene_code`, `stat_date`),
     KEY `idx_stat_date` (`stat_date`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='AI 使用统计表';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='AI 使用统计表（派生）';

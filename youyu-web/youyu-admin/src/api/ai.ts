@@ -1,0 +1,156 @@
+import request from '@/utils/request'
+
+/** 提供商配置（密钥只回掩码，明文永不出后端） */
+export interface AiProvider {
+  id: number
+  providerCode: string
+  displayName: string
+  baseUrl: string
+  model: string
+  /** 形如 sk-****abcd */
+  maskedApiKey: string
+  hasApiKey: boolean
+  /** 0-停用 1-启用 */
+  enabled: number
+  /** 0-否 1-是 */
+  isDefault: number
+  timeoutMs: number
+  maxRetries: number
+  /** 分/千 token */
+  inputPricePer1k: number
+  /** 分/千 token */
+  outputPricePer1k: number
+  /** OK / FAIL / UNKNOWN */
+  healthStatus: string
+  lastCheckTime: string | null
+  configVersion: number
+  remark: string | null
+}
+
+export interface AiProviderPayload {
+  id?: number
+  providerCode?: string
+  displayName: string
+  baseUrl: string
+  model: string
+  /** 明文：新增必填，编辑留空表示不改 */
+  apiKey?: string
+  enabled: boolean
+  defaultProvider: boolean
+  timeoutMs?: number
+  maxRetries?: number
+  inputPricePer1k?: number
+  outputPricePer1k?: number
+  remark?: string
+}
+
+/** 场景路由 */
+export interface AiSceneRoute {
+  id: number
+  sceneCode: string
+  sceneName: string
+  providerCode: string
+  fallbackCode: string | null
+  modelOverride: string | null
+  temperature: number | null
+  maxTokens: number | null
+  dailyQuota: number | null
+  configVersion: number
+}
+
+export interface AiSceneRoutePayload {
+  id?: number
+  sceneCode?: string
+  providerCode: string
+  fallbackCode?: string
+  modelOverride?: string
+  temperature?: number | null
+  maxTokens?: number | null
+  dailyQuota?: number | null
+}
+
+export interface AiSceneOption {
+  code: string
+  name: string
+}
+
+export function getAiProviderList() {
+  return request<AiProvider[]>({
+    url: '/ai/provider/list',
+    method: 'get'
+  })
+}
+
+export function createAiProvider(data: AiProviderPayload) {
+  return request<number>({
+    url: '/ai/provider/create',
+    method: 'post',
+    data
+  })
+}
+
+export function updateAiProvider(data: AiProviderPayload) {
+  return request<void>({
+    url: '/ai/provider/update',
+    method: 'post',
+    data
+  })
+}
+
+export function deleteAiProvider(id: number) {
+  return request<void>({
+    url: '/ai/provider/delete',
+    method: 'post',
+    params: { id }
+  })
+}
+
+/** 设为默认（后端保证唯一） */
+export function setDefaultAiProvider(id: number) {
+  return request<void>({
+    url: '/ai/provider/set-default',
+    method: 'post',
+    params: { id }
+  })
+}
+
+/** 连通性测试：真打一次模型，返回最新健康状态 */
+export function testAiProvider(id: number) {
+  return request<AiProvider>({
+    url: '/ai/provider/test',
+    method: 'post',
+    params: { id },
+    timeout: 60000
+  })
+}
+
+export function getAiSceneRouteList() {
+  return request<AiSceneRoute[]>({
+    url: '/ai/scene-route/list',
+    method: 'get'
+  })
+}
+
+export function getAiSceneOptions() {
+  return request<AiSceneOption[]>({
+    url: '/ai/scene-route/scenes',
+    method: 'get'
+  })
+}
+
+/** 保存路由：不传 id 即新增 */
+export function saveAiSceneRoute(data: AiSceneRoutePayload) {
+  return request<number>({
+    url: '/ai/scene-route/save',
+    method: 'post',
+    data
+  })
+}
+
+export function deleteAiSceneRoute(id: number) {
+  return request<void>({
+    url: '/ai/scene-route/delete',
+    method: 'post',
+    params: { id }
+  })
+}

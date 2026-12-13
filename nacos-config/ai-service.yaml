@@ -5,16 +5,13 @@
 # dev 不连 Nacos，配置见 youyu-ai-bootstrap 的 application-dev.yml
 
 # AI 提供商配置
-# Spring AI 2.0.3 起所有厂商统一走 OpenAI 兼容协议，只需 api-key / base-url / model；
-# type 是历史字段，已不参与客户端选择（见 docs/服务文档/AI服务/技术选型.md）
+# Spring AI 2.0.3 起所有厂商统一走 OpenAI 兼容协议；
+# provider 的 key / base-url / model 已全部落库（yy_ai_provider_config），
+# 这里不再保留 youyu.ai.providers 段，改配置走管理端「平台运营 → AI 模型配置」。
 youyu:
-  ai:
-    providers:
-      dashscope:
-        api-key: ${DASHSCOPE_API_KEY}
-        # 通义千问的 OpenAI 兼容端点；不要写成原生 /api/v1 那套协议地址
-        base-url: https://dashscope.aliyuncs.com/compatible-mode/v1
-        model: qwen-plus  # 可选: qwen-turbo, qwen-plus, qwen-max
+  # 缓存同步：接收 AI 配置变更广播（ProviderRegistry / SceneRouter 各自实现 CacheCleanHandler）
+  cache-sync:
+    enabled: true
 
 # 日志配置
 logging:

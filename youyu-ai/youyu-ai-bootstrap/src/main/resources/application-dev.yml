@@ -33,10 +33,10 @@ spring:
         namespace: ""
         register-enabled: false
 
-  # 数据源配置（本地 youyu_ai 库）
+  # 数据源配置
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
-    url: jdbc:mysql://localhost:3306/youyu_ai?useUnicode=true&characterEncoding=utf-8&useSSL=true&serverTimezone=Asia/Shanghai
+    url: jdbc:mysql://localhost:3306/youyu_db?useUnicode=true&characterEncoding=utf-8&useSSL=true&serverTimezone=Asia/Shanghai
     username: root
     password: Xyz123456
 
@@ -53,8 +53,18 @@ spring:
           max-idle: 8
           min-idle: 0
 
-  # AI 提供商配置见 youyu.ai.providers（统一 OpenAI 兼容端点）
-  # 通义千问：base-url 用 https://dashscope.aliyuncs.com/compatible-mode/v1
+  # AI 提供商配置全部落库（yy_ai_provider_config / yy_ai_scene_route），
+  # 配置文件不再承载 provider 的 key / base-url / model；表空时接口返回 AI_NOT_CONFIGURED。
+
+  # 字段加密：yy_ai_provider_config.api_key 落库为密文
+youyu:
+  # 缓存同步：接收 AI 配置变更广播（ProviderRegistry / SceneRouter 各自实现 CacheCleanHandler），
+  # 不开则两个 Handler 收不到消息，配置改了只能重启进程
+  cache-sync:
+    enabled: true
+  crypto:
+    enabled: true
+    master-key: ${YOUYU_CRYPTO_MASTER_KEY:youyu-local-dev-crypto-key-change-me}
 
 # Spring AI - OpenAI 配置（备用）
 # spring:

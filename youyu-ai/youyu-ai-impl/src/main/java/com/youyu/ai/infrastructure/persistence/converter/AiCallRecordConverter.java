@@ -1,0 +1,40 @@
+package com.youyu.ai.infrastructure.persistence.converter;
+
+import com.youyu.ai.domain.model.AiCallRecord;
+import com.youyu.ai.infrastructure.persistence.entity.AiCallRecordDO;
+
+/**
+ * AI 调用记录 领域模型 → 持久化对象。
+ * <p>
+ * 手写而不是 MapStruct 自动映射：领域对象是不可变值对象，DO 侧的 {@code status} /
+ * {@code totalTokens} / 匿名用户 0 都是派生或约定值，需要在这里一次性装配。
+ */
+public final class AiCallRecordConverter {
+
+    /** 匿名用户统一写 0：唯一索引里 NULL 互不相等，聚合时会分裂成多行 */
+    private static final long ANONYMOUS_USER_ID = 0L;
+
+    private AiCallRecordConverter() {
+    }
+
+    public static AiCallRecordDO toDO(AiCallRecord record) {
+        AiCallRecordDO entity = new AiCallRecordDO();
+        entity.setRequestId(record.getRequestId());
+        entity.setUserId(record.getUserId() == null ? ANONYMOUS_USER_ID : record.getUserId());
+        entity.setSceneCode(record.getSceneCode());
+        entity.setProviderCode(record.getProviderCode());
+        entity.setCallType(record.getCallType());
+        entity.setModel(record.getModel());
+        entity.setPromptTokens(record.getPromptTokens());
+        entity.setCompletionTokens(record.getCompletionTokens());
+        entity.setTotalTokens(record.totalTokens());
+        entity.setCostMicros(record.getCostMicros());
+        entity.setStatus(record.isSuccess() ? 1 : 0);
+        entity.setErrorCode(record.getErrorCode());
+        entity.setProcessingTimeMs(record.getProcessingTimeMs());
+        entity.setRequestContent(record.getRequestContent());
+        entity.setResponseContent(record.getResponseContent());
+        entity.setTraceId(record.getTraceId());
+        return entity;
+    }
+}

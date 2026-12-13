@@ -1,0 +1,37 @@
+package com.youyu.ai.application.service;
+
+import com.youyu.ai.domain.repository.AiUsageStatsRepository;
+import jakarta.annotation.Resource;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+
+import java.time.LocalDate;
+
+/**
+ * AI 用量日聚合应用服务。
+ * <p>
+ * 统计表（{@code yy_ai_usage_stats}）是派生数据，不需要实时写：整段重算「今天 + 昨天」，
+ * 重算幂等，晚到的调用记录下一次重算就会进汇总。
+ * <p>
+ * 谁触发由接口层决定 —— 当前是 {@code interfaces/task/AiUsageStatsTask} 的 {@code @Scheduled}，
+ * 上生产换成 xxl-job handler 调本方法即可；触发属「协议」层，不写进 application。
+ * <p>
+ * 顺带重算昨天的原因：跨零点前后写入的记录，按 create_time 归属可能落在前一天。
+ */
+@Slf4j
+@Service
+public class AiUsageStatsApplicationService {
+
+    @Resource
+    private AiUsageStatsRepository repository;
+
+    /**
+     * 重算今天与昨天的日聚合。失败直接抛出，由调度器记日志/告警，不在应用层吞异常。
+     */
+    public void rebuildRecent() {
+        LocalDate today = LocalDate.now();
+        repository.rebuildDaily(today);
+        repository.rebuildDaily(today.minusDays(1));
+        log.info("AI 用量日聚合完成，重算日期: {}, {}", today, today.minusDays(1));
+    }
+}

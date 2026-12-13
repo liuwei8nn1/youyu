@@ -6,17 +6,21 @@ import com.youyu.framework.BaseApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.cloud.client.discovery.EnableDiscoveryClient;
 import org.springframework.cloud.openfeign.EnableFeignClients;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
 /**
  * AI 服务启动类
  * <p>
  * {@code AuthFeignClient} 用于权限判定回源：它的存在与否决定
  * {@code @Permission} 切面是否装配（见 {@code AuthServiceSdkAutoConfiguration}）。
- *
+ * <p>
+ * {@code @EnableScheduling} 供 {@code interfaces/task} 下的触发入口使用
+ * （日用量聚合）；生产换 xxl-job 时把它停掉即可，任务实现不受影响。
  */
 @SpringBootApplication
 @EnableDiscoveryClient
 @EnableFeignClients(clients = { AuthFeignClient.class, OperLogFeignClient.class })
+@EnableScheduling
 public class AiApplication extends BaseApplication {
 
     public static void main(String[] args) {

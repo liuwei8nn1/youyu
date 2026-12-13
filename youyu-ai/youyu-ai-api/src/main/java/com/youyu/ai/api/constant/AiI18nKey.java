@@ -1,0 +1,129 @@
+package com.youyu.ai.api.constant;
+
+import com.youyu.common.constant.BaseI18nKey;
+
+/**
+ * AI 国际化键值常量。
+ * <p>
+ * 放在 api 模块：api 模块的入参 Form（{@code AiGenerateRequest} / {@code AiPolishRequest}）
+ * 在 {@code validate()} 里要用，impl 侧同样引用这一份，避免两处各写一套 key。
+ * <p>
+ * 新增 key 时 {@code messages.properties}（英文）与 {@code messages_zh_CN.properties}（中文）都要补。
+ */
+public class AiI18nKey extends BaseI18nKey {
+
+    /** 尚未配置任何可用提供商 */
+    public static final String AI_NOT_CONFIGURED = "ai.not.configured";
+
+    /** 指定的提供商不可用或已停用: {0} */
+    public static final String AI_PROVIDER_NOT_AVAILABLE = "ai.provider.not.available";
+
+    /** 启用多个提供商但未指定默认 */
+    public static final String AI_DEFAULT_PROVIDER_AMBIGUOUS = "ai.default.provider.ambiguous";
+
+    /** 生成提示词不能为空 */
+    public static final String AI_PROMPT_REQUIRED = "ai.prompt.required";
+
+    /** 生成提示词超过长度上限: {0} */
+    public static final String AI_PROMPT_TOO_LONG = "ai.prompt.too.long";
+
+    /** 生成长度取值非法 */
+    public static final String AI_LENGTH_INVALID = "ai.length.invalid";
+
+    /** 生成主题超过长度上限: {0} */
+    public static final String AI_TOPIC_TOO_LONG = "ai.topic.too.long";
+
+    /** 创造性程度超出 0-1 */
+    public static final String AI_TEMPERATURE_INVALID = "ai.temperature.invalid";
+
+    /** 最大 Token 数超出允许区间: {0}-{1} */
+    public static final String AI_MAX_TOKENS_INVALID = "ai.max.tokens.invalid";
+
+    /** 待润色文本不能为空 */
+    public static final String AI_ORIGINAL_TEXT_REQUIRED = "ai.original.text.required";
+
+    /** 待润色文本超过长度上限: {0} */
+    public static final String AI_ORIGINAL_TEXT_TOO_LONG = "ai.original.text.too.long";
+
+    /** 润色风格取值非法 */
+    public static final String AI_STYLE_INVALID = "ai.style.invalid";
+
+    /** 最大长度限制超出允许区间: {0}-{1} */
+    public static final String AI_MAX_LENGTH_INVALID = "ai.max.length.invalid";
+
+    /** 目标语言超过长度上限: {0} */
+    public static final String AI_TARGET_LANGUAGE_TOO_LONG = "ai.target.language.too.long";
+
+    // ==================== 管理端：提供商配置 ====================
+
+    /** 提供商不存在 */
+    public static final String AI_PROVIDER_NOT_FOUND = "ai.provider.not.found";
+
+    /** 提供商编码不能为空 */
+    public static final String AI_PROVIDER_CODE_REQUIRED = "ai.provider.code.required";
+
+    /** 提供商编码格式非法 */
+    public static final String AI_PROVIDER_CODE_INVALID = "ai.provider.code.invalid";
+
+    /** 提供商编码已存在: {0} */
+    public static final String AI_PROVIDER_CODE_EXISTS = "ai.provider.code.exists";
+
+    /** 展示名不能为空 */
+    public static final String AI_PROVIDER_NAME_REQUIRED = "ai.provider.name.required";
+
+    /** 接口地址不能为空 */
+    public static final String AI_PROVIDER_BASE_URL_REQUIRED = "ai.provider.base.url.required";
+
+    /** 接口地址格式非法 */
+    public static final String AI_PROVIDER_BASE_URL_INVALID = "ai.provider.base.url.invalid";
+
+    /** 模型名称不能为空 */
+    public static final String AI_PROVIDER_MODEL_REQUIRED = "ai.provider.model.required";
+
+    /** API Key 不能为空 */
+    public static final String AI_PROVIDER_API_KEY_REQUIRED = "ai.provider.api.key.required";
+
+    /** 超时时间超出允许区间: {0}-{1} */
+    public static final String AI_PROVIDER_TIMEOUT_INVALID = "ai.provider.timeout.invalid";
+
+    /** 重试次数超出允许区间: {0}-{1} */
+    public static final String AI_PROVIDER_RETRIES_INVALID = "ai.provider.retries.invalid";
+
+    /** 单价不能为负数 */
+    public static final String AI_PROVIDER_PRICE_INVALID = "ai.provider.price.invalid";
+
+    /** 提供商仍被场景路由引用: {0} */
+    public static final String AI_PROVIDER_IN_USE = "ai.provider.in.use";
+
+    /** 连通性测试失败: {0} */
+    public static final String AI_PROVIDER_TEST_FAILED = "ai.provider.test.failed";
+
+    // ==================== 管理端：场景路由 ====================
+
+    /** 场景路由不存在 */
+    public static final String AI_ROUTE_NOT_FOUND = "ai.route.not.found";
+
+    /** 场景编码不合法 */
+    public static final String AI_ROUTE_SCENE_INVALID = "ai.route.scene.invalid";
+
+    /** 场景已配置路由: {0} */
+    public static final String AI_ROUTE_EXISTS = "ai.route.exists";
+
+    /** 主提供商不存在: {0} */
+    public static final String AI_ROUTE_PROVIDER_NOT_FOUND = "ai.route.provider.not.found";
+
+    /** 主提供商编码不能为空 */
+    public static final String AI_ROUTE_PROVIDER_REQUIRED = "ai.route.provider.required";
+
+    /** 降级提供商不存在: {0} */
+    public static final String AI_ROUTE_FALLBACK_NOT_FOUND = "ai.route.fallback.not.found";
+
+    /** 场景温度超出 0-1 */
+    public static final String AI_ROUTE_TEMPERATURE_INVALID = "ai.route.temperature.invalid";
+
+    /** 场景最大 Token 超出允许区间: {0}-{1} */
+    public static final String AI_ROUTE_MAX_TOKENS_INVALID = "ai.route.max.tokens.invalid";
+
+    /** 日额度不能为负数 */
+    public static final String AI_ROUTE_QUOTA_INVALID = "ai.route.quota.invalid";
+}

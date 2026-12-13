@@ -74,6 +74,8 @@
 		<!-- Spring AI 2.0.x：支持 Boot 4.0/4.1；2.1 需要 Boot 4.2，故不升
 		     通义千问走 OpenAI 兼容端点，不再依赖 spring-ai-alibaba -->
 		<spring-ai.version>2.0.3</spring-ai.version>
+		<!-- okhttp-jvm 5.3.2（OTel 导出器传递）要求 okio 3.16+，否则 Okio.socket 缺失 -->
+		<okio.version>3.16.4</okio.version>
 		<!-- AI Service Versions -->
 		<ai-api.version>0.0.1-SNAPSHOT</ai-api.version>
 		<ai-impl.version>0.0.1-SNAPSHOT</ai-impl.version>
@@ -387,6 +389,15 @@
 				<groupId>com.baizhukui</groupId>
 				<artifactId>knife4j-gateway-boot4-spring-boot-starter</artifactId>
 				<version>${knife4j.version}</version>
+			</dependency>
+			<!-- okio 版本对齐：spring-ai-openai 带来 okhttp 4.12.1（okio 3.6.0），
+			     opentelemetry-exporter-sender-okhttp 带来 okhttp-jvm 5.3.2（要求 okio 3.16+）。
+			     两者类名相同，运行时 okhttp5 的类会先加载，okio 还是 3.6.0 就报
+			     NoSuchMethodError: Okio.socket —— 这里统一抬到 okhttp5 要求的版本 -->
+			<dependency>
+				<groupId>com.squareup.okio</groupId>
+				<artifactId>okio-jvm</artifactId>
+				<version>${okio.version}</version>
 			</dependency>
 			<!-- Spring AI BOM - 统一管理所有 Spring AI 模块版本 -->
 			<dependency>
