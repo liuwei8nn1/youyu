@@ -1,7 +1,8 @@
 package com.youyu.common.validator;
 
 import com.youyu.common.constant.BaseI18nKey;
-import com.youyu.common.i18n.I18N;
+import com.youyu.common.exception.ClientFaultException;
+import com.youyu.common.i18n.AssertParam;
 
 /**
  * 统一密码强度策略
@@ -20,19 +21,15 @@ public final class PasswordPolicy {
     }
 
     /**
-     * 校验密码强度，不合规直接抛 {@link ValidateException}。
+     * 校验密码强度，不合规直接抛 {@link com.youyu.common.exception.ClientFaultException}。
      *
      * @param password 明文密码
      */
     public static void validate(String password) {
-        if (password == null || password.isBlank()) {
-            throw new ValidateException(I18N.msg(BaseI18nKey.USER_PASSWORD_REQUIRED));
-        }
-        if (password.length() < MIN_LENGTH || password.length() > MAX_LENGTH) {
-            throw new ValidateException(I18N.msg(BaseI18nKey.PASSWORD_LENGTH_INVALID, MIN_LENGTH, MAX_LENGTH));
-        }
+        AssertParam.assertTrue(password != null && !password.isBlank(), BaseI18nKey.USER_PASSWORD_REQUIRED);
+        AssertParam.assertTrue(password.length() >= MIN_LENGTH && password.length() <= MAX_LENGTH, BaseI18nKey.PASSWORD_LENGTH_INVALID,  MIN_LENGTH,  MAX_LENGTH);
         if (password.chars().anyMatch(Character::isWhitespace)) {
-            throw new ValidateException(I18N.msg(BaseI18nKey.PASSWORD_WHITESPACE_FORBIDDEN));
+            throw ClientFaultException.of(BaseI18nKey.PASSWORD_WHITESPACE_FORBIDDEN);
         }
 
         int kinds = 0;
@@ -49,7 +46,7 @@ public final class PasswordPolicy {
             kinds++;
         }
         if (kinds < 2) {
-            throw new ValidateException(I18N.msg(BaseI18nKey.PASSWORD_COMPLEXITY_INSUFFICIENT));
+            throw ClientFaultException.of(BaseI18nKey.PASSWORD_COMPLEXITY_INSUFFICIENT);
         }
     }
 }

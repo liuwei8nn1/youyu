@@ -1,14 +1,15 @@
 package com.youyu.framework.idempotent;
 
 import com.youyu.common.constant.BaseI18nKey;
-import com.youyu.common.i18n.I18N;
+import com.youyu.common.exception.BusinessFaultException;
+import com.youyu.common.i18n.AssertBusiness;
+import com.youyu.common.model.Result;
 import java.util.List;
 import java.util.UUID;
 
 import com.youyu.framework.cache.redis.RedisKeys;
 import com.youyu.framework.cache.redis.RedisUtil;
 import com.youyu.framework.context.Env;
-import com.youyu.framework.idempotent.exception.IdempotentException;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 
 /**
@@ -87,19 +88,17 @@ public class IdempotentService {
 	 * @throws IdempotentException 重复提交、token 非法或脚本秒提交
 	 */
 	public void consumeToken(long userId, String scene, String token, long minInterval) {
-		if (token == null || token.isBlank()) {
-			throw new IdempotentException(I18N.msg(BaseI18nKey.IDEMPOTENT_TOKEN_MISSING));
-		}
+		AssertBusiness.assertTrueWithCode(token != null && !token.isBlank(),
+				Result.CONFLICT, BaseI18nKey.IDEMPOTENT_TOKEN_MISSING);
 		String key = RedisKeys.calcIdempotentTokenKey(Env.getAppName(), scene, userId, token);
 		Long result = RedisUtil.template().execute(CONSUME_SCRIPT, List.of(key),
 				String.valueOf(userId),
 				String.valueOf(minInterval),
 				String.valueOf(System.currentTimeMillis() / 1000));
-		if (result == null || result == 0L) {
-			throw new IdempotentException(I18N.msg(BaseI18nKey.IDEMPOTENT_DUPLICATE_SUBMIT));
-		}
+		AssertBusiness.assertTrueWithCode(result != null && result != 0L,
+				Result.CONFLICT, BaseI18nKey.IDEMPOTENT_DUPLICATE_SUBMIT);
 		if (result == -1L) {
-			throw new IdempotentException(I18N.msg(BaseI18nKey.IDEMPOTENT_TOO_FAST));
+			throw BusinessFaultException.ofCode(Result.CONFLICT, BaseI18nKey.IDEMPOTENT_TOO_FAST);
 		}
 	}
 }

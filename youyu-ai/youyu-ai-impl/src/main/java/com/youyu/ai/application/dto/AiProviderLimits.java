@@ -1,7 +1,6 @@
 package com.youyu.ai.application.dto;
 
 import com.youyu.ai.api.constant.AiI18nKey;
-import com.youyu.common.i18n.I18N;
 import com.youyu.common.i18n.AssertParam;
 
 /**

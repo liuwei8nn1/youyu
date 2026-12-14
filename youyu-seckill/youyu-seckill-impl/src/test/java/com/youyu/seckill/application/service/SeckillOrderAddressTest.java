@@ -1,7 +1,7 @@
 package com.youyu.seckill.application.service;
 
 import com.alibaba.fastjson2.JSON;
-import com.youyu.common.exception.DomainException;
+import com.youyu.common.exception.BusinessFaultException;
 import com.youyu.common.i18n.I18N;
 import com.youyu.order.api.dto.SeckillOrderMessage;
 import com.youyu.seckill.application.dto.SeckillOrderRequest;
@@ -29,6 +29,7 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
+import com.youyu.common.exception.ClientFaultException;
 
 @ExtendWith(MockitoExtension.class)
 class SeckillOrderAddressTest {
@@ -70,7 +71,7 @@ class SeckillOrderAddressTest {
         activeActivity();
         when(userRepository.findAddress(1L, 10L)).thenReturn(Optional.empty());
 
-        assertThrows(DomainException.class, () -> service.createSeckillOrder(1L, request()));
+        assertThrows(BusinessFaultException.class, () -> service.createSeckillOrder(1L, request()));
 
         verify(stockDomainService, never()).deductStockAndRecordPurchase(any(), any(), any(), any(), anyLong());
         verifyNoInteractions(messageProducer);
@@ -115,10 +116,10 @@ class SeckillOrderAddressTest {
     void boundaryRejectsMissingAddressAndInvalidQuantity() {
         var request = request();
         request.setAddressId(null);
-        assertThrows(IllegalArgumentException.class, request::validate);
+        assertThrows(ClientFaultException.class, request::validate);
         request.setAddressId(10L);
         request.setQuantity(0);
-        assertThrows(IllegalArgumentException.class, request::validate);
+        assertThrows(ClientFaultException.class, request::validate);
     }
 
     private SeckillOrderRequest request() {

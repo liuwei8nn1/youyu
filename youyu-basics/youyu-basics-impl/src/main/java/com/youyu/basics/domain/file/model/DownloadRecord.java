@@ -1,12 +1,11 @@
 package com.youyu.basics.domain.file.model;
 
 import com.youyu.basics.api.constant.BasicsI18nKey;
-import com.youyu.common.i18n.I18N;
 import java.time.LocalDateTime;
 
-import com.youyu.common.exception.DomainException;
 import lombok.Getter;
 import lombok.Setter;
+import com.youyu.common.exception.BusinessFaultException;
 
 /**
  * 下载记录领域模型（充血）。
@@ -89,17 +88,17 @@ public class DownloadRecord {
     /**
      * 标记成功：回写关联文件、大小与完成时间。
      * <p>
-     * 幂等：重复回写同一 fileId 时静默忽略；状态冲突（FAIL 或回写不同文件）抛 {@link DomainException}。
+     * 幂等：重复回写同一 fileId 时静默忽略；状态冲突（FAIL 或回写不同文件）抛 {@link com.youyu.common.exception.BusinessFaultException}。
      */
     public void markSuccess(String fileId, Long size) {
         if (STATUS_SUCCESS.equals(this.status)) {
             if (fileId != null && fileId.equals(this.fileId)) {
                 return;
             }
-            throw new DomainException(I18N.msg(BasicsI18nKey.DOWNLOAD_RECORD_ALREADY_SUCCESS, id));
+            throw BusinessFaultException.of(BasicsI18nKey.DOWNLOAD_RECORD_ALREADY_SUCCESS,  id);
         }
         if (!STATUS_GENERATING.equals(this.status)) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.DOWNLOAD_RECORD_STATUS_SUCCESS_NOT_ALLOWED, id, status));
+            throw BusinessFaultException.of(BasicsI18nKey.DOWNLOAD_RECORD_STATUS_SUCCESS_NOT_ALLOWED,  id,  status);
         }
         this.status = STATUS_SUCCESS;
         this.fileId = fileId;
@@ -117,7 +116,7 @@ public class DownloadRecord {
             return;
         }
         if (STATUS_SUCCESS.equals(this.status)) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.DOWNLOAD_RECORD_SUCCESS_FAIL_NOT_ALLOWED, id));
+            throw BusinessFaultException.of(BasicsI18nKey.DOWNLOAD_RECORD_SUCCESS_FAIL_NOT_ALLOWED,  id);
         }
         this.status = STATUS_FAIL;
         this.failReason = reason;

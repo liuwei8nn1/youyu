@@ -6,9 +6,10 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 import com.youyu.auth.domain.repository.PasswordHistoryRepository;
+import com.youyu.auth.api.constant.AuthI18nKey;
+import com.youyu.common.exception.ClientFaultException;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.util.PasswordUtil;
-import com.youyu.common.validator.ValidateException;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -67,8 +68,8 @@ public class PasswordHistoryServiceTest {
         try {
             service.assertNotReused(1L, PasswordUtil.encode(CURRENT_RAW), CURRENT_RAW);
             fail("应当拒绝与当前密码相同的新密码");
-        } catch (ValidateException e) {
-            assertTrue(e.getMessage().contains("当前密码"));
+        } catch (ClientFaultException e) {
+            assertEquals(AuthI18nKey.AUTH_PASSWORD_SAME, e.msgKey());
         }
     }
 
@@ -81,8 +82,8 @@ public class PasswordHistoryServiceTest {
         try {
             service.assertNotReused(1L, PasswordUtil.encode(CURRENT_RAW), "Old@12345");
             fail("应当拒绝命中历史的新密码");
-        } catch (ValidateException e) {
-            assertTrue(e.getMessage().contains("最近"));
+        } catch (ClientFaultException e) {
+            assertEquals(AuthI18nKey.AUTH_PASSWORD_REUSED, e.msgKey());
         }
     }
 
@@ -107,8 +108,8 @@ public class PasswordHistoryServiceTest {
         try {
             service.assertNotReused(1L, PasswordUtil.encode(CURRENT_RAW), CURRENT_RAW);
             fail("即便关闭历史校验，也不能与当前密码相同");
-        } catch (ValidateException e) {
-            assertTrue(e.getMessage().contains("当前密码"));
+        } catch (ClientFaultException e) {
+            assertEquals(AuthI18nKey.AUTH_PASSWORD_SAME, e.msgKey());
         }
     }
 

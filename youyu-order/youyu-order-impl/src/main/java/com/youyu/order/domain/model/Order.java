@@ -1,7 +1,5 @@
 package com.youyu.order.domain.model;
 
-import com.youyu.common.exception.DomainException;
-import com.youyu.common.i18n.I18N;
 import com.youyu.order.api.constant.OrderI18nKey;
 import com.youyu.order.domain.command.SeckillOrderCreateCmd;
 import lombok.Getter;
@@ -10,6 +8,8 @@ import java.io.Serial;
 import java.io.Serializable;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import com.youyu.common.exception.BusinessFaultException;
+import com.youyu.common.i18n.AssertParam;
 
 /**
  * 订单聚合根（领域层）
@@ -252,24 +252,15 @@ public class Order implements Serializable {
      * 验证订单
      */
     public void validate() {
-        if (userId == null || userId <= 0) {
-            throw new IllegalArgumentException(I18N.msg(OrderI18nKey.ORDER_USER_ID_INVALID));
-        }
-        if (productId == null || productId <= 0) {
-            throw new IllegalArgumentException(I18N.msg(OrderI18nKey.ORDER_PRODUCT_ID_INVALID));
-        }
-        if (quantity == null || quantity <= 0) {
-            throw new IllegalArgumentException(I18N.msg(OrderI18nKey.ORDER_QUANTITY_POSITIVE));
-        }
-        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
-            throw new IllegalArgumentException(I18N.msg(OrderI18nKey.ORDER_AMOUNT_POSITIVE));
-        }
-        if (orderType == null || (!ORDER_TYPE_NORMAL.equals(orderType) && !ORDER_TYPE_SECKILL.equals(orderType))) {
-            throw new IllegalArgumentException(I18N.msg(OrderI18nKey.ORDER_TYPE_INVALID));
-        }
-        if (ORDER_TYPE_SECKILL.equals(orderType) && activityId == null) {
-            throw new IllegalArgumentException(I18N.msg(OrderI18nKey.ORDER_SECKILL_ACTIVITY_REQUIRED));
-        }
+        AssertParam.assertTrue(userId != null && userId > 0, OrderI18nKey.ORDER_USER_ID_INVALID);
+        AssertParam.assertTrue(productId != null && productId > 0, OrderI18nKey.ORDER_PRODUCT_ID_INVALID);
+        AssertParam.assertTrue(quantity != null && quantity > 0, OrderI18nKey.ORDER_QUANTITY_POSITIVE);
+        AssertParam.assertTrue(amount != null && amount.compareTo(BigDecimal.ZERO) > 0, OrderI18nKey.ORDER_AMOUNT_POSITIVE);
+        AssertParam.assertTrue(orderType != null
+                && (ORDER_TYPE_NORMAL.equals(orderType) || ORDER_TYPE_SECKILL.equals(orderType)),
+                OrderI18nKey.ORDER_TYPE_INVALID);
+        AssertParam.assertTrue(!ORDER_TYPE_SECKILL.equals(orderType) || activityId != null,
+                OrderI18nKey.ORDER_SECKILL_ACTIVITY_REQUIRED);
     }
 
     /**
@@ -304,7 +295,7 @@ public class Order implements Serializable {
      */
     public void cancel() {
         if (status != STATUS_PENDING) {
-            throw new DomainException(I18N.msg(OrderI18nKey.ORDER_CANCEL_PENDING_ONLY));
+            throw BusinessFaultException.of(OrderI18nKey.ORDER_CANCEL_PENDING_ONLY);
         }
         this.status = STATUS_CANCELLED;
         this.updateTime = LocalDateTime.now();
@@ -315,7 +306,7 @@ public class Order implements Serializable {
      */
     public void markAsPaid(String payChannel, String payNo, LocalDateTime payTime) {
         if (status != STATUS_PENDING) {
-            throw new DomainException(I18N.msg(OrderI18nKey.ORDER_PAY_PENDING_ONLY));
+            throw BusinessFaultException.of(OrderI18nKey.ORDER_PAY_PENDING_ONLY);
         }
         this.status = STATUS_PAID;
         this.payChannel = payChannel;
@@ -329,7 +320,7 @@ public class Order implements Serializable {
      */
     public void markAsTimeout() {
         if (status != STATUS_PENDING) {
-            throw new DomainException(I18N.msg(OrderI18nKey.ORDER_TIMEOUT_PENDING_ONLY));
+            throw BusinessFaultException.of(OrderI18nKey.ORDER_TIMEOUT_PENDING_ONLY);
         }
         this.status = STATUS_CANCELLED;
         this.updateTime = LocalDateTime.now();

@@ -3,7 +3,6 @@ package com.youyu.basics.interfaces.file;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import com.youyu.basics.api.constant.BasicsI18nKey;
-import com.youyu.common.i18n.I18N;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -23,7 +22,6 @@ import com.youyu.basics.api.file.dto.ShortLinkVO;
 import com.youyu.basics.application.file.dto.FileDownload;
 import com.youyu.basics.application.file.service.FileApplicationService;
 import com.youyu.basics.application.file.service.FileShortLinkApplicationService;
-import com.youyu.common.exception.DomainException;
 import com.youyu.common.model.Result;
 import com.youyu.framework.context.UserContextHolder;
 import jakarta.servlet.http.HttpServletRequest;
@@ -39,6 +37,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import jakarta.annotation.Resource;
+import com.youyu.common.exception.BusinessFaultException;
+import com.youyu.common.i18n.AssertBusiness;
 
 /**
  * 文件上传/下载 REST 接口。
@@ -91,7 +91,7 @@ public class FileController {
             fileApplicationService.putToSlot(token, UserContextHolder.requireUserId(),
                     request.getInputStream(), contentLength);
         } catch (IOException e) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_UPLOAD_CONTENT_RECEIVE_FAILED, e.getMessage()));
+            throw BusinessFaultException.of(BasicsI18nKey.FILE_UPLOAD_CONTENT_RECEIVE_FAILED,  e.getMessage());
         }
         return Result.success();
     }
@@ -261,9 +261,7 @@ public class FileController {
      */
     private static Long parseFileId(String fileId) {
         Long parsed = parseFileIdOrNull(fileId);
-        if (parsed == null) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_ID_INVALID));
-        }
+        AssertBusiness.assertNotNull(parsed, BasicsI18nKey.FILE_ID_INVALID);
         return parsed;
     }
 

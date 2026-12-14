@@ -20,7 +20,7 @@ public interface ProductRepository {
      *
      * @param product         商品（主键必填）
      * @param expectedVersion 期望版本号；为空时用 {@code product.version}（本次请求内读到的值）
-     * @throws com.youyu.common.exception.DomainException 版本不匹配
+     * @throws com.youyu.common.exception.BusinessFaultException 版本不匹配
      */
     void updateInfo(Product product, Integer expectedVersion);
 

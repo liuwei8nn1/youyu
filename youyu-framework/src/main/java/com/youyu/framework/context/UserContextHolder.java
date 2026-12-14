@@ -1,14 +1,14 @@
 package com.youyu.framework.context;
 
 import com.youyu.common.constant.BaseI18nKey;
-import com.youyu.common.i18n.I18N;
 import java.util.function.Consumer;
 
 import com.youyu.common.context.UserInfo;
-import com.youyu.common.exception.DomainException;
 import org.apache.commons.lang3.tuple.Pair;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import com.youyu.common.exception.BusinessFaultException;
+import com.youyu.common.i18n.AssertBusiness;
 
 /**
  * 用户上下文持有者
@@ -95,32 +95,28 @@ public class UserContextHolder {
     }
 
     /**
-     * 取当前用户ID，未登录抛 {@link DomainException}
+     * 取当前用户ID，未登录抛 {@link com.youyu.common.exception.BusinessFaultException}
      * <p>
      * 「操作自己」的端点一律用这个，不要把 userId 作为入参。
      *
-     * @throws DomainException 未登录
+     * @throws com.youyu.common.exception.BusinessFaultException 未登录
      */
     public static long requireUserId() {
         Long userId = getUserId();
-        if (userId == null) {
-            throw new DomainException(I18N.msg(BaseI18nKey.NOT_LOGGED_IN));
-        }
+        AssertBusiness.assertNotNull(userId, BaseI18nKey.NOT_LOGGED_IN);
         return userId;
     }
 
     /**
-     * 取当前用户身份ID（{@code yy_user_identity.id}），未登录抛 {@link DomainException}
+     * 取当前用户身份ID（{@code yy_user_identity.id}），未登录抛 {@link com.youyu.common.exception.BusinessFaultException}
      * <p>
      * 与 {@link #requireUserId()} 不同：资料类数据按身份ID存，订单/地址类按 userId 存。
      *
-     * @throws DomainException 未登录
+     * @throws com.youyu.common.exception.BusinessFaultException 未登录
      */
     public static long requireSid() {
         Long sid = getUserInfo().getSid();
-        if (sid == null) {
-            throw new DomainException(I18N.msg(BaseI18nKey.NOT_LOGGED_IN));
-        }
+        AssertBusiness.assertNotNull(sid, BaseI18nKey.NOT_LOGGED_IN);
         return sid;
     }
 

@@ -1,7 +1,6 @@
 package com.youyu.user.application.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
-import com.youyu.common.i18n.I18N;
 import com.youyu.common.i18n.AssertParam;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
@@ -12,7 +11,7 @@ import lombok.Data;
  * <p>岗位编码与归属不允许修改，故不含 {@code postCode} / {@code merchantId}
  */
 @Data
-@CheckForm(label = "更新岗位")
+@CheckForm
 @Schema(description = "更新岗位请求")
 public class UpdatePostRequest implements Form {
 

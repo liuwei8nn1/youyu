@@ -1,6 +1,5 @@
 package com.youyu.user.domain.model;
 
-import com.youyu.common.i18n.I18N;
 import com.youyu.user.api.constant.UserI18nKey;
 import com.youyu.user.domain.command.UpdateProfileCmd;
 import lombok.Getter;
@@ -9,6 +8,8 @@ import java.io.Serial;
 import java.io.Serializable;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import com.youyu.common.exception.ClientFaultException;
+import com.youyu.common.i18n.AssertParam;
 
 /**
  * 用户资料聚合根
@@ -46,11 +47,9 @@ public class UserProfile implements Serializable {
      * 创建用户资料
      */
     public static UserProfile create(Long identityId, String username, String nickname, String phone) {
-        if (identityId == null || identityId <= 0) {
-            throw new IllegalArgumentException(I18N.msg(UserI18nKey.USER_ID_POSITIVE));
-        }
+        AssertParam.assertTrue(identityId != null && identityId > 0, UserI18nKey.USER_ID_POSITIVE);
         if (phone != null && !phone.matches("^1[3-9]\\d{9}$")) {
-            throw new IllegalArgumentException(I18N.msg(UserI18nKey.USER_PHONE_INVALID));
+            throw ClientFaultException.of(UserI18nKey.USER_PHONE_INVALID);
         }
 
         UserProfile profile = new UserProfile();
@@ -120,14 +119,11 @@ public class UserProfile implements Serializable {
      * 验证数据有效性
      */
     public void validate() {
-        if (identityId == null || identityId <= 0) {
-            throw new IllegalArgumentException(I18N.msg(UserI18nKey.USER_ID_POSITIVE));
-        }
+        AssertParam.assertTrue(identityId != null && identityId > 0, UserI18nKey.USER_ID_POSITIVE);
         if (phone != null && !phone.matches("^1[3-9]\\d{9}$")) {
-            throw new IllegalArgumentException(I18N.msg(UserI18nKey.USER_PHONE_INVALID));
+            throw ClientFaultException.of(UserI18nKey.USER_PHONE_INVALID);
         }
-        if (email != null && !email.matches("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+$")) {
-            throw new IllegalArgumentException(I18N.msg(UserI18nKey.USER_EMAIL_INVALID));
-        }
+        AssertParam.assertTrue(email == null || email.matches("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+$"),
+                UserI18nKey.USER_EMAIL_INVALID);
     }
 }

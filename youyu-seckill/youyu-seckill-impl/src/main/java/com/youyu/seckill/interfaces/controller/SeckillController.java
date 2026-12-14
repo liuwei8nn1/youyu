@@ -7,9 +7,7 @@ import com.alibaba.csp.sentinel.slots.block.BlockException;
 import com.youyu.auth.api.model.Permission;
 import com.youyu.common.constant.BaseI18nKey;
 import com.youyu.common.context.UserType;
-import com.youyu.common.exception.DomainException;
 import com.youyu.common.exception.PermissionException;
-import com.youyu.common.i18n.I18N;
 import com.youyu.common.model.Result;
 import com.youyu.framework.context.UserContextHolder;
 import com.youyu.framework.context.web.resolver.ProxyRequest;
@@ -26,6 +24,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
 
 import jakarta.annotation.Resource;
+import com.youyu.common.exception.RateLimitException;
+import com.youyu.common.exception.ClientFaultException;
 
 /**
  * 秒杀接口（对外）
@@ -80,12 +80,12 @@ public class SeckillController {
                                                           @RequestParam("merchantId") Long merchantId) {
         // merchantId 缺失由 Spring 的必填参数校验挡掉（400）；0 是平台自营，不是「某个入驻商户」
         if (merchantId <= 0) {
-            throw new IllegalArgumentException(I18N.msg(SeckillI18nKey.SECKILL_MERCHANT_ID_INVALID));
+            throw ClientFaultException.of(SeckillI18nKey.SECKILL_MERCHANT_ID_INVALID);
         }
         // 权限码是第一道闸（platform:seckill:view 只授平台角色）；这里再确认身份，
         // 权限码被误授时也不会变成跨商户读通道
         if (!UserContextHolder.getUserInfo().isPlatformStaff()) {
-            throw new PermissionException(I18N.msg(BaseI18nKey.PLATFORM_STAFF_ONLY));
+            throw new PermissionException(BaseI18nKey.PLATFORM_STAFF_ONLY);
         }
         return Result.success(activityApplicationService.listPlatformPage(q.getPage(), merchantId));
     }
@@ -98,7 +98,7 @@ public class SeckillController {
     @Permission(value = "seckill:activity:view", userType = UserType.STAFF)
     public Result<SeckillActivityVO> getById(@RequestParam Long id) {
         if (id <= 0) {
-            throw new IllegalArgumentException(I18N.msg(SeckillI18nKey.SECKILL_ACTIVITY_ID_INVALID));
+            throw ClientFaultException.of(SeckillI18nKey.SECKILL_ACTIVITY_ID_INVALID);
         }
         return Result.success(activityApplicationService.getById(id));
     }
@@ -133,7 +133,7 @@ public class SeckillController {
     @Permission(value = "seckill:activity:delete", userType = UserType.STAFF)
     public Result<Void> delete(@RequestParam Long id) {
         if (id <= 0) {
-            throw new IllegalArgumentException(I18N.msg(SeckillI18nKey.SECKILL_ACTIVITY_ID_INVALID));
+            throw ClientFaultException.of(SeckillI18nKey.SECKILL_ACTIVITY_ID_INVALID);
         }
         activityApplicationService.deleteActivity(id);
         return Result.success();
@@ -157,9 +157,9 @@ public class SeckillController {
      */
     public Result<SeckillOrderResponse> seckillBlockHandler(SeckillOrderRequest request, BlockException ex) {
         log.warn("秒杀接口被限流，productId: {}", request.getProductId());
-        // 抛 DomainException 让 GlobalExceptionHandler 按 code 白名单设状态；
+        // 限流用 RateLimitException：状态码由异常类型决定（429），不靠 code 字符串查白名单。
         // 429 是限流语义，不是服务端故障，不能用 500 让前端误判并触发重试。
-        // 这里必须显式 throw：blockHandler 有返回值，编译器不认为 failWithCode 一定不返回。
-        throw new DomainException(Result.TOO_MANY_REQUESTS, I18N.msg(SeckillI18nKey.SECKILL_SYSTEM_BUSY));
+        // 这里必须显式 throw：blockHandler 有返回值，编译器不认为断言方法一定不返回。
+        throw RateLimitException.of(SeckillI18nKey.SECKILL_SYSTEM_BUSY);
     }
 }

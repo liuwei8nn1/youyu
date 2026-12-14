@@ -1,10 +1,10 @@
 package com.youyu.common.model;
 
 import com.youyu.common.constant.BaseI18nKey;
-import com.youyu.common.i18n.I18N;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
+import com.youyu.common.exception.ClientFaultException;
 
 /**
  * 时间区间值对象，语义为 <b>左闭右开</b> {@code [start, end)}
@@ -29,7 +29,7 @@ public record InstantRange(Instant start, Instant end) {
 		Objects.requireNonNull(start, "区间起点不能为空");
 		Objects.requireNonNull(end, "区间终点不能为空");
 		if (!start.isBefore(end)) {
-			throw new IllegalArgumentException(I18N.msg(BaseI18nKey.RANGE_START_BEFORE_END, start, end));
+			throw ClientFaultException.of(BaseI18nKey.RANGE_START_BEFORE_END,  start,  end);
 		}
 	}
 

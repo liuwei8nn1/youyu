@@ -2,7 +2,6 @@ package com.youyu.ai.application.dto;
 
 import com.youyu.ai.api.constant.AiI18nKey;
 import com.youyu.ai.domain.model.AiScene;
-import com.youyu.common.i18n.I18N;
 import com.youyu.common.i18n.AssertParam;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
@@ -15,7 +14,7 @@ import java.io.Serializable;
  * 保存 AI 场景路由请求（{@code id} 为空即新建）
  */
 @Data
-@CheckForm(label = "保存 AI 场景路由")
+@CheckForm
 public class AiSceneRouteSaveRequest implements Form, Serializable {
 
     @Serial

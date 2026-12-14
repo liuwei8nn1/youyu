@@ -1,7 +1,5 @@
 package com.youyu.product.domain.model;
 
-import com.youyu.common.exception.DomainException;
-import com.youyu.common.i18n.I18N;
 import com.youyu.product.api.constant.ProductI18nKey;
 import lombok.Getter;
 
@@ -9,6 +7,9 @@ import java.io.Serial;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.List;
+import com.youyu.common.exception.BusinessFaultException;
+import com.youyu.common.exception.ClientFaultException;
+import com.youyu.common.i18n.AssertParam;
 
 @Getter
 public class Category implements Serializable {
@@ -52,12 +53,8 @@ public class Category implements Serializable {
 
     public static Category createChild(String categoryName, Long parentId,
                                                                       Integer level, Integer sortOrder) {
-        if (parentId == null || parentId <= 0) {
-            throw new IllegalArgumentException(I18N.msg(ProductI18nKey.CATEGORY_PARENT_ID_POSITIVE));
-        }
-        if (level == null || level <= 1) {
-            throw new IllegalArgumentException(I18N.msg(ProductI18nKey.CATEGORY_CHILD_LEVEL_MIN));
-        }
+        AssertParam.assertTrue(parentId != null && parentId > 0, ProductI18nKey.CATEGORY_PARENT_ID_POSITIVE);
+        AssertParam.assertTrue(level != null && level > 1, ProductI18nKey.CATEGORY_CHILD_LEVEL_MIN);
 
         Category category = new Category();
         category.categoryName = categoryName;
@@ -82,27 +79,21 @@ public class Category implements Serializable {
     }
 
     public void validate() {
-        if (categoryName == null || categoryName.trim().isEmpty()) {
-            throw new IllegalArgumentException(I18N.msg(ProductI18nKey.CATEGORY_NAME_REQUIRED));
-        }
-        if (level == null || level < 1) {
-            throw new IllegalArgumentException(I18N.msg(ProductI18nKey.CATEGORY_LEVEL_MIN));
-        }
-        if (sortOrder == null || sortOrder < 0) {
-            throw new IllegalArgumentException(I18N.msg(ProductI18nKey.CATEGORY_SORT_NON_NEGATIVE));
-        }
+        AssertParam.assertTrue(categoryName != null && !categoryName.trim().isEmpty(), ProductI18nKey.CATEGORY_NAME_REQUIRED);
+        AssertParam.assertTrue(level != null && level >= 1, ProductI18nKey.CATEGORY_LEVEL_MIN);
+        AssertParam.assertTrue(sortOrder != null && sortOrder >= 0, ProductI18nKey.CATEGORY_SORT_NON_NEGATIVE);
     }
 
     public void enable() {
         if (this.status != null && this.status == 1) {
-            throw new DomainException(I18N.msg(ProductI18nKey.CATEGORY_ALREADY_ENABLED));
+            throw BusinessFaultException.of(ProductI18nKey.CATEGORY_ALREADY_ENABLED);
         }
         this.status = 1;
     }
 
     public void disable() {
         if (this.status != null && this.status == 0) {
-            throw new DomainException(I18N.msg(ProductI18nKey.CATEGORY_ALREADY_DISABLED));
+            throw BusinessFaultException.of(ProductI18nKey.CATEGORY_ALREADY_DISABLED);
         }
         this.status = 0;
     }
@@ -116,19 +107,15 @@ public class Category implements Serializable {
     }
 
     public void addChild(Category child) {
-        if (child == null) {
-            throw new IllegalArgumentException(I18N.msg(ProductI18nKey.CATEGORY_CHILDREN_EMPTY));
-        }
+        AssertParam.assertNotNull(child, ProductI18nKey.CATEGORY_CHILDREN_EMPTY);
         if (!this.id.equals(child.getParentId())) {
-            throw new IllegalArgumentException(I18N.msg(ProductI18nKey.CATEGORY_CHILD_PARENT_MISMATCH));
+            throw ClientFaultException.of(ProductI18nKey.CATEGORY_CHILD_PARENT_MISMATCH);
         }
         this.children.add(child);
     }
 
     public void removeChild(Long childId) {
-        if (childId == null) {
-            throw new IllegalArgumentException(I18N.msg(ProductI18nKey.CATEGORY_CHILD_ID_REQUIRED));
-        }
+        AssertParam.assertNotNull(childId, ProductI18nKey.CATEGORY_CHILD_ID_REQUIRED);
         this.children.removeIf(child -> child.getId() != null && child.getId().equals(childId));
     }
 

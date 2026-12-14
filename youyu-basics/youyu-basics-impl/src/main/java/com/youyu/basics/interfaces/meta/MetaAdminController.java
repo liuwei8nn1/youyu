@@ -14,8 +14,6 @@ import com.youyu.basics.interfaces.meta.vo.MetaDefaultVO;
 import com.youyu.basics.interfaces.meta.vo.MetaDetailVO;
 import com.youyu.basics.interfaces.meta.vo.MetaVO;
 import com.youyu.common.context.UserType;
-import com.youyu.common.exception.DomainException;
-import com.youyu.common.i18n.I18N;
 import com.youyu.common.model.Result;
 import com.youyu.common.util.CollectionUtil;
 import com.youyu.framework.context.MerchantContextHolder;
@@ -31,6 +29,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import com.youyu.common.exception.BusinessFaultException;
 
 /**
  * meta 配置管理接口（管理端）。
@@ -129,7 +128,7 @@ public class MetaAdminController {
      */
     private void requirePlatformStaff() {
         if (!MerchantContextHolder.isPlatformMerchant()) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.META_DEFAULT_PLATFORM_ONLY));
+            throw BusinessFaultException.of(BasicsI18nKey.META_DEFAULT_PLATFORM_ONLY);
         }
     }
 }

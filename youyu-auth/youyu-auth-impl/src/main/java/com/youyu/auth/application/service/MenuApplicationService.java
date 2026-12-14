@@ -21,8 +21,6 @@ import com.youyu.auth.interfaces.vo.MenuVO;
 import com.youyu.basics.api.operlog.dto.OperLogMessage;
 import com.youyu.basics.sdk.operlog.OperLogParams;
 import com.youyu.basics.sdk.operlog.OperLogPublisher;
-import com.youyu.common.exception.DomainException;
-import com.youyu.common.i18n.I18N;
 import com.youyu.common.util.CollectionUtil;
 import com.youyu.framework.cache.sync.core.CacheSyncPublisher;
 import com.youyu.framework.context.UserContextHolder;
@@ -37,6 +35,8 @@ import org.springframework.util.CollectionUtils;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
+import com.youyu.common.exception.BusinessFaultException;
+import com.youyu.common.i18n.AssertBusiness;
 
 /**
  * 菜单管理应用服务
@@ -94,7 +94,7 @@ public class MenuApplicationService {
     @Transactional
     public void updateMenu(Long menuId, UpdateMenuRequest request) {
         Menu menu = menuRepository.findById(menuId)
-                .orElseThrow(() -> new IllegalArgumentException("菜单不存在: " + menuId));
+                .orElseThrow(() -> BusinessFaultException.of(AuthI18nKey.AUTH_MENU_NOT_FOUND, menuId));
 
         menu.updateInfo(MenuRequestConverter.INSTANCE.toUpdateCmd(request));
         menuRepository.update(menu);
@@ -110,10 +110,10 @@ public class MenuApplicationService {
     @Transactional
     public void deleteMenu(Long menuId) {
         Menu menu = menuRepository.findById(menuId)
-                .orElseThrow(() -> new IllegalArgumentException("菜单不存在: " + menuId));
+                .orElseThrow(() -> BusinessFaultException.of(AuthI18nKey.AUTH_MENU_NOT_FOUND, menuId));
 
         if (menuRepository.hasChildren(menuId)) {
-            throw new DomainException(I18N.msg(AuthI18nKey.AUTH_MENU_HAS_CHILDREN));
+            throw BusinessFaultException.of(AuthI18nKey.AUTH_MENU_HAS_CHILDREN);
         }
 
         menuRepository.removeById(menuId);
@@ -146,11 +146,10 @@ public class MenuApplicationService {
     public List<MenuVO> getRoleMenus(Long roleId) {
         // 归属校验：角色是按 ID 直接传进来的，不校验就能读别家商户的角色配置
         Role role = roleRepository.findById(roleId)
-                .orElseThrow(() -> new IllegalArgumentException("角色不存在: " + roleId));
+                .orElseThrow(() -> BusinessFaultException.of(AuthI18nKey.AUTH_ROLE_NOT_FOUND, roleId));
         Long currentMerchantId = UserContextHolder.getMerchantId();
-        if (currentMerchantId != null && !role.belongsTo(currentMerchantId)) {
-            throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_ROLE_VIEW_OTHER_MERCHANT, role.getRoleCode()));
-        }
+        AssertBusiness.assertTrue(currentMerchantId == null || role.belongsTo(currentMerchantId),
+                AuthI18nKey.AUTH_ROLE_VIEW_OTHER_MERCHANT, role.getRoleCode());
 
         List<Long> menuIds = roleMenuRepository.findMenuIdsByRoleId(roleId);
 

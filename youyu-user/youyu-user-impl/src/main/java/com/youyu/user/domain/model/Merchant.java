@@ -1,6 +1,5 @@
 package com.youyu.user.domain.model;
 
-import com.youyu.common.i18n.I18N;
 import com.youyu.framework.datasource.mybatis.BaseDO;
 import com.youyu.user.api.constant.UserI18nKey;
 import lombok.Getter;
@@ -8,6 +7,7 @@ import lombok.Setter;
 
 import java.io.Serial;
 import java.io.Serializable;
+import com.youyu.common.i18n.AssertParam;
 
 /**
  * 商户领域模型（入驻平台的商家）
@@ -60,12 +60,8 @@ public class Merchant extends BaseDO implements Serializable {
      */
     public static Merchant create(String merchantName, String merchantCode, String description,
                                   String contactName, String contactPhone) {
-        if (merchantName == null || merchantName.trim().isEmpty()) {
-            throw new IllegalArgumentException(I18N.msg(UserI18nKey.MERCHANT_NAME_REQUIRED));
-        }
-        if (merchantCode == null || merchantCode.trim().isEmpty()) {
-            throw new IllegalArgumentException(I18N.msg(UserI18nKey.MERCHANT_CODE_REQUIRED));
-        }
+        AssertParam.assertTrue(merchantName != null && !merchantName.trim().isEmpty(), UserI18nKey.MERCHANT_NAME_REQUIRED);
+        AssertParam.assertTrue(merchantCode != null && !merchantCode.trim().isEmpty(), UserI18nKey.MERCHANT_CODE_REQUIRED);
 
         Merchant merchant = new Merchant();
         merchant.merchantName = merchantName;

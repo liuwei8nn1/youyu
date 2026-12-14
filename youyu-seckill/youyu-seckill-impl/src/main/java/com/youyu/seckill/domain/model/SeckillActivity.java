@@ -1,10 +1,8 @@
 package com.youyu.seckill.domain.model;
 
-import com.youyu.common.i18n.I18N;
 import com.youyu.seckill.api.constant.SeckillI18nKey;
 import lombok.Getter;
 
-import com.youyu.common.exception.DomainException;
 import lombok.Setter;
 
 import java.io.Serial;
@@ -12,6 +10,9 @@ import java.io.Serializable;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import com.youyu.common.exception.BusinessFaultException;
+import com.youyu.common.exception.ClientFaultException;
+import com.youyu.common.i18n.AssertParam;
 
 /**
  * 秒杀活动聚合根（领域层）
@@ -154,30 +155,16 @@ public class SeckillActivity implements Serializable {
      * 验证活动数据
      */
     public void validate() {
-        if (merchantId == null || merchantId < 0) {
-            throw new IllegalArgumentException(I18N.msg(SeckillI18nKey.SECKILL_MERCHANT_ID_INVALID));
-        }
-        if (productId == null || productId <= 0) {
-            throw new IllegalArgumentException(I18N.msg(SeckillI18nKey.SECKILL_PRODUCT_ID_INVALID));
-        }
-        if (startTime == null) {
-            throw new IllegalArgumentException(I18N.msg(SeckillI18nKey.SECKILL_START_TIME_REQUIRED));
-        }
-        if (endTime == null) {
-            throw new IllegalArgumentException(I18N.msg(SeckillI18nKey.SECKILL_END_TIME_REQUIRED));
-        }
+        AssertParam.assertTrue(merchantId != null && merchantId >= 0, SeckillI18nKey.SECKILL_MERCHANT_ID_INVALID);
+        AssertParam.assertTrue(productId != null && productId > 0, SeckillI18nKey.SECKILL_PRODUCT_ID_INVALID);
+        AssertParam.assertNotNull(startTime, SeckillI18nKey.SECKILL_START_TIME_REQUIRED);
+        AssertParam.assertNotNull(endTime, SeckillI18nKey.SECKILL_END_TIME_REQUIRED);
         if (startTime.isAfter(endTime)) {
-            throw new IllegalArgumentException(I18N.msg(SeckillI18nKey.SECKILL_TIME_ORDER_INVALID));
+            throw ClientFaultException.of(SeckillI18nKey.SECKILL_TIME_ORDER_INVALID);
         }
-        if (stock == null || stock <= 0) {
-            throw new IllegalArgumentException(I18N.msg(SeckillI18nKey.SECKILL_STOCK_POSITIVE));
-        }
-        if (limitPerUser == null || limitPerUser <= 0) {
-            throw new IllegalArgumentException(I18N.msg(SeckillI18nKey.SECKILL_LIMIT_POSITIVE));
-        }
-        if (seckillPrice == null || seckillPrice.compareTo(BigDecimal.ZERO) <= 0) {
-            throw new IllegalArgumentException(I18N.msg(SeckillI18nKey.SECKILL_PRICE_POSITIVE));
-        }
+        AssertParam.assertTrue(stock != null && stock > 0, SeckillI18nKey.SECKILL_STOCK_POSITIVE);
+        AssertParam.assertTrue(limitPerUser != null && limitPerUser > 0, SeckillI18nKey.SECKILL_LIMIT_POSITIVE);
+        AssertParam.assertTrue(seckillPrice != null && seckillPrice.compareTo(BigDecimal.ZERO) > 0, SeckillI18nKey.SECKILL_PRICE_POSITIVE);
     }
 
     /**
@@ -206,14 +193,14 @@ public class SeckillActivity implements Serializable {
     /**
      * 校验活动是否正在进行中
      *
-     * @throws DomainException 活动未开始或已结束
+     * @throws com.youyu.common.exception.BusinessFaultException 活动未开始或已结束
      */
     public void assertActive() {
         if (isEnded()) {
-            throw new DomainException(I18N.msg(SeckillI18nKey.SECKILL_ENDED));
+            throw BusinessFaultException.of(SeckillI18nKey.SECKILL_ENDED);
         }
         if (isNotStarted()) {
-            throw new DomainException(I18N.msg(SeckillI18nKey.SECKILL_NOT_STARTED));
+            throw BusinessFaultException.of(SeckillI18nKey.SECKILL_NOT_STARTED);
         }
     }
 
@@ -224,9 +211,7 @@ public class SeckillActivity implements Serializable {
      * @throws IllegalArgumentException 如果价格为 null
      */
     public BigDecimal getValidatedSeckillPrice() {
-        if (seckillPrice == null) {
-            throw new IllegalArgumentException(I18N.msg(SeckillI18nKey.SECKILL_PRICE_NOT_CONFIGURED, productId));
-        }
+        AssertParam.assertNotNull(seckillPrice, SeckillI18nKey.SECKILL_PRICE_NOT_CONFIGURED,  productId);
         return seckillPrice;
     }
 

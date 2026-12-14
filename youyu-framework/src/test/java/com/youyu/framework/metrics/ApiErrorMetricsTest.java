@@ -1,5 +1,6 @@
 package com.youyu.framework.metrics;
 
+import com.youyu.common.exception.Fault;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.DisplayName;
@@ -11,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * {@link ApiErrorMetrics} 的测试：场景预注册、业务码缓存、无 Actuator 时降级为 no-op。
+ * {@link ApiErrorMetrics} 的测试：fault/uri 维度、业务码下钻、兜底码过滤、无 Actuator 时降级为 no-op。
  */
 class ApiErrorMetricsTest {
 
@@ -24,35 +25,62 @@ class ApiErrorMetricsTest {
     }
 
     @Test
-    @DisplayName("场景计数按 type 累加，且所有场景在构造时就已注册（面板不会因为没发生过而缺 series）")
-    void recordsSceneErrors() {
+    @DisplayName("200 掩盖的失败按 fault + uri 计数，能下钻到接口")
+    void recordsMaskedByFaultAndUri() {
         SimpleMeterRegistry registry = new SimpleMeterRegistry();
         ApiErrorMetrics metrics = new ApiErrorMetrics(providerOf(registry));
 
-        for (String scene : ApiErrorMetrics.SCENES) {
-            assertEquals(0.0, registry.get(ApiErrorMetrics.ERROR_METRIC).tag("type", scene).counter().count());
-        }
+        metrics.recordMasked(Fault.BUSINESS, "409001", "/product/{id}/stock");
+        metrics.recordMasked(Fault.BUSINESS, "409001", "/product/{id}/stock");
+        metrics.recordMasked(Fault.BUSINESS, "400", "/order");
 
-        metrics.record(ApiErrorMetrics.DOMAIN);
-        metrics.record(ApiErrorMetrics.DOMAIN);
-        metrics.record(ApiErrorMetrics.VALIDATION);
-
-        assertEquals(2.0, registry.get(ApiErrorMetrics.ERROR_METRIC).tag("type", "domain").counter().count());
-        assertEquals(1.0, registry.get(ApiErrorMetrics.ERROR_METRIC).tag("type", "validation").counter().count());
+        assertEquals(2.0, registry.get(ApiErrorMetrics.ERROR_METRIC)
+                .tags("fault", "business", "uri", "/product/{id}/stock").counter().count());
+        assertEquals(1.0, registry.get(ApiErrorMetrics.ERROR_METRIC)
+                .tags("fault", "business", "uri", "/order").counter().count());
     }
 
     @Test
-    @DisplayName("业务码按 code 累加，同一个码复用同一个 Counter")
-    void recordsBusinessErrors() {
+    @DisplayName("拿不到控制器模板时 uri 落到 unmapped，不会产生空标签 series")
+    void fallsBackToUnmappedUri() {
         SimpleMeterRegistry registry = new SimpleMeterRegistry();
         ApiErrorMetrics metrics = new ApiErrorMetrics(providerOf(registry));
 
-        metrics.recordBusiness("401003");
-        metrics.recordBusiness("401003");
-        metrics.recordBusiness("403002");
+        metrics.recordMasked(Fault.BUSINESS, "400", null);
+
+        assertEquals(1.0, registry.get(ApiErrorMetrics.ERROR_METRIC)
+                .tags("fault", "business", "uri", ApiErrorMetrics.UNMAPPED_URI).counter().count());
+    }
+
+    @Test
+    @DisplayName("业务码只记显式码：通用 400 / 400001 / 500 不进 code 维度，避免 TopN 被垃圾值占满")
+    void skipsFallbackCodes() {
+        SimpleMeterRegistry registry = new SimpleMeterRegistry();
+        ApiErrorMetrics metrics = new ApiErrorMetrics(providerOf(registry));
+
+        metrics.recordMasked(Fault.BUSINESS, "401003", "/auth/token");
+        metrics.recordMasked(Fault.BUSINESS, "401003", "/auth/token");
+        metrics.recordMasked(Fault.BUSINESS, "403002", "/auth/role");
+        metrics.recordMasked(Fault.BUSINESS, "400", "/product");
+        metrics.recordMasked(Fault.BUSINESS, "400001", "/product");
+        metrics.recordMasked(Fault.BUSINESS, "500", "/product");
 
         assertEquals(2.0, registry.get(ApiErrorMetrics.BUSINESS_ERROR_METRIC).tag("code", "401003").counter().count());
         assertEquals(1.0, registry.get(ApiErrorMetrics.BUSINESS_ERROR_METRIC).tag("code", "403002").counter().count());
+        assertEquals(0, registry.find(ApiErrorMetrics.BUSINESS_ERROR_METRIC).tag("code", "400").counters().size());
+    }
+
+    @Test
+    @DisplayName("非 BUSINESS 的失败不记进 200 掩盖的指标：它们有真实状态码")
+    void ignoresFaultsWithRealStatusCodes() {
+        SimpleMeterRegistry registry = new SimpleMeterRegistry();
+        ApiErrorMetrics metrics = new ApiErrorMetrics(providerOf(registry));
+
+        metrics.recordMasked(Fault.CLIENT, "400", "/order");
+
+        // CLIENT 已提升为真实 4xx，由 http_server_requests 记；这里不应再有一条重复曲线
+        assertEquals(0, registry.find(ApiErrorMetrics.ERROR_METRIC)
+                .tags("fault", "client", "uri", "/order").counters().size());
     }
 
     @Test
@@ -60,8 +88,8 @@ class ApiErrorMetricsTest {
     void degradesWithoutRegistry() {
         ApiErrorMetrics metrics = new ApiErrorMetrics(providerOf(null));
 
-        assertDoesNotThrow(() -> metrics.record(ApiErrorMetrics.VALIDATION));
-        assertDoesNotThrow(() -> metrics.recordBusiness("500"));
-        assertDoesNotThrow(() -> metrics.record(null));
+        assertDoesNotThrow(() -> metrics.recordMasked(Fault.BUSINESS, "409001", "/order"));
+        assertDoesNotThrow(() -> metrics.recordMasked(null, null, null));
+        assertDoesNotThrow(() -> metrics.recordMissingI18nKey("base.key"));
     }
 }

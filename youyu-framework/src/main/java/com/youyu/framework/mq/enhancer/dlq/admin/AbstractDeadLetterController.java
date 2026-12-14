@@ -5,7 +5,6 @@ import com.youyu.common.constant.BaseI18nKey;
 import com.youyu.common.context.UserInfo;
 import com.youyu.common.context.UserType;
 import com.youyu.common.exception.PermissionException;
-import com.youyu.common.i18n.I18N;
 import com.youyu.common.model.Result;
 import com.youyu.framework.context.web.resolver.ProxyRequest;
 import com.youyu.framework.datasource.mybatis.Page;
@@ -135,7 +134,7 @@ public abstract class AbstractDeadLetterController {
 
     private void assertPlatformStaff(UserInfo userInfo) {
         if (!userInfo.isPlatformStaff()) {
-            throw new PermissionException(I18N.msg(BaseI18nKey.DEAD_LETTER_PLATFORM_ONLY));
+            throw new PermissionException(BaseI18nKey.DEAD_LETTER_PLATFORM_ONLY);
         }
     }
 }

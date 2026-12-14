@@ -1,6 +1,5 @@
 package com.youyu.user.domain.model;
 
-import com.youyu.common.i18n.I18N;
 import com.youyu.framework.datasource.mybatis.BaseDO;
 import com.youyu.user.api.constant.UserI18nKey;
 import lombok.Getter;
@@ -9,6 +8,7 @@ import lombok.Setter;
 import java.io.Serial;
 import java.io.Serializable;
 import java.time.LocalDateTime;
+import com.youyu.common.i18n.AssertParam;
 
 /**
  * 外部顾客领域模型
@@ -42,12 +42,8 @@ public class Customer extends BaseDO implements Serializable {
      * 创建外部顾客
      */
     public static Customer create(Long userId, String username, String phone, String email) {
-        if (userId == null || userId <= 0) {
-            throw new IllegalArgumentException(I18N.msg(UserI18nKey.USER_ID_POSITIVE));
-        }
-        if (username == null || username.trim().isEmpty()) {
-            throw new IllegalArgumentException(I18N.msg(UserI18nKey.USER_USERNAME_REQUIRED));
-        }
+        AssertParam.assertTrue(userId != null && userId > 0, UserI18nKey.USER_ID_POSITIVE);
+        AssertParam.assertTrue(username != null && !username.trim().isEmpty(), UserI18nKey.USER_USERNAME_REQUIRED);
 
         Customer customer = new Customer();
         customer.userId = userId;

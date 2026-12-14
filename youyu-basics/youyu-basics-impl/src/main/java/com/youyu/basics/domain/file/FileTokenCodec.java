@@ -28,7 +28,7 @@ public interface FileTokenCodec {
     /**
      * 解码令牌，返回原始 JSON。
      *
-     * @throws com.youyu.common.exception.DomainException 令牌非法、被篡改或格式不符
+     * @throws com.youyu.common.exception.BusinessFaultException 令牌非法、被篡改或格式不符
      */
     String verify(String token);
 }

@@ -1,7 +1,6 @@
 package com.youyu.auth.api;
 
 import com.youyu.common.constant.BaseI18nKey;
-import com.youyu.common.i18n.I18N;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import javax.crypto.SecretKey;
@@ -11,6 +10,7 @@ import io.jsonwebtoken.*;
 import io.jsonwebtoken.security.Keys;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
+import com.youyu.common.exception.ClientFaultException;
 
 /**
  * JWT Token提供者 - 负责Token的生成与验证
@@ -155,7 +155,7 @@ public class JwtTokenProvider {
             throw e;
         } catch (Exception e) {
             log.error("JWT Token验证失败: {}", e.getMessage(), e);
-            throw new IllegalArgumentException(I18N.msg(BaseI18nKey.AUTH_TOKEN_INVALID));
+            throw ClientFaultException.of(BaseI18nKey.AUTH_TOKEN_INVALID);
         }
     }
 

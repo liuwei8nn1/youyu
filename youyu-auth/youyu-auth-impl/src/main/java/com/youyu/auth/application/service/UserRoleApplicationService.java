@@ -7,7 +7,6 @@ import com.youyu.auth.domain.model.UserRole;
 import com.youyu.auth.domain.repository.RoleRepository;
 import com.youyu.auth.domain.repository.UserIdentityRepository;
 import com.youyu.auth.domain.repository.UserRoleRepository;
-import com.youyu.common.i18n.I18N;
 import com.youyu.framework.cache.sync.core.CacheSyncPublisher;
 import com.youyu.framework.context.UserContextHolder;
 import com.youyu.framework.datasource.mybatis.MerchantScoped;
@@ -25,6 +24,9 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
+import com.youyu.common.exception.ClientFaultException;
+import com.youyu.common.i18n.AssertParam;
+import com.youyu.common.exception.BusinessFaultException;
 
 /**
  * 用户-角色管理应用服务
@@ -72,7 +74,7 @@ public class UserRoleApplicationService {
         //    判据是「角色归属 == 目标身份归属」，平台管理员也绕不过去
         for (Long roleId : targetRoleIds) {
             Role role = roleRepository.findById(roleId)
-                    .orElseThrow(() -> new IllegalArgumentException("角色不存在: " + roleId));
+                    .orElseThrow(() -> BusinessFaultException.of(AuthI18nKey.AUTH_ROLE_NOT_FOUND, roleId));
             roleApplicationService.assertAssignable(role, identity.getMerchantId());
         }
 
@@ -140,7 +142,7 @@ public class UserRoleApplicationService {
             Long targetMerchantId = identity.getMerchantId() == null
                     ? MerchantScoped.PLATFORM_MERCHANT_ID : identity.getMerchantId();
             if (!Objects.equals(targetMerchantId, currentMerchantId)) {
-                throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_USER_ROLE_VIEW_OTHER_MERCHANT, userIdentityId));
+                throw ClientFaultException.of(AuthI18nKey.AUTH_USER_ROLE_VIEW_OTHER_MERCHANT,  userIdentityId);
             }
         }
         return getUserRoleIds(userIdentityId);
@@ -199,20 +201,18 @@ public class UserRoleApplicationService {
             return;
         }
         Role role = roleRepository.findById(roleId)
-                .orElseThrow(() -> new IllegalArgumentException("角色不存在: " + roleId));
+                .orElseThrow(() -> BusinessFaultException.of(AuthI18nKey.AUTH_ROLE_NOT_FOUND, roleId));
         if (!role.belongsTo(currentMerchantId)) {
-            throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_ROLE_VIEW_OTHER_MERCHANT, role.getRoleCode()));
+            throw ClientFaultException.of(AuthI18nKey.AUTH_ROLE_VIEW_OTHER_MERCHANT,  role.getRoleCode());
         }
     }
 
     // ==================== 内部方法 ====================
 
     private UserIdentity getIdentity(Long userIdentityId) {
-        if (userIdentityId == null) {
-            throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_IDENTITY_ID_REQUIRED));
-        }
+        AssertParam.assertNotNull(userIdentityId, AuthI18nKey.AUTH_IDENTITY_ID_REQUIRED);
         return userIdentityRepository.findById(userIdentityId)
-                .orElseThrow(() -> new IllegalArgumentException("用户身份不存在: " + userIdentityId));
+                .orElseThrow(() -> BusinessFaultException.of(AuthI18nKey.AUTH_IDENTITY_NOT_FOUND, userIdentityId));
     }
 
     /**
@@ -220,7 +220,7 @@ public class UserRoleApplicationService {
      */
     private void assertStaffIdentity(UserIdentity identity) {
         if (!identity.isStaff()) {
-            throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_USER_ROLE_STAFF_ONLY, identity.getId()));
+            throw ClientFaultException.of(AuthI18nKey.AUTH_USER_ROLE_STAFF_ONLY,  identity.getId());
         }
     }
 
@@ -236,7 +236,7 @@ public class UserRoleApplicationService {
         Integer currentUserType = UserContextHolder.getUserInfo().getUserType();
         if (Objects.equals(currentUserId, identity.getUserId())
                 && Objects.equals(currentUserType, identity.getUserType())) {
-            throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_ROLE_SELF_MODIFY_FORBIDDEN));
+            throw ClientFaultException.of(AuthI18nKey.AUTH_ROLE_SELF_MODIFY_FORBIDDEN);
         }
     }
 

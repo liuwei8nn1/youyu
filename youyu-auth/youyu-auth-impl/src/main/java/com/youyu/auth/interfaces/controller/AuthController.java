@@ -18,7 +18,6 @@ import com.youyu.auth.application.dto.LoginRequest;
 import com.youyu.auth.application.dto.LoginResponse;
 import com.youyu.auth.application.dto.RefreshTokenRequest;
 import com.youyu.auth.application.dto.RefreshTokenResponse;
-import com.youyu.common.i18n.I18N;
 import com.youyu.common.exception.AuthFailException;
 import com.youyu.common.model.Result;
 import com.youyu.common.context.UserInfo;
@@ -93,7 +92,7 @@ public class AuthController {
                 ? request.getRefreshToken() : cookieToken;
         if (refreshToken == null || refreshToken.isBlank()) {
             // 没带凭据就是未认证，不能当参数错误（400）返回，否则前端和监控都归错类
-            throw new AuthFailException(Result.UNAUTHORIZED, I18N.msg(AuthI18nKey.AUTH_REFRESH_TOKEN_REQUIRED));
+            throw new AuthFailException(Result.UNAUTHORIZED, AuthI18nKey.AUTH_REFRESH_TOKEN_REQUIRED);
         }
         RefreshTokenResponse tokenResponse = loginApplicationService.refreshToken(refreshToken);
         RefreshTokenVO vo = LoginConverter.INSTANCE.toRefreshTokenVO(tokenResponse);

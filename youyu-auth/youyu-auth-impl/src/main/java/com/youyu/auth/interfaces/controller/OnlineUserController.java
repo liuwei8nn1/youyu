@@ -3,7 +3,6 @@ package com.youyu.auth.interfaces.controller;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import com.youyu.auth.api.constant.AuthI18nKey;
-import com.youyu.common.i18n.I18N;
 import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.auth.api.model.Permission;
 import com.youyu.auth.application.dto.KickOnlineUserRequest;
@@ -72,7 +71,7 @@ public class OnlineUserController {
 
     private void assertPlatformStaff(UserInfo userInfo) {
         if (!userInfo.isPlatformStaff()) {
-            throw new PermissionException(I18N.msg(AuthI18nKey.AUTH_ONLINE_USER_PLATFORM_ONLY));
+            throw new PermissionException(AuthI18nKey.AUTH_ONLINE_USER_PLATFORM_ONLY);
         }
     }
 }

@@ -6,7 +6,6 @@ import com.youyu.auth.api.model.Permission;
 import com.youyu.common.constant.BaseI18nKey;
 import com.youyu.common.context.UserType;
 import com.youyu.common.exception.PermissionException;
-import com.youyu.common.i18n.I18N;
 import com.youyu.common.model.Result;
 import com.youyu.order.api.constant.OrderI18nKey;
 import com.youyu.framework.context.UserContextHolder;
@@ -21,6 +20,7 @@ import com.youyu.order.interfaces.vo.PayResultVO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
 import jakarta.annotation.Resource;
+import com.youyu.common.exception.ClientFaultException;
 
 /**
  * 订单接口（对外）
@@ -81,12 +81,12 @@ public class OrderController {
                                                     OrderQueryRequest request) {
         // merchantId 缺失由 Spring 的必填参数校验挡掉（400）；0 是平台自营，不是「某个入驻商户」
         if (merchantId <= 0) {
-            throw new IllegalArgumentException(I18N.msg(OrderI18nKey.ORDER_MERCHANT_ID_INVALID));
+            throw ClientFaultException.of(OrderI18nKey.ORDER_MERCHANT_ID_INVALID);
         }
         // 权限码是第一道闸（platform:order:view 只授平台角色）；这里再确认身份，
         // 权限码被误授时也不会变成跨商户读通道
         if (!UserContextHolder.getUserInfo().isPlatformStaff()) {
-            throw new PermissionException(I18N.msg(BaseI18nKey.PLATFORM_STAFF_ONLY));
+            throw new PermissionException(BaseI18nKey.PLATFORM_STAFF_ONLY);
         }
         return Result.success(orderApplicationService.listPlatformOrders(q.getPage(), merchantId, request));
     }

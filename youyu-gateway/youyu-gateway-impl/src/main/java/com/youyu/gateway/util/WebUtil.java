@@ -36,7 +36,7 @@ public abstract class WebUtil {
 		response.setStatusCode(HttpStatus.TOO_MANY_REQUESTS);
 		response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
 
-		Result<Object> error = Result.error(Result.TOO_MANY_REQUESTS, I18N.msg(BaseI18nKey.SENTINEL_FLOW_CONTROL)).setExt(ext);
+		Result<Object> error = Result.error(Result.TOO_MANY_REQUESTS, I18N.resolve(BaseI18nKey.SENTINEL_FLOW_CONTROL)).setExt(ext);
 		String body = JsonUtil.toJson(error);
 
 		DataBuffer buffer = response.bufferFactory().wrap(body.getBytes());

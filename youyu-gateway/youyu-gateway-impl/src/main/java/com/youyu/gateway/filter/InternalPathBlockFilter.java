@@ -120,7 +120,7 @@ public class InternalPathBlockFilter implements GlobalFilter, Ordered {
 
         // body code 用数值业务码；此前误把 i18n key 当 code 返回，前端拿不到可分支的码
         final Result<Void> result = Result.error(Result.PERMISSION_DENIED,
-                I18N.msg(BaseI18nKey.AUTH_PERMISSION_DENIED));
+                I18N.resolve(BaseI18nKey.AUTH_PERMISSION_DENIED));
         try {
             final byte[] bytes = objectMapper.writeValueAsBytes(result);
             final DataBuffer buffer = response.bufferFactory().wrap(bytes);

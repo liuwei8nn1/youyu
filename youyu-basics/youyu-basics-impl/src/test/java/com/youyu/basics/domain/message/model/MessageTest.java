@@ -3,7 +3,7 @@ package com.youyu.basics.domain.message.model;
 import com.youyu.basics.domain.message.command.MessageCreateCmd;
 import com.youyu.basics.domain.message.command.MessageEditAudienceCmd;
 import com.youyu.basics.domain.message.command.MessageEditContentCmd;
-import com.youyu.common.exception.DomainException;
+import com.youyu.common.exception.BusinessFaultException;
 import com.youyu.common.i18n.I18N;
 import org.junit.After;
 import org.junit.Before;
@@ -24,7 +24,7 @@ public class MessageTest {
 
     /**
      * 纯 POJO 测试没有 Spring 容器：I18N 未初始化时 {@code I18N.msg()} 会先抛
-     * IllegalStateException，让「应抛 DomainException」的断言看到环境错误。这里用真实资源文件兜底。
+     * IllegalStateException，让「应抛 BusinessFaultException」的断言看到环境错误。这里用真实资源文件兜底。
      */
     @Before
     public void initI18n() {
@@ -40,12 +40,12 @@ public class MessageTest {
         I18N.messageSource = null;
     }
 
-    @Test(expected = DomainException.class)
+    @Test(expected = BusinessFaultException.class)
     public void draftShouldRejectBlankTitle() {
         Message.draft(cmd("  ", "正文"));
     }
 
-    @Test(expected = DomainException.class)
+    @Test(expected = BusinessFaultException.class)
     public void draftShouldRejectBlankContent() {
         Message.draft(cmd("标题", " "));
     }
@@ -75,7 +75,7 @@ public class MessageTest {
         assertTrue(message.getPublishTime() != null);
     }
 
-    @Test(expected = DomainException.class)
+    @Test(expected = BusinessFaultException.class)
     public void publishShouldRejectNonDraft() {
         Message message = Message.draft(cmd("标题", "正文"));
         message.publish(LocalDateTime.now());
@@ -83,7 +83,7 @@ public class MessageTest {
         message.publish(LocalDateTime.now());
     }
 
-    @Test(expected = DomainException.class)
+    @Test(expected = BusinessFaultException.class)
     public void withdrawShouldRejectDraft() {
         Message.draft(cmd("标题", "正文")).withdraw(LocalDateTime.now());
     }
@@ -99,7 +99,7 @@ public class MessageTest {
         assertTrue(message.getRevokeTime() != null);
     }
 
-    @Test(expected = DomainException.class)
+    @Test(expected = BusinessFaultException.class)
     public void withdrawnMessageShouldNotBeEditable() {
         Message message = Message.draft(cmd("标题", "正文"));
         message.publish(LocalDateTime.now());
@@ -108,7 +108,7 @@ public class MessageTest {
         message.editContent(new MessageEditContentCmd(1, "新标题", "新正文", 1, null, null, 0));
     }
 
-    @Test(expected = DomainException.class)
+    @Test(expected = BusinessFaultException.class)
     public void publishedMessageShouldNotChangeAudience() {
         Message message = Message.draft(cmd("标题", "正文"));
         message.publish(LocalDateTime.now());

@@ -6,7 +6,6 @@ import com.youyu.basics.domain.message.command.MessageEditAudienceCmd;
 import com.youyu.basics.domain.message.command.MessageEditContentCmd;
 import com.youyu.basics.domain.message.enums.MessageStatus;
 import com.youyu.basics.domain.message.enums.SourceType;
-import com.youyu.common.exception.DomainException;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.util.StringUtil;
 import lombok.Getter;
@@ -14,6 +13,7 @@ import lombok.Setter;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import com.youyu.common.exception.BusinessFaultException;
 
 /**
  * 消息聚合根（公告与站内信共用一张表，靠 {@code messageKind} 区分）。
@@ -114,10 +114,10 @@ public class Message {
         String title = StringUtil.trim(cmd.title());
         String content = StringUtil.trim(cmd.content());
         if (StringUtil.isBlank(title)) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.MESSAGE_TITLE_REQUIRED));
+            throw BusinessFaultException.of(BasicsI18nKey.MESSAGE_TITLE_REQUIRED);
         }
         if (StringUtil.isBlank(content)) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.MESSAGE_CONTENT_REQUIRED));
+            throw BusinessFaultException.of(BasicsI18nKey.MESSAGE_CONTENT_REQUIRED);
         }
         Message message = new Message();
         message.setMessageKind(cmd.messageKind());
@@ -164,15 +164,15 @@ public class Message {
      */
     public void editContent(MessageEditContentCmd cmd) {
         if (isWithdrawn()) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.MESSAGE_WITHDRAWN_NOT_EDITABLE));
+            throw BusinessFaultException.of(BasicsI18nKey.MESSAGE_WITHDRAWN_NOT_EDITABLE);
         }
         String title = StringUtil.trim(cmd.title());
         String content = StringUtil.trim(cmd.content());
         if (StringUtil.isBlank(title)) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.MESSAGE_TITLE_REQUIRED));
+            throw BusinessFaultException.of(BasicsI18nKey.MESSAGE_TITLE_REQUIRED);
         }
         if (StringUtil.isBlank(content)) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.MESSAGE_CONTENT_REQUIRED));
+            throw BusinessFaultException.of(BasicsI18nKey.MESSAGE_CONTENT_REQUIRED);
         }
         this.title = title;
         this.content = content;
@@ -188,7 +188,7 @@ public class Message {
      */
     public void editAudience(MessageEditAudienceCmd cmd) {
         if (!isDraft()) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.MESSAGE_DRAFT_ONLY_AUDIENCE));
+            throw BusinessFaultException.of(BasicsI18nKey.MESSAGE_DRAFT_ONLY_AUDIENCE);
         }
         applyAudience(cmd.audienceType(), cmd.audienceValue());
     }
@@ -212,7 +212,7 @@ public class Message {
 
     private void requireStatus(MessageStatus expected, String message) {
         if (!expected.getValue().equals(this.status)) {
-            throw new DomainException(message);
+            throw BusinessFaultException.of(message);
         }
     }
 

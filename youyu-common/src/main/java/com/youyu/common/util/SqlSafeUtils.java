@@ -4,7 +4,8 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 import com.youyu.common.constant.BaseI18nKey;
-import com.youyu.common.i18n.I18N;
+import com.youyu.common.exception.ClientFaultException;
+import com.youyu.common.i18n.AssertParam;
 
 /**
  * SQL 注入防护工具类
@@ -52,7 +53,7 @@ public final class SqlSafeUtils {
             if (defaultField != null && whitelist != null && whitelist.contains(defaultField)) {
                 return defaultField;
             }
-            throw new IllegalArgumentException(I18N.msg(BaseI18nKey.SQL_SORT_FIELD_REQUIRED));
+            throw ClientFaultException.of(BaseI18nKey.SQL_SORT_FIELD_REQUIRED);
         }
 
         String[] parts = field.trim().split("\\s+");
@@ -60,18 +61,16 @@ public final class SqlSafeUtils {
         String direction = "asc";
 
         if (parts.length > 2) {
-            throw new IllegalArgumentException(I18N.msg(BaseI18nKey.SQL_SORT_FIELD_INVALID, field));
+            throw ClientFaultException.of(BaseI18nKey.SQL_SORT_FIELD_INVALID,  field);
         }
         if (parts.length == 2) {
             if (!DIRECTION.matcher(parts[1]).matches()) {
-                throw new IllegalArgumentException(I18N.msg(BaseI18nKey.SQL_SORT_DIRECTION_INVALID, parts[1]));
+                throw ClientFaultException.of(BaseI18nKey.SQL_SORT_DIRECTION_INVALID,  parts[1]);
             }
             direction = parts[1].toLowerCase();
         }
 
-        if (whitelist == null || !whitelist.contains(column)) {
-            throw new IllegalArgumentException(I18N.msg(BaseI18nKey.SQL_SORT_FIELD_NOT_ALLOWED, column));
-        }
+        AssertParam.assertTrue(whitelist != null && whitelist.contains(column), BaseI18nKey.SQL_SORT_FIELD_NOT_ALLOWED,  column);
 
         return column + " " + direction;
     }
@@ -88,11 +87,11 @@ public final class SqlSafeUtils {
      */
     public static String identifier(String identifier) {
         if (!StringUtil.notBlank(identifier)) {
-            throw new IllegalArgumentException(I18N.msg(BaseI18nKey.SQL_IDENTIFIER_REQUIRED));
+            throw ClientFaultException.of(BaseI18nKey.SQL_IDENTIFIER_REQUIRED);
         }
         String cleaned = identifier.trim();
         if (!IDENTIFIER.matcher(cleaned).matches()) {
-            throw new IllegalArgumentException(I18N.msg(BaseI18nKey.SQL_IDENTIFIER_INVALID, identifier));
+            throw ClientFaultException.of(BaseI18nKey.SQL_IDENTIFIER_INVALID,  identifier);
         }
         return cleaned;
     }
@@ -106,9 +105,7 @@ public final class SqlSafeUtils {
      * @return 命中白名单的原始值
      */
     public static String whitelist(String value, Set<String> whitelist) {
-        if (value == null || whitelist == null || !whitelist.contains(value)) {
-            throw new IllegalArgumentException(I18N.msg(BaseI18nKey.SQL_VALUE_NOT_ALLOWED, value));
-        }
+        AssertParam.assertTrue(value != null && whitelist != null && whitelist.contains(value), BaseI18nKey.SQL_VALUE_NOT_ALLOWED,  value);
         return value;
     }
 }

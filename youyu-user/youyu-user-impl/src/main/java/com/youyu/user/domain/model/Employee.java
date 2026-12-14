@@ -1,6 +1,5 @@
 package com.youyu.user.domain.model;
 
-import com.youyu.common.i18n.I18N;
 import com.youyu.framework.datasource.mybatis.BaseDO;
 import com.youyu.user.api.constant.UserI18nKey;
 import lombok.Getter;
@@ -9,6 +8,7 @@ import lombok.Setter;
 import java.io.Serial;
 import java.io.Serializable;
 import java.time.LocalDateTime;
+import com.youyu.common.i18n.AssertParam;
 
 /**
  * 员工资料领域模型
@@ -76,13 +76,9 @@ public class Employee extends BaseDO implements Serializable {
      */
     public static Employee create(String username, String phone, String email,
                                   Long merchantId, Boolean owner) {
-        if (username == null || username.trim().isEmpty()) {
-            throw new IllegalArgumentException(I18N.msg(UserI18nKey.USER_USERNAME_REQUIRED));
-        }
+        AssertParam.assertTrue(username != null && !username.trim().isEmpty(), UserI18nKey.USER_USERNAME_REQUIRED);
         // 主账号必然属于某个商户，否则"主账号"概念无意义；平台员工(0)不是任何商户的主账号
-        if (Boolean.TRUE.equals(owner) && (merchantId == null || merchantId == 0L)) {
-            throw new IllegalArgumentException(I18N.msg(UserI18nKey.EMPLOYEE_OWNER_MERCHANT_REQUIRED));
-        }
+        AssertParam.assertTrue(Boolean.TRUE.equals(owner) && (merchantId != null && merchantId != 0L), UserI18nKey.EMPLOYEE_OWNER_MERCHANT_REQUIRED);
 
         Employee employee = new Employee();
         employee.username = username;
@@ -100,9 +96,7 @@ public class Employee extends BaseDO implements Serializable {
      * 回填登录身份ID
      */
     public void bindIdentityId(Long identityId) {
-        if (identityId == null || identityId <= 0) {
-            throw new IllegalArgumentException(I18N.msg(UserI18nKey.USER_ID_POSITIVE));
-        }
+        AssertParam.assertTrue(identityId != null && identityId > 0, UserI18nKey.USER_ID_POSITIVE);
         this.identityId = identityId;
     }
 

@@ -32,6 +32,16 @@ public class UserI18nKey extends BaseI18nKey {
     public static final String EMPLOYEE_ID_REQUIRED = "employee.id.required";
     /** 记录不存在或不属于当前商户 */
     public static final String EMPLOYEE_NOT_FOUND = "employee.not.found";
+    /** 部门不存在 */
+    public static final String DEPARTMENT_NOT_FOUND = "department.not.found";
+    /** 上级部门不存在 */
+    public static final String DEPARTMENT_PARENT_NOT_FOUND = "department.parent.not.found";
+    /** 部门不存在或不属于当前商户 */
+    public static final String DEPARTMENT_NOT_IN_MERCHANT = "department.not.in.merchant";
+    /** 岗位不存在或不属于当前商户 */
+    public static final String POST_NOT_IN_MERCHANT = "post.not.in.merchant";
+    /** 地址不存在 */
+    public static final String ADDRESS_NOT_FOUND = "address.not.found";
     /** 商户主账号不可停用 */
     public static final String EMPLOYEE_OWNER_NOT_DISABLE = "employee.owner.not.disable";
     /** 删除登录账号失败 */

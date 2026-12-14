@@ -1,9 +1,7 @@
 package com.youyu.product.application.service;
 
 import com.youyu.common.constant.BaseI18nKey;
-import com.youyu.common.exception.DomainException;
 import com.youyu.common.i18n.AssertBusiness;
-import com.youyu.common.i18n.I18N;
 import com.youyu.common.model.Result;
 import com.youyu.product.api.constant.ProductI18nKey;
 import java.math.BigDecimal;
@@ -31,6 +29,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import jakarta.annotation.Resource;
+import com.youyu.common.exception.BusinessFaultException;
+import com.youyu.common.i18n.AssertParam;
 
 @Slf4j
 @Service
@@ -95,8 +95,7 @@ public class ProductApplicationService {
     public PublicProductVO getPublicProductDetail(Long productId) {
         return productRepository.findPublicById(productId)
                 .map(this::toPublicVO)
-                .orElseThrow(() -> new DomainException(
-                        I18N.msg(ProductI18nKey.PRODUCT_NOT_FOUND, productId)));
+                .orElseThrow(() -> BusinessFaultException.of(ProductI18nKey.PRODUCT_NOT_FOUND,  productId));
     }
 
     private PublicProductVO toPublicVO(Product product) {        PublicProductVO vo = new PublicProductVO();
@@ -110,7 +109,7 @@ public class ProductApplicationService {
 
     public Product getProduct(Long productId) {
         return productRepository.findById(productId)
-            .orElseThrow(() -> new DomainException(I18N.msg(ProductI18nKey.PRODUCT_NOT_FOUND, productId)));
+            .orElseThrow(() -> BusinessFaultException.of(ProductI18nKey.PRODUCT_NOT_FOUND,  productId));
     }
 
     public boolean isSeckillProduct(Long productId) {
@@ -198,21 +197,19 @@ public class ProductApplicationService {
      */
     @Transactional(rollbackFor = Exception.class)
     public void adjustStock(Long productId, Integer delta, String remark) {
-        if (delta == null || delta == 0) {
-            throw new IllegalArgumentException(I18N.msg(ProductI18nKey.STOCK_FLOW_CHANGE_NON_ZERO));
-        }
+        AssertParam.assertTrue(delta != null && delta != 0, ProductI18nKey.STOCK_FLOW_CHANGE_NON_ZERO);
         Product product = getProduct(productId);
         long after = (product.getStock() == null ? 0L : product.getStock()) + delta;
         if (after < 0) {
-            throw new DomainException(I18N.msg(ProductI18nKey.PRODUCT_STOCK_INSUFFICIENT,
-                    product.getStock(), -delta));
+            throw BusinessFaultException.of(ProductI18nKey.PRODUCT_STOCK_INSUFFICIENT, 
+                    product.getStock(),  -delta);
         }
 
         if (delta > 0) {
             productRepository.rollbackStock(productId, delta);
         } else if (!productRepository.deductStock(productId, -delta)) {
             // 并发下库存被别处扣走：失败而不是硬写成负数
-            throw new DomainException(I18N.msg(ProductI18nKey.PRODUCT_STOCK_DEDUCT_FAILED));
+            throw BusinessFaultException.of(ProductI18nKey.PRODUCT_STOCK_DEDUCT_FAILED);
         }
         writeStockFlow(product, delta, delta > 0 ? StockFlow.FLOW_IN : StockFlow.FLOW_OUT, null, remark);
 
@@ -248,9 +245,7 @@ public class ProductApplicationService {
         // 平台自营也是 0 号商户（可以上自己的商品）；平台不替入驻商户建商品，
         // 商品只能由该商户自己的员工创建（越权建到别家由 MybatisPlusMetaObjectHandler 拦）。
         Long merchantId = MerchantContextHolder.currentMerchantId();
-        if (merchantId == null) {
-            throw new IllegalArgumentException(I18N.msg(ProductI18nKey.PRODUCT_MERCHANT_REQUIRED));
-        }
+        AssertParam.assertNotNull(merchantId, ProductI18nKey.PRODUCT_MERCHANT_REQUIRED);
 
         Product product = Product.create(productName, description, price, stock);
         product.setMerchantId(merchantId);
@@ -295,7 +290,7 @@ public class ProductApplicationService {
         log.info("开始更新商品，productId: {}, version: {}", productId, version);
 
         Product product = productRepository.findById(productId)
-            .orElseThrow(() -> new DomainException(I18N.msg(ProductI18nKey.PRODUCT_NOT_FOUND, productId)));
+            .orElseThrow(() -> BusinessFaultException.of(ProductI18nKey.PRODUCT_NOT_FOUND,  productId));
 
         if (price != null && !price.equals(product.getPrice())) {
             // 商户归属从商品继承：平台员工改价时上下文没有 merchantId，
@@ -329,7 +324,7 @@ public class ProductApplicationService {
         log.info("开始上架商品，productId: {}", productId);
 
         Product product = productRepository.findById(productId)
-            .orElseThrow(() -> new DomainException(I18N.msg(ProductI18nKey.PRODUCT_NOT_FOUND, productId)));
+            .orElseThrow(() -> BusinessFaultException.of(ProductI18nKey.PRODUCT_NOT_FOUND,  productId));
 
         // 条件更新的「原状态」必须在领域方法改值之前取
         Integer fromStatus = product.getStatus();
@@ -344,7 +339,7 @@ public class ProductApplicationService {
         log.info("开始下架商品，productId: {}", productId);
 
         Product product = productRepository.findById(productId)
-            .orElseThrow(() -> new DomainException(I18N.msg(ProductI18nKey.PRODUCT_NOT_FOUND, productId)));
+            .orElseThrow(() -> BusinessFaultException.of(ProductI18nKey.PRODUCT_NOT_FOUND,  productId));
 
         Integer fromStatus = product.getStatus();
         product.takeOffShelf();
@@ -358,17 +353,17 @@ public class ProductApplicationService {
         log.info("开始删除商品，productId: {}", productId);
 
         Product product = productRepository.findById(productId)
-            .orElseThrow(() -> new DomainException(I18N.msg(ProductI18nKey.PRODUCT_NOT_FOUND, productId)));
+            .orElseThrow(() -> BusinessFaultException.of(ProductI18nKey.PRODUCT_NOT_FOUND,  productId));
 
         // 还有未完成订单（待支付/已支付/已发货）时不允许删：删了以后支付、发货都找不到商品，
         // 订单只能变成死单。历史已取消/已完成订单不受影响（有商品名与单价快照）
         Result<Long> countResult = orderFeignClient.countUnfinishedByProduct(productId);
         if (countResult == null || !countResult.isSuccess()) {
             // 订单服务异常时 fail closed：宁可删不掉，也不能删出一个被未完成订单引用的商品
-            throw new DomainException(I18N.msg(ProductI18nKey.PRODUCT_ORDER_SERVICE_UNAVAILABLE));
+            throw BusinessFaultException.of(ProductI18nKey.PRODUCT_ORDER_SERVICE_UNAVAILABLE);
         }
         if (countResult.getData() != null && countResult.getData() > 0) {
-            throw new DomainException(I18N.msg(ProductI18nKey.PRODUCT_HAS_UNFINISHED_ORDERS, countResult.getData()));
+            throw BusinessFaultException.of(ProductI18nKey.PRODUCT_HAS_UNFINISHED_ORDERS,  countResult.getData());
         }
 
         // 逻辑删除也走状态条件更新：整行回写同样会把并发扣减的库存恢复成旧值
@@ -440,16 +435,16 @@ public class ProductApplicationService {
         log.info("查询商品详情，productId: {}", productId);
 
         Product product = productRepository.findById(productId)
-            .orElseThrow(() -> new DomainException(I18N.msg(ProductI18nKey.PRODUCT_NOT_FOUND, productId)));
+            .orElseThrow(() -> BusinessFaultException.of(ProductI18nKey.PRODUCT_NOT_FOUND,  productId));
 
         // 检查商品是否已删除
         if (product.isDeleted()) {
-            throw new DomainException(I18N.msg(ProductI18nKey.PRODUCT_DELETED, productId));
+            throw BusinessFaultException.of(ProductI18nKey.PRODUCT_DELETED,  productId);
         }
         
         // 检查商品是否上架
         if (!product.isOnShelf()) {
-            throw new DomainException(I18N.msg(ProductI18nKey.PRODUCT_NOT_ON_SHELF, productId));
+            throw BusinessFaultException.of(ProductI18nKey.PRODUCT_NOT_ON_SHELF,  productId);
         }
         
         // 转换为 DTO

@@ -5,7 +5,6 @@ import com.youyu.basics.api.file.dto.DownloadRecordMarkFailRequest;
 import com.youyu.basics.api.file.dto.DownloadRecordRequest;
 import com.youyu.common.model.Result;
 import com.youyu.common.util.StringUtil;
-import com.youyu.common.i18n.I18N;
 import com.youyu.common.i18n.AssertParam;
 import com.youyu.framework.export.async.DownloadRecordService;
 import lombok.RequiredArgsConstructor;

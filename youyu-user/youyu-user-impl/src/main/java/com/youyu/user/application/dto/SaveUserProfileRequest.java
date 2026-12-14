@@ -1,7 +1,6 @@
 package com.youyu.user.application.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
-import com.youyu.common.i18n.I18N;
 import com.youyu.common.i18n.AssertParam;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
@@ -16,7 +15,7 @@ import java.time.LocalDate;
  * @since 2026/10/10
  */
 @Data
-@CheckForm(label = "保存用户资料")
+@CheckForm
 @Schema(description = "保存/更新用户资料请求")
 public class SaveUserProfileRequest implements Form {
 

@@ -1,7 +1,5 @@
 package com.youyu.product.domain.model;
 
-import com.youyu.common.exception.DomainException;
-import com.youyu.common.i18n.I18N;
 import com.youyu.product.api.constant.ProductI18nKey;
 import lombok.Getter;
 import lombok.Setter;
@@ -10,6 +8,8 @@ import java.io.Serial;
 import java.io.Serializable;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import com.youyu.common.exception.BusinessFaultException;
+import com.youyu.common.i18n.AssertParam;
 
 @Getter
 public class Product implements Serializable {
@@ -95,15 +95,9 @@ public class Product implements Serializable {
     }
 
     public void validate() {
-        if (productName == null || productName.trim().isEmpty()) {
-            throw new IllegalArgumentException(I18N.msg(ProductI18nKey.PRODUCT_NAME_REQUIRED));
-        }
-        if (price == null || price.compareTo(BigDecimal.ZERO) <= 0) {
-            throw new IllegalArgumentException(I18N.msg(ProductI18nKey.PRODUCT_PRICE_POSITIVE));
-        }
-        if (stock == null || stock < 0) {
-            throw new IllegalArgumentException(I18N.msg(ProductI18nKey.PRODUCT_STOCK_NON_NEGATIVE));
-        }
+        AssertParam.assertTrue(productName != null && !productName.trim().isEmpty(), ProductI18nKey.PRODUCT_NAME_REQUIRED);
+        AssertParam.assertTrue(price != null && price.compareTo(BigDecimal.ZERO) > 0, ProductI18nKey.PRODUCT_PRICE_POSITIVE);
+        AssertParam.assertTrue(stock != null && stock >= 0, ProductI18nKey.PRODUCT_STOCK_NON_NEGATIVE);
     }
 
     public boolean isStockSufficient(Integer quantity) {
@@ -125,20 +119,20 @@ public class Product implements Serializable {
         // 已删除的商品不能再上架：删除只把 status 改成 -1，它仍然是同一条行，
         // 不挡的话「删掉的商品」能被上架接口直接救回来，绕过删除时的未完成订单校验
         if (isDeleted()) {
-            throw new DomainException(I18N.msg(ProductI18nKey.PRODUCT_DELETED));
+            throw BusinessFaultException.of(ProductI18nKey.PRODUCT_DELETED);
         }
         if (this.status != null && this.status == 1) {
-            throw new DomainException(I18N.msg(ProductI18nKey.PRODUCT_ALREADY_ON_SHELF));
+            throw BusinessFaultException.of(ProductI18nKey.PRODUCT_ALREADY_ON_SHELF);
         }
         this.status = 1;
     }
 
     public void takeOffShelf() {
         if (isDeleted()) {
-            throw new DomainException(I18N.msg(ProductI18nKey.PRODUCT_DELETED));
+            throw BusinessFaultException.of(ProductI18nKey.PRODUCT_DELETED);
         }
         if (this.status != null && this.status == 0) {
-            throw new DomainException(I18N.msg(ProductI18nKey.PRODUCT_ALREADY_OFF_SHELF));
+            throw BusinessFaultException.of(ProductI18nKey.PRODUCT_ALREADY_OFF_SHELF);
         }
         this.status = 0;
     }

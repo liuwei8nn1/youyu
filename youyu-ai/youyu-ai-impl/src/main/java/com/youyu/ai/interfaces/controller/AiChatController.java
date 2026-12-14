@@ -3,17 +3,15 @@ package com.youyu.ai.interfaces.controller;
 import com.youyu.ai.api.constant.AiI18nKey;
 import com.youyu.ai.application.dto.ChatSendRequest;
 import com.youyu.ai.application.service.AiChatApplicationService;
-import com.youyu.ai.domain.model.ChatMessage;
 import com.youyu.ai.domain.model.ChatStreamEvent;
 import com.youyu.ai.interfaces.vo.BootstrapVO;
 import com.youyu.ai.interfaces.vo.ConversationVO;
 import com.youyu.ai.interfaces.vo.MessageVO;
-import com.youyu.common.exception.DomainException;
+import com.youyu.common.exception.YouyuException;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.model.Result;
 import com.youyu.common.util.JacksonJsonUtil;
 import com.youyu.common.util.StringUtil;
-import com.youyu.common.validator.ValidateException;
 import com.youyu.framework.context.ContextTaskDecorator;
 import com.youyu.framework.context.UserContextHolder;
 import io.swagger.v3.oas.annotations.Operation;
@@ -22,12 +20,7 @@ import jakarta.annotation.Resource;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.util.List;
@@ -154,11 +147,13 @@ public class AiChatController {
         }
     }
 
-    /** 用户可见的错误文案：业务异常透传（写给人看），技术异常一律固定文案 */
+    /**
+     * 用户可见的错误文案：业务异常在<b>出口处</b>解析一次（异常里存的是 key，不是译文），
+     * 技术异常一律固定文案。
+     */
     private String userMessageOf(Exception e) {
-        if (e instanceof DomainException || e instanceof ValidateException
-                || e instanceof IllegalArgumentException) {
-            return e.getMessage();
+        if (e instanceof YouyuException youyu) {
+            return I18N.resolve(youyu.msgKey(), youyu.args());
         }
         return I18N.msg(AiI18nKey.AI_UNAVAILABLE);
     }

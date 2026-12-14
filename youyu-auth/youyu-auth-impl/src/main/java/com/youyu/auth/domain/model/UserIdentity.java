@@ -1,8 +1,6 @@
 package com.youyu.auth.domain.model;
 
 import com.youyu.auth.api.constant.AuthI18nKey;
-import com.youyu.common.exception.DomainException;
-import com.youyu.common.i18n.I18N;
 import com.youyu.common.util.PasswordUtil;
 import com.youyu.common.validator.PasswordPolicy;
 import com.youyu.common.context.UserType;
@@ -15,6 +13,9 @@ import java.time.LocalDateTime;
 import java.util.Objects;
 
 import lombok.Setter;
+import com.youyu.common.exception.BusinessFaultException;
+import com.youyu.common.exception.ClientFaultException;
+import com.youyu.common.i18n.AssertParam;
 
 /**
  * 用户身份聚合根 - 统一管理登录凭证
@@ -97,15 +98,9 @@ public class UserIdentity extends BaseDO implements Serializable {
      */
     public static UserIdentity create(Long userId, String username, String encryptedPassword,
                                       UserType userType, Long merchantId) {
-        if (username == null || username.trim().isEmpty()) {
-            throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_IDENTITY_USERNAME_REQUIRED));
-        }
-        if (encryptedPassword == null || encryptedPassword.isEmpty()) {
-            throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_IDENTITY_PASSWORD_REQUIRED));
-        }
-        if (userType == null) {
-            throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_USER_TYPE_REQUIRED));
-        }
+        AssertParam.assertTrue(username != null && !username.trim().isEmpty(), AuthI18nKey.AUTH_IDENTITY_USERNAME_REQUIRED);
+        AssertParam.assertTrue(encryptedPassword != null && !encryptedPassword.isEmpty(), AuthI18nKey.AUTH_IDENTITY_PASSWORD_REQUIRED);
+        AssertParam.assertNotNull(userType, AuthI18nKey.AUTH_USER_TYPE_REQUIRED);
 
         UserIdentity identity = new UserIdentity();
         identity.userId = userId;
@@ -126,11 +121,9 @@ public class UserIdentity extends BaseDO implements Serializable {
      * @param userId 业务用户ID
      */
     public void bindUserId(Long userId) {
-        if (userId == null || userId <= 0) {
-            throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_IDENTITY_BIZ_USER_ID_POSITIVE));
-        }
+        AssertParam.assertTrue(userId != null && userId > 0, AuthI18nKey.AUTH_IDENTITY_BIZ_USER_ID_POSITIVE);
         if (this.userId != null) {
-            throw new DomainException(I18N.msg(AuthI18nKey.AUTH_IDENTITY_BIZ_USER_ID_BOUND));
+            throw BusinessFaultException.of(AuthI18nKey.AUTH_IDENTITY_BIZ_USER_ID_BOUND);
         }
         this.userId = userId;
     }
@@ -177,9 +170,7 @@ public class UserIdentity extends BaseDO implements Serializable {
      * 修改密码
      */
     public void changePassword(String newEncryptedPassword) {
-        if (newEncryptedPassword == null || newEncryptedPassword.isEmpty()) {
-            throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_PASSWORD_NEW_REQUIRED));
-        }
+        AssertParam.assertTrue(newEncryptedPassword != null && !newEncryptedPassword.isEmpty(), AuthI18nKey.AUTH_PASSWORD_NEW_REQUIRED);
         this.password = newEncryptedPassword;
     }
 
@@ -215,11 +206,9 @@ public class UserIdentity extends BaseDO implements Serializable {
      */
     public void changePasswordWithVerification(String oldRawPassword, String newRawPassword) {
         // 1. 验证原密码
-        if (oldRawPassword == null || oldRawPassword.isEmpty()) {
-            throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_PASSWORD_OLD_REQUIRED));
-        }
+        AssertParam.assertTrue(oldRawPassword != null && !oldRawPassword.isEmpty(), AuthI18nKey.AUTH_PASSWORD_OLD_REQUIRED);
         if (!verifyPassword(oldRawPassword, this.password)) {
-            throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_PASSWORD_OLD_MISMATCH));
+            throw ClientFaultException.of(AuthI18nKey.AUTH_PASSWORD_OLD_MISMATCH);
         }
 
         // 2. 验证新密码
@@ -236,7 +225,7 @@ public class UserIdentity extends BaseDO implements Serializable {
      */
     public void disable() {
         if (!this.enabled) {
-            throw new DomainException(I18N.msg(AuthI18nKey.AUTH_IDENTITY_ALREADY_DISABLED));
+            throw BusinessFaultException.of(AuthI18nKey.AUTH_IDENTITY_ALREADY_DISABLED);
         }
         this.enabled = false;
     }
@@ -246,7 +235,7 @@ public class UserIdentity extends BaseDO implements Serializable {
      */
     public void enable() {
         if (this.enabled) {
-            throw new DomainException(I18N.msg(AuthI18nKey.AUTH_IDENTITY_ALREADY_ENABLED));
+            throw BusinessFaultException.of(AuthI18nKey.AUTH_IDENTITY_ALREADY_ENABLED);
         }
         this.enabled = true;
     }

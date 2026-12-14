@@ -1,6 +1,6 @@
 package com.youyu.order.application.service;
 
-import com.youyu.common.exception.DomainException;
+import com.youyu.common.exception.BusinessFaultException;
 import com.youyu.common.i18n.I18N;
 import com.youyu.framework.context.MerchantContextHolder;
 import com.youyu.framework.context.UserContextHolder;
@@ -151,7 +151,7 @@ class OrderApplicationServiceVisibilityTest {
             givenOrder(orderOf(9999L, ORDER_MERCHANT_ID));
             loginAsCustomer(ORDER_USER_ID);
 
-            assertThrows(DomainException.class, () -> orderApplicationService.getOrderById(ORDER_ID));
+            assertThrows(BusinessFaultException.class, () -> orderApplicationService.getOrderById(ORDER_ID));
         }
 
         @Test
@@ -183,7 +183,7 @@ class OrderApplicationServiceVisibilityTest {
             givenOrder(orderOf(ORDER_USER_ID, 7777L));
             loginAsMerchantStaff(ORDER_MERCHANT_ID);
 
-            assertThrows(DomainException.class, () -> orderApplicationService.getOrderById(ORDER_ID));
+            assertThrows(BusinessFaultException.class, () -> orderApplicationService.getOrderById(ORDER_ID));
         }
     }
 
@@ -197,7 +197,7 @@ class OrderApplicationServiceVisibilityTest {
             givenOrder(orderOf(9999L, 7777L));
             loginAsPlatformStaff();
 
-            assertThrows(DomainException.class, () -> orderApplicationService.getOrderById(ORDER_ID));
+            assertThrows(BusinessFaultException.class, () -> orderApplicationService.getOrderById(ORDER_ID));
         }
 
         @Test
@@ -231,16 +231,17 @@ class OrderApplicationServiceVisibilityTest {
             givenOrder(orderOf(9999L, ORDER_MERCHANT_ID));
             loginAsCustomer(ORDER_USER_ID);
 
-            final String denied = assertThrows(DomainException.class,
+            final String denied = assertThrows(BusinessFaultException.class,
                     () -> orderApplicationService.getOrderById(ORDER_ID)).getMessage();
 
             when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.empty());
             when(orderRepository.findByIdIgnoreScope(ORDER_ID)).thenReturn(Optional.empty());
-            final String notFound = assertThrows(DomainException.class,
+            final String notFound = assertThrows(BusinessFaultException.class,
                     () -> orderApplicationService.getOrderById(ORDER_ID)).getMessage();
 
+            // 异常里只放 key：两条路径必须落到同一个 key，前端才看不出「存在但无权」和「不存在」的差别
             assertEquals(notFound, denied);
-            assertTrue(denied.contains("无权查看"));
+            assertEquals(OrderI18nKey.ORDER_NOT_VISIBLE, denied);
         }
     }
 }

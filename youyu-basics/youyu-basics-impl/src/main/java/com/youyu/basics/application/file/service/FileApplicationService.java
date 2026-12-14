@@ -19,7 +19,6 @@ import com.youyu.basics.domain.file.FileUploadPolicy;
 import com.youyu.basics.domain.file.UploadSlot;
 import com.youyu.basics.domain.file.model.File;
 import com.youyu.basics.domain.file.repository.FileRepository;
-import com.youyu.common.exception.DomainException;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.model.SnowflakeIdGenerator;
 import lombok.extern.slf4j.Slf4j;
@@ -39,6 +38,8 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
 import jakarta.annotation.Resource;
+import com.youyu.common.exception.BusinessFaultException;
+import com.youyu.common.i18n.AssertBusiness;
 
 /**
  * 文件应用服务。
@@ -108,27 +109,23 @@ public class FileApplicationService {
      */
     public FilePresignVO presign(FilePresignRequest request, long userId, Long merchantId) {
         String extension = extractExtension(request.getFileName());
-        if (extension == null || !fileUploadPolicy.allows(extension)) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_TYPE_UNSUPPORTED, request.getFileName()));
-        }
+        AssertBusiness.assertTrue(extension != null && fileUploadPolicy.allows(extension), BasicsI18nKey.FILE_TYPE_UNSUPPORTED,  request.getFileName());
         String contentType = FileTypeDetector.contentTypeOf(extension);
-        if (contentType == null) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_TYPE_UNSUPPORTED, request.getFileName()));
-        }
+        AssertBusiness.assertNotNull(contentType, BasicsI18nKey.FILE_TYPE_UNSUPPORTED,  request.getFileName());
         long maxSize = fileUploadPolicy.maxSize();
         Long declaredSize = request.getFileSize();
         if (declaredSize != null && declaredSize > maxSize) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_SIZE_EXCEEDED, maxSize));
+            throw BusinessFaultException.of(BasicsI18nKey.FILE_SIZE_EXCEEDED,  maxSize);
         }
         if (declaredSize != null && declaredSize <= 0) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_CONTENT_EMPTY));
+            throw BusinessFaultException.of(BasicsI18nKey.FILE_CONTENT_EMPTY);
         }
 
         // 参数格式先校验（纯内存判断），再查库做配额 —— 非法入参不该白跑一次 sum/count
         String businessType = StringUtils.hasText(request.getBusinessType())
                 ? request.getBusinessType().trim() : DEFAULT_BIZ;
         if (!BUSINESS_TYPE_PATTERN.matcher(businessType).matches()) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_BUSINESS_TYPE_INVALID, businessType));
+            throw BusinessFaultException.of(BasicsI18nKey.FILE_BUSINESS_TYPE_INVALID,  businessType);
         }
 
         // 并发槽位配额：只算未过期的 PENDING。过期记录即使清理任务还没扫到也不再占配额，
@@ -136,7 +133,7 @@ public class FileApplicationService {
         long now = nowSeconds();
         long pending = fileRepository.countActivePending(userId, now);
         if (pending >= fileUploadPolicy.maxPendingPerUser()) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_UPLOAD_PENDING_LIMIT, fileUploadPolicy.maxPendingPerUser()));
+            throw BusinessFaultException.of(BasicsI18nKey.FILE_UPLOAD_PENDING_LIMIT,  fileUploadPolicy.maxPendingPerUser());
         }
 
         // 累计容量配额：并发槽位只约束"同时几个未完成的上传"，一个一个地传同样能占满磁盘
@@ -150,7 +147,7 @@ public class FileApplicationService {
                 storagePath, userId, merchantId, businessType,
                 fileStorageGateway.storageType(), now + fileUploadPolicy.uploadTtlSeconds());
         if (!fileRepository.save(file)) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_UPLOAD_SESSION_CREATE_FAILED));
+            throw BusinessFaultException.of(BasicsI18nKey.FILE_UPLOAD_SESSION_CREATE_FAILED);
         }
 
         String token = signUploadToken(fileId);
@@ -181,7 +178,7 @@ public class FileApplicationService {
         try {
             fileStorageGateway.receive(fileId, content, contentLength, fileUploadPolicy.maxSize());
         } catch (IOException e) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_UPLOAD_CONTENT_RECEIVE_FAILED, e.getMessage()));
+            throw BusinessFaultException.of(BasicsI18nKey.FILE_UPLOAD_CONTENT_RECEIVE_FAILED,  e.getMessage());
         }
         // 传输窗口与确认窗口分开：PUT 成功后重新计时，慢网把初始 TTL 用完也不影响 confirm
         fileRepository.renewExpire(fileId, nowSeconds() + fileUploadPolicy.confirmTtlSeconds());
@@ -195,17 +192,15 @@ public class FileApplicationService {
     public FileUploadResponse confirm(String token, long userId) {
         Long fileId = decodeUploadToken(token);
         File file = fileRepository.findByIdIncludePending(fileId);
-        if (file == null) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_UPLOAD_SESSION_NOT_FOUND));
-        }
+        AssertBusiness.assertNotNull(file, BasicsI18nKey.FILE_UPLOAD_SESSION_NOT_FOUND);
         if (!Objects.equals(file.getOwnerUserId(), userId)) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_UPLOAD_SESSION_FORBIDDEN));
+            throw BusinessFaultException.of(BasicsI18nKey.FILE_UPLOAD_SESSION_FORBIDDEN);
         }
         if (file.isPublished()) {
             return toResponse(file);
         }
         if (file.isExpired(nowSeconds())) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_UPLOAD_SESSION_EXPIRED));
+            throw BusinessFaultException.of(BasicsI18nKey.FILE_UPLOAD_SESSION_EXPIRED);
         }
 
         long size;
@@ -226,7 +221,7 @@ public class FileApplicationService {
                 return toResponse(latest);
             }
             fileStorageGateway.delete(file.getStoragePath());
-            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_RECORD_UPDATE_FAILED));
+            throw BusinessFaultException.of(BasicsI18nKey.FILE_RECORD_UPDATE_FAILED);
         }
         log.info("文件发布成功: fileId={}, userId={}, size={}, path={}",
                 fileId, userId, size, file.getStoragePath());
@@ -344,14 +339,14 @@ public class FileApplicationService {
         Long fileId = fileUrlService.resolveFileId(token);
         File file = requireFile(fileId);
         if (!file.hasStorage()) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_NOT_FOUND));
+            throw BusinessFaultException.of(BasicsI18nKey.FILE_NOT_FOUND);
         }
         try {
             InputStream stream = fileStorageGateway.openStream(file.getStoragePath());
             return new FileDownload(file.getFileName(), file.getContentType(),
                     file.getFileSize() == null ? 0 : file.getFileSize(), stream);
         } catch (IOException e) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_READ_FAILED, e.getMessage()));
+            throw BusinessFaultException.of(BasicsI18nKey.FILE_READ_FAILED,  e.getMessage());
         }
     }
 
@@ -371,9 +366,7 @@ public class FileApplicationService {
      * @return 属于该用户的 fileId（保持入参顺序、去重；他人的/无主的/不存在的都不返回）
      */
     public List<String> filterOwned(Collection<String> fileIds, Long ownerUserId) {
-        if (ownerUserId == null) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_OWNER_REQUIRED));
-        }
+        AssertBusiness.assertNotNull(ownerUserId, BasicsI18nKey.FILE_OWNER_REQUIRED);
         if (fileIds == null || fileIds.isEmpty()) {
             return List.of();
         }
@@ -444,7 +437,7 @@ public class FileApplicationService {
             File file = File.published(fileId, fileName, size, resolvedType, stored.storagePath(),
                     null, null, EXPORT_BIZ, fileStorageGateway.storageType());
             if (!fileRepository.save(file)) {
-                throw new DomainException(I18N.msg(BasicsI18nKey.FILE_RECORD_SAVE_FAILED));
+                throw BusinessFaultException.of(BasicsI18nKey.FILE_RECORD_SAVE_FAILED);
             }
             downloadRecordApplicationService.markSuccess(
                     DownloadRecordMarkSuccessRequest.of(recordId, String.valueOf(fileId), size));
@@ -456,7 +449,7 @@ public class FileApplicationService {
             }
             downloadRecordApplicationService.markFail(
                     DownloadRecordMarkFailRequest.of(recordId, messageOf(e)));
-            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_EXPORT_PERSIST_FAILED, messageOf(e)));
+            throw BusinessFaultException.of(BasicsI18nKey.FILE_EXPORT_PERSIST_FAILED,  messageOf(e));
         }
     }
 
@@ -468,9 +461,7 @@ public class FileApplicationService {
 
     private File requireFile(Long fileId) {
         File file = fileRepository.findById(fileId);
-        if (file == null) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_NOT_FOUND));
-        }
+        AssertBusiness.assertNotNull(file, BasicsI18nKey.FILE_NOT_FOUND);
         return file;
     }
 
@@ -479,21 +470,17 @@ public class FileApplicationService {
      */
     private File requirePending(Long fileId, long userId, String notFoundMessage) {
         File file = fileRepository.findByIdIncludePending(fileId);
-        if (file == null) {
-            throw new DomainException(notFoundMessage);
-        }
+        AssertBusiness.assertNotNull(file, notFoundMessage);
         if (!Objects.equals(file.getOwnerUserId(), userId)) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_UPLOAD_SESSION_FORBIDDEN));
+            throw BusinessFaultException.of(BasicsI18nKey.FILE_UPLOAD_SESSION_FORBIDDEN);
         }
-        if (!file.isPending() || file.isExpired(nowSeconds())) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_UPLOAD_SESSION_EXPIRED));
-        }
+        AssertBusiness.assertTrue(file.isPending() && !file.isExpired(nowSeconds()), BasicsI18nKey.FILE_UPLOAD_SESSION_EXPIRED);
         return file;
     }
 
     private void assertOwned(File file, long userId) {
         if (!Objects.equals(file.getOwnerUserId(), userId)) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_ACCESS_FORBIDDEN));
+            throw BusinessFaultException.of(BasicsI18nKey.FILE_ACCESS_FORBIDDEN);
         }
     }
 
@@ -520,13 +507,9 @@ public class FileApplicationService {
      */
     private Long decodeUploadToken(String token) {
         JSONObject payload = JSON.parseObject(fileTokenCodec.verify(token));
-        if (payload == null || !TOKEN_KIND_UPLOAD.equals(payload.getString("k"))) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_TOKEN_TYPE_MISMATCH));
-        }
+        AssertBusiness.assertTrue(payload != null && TOKEN_KIND_UPLOAD.equals(payload.getString("k")), BasicsI18nKey.FILE_TOKEN_TYPE_MISMATCH);
         Long fileId = payload.getLong("f");
-        if (fileId == null || fileId <= 0) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_TOKEN_PAYLOAD_INCOMPLETE));
-        }
+        AssertBusiness.assertTrue(fileId != null && fileId > 0, BasicsI18nKey.FILE_TOKEN_PAYLOAD_INCOMPLETE);
         return fileId;
     }
 
@@ -546,10 +529,10 @@ public class FileApplicationService {
         }
         long used = fileRepository.sumPublishedBytes(userId);
         if (used >= maxTotal) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_STORAGE_FULL, formatBytes(used), formatBytes(maxTotal)));
+            throw BusinessFaultException.of(BasicsI18nKey.FILE_STORAGE_FULL,  formatBytes(used),  formatBytes(maxTotal));
         }
         if (declaredSize != null && used + declaredSize > maxTotal) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_STORAGE_INSUFFICIENT, formatBytes(used), formatBytes(declaredSize), formatBytes(maxTotal)));
+            throw BusinessFaultException.of(BasicsI18nKey.FILE_STORAGE_INSUFFICIENT,  formatBytes(used),  formatBytes(declaredSize),  formatBytes(maxTotal));
         }
     }
 

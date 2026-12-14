@@ -54,16 +54,16 @@ public abstract class AbstractRuleValidator<A extends Annotation, T> implements 
 	 * 默认实现会调用 {@link #validateInternal(Object, ValidateContext)}，
 	 * 如果验证失败则构建带有 label 的错误消息
 	 *
-	 * @param val     被验证的值
-	 * @param label   字段显示标签
-	 * @param context 验证上下文
+	 * @param val      被验证的值
+	 * @param labelKey 字段文案 key（不是译文）
+	 * @param context  验证上下文
 	 * @return 错误消息提供者，验证通过返回 null
 	 */
 	@Nullable
-	protected Supplier<String> validateInternal(T val, String label, ValidateContext context) {
+	protected Supplier<String> validateInternal(T val, String labelKey, ValidateContext context) {
 		String error = validateInternal(val, context);
 		if (error != null) {
-			return makeError(error, val, label, context);
+			return makeError(error, val, labelKey, context);
 		}
 		return null;
 	}
@@ -82,7 +82,7 @@ public abstract class AbstractRuleValidator<A extends Annotation, T> implements 
 	 */
 	@Override
 	public final RuleValidator.Result validate(T val, ValidateContext context) {
-		Supplier<String> error = validateInternal(val, context.getCurrentLabel(), context);
+		Supplier<String> error = validateInternal(val, context.getCurrentLabelKey(), context);
 		if (error == null) {
 			return Result.YES;
 		}
@@ -97,13 +97,13 @@ public abstract class AbstractRuleValidator<A extends Annotation, T> implements 
 	 *
 	 * @param errorTemplate 错误模板 key（如 ValidateError.required）
 	 * @param val           被验证的值
-	 * @param label         字段显示标签
+	 * @param labelKey      字段文案 key（不是译文）
 	 * @param context       验证上下文
 	 * @return 错误消息提供者
 	 * @see ValidateError 错误消息类
 	 */
-	protected Supplier<String> makeError(String errorTemplate, T val, String label, ValidateContext context) {
-		return new ValidateError(errorTemplate, label);
+	protected Supplier<String> makeError(String errorTemplate, T val, String labelKey, ValidateContext context) {
+		return new ValidateError(errorTemplate, labelKey);
 	}
 
 }

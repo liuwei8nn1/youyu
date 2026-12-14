@@ -2,7 +2,6 @@ package com.youyu.user.application.dto;
 
 import java.util.List;
 
-import com.youyu.common.i18n.I18N;
 import com.youyu.common.i18n.AssertParam;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
@@ -16,7 +15,7 @@ import lombok.Data;
  * 也避免服务端为「一个导入功能」再多引一套 POI 依赖。
  */
 @Data
-@CheckForm(label = "批量导入员工")
+@CheckForm
 public class ImportEmployeesRequest implements Form {
 
     /** 待导入行，字段与单个创建员工一致 */

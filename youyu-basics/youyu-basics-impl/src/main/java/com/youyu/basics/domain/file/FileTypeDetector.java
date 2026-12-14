@@ -1,13 +1,13 @@
 package com.youyu.basics.domain.file;
 
 import com.youyu.basics.api.constant.BasicsI18nKey;
-import com.youyu.common.exception.DomainException;
 
-import com.youyu.common.i18n.I18N;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import com.youyu.common.exception.BusinessFaultException;
+import com.youyu.common.i18n.AssertBusiness;
 
 /**
  * 文件类型判定：扩展名 → MIME 映射 + 文件头（magic number）校验。
@@ -85,23 +85,19 @@ public final class FileTypeDetector {
      *
      * @param extension 小写扩展名（不含点）
      * @param head      文件头字节（建议前 8KB）
-     * @throws DomainException 类型不匹配
+     * @throws com.youyu.common.exception.BusinessFaultException 类型不匹配
      */
     public static void validate(String extension, byte[] head) {
         String ext = normalize(extension);
-        if (ext == null || !CONTENT_TYPES.containsKey(ext)) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_TYPE_UNSUPPORTED, extension));
-        }
-        if (head == null || head.length == 0) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_CONTENT_EMPTY));
-        }
+        AssertBusiness.assertTrue(ext != null && CONTENT_TYPES.containsKey(ext), BasicsI18nKey.FILE_TYPE_UNSUPPORTED,  extension);
+        AssertBusiness.assertTrue(head != null && head.length != 0, BasicsI18nKey.FILE_CONTENT_EMPTY);
         if (TEXT_EXTENSIONS.contains(ext)) {
             validateText(ext, head);
             return;
         }
         if ("mp4".equals(ext)) {
             if (!matchesMp4(head)) {
-                throw new DomainException(I18N.msg(BasicsI18nKey.FILE_CONTENT_TYPE_MISMATCH, ext));
+                throw BusinessFaultException.of(BasicsI18nKey.FILE_CONTENT_TYPE_MISMATCH,  ext);
             }
             return;
         }
@@ -114,7 +110,7 @@ public final class FileTypeDetector {
                 return;
             }
         }
-        throw new DomainException(I18N.msg(BasicsI18nKey.FILE_CONTENT_TYPE_MISMATCH, ext));
+        throw BusinessFaultException.of(BasicsI18nKey.FILE_CONTENT_TYPE_MISMATCH,  ext);
     }
 
     /**
@@ -128,7 +124,7 @@ public final class FileTypeDetector {
                 .toLowerCase(Locale.ROOT);
         for (String token : TEXT_DENY_TOKENS) {
             if (text.contains(token)) {
-                throw new DomainException(I18N.msg(BasicsI18nKey.FILE_CONTENT_UNSAFE, ext));
+                throw BusinessFaultException.of(BasicsI18nKey.FILE_CONTENT_UNSAFE,  ext);
             }
         }
     }

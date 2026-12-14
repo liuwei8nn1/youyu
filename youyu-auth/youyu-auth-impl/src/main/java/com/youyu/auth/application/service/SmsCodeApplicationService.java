@@ -5,8 +5,6 @@ import com.youyu.auth.api.constant.AuthI18nKey;
 import com.youyu.auth.domain.repository.SmsCodeSender;
 import com.youyu.auth.infrastructure.persistence.config.SmsCodeConfig;
 import com.youyu.auth.infrastructure.persistence.redis.SmsCodeRedisService;
-import com.youyu.common.exception.DomainException;
-import com.youyu.common.i18n.I18N;
 import com.youyu.framework.cache.redis.RedisKeys;
 import com.youyu.framework.cache.redis.RedisRateLimiter;
 import jakarta.annotation.Resource;
@@ -14,6 +12,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.util.concurrent.ThreadLocalRandom;
+import com.youyu.common.exception.BusinessFaultException;
+import com.youyu.common.i18n.AssertBusiness;
 
 /**
  * 短信验证码应用服务
@@ -65,7 +65,7 @@ public class SmsCodeApplicationService {
      */
     public int sendCode(String phone, String clientIp) {
         if (!smsCodeConfig.isEnabled()) {
-            throw new DomainException(I18N.msg(AuthI18nKey.AUTH_SMS_DISABLED));
+            throw BusinessFaultException.of(AuthI18nKey.AUTH_SMS_DISABLED);
         }
 
         RedisRateLimiter.assertFreqValid(
@@ -76,7 +76,7 @@ public class SmsCodeApplicationService {
                     RedisRateLimiter.assertFreqValid(
                             AuthRedisKey.calcSmsCooldownKey(SCENE, phone),
                             smsCodeConfig.getCooldown().toMillis(),
-                            I18N.msg(AuthI18nKey.AUTH_SMS_SEND_TOO_FREQUENT));
+                            AuthI18nKey.AUTH_SMS_SEND_TOO_FREQUENT);
                     return dailyLimiter.safeExec(SCENE + AuthRedisKey.SPLIT + phone,
                             smsCodeConfig.getDailyMax(), sent -> sent, () -> doSend(phone));
                 });
@@ -88,7 +88,7 @@ public class SmsCodeApplicationService {
      * 校验验证码
      * <p>
      * 校验成功即删除（一次性）；错误次数达到阈值时把码一并作废，必须重新获取。
-     * 全部走 {@link DomainException}（业务码 + HTTP 200），不计入 429。
+     * 全部走 {@link com.youyu.common.exception.BusinessFaultException}（业务码 + HTTP 200），不计入 429。
      *
      * @param phone 手机号
      * @param code  用户提交的验证码
@@ -99,21 +99,19 @@ public class SmsCodeApplicationService {
 
         // 先判锁定：否则用户在被锁期间试对码会直接通过，等于锁没生效
         if (smsCodeRedisService.failCount(SCENE, phone) >= failLimit) {
-            throw new DomainException(I18N.msg(AuthI18nKey.AUTH_SMS_CODE_LOCKED, failWindowMinutes));
+            throw BusinessFaultException.of(AuthI18nKey.AUTH_SMS_CODE_LOCKED,  failWindowMinutes);
         }
 
         String expected = smsCodeRedisService.getCode(SCENE, phone);
-        if (expected == null) {
-            throw new DomainException(I18N.msg(AuthI18nKey.AUTH_SMS_CODE_EXPIRED));
-        }
+        AssertBusiness.assertNotNull(expected, AuthI18nKey.AUTH_SMS_CODE_EXPIRED);
         if (!expected.equals(code)) {
             long fails = smsCodeRedisService.incrFail(SCENE, phone, smsCodeConfig.getFailWindow());
             if (fails >= failLimit) {
                 // 达到阈值：码作废，避免攻击者拿同一个码继续穷举
                 smsCodeRedisService.deleteCode(SCENE, phone);
-                throw new DomainException(I18N.msg(AuthI18nKey.AUTH_SMS_CODE_LOCKED, failWindowMinutes));
+                throw BusinessFaultException.of(AuthI18nKey.AUTH_SMS_CODE_LOCKED,  failWindowMinutes);
             }
-            throw new DomainException(I18N.msg(AuthI18nKey.AUTH_SMS_CODE_INVALID));
+            throw BusinessFaultException.of(AuthI18nKey.AUTH_SMS_CODE_INVALID);
         }
 
         smsCodeRedisService.deleteCode(SCENE, phone);

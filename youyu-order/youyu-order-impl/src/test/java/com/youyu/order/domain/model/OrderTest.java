@@ -1,6 +1,6 @@
 package com.youyu.order.domain.model;
 
-import com.youyu.common.exception.DomainException;
+import com.youyu.common.exception.BusinessFaultException;
 import com.youyu.common.i18n.I18N;
 import com.youyu.order.api.constant.OrderI18nKey;
 import com.youyu.order.domain.command.SeckillOrderCreateCmd;
@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import com.youyu.common.exception.ClientFaultException;
 
 /**
  * 订单聚合根的状态机与建单规则。
@@ -106,49 +107,49 @@ class OrderTest {
         @Test
         @DisplayName("用户ID为空或非正数被拒")
         void invalidUserIdRejected() {
-            assertThrows(IllegalArgumentException.class,
+            assertThrows(ClientFaultException.class,
                     () -> restored(0L, PRODUCT_ID, 1, PRICE, Order.ORDER_TYPE_NORMAL, null).validate());
-            assertThrows(IllegalArgumentException.class,
+            assertThrows(ClientFaultException.class,
                     () -> restored(null, PRODUCT_ID, 1, PRICE, Order.ORDER_TYPE_NORMAL, null).validate());
         }
 
         @Test
         @DisplayName("商品ID为空或非正数被拒")
         void invalidProductIdRejected() {
-            assertThrows(IllegalArgumentException.class,
+            assertThrows(ClientFaultException.class,
                     () -> restored(USER_ID, 0L, 1, PRICE, Order.ORDER_TYPE_NORMAL, null).validate());
         }
 
         @Test
         @DisplayName("购买数量必须大于 0")
         void nonPositiveQuantityRejected() {
-            IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+            ClientFaultException e = assertThrows(ClientFaultException.class,
                     () -> restored(USER_ID, PRODUCT_ID, 0, PRICE, Order.ORDER_TYPE_NORMAL, null).validate());
-            assertEquals(OrderI18nKey.ORDER_QUANTITY_POSITIVE, e.getMessage());
+            assertEquals(OrderI18nKey.ORDER_QUANTITY_POSITIVE, e.msgKey());
         }
 
         @Test
         @DisplayName("订单金额必须大于 0")
         void nonPositiveAmountRejected() {
-            IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+            ClientFaultException e = assertThrows(ClientFaultException.class,
                     () -> restored(USER_ID, PRODUCT_ID, 1, BigDecimal.ZERO, Order.ORDER_TYPE_NORMAL, null).validate());
-            assertEquals(OrderI18nKey.ORDER_AMOUNT_POSITIVE, e.getMessage());
+            assertEquals(OrderI18nKey.ORDER_AMOUNT_POSITIVE, e.msgKey());
         }
 
         @Test
         @DisplayName("未知订单类型被拒")
         void unknownOrderTypeRejected() {
-            IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+            ClientFaultException e = assertThrows(ClientFaultException.class,
                     () -> restored(USER_ID, PRODUCT_ID, 1, PRICE, "UNKNOWN", null).validate());
-            assertEquals(OrderI18nKey.ORDER_TYPE_INVALID, e.getMessage());
+            assertEquals(OrderI18nKey.ORDER_TYPE_INVALID, e.msgKey());
         }
 
         @Test
         @DisplayName("秒杀订单缺活动ID被拒")
         void seckillOrderWithoutActivityRejected() {
-            IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+            ClientFaultException e = assertThrows(ClientFaultException.class,
                     () -> restored(USER_ID, PRODUCT_ID, 1, PRICE, Order.ORDER_TYPE_SECKILL, null).validate());
-            assertEquals(OrderI18nKey.ORDER_SECKILL_ACTIVITY_REQUIRED, e.getMessage());
+            assertEquals(OrderI18nKey.ORDER_SECKILL_ACTIVITY_REQUIRED, e.msgKey());
         }
 
         @Test
@@ -178,8 +179,8 @@ class OrderTest {
             Order order = restored(USER_ID, PRODUCT_ID, 1, PRICE, Order.ORDER_TYPE_NORMAL, null);
             order.markAsPaid("MOCK", "PAY001", LocalDateTime.now());
 
-            DomainException e = assertThrows(DomainException.class, order::cancel);
-            assertEquals(OrderI18nKey.ORDER_CANCEL_PENDING_ONLY, e.getMessage());
+            BusinessFaultException e = assertThrows(BusinessFaultException.class, order::cancel);
+            assertEquals(OrderI18nKey.ORDER_CANCEL_PENDING_ONLY, e.msgKey());
         }
 
         @Test
@@ -203,9 +204,9 @@ class OrderTest {
             Order order = restored(USER_ID, PRODUCT_ID, 1, PRICE, Order.ORDER_TYPE_NORMAL, null);
             order.markAsPaid("MOCK", "PAY001", LocalDateTime.now());
 
-            DomainException e = assertThrows(DomainException.class,
+            BusinessFaultException e = assertThrows(BusinessFaultException.class,
                     () -> order.markAsPaid("MOCK", "PAY002", LocalDateTime.now()));
-            assertEquals(OrderI18nKey.ORDER_PAY_PENDING_ONLY, e.getMessage());
+            assertEquals(OrderI18nKey.ORDER_PAY_PENDING_ONLY, e.msgKey());
         }
 
         @Test
@@ -224,8 +225,8 @@ class OrderTest {
             Order order = restored(USER_ID, PRODUCT_ID, 1, PRICE, Order.ORDER_TYPE_NORMAL, null);
             order.markAsPaid("MOCK", "PAY001", LocalDateTime.now());
 
-            DomainException e = assertThrows(DomainException.class, order::markAsTimeout);
-            assertEquals(OrderI18nKey.ORDER_TIMEOUT_PENDING_ONLY, e.getMessage());
+            BusinessFaultException e = assertThrows(BusinessFaultException.class, order::markAsTimeout);
+            assertEquals(OrderI18nKey.ORDER_TIMEOUT_PENDING_ONLY, e.msgKey());
         }
     }
 

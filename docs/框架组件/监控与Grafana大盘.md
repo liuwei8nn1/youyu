@@ -138,12 +138,12 @@ framework 的 `SentinelMetricsAutoConfiguration` 通过 Sentinel 自带的 `Metr
 
 **业务错误指标**
 
-`GlobalExceptionHandler` 统一记录两类指标（`ApiErrorMetrics`），**只覆盖 HTTP 200 掩盖的业务失败**：
+`GlobalExceptionHandler` 统一记录两类指标（`ApiErrorMetrics`），**只覆盖 HTTP 状态码表达不了的失败**（目前只有 200 + 业务码的业务拒绝）：
 
 | 指标 | 标签 | 用途 |
 |------|------|------|
-| `youyu_api_errors_total` | `type`：`validation` / `domain` | 参数错误、领域拒绝这两类 HTTP 状态是 200，只能靠这个看；`validation` 陡增通常意味着前后端契约被改坏 |
-| `youyu_api_business_errors_total` | `code`：`DomainException` 的业务码 | `domain` 总量的下钻（哪个规则失败最多），业务码由代码常量控制，**不要和 `domain` 相加** |
+| `youyu_api_errors_total` | `fault`：`business`；`uri`：控制器模板 | 业务拒绝走 200 + 业务码，只能靠这个看；`uri` 用于下钻到具体接口（参数错误已是真实 400，看 `http_server_requests`） |
+| `youyu_api_business_errors_total` | `code`：`BusinessFaultException` 的业务码 | `fault="business"` 的下钻（哪个规则失败最多），业务码由代码常量控制，**不要和总量相加** |
 
 401 / 403 / 404 / 405 / 415 / 429 / 5xx 都有真实 HTTP 状态码，一律看 `http_server_requests`，不再单独记一份——否则同一个错误在盘中会有三条曲线。也不要再为它们新增 `type`。
 

@@ -244,7 +244,7 @@ public class JwtFilter implements GlobalFilter, Ordered {
 		response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
 
 		// 使用 I18N 获取国际化消息
-		final String message = I18N.msg(messageCode);
+		final String message = I18N.resolve(messageCode);
 		final Result<Void> result = Result.error(code, message);
 
 		try {

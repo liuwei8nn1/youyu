@@ -1,7 +1,5 @@
 package com.youyu.user.application.service;
 
-import com.youyu.common.exception.DomainException;
-import com.youyu.common.i18n.I18N;
 import com.youyu.user.api.constant.UserI18nKey;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
@@ -42,6 +40,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 import jakarta.annotation.Resource;
+import com.youyu.common.exception.BusinessFaultException;
+import com.youyu.common.exception.ClientFaultException;
+import com.youyu.common.i18n.AssertBusiness;
 
 /**
  * 商户开通编排
@@ -102,19 +103,19 @@ public class MerchantOnboardingService {
     @Transactional
     public Map<String, Long> createMerchant(CreateMerchantRequest request) {
         if (!UserContextHolder.getUserInfo().isPlatformStaff()) {
-            throw new PermissionException(I18N.msg(UserI18nKey.MERCHANT_ONBOARDING_PLATFORM_ONLY));
+            throw new PermissionException(UserI18nKey.MERCHANT_ONBOARDING_PLATFORM_ONLY);
         }
         if (merchantRepository.existsByCode(request.getMerchantCode())) {
-            throw new IllegalArgumentException(I18N.msg(UserI18nKey.MERCHANT_CODE_EXISTS, request.getMerchantCode()));
+            throw ClientFaultException.of(UserI18nKey.MERCHANT_CODE_EXISTS,  request.getMerchantCode());
         }
         if (employeeRepository.existsByUsername(request.getOwnerUsername())) {
-            throw new IllegalArgumentException(I18N.msg(UserI18nKey.MERCHANT_ONBOARDING_OWNER_USERNAME_EXISTS, request.getOwnerUsername()));
+            throw ClientFaultException.of(UserI18nKey.MERCHANT_ONBOARDING_OWNER_USERNAME_EXISTS,  request.getOwnerUsername());
         }
         if (StringUtils.hasText(request.getOwnerPhone()) && employeeRepository.existsByPhone(request.getOwnerPhone())) {
-            throw new IllegalArgumentException(I18N.msg(UserI18nKey.MERCHANT_ONBOARDING_OWNER_PHONE_REGISTERED, request.getOwnerPhone()));
+            throw ClientFaultException.of(UserI18nKey.MERCHANT_ONBOARDING_OWNER_PHONE_REGISTERED,  request.getOwnerPhone());
         }
         if (StringUtils.hasText(request.getOwnerEmail()) && employeeRepository.existsByEmail(request.getOwnerEmail())) {
-            throw new IllegalArgumentException(I18N.msg(UserI18nKey.MERCHANT_ONBOARDING_OWNER_EMAIL_REGISTERED, request.getOwnerEmail()));
+            throw ClientFaultException.of(UserI18nKey.MERCHANT_ONBOARDING_OWNER_EMAIL_REGISTERED,  request.getOwnerEmail());
         }
 
         // 1. 商户
@@ -168,7 +169,7 @@ public class MerchantOnboardingService {
             clearRolesQuietly(identityId);
             deleteMerchantRolesQuietly(merchantId);
             deleteIdentityQuietly(identityId);
-            throw new DomainException(I18N.msg(UserI18nKey.MERCHANT_ONBOARDING_FAILED, e.getMessage()), e);
+            throw BusinessFaultException.ofCode(UserI18nKey.MERCHANT_ONBOARDING_FAILED,  e.getMessage(), e);
         }
 
         Map<String, Long> result = new LinkedHashMap<>();
@@ -199,9 +200,8 @@ public class MerchantOnboardingService {
         authRequest.setEnabled(true);
 
         Result<CreateUserIdentityResponse> result = userIdentityFeignClient.createUserIdentity(authRequest);
-        if (!result.isSuccess() || result.getData() == null) {
-            throw new DomainException(I18N.msg(UserI18nKey.MERCHANT_ONBOARDING_IDENTITY_FAILED, result.getMessage()));
-        }
+        AssertBusiness.assertTrue(result.isSuccess() && result.getData() != null,
+                UserI18nKey.MERCHANT_ONBOARDING_IDENTITY_FAILED, result.getMessage());
         return result.getData().getIdentityId();
     }
 
@@ -231,7 +231,7 @@ public class MerchantOnboardingService {
                         .ownerIdentityId(identityId)
                         .build());
         if (!result.isSuccess()) {
-            throw new DomainException(I18N.msg(UserI18nKey.MERCHANT_ONBOARDING_ROLE_FAILED, result.getMessage()));
+            throw BusinessFaultException.of(UserI18nKey.MERCHANT_ONBOARDING_ROLE_FAILED,  result.getMessage());
         }
     }
 

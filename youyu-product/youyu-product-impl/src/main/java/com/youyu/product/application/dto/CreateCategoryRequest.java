@@ -1,6 +1,5 @@
 package com.youyu.product.application.dto;
 
-import com.youyu.common.i18n.I18N;
 import com.youyu.common.i18n.AssertParam;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
@@ -13,7 +12,7 @@ import lombok.Data;
  * @since 2026/10/10
  */
 @Data
-@CheckForm(label = "创建商品分类")
+@CheckForm
 public class CreateCategoryRequest implements Form {
 
     private String categoryName;

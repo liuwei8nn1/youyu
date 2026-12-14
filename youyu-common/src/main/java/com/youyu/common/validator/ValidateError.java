@@ -13,8 +13,9 @@ import org.apache.commons.lang3.ArrayUtils;
  * 使用延迟生成策略，只有在真正需要展示错误时才计算消息内容。
  * <p>
  * 错误消息格式：
- * - 以 "@" 开头的 key 会被交给 {@link I18N} 解析（"@validate.required" → "validate.required"）
- * - 其他字符串按 {@link MessageFormat} 模板处理，纯文本原样返回
+ * - 模板 key 以 "@" 开头表示需要国际化（"@validate.required" → {@code validate.required}）；
+ *   其余按 {@link MessageFormat} 模板处理，纯文本原样返回
+ * - {@code args[0]} 约定是<b>字段文案 key</b>（{@code validate.field.username}），解析成译文后填进 {@code {0}}
  * <p>
  * 解析过程中<b>绝不抛异常</b>：key 漏配时退回 key 本身，模板写坏时退回原文。
  * 这些消息最终会被塞进 Hibernate 的约束违规模板，从 {@code isValid} 里抛出去会被包成
@@ -28,17 +29,20 @@ import org.apache.commons.lang3.ArrayUtils;
  *     public static final String email_invalid = "@validate.email.invalid";
  * }
  * 
- * // 创建错误消息（带参数）
- * Supplier<String> error = new ValidateError(ValidateError.required, "用户名");
- * 
- * // 获取错误消息（此时才会进行国际化解析）
+ * // 创建错误消息（带参数）：label 传 key，不是中文
+ * Supplier<String> error = new ValidateError(ValidateError.required, ValidateError.fieldLabelKey("username"));
+ *
+ * // 获取错误消息（此时才会进行国际化解析：{0} → 用户名，模板 → {0}不能为空）
  * String message = error.get();  // "用户名不能为空"
  * }</pre>
  *
- * @see ValidateException 验证异常
+ * @see com.youyu.common.exception.ClientFaultException
  * @since 1.0
  */
 public class ValidateError implements Supplier<String> {
+
+	/** 字段文案 key 前缀：{@code @Check} 没写 key 时按 {@code validate.field.<字段名>} 推导 */
+	public static final String FIELD_LABEL_PREFIX = "validate.field.";
 
 	/** 必填验证失败 */
 	public static final String required = "@validate.required",
@@ -113,18 +117,29 @@ public class ValidateError implements Supplier<String> {
 	/**
 	 * 解析错误消息
 	 * <p>
-	 * 如果 key 以 "@" 开头，则交给 {@link I18N} 解析
-	 * 第一个参数（label）也会进行国际化处理
+	 * {@code args[0]} 约定是<b>字段文案 key</b>（{@code validate.field.username} 这类），
+	 * 先解析成译文再填进 {@code {0}}；模板 key 以 {@code "@"} 开头表示需要走国际化。
 	 *
 	 * @param key  错误消息 key
-	 * @param args 错误消息参数
-	 * @return 解析后的错误消息
+	 * @param args 错误消息参数（第一个是字段文案 key）
+	 * @return 解析后的消息
 	 */
 	public static String resolveError(String key, Object... args) {
-		if (args != null && args.length > 0 && args[0] instanceof String label) { // 第一个是 label，一般也需要国际化
-			args[0] = resolveText(label, ArrayUtils.EMPTY_OBJECT_ARRAY);
+		if (args != null && args.length > 0 && args[0] instanceof CharSequence labelKey && !labelKey.isEmpty()) {
+			// label 是 key 不是译文：类型上分得开，不需要「像不像 key」的启发式判断
+			args[0] = I18N.resolve(labelKey.toString());
 		}
 		return resolveText(key, args);
+	}
+
+	/**
+	 * 字段文案 key：{@code validate.field.<字段名>}。
+	 * <p>
+	 * 由字段名推导而不是让每个 {@code @Check} 手写一遍 —— 同一个字段名（username / password / phone）
+	 * 在很多表单里含义相同，文案本来就该复用。
+	 */
+	public static String fieldLabelKey(String fieldName) {
+		return FIELD_LABEL_PREFIX + fieldName;
 	}
 
 	/**
@@ -132,14 +147,16 @@ public class ValidateError implements Supplier<String> {
 	 * <p>
 	 * 任何情况下都不抛异常 —— 这些文案最终会进 Hibernate 的约束违规模板，
 	 * 从这里抛出去会被包成 {@code ValidationException}（HV000028）→ 500。
+	 * <p>
+	 * 走 {@link I18N#resolve} 而不是 {@code msg}：前者在 key 查不到时会记
+	 * {@code youyu.i18n.missing{key}} 并把 key 原样返回，漏配能被指标抓到，而不是静默降级。
 	 */
 	private static String resolveText(String key, Object[] args) {
 		if (key == null) {
 			return null;
 		}
 		if (key.startsWith("@")) {
-			// I18N 内部已 try/catch：key 不存在时返回去掉 "@" 的 code
-			return I18N.msg(key.substring(1), args);
+			return I18N.resolve(key.substring(1), args);
 		}
 		try {
 			return MessageFormat.format(key, args);

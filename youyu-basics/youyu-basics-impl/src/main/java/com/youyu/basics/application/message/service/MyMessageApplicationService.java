@@ -10,8 +10,6 @@ import com.youyu.basics.domain.message.repository.MessageRepository;
 import com.youyu.basics.domain.message.repository.MessageUserStateRepository;
 import com.youyu.common.constant.BaseI18nKey;
 import com.youyu.common.context.UserInfo;
-import com.youyu.common.exception.DomainException;
-import com.youyu.common.i18n.I18N;
 import com.youyu.framework.context.UserContextHolder;
 import com.youyu.framework.datasource.mybatis.Page;
 import jakarta.annotation.Resource;
@@ -20,6 +18,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.List;
 import java.util.Set;
+import com.youyu.common.i18n.AssertBusiness;
 
 /**
  * 用户端「我的消息」应用服务（B 端员工 / 未来 C 端顾客共用同一套读取逻辑）。
@@ -64,14 +63,10 @@ public class MyMessageApplicationService {
 
     /** 消息详情（含正文；校验可见性并自动置读） */
     public Message detail(Long id) {
-        if (id == null) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.MESSAGE_ID_REQUIRED));
-        }
+        AssertBusiness.assertNotNull(id, BasicsI18nKey.MESSAGE_ID_REQUIRED);
         UserInfo userInfo = currentUser();
         Message message = messageRepository.findVisibleById(id, query(userInfo, null, null));
-        if (message == null) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.MESSAGE_NOT_FOUND_OR_FORBIDDEN));
-        }
+        AssertBusiness.assertNotNull(message, BasicsI18nKey.MESSAGE_NOT_FOUND_OR_FORBIDDEN);
         userStateRepository.markRead(message.getId(), userInfo.getSid(), userInfo.getUserType());
         message.setRead(true);
         return message;
@@ -102,9 +97,7 @@ public class MyMessageApplicationService {
 
     private UserInfo currentUser() {
         UserInfo userInfo = UserContextHolder.getUserInfo();
-        if (userInfo == null || userInfo.isEmpty()) {
-            throw new DomainException(I18N.msg(BaseI18nKey.NOT_LOGGED_IN));
-        }
+        AssertBusiness.assertTrue(userInfo != null && !userInfo.isEmpty(), BaseI18nKey.NOT_LOGGED_IN);
         return userInfo;
     }
 }

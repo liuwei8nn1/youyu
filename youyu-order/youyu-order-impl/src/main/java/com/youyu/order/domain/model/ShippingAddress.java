@@ -1,12 +1,12 @@
 package com.youyu.order.domain.model;
 
-import com.youyu.common.i18n.I18N;
 import com.youyu.order.api.constant.OrderI18nKey;
 import lombok.Getter;
 import lombok.Builder;
 
 import java.io.Serial;
 import java.io.Serializable;
+import com.youyu.common.i18n.AssertParam;
 
 /**
  * 收货地址值对象
@@ -37,24 +37,13 @@ public class ShippingAddress implements Serializable {
     public static ShippingAddress create(String receiverName, String receiverPhone,
                                         String province, String city, String district,
                                         String detailAddress, String zipCode) {
-        if (receiverName == null || receiverName.trim().isEmpty()) {
-            throw new IllegalArgumentException(I18N.msg(OrderI18nKey.ORDER_RECEIVER_REQUIRED));
-        }
-        if (receiverPhone == null || !receiverPhone.matches("^1[3-9]\\d{9}$")) {
-            throw new IllegalArgumentException(I18N.msg(OrderI18nKey.ORDER_RECEIVER_PHONE_INVALID));
-        }
-        if (province == null || province.trim().isEmpty()) {
-            throw new IllegalArgumentException(I18N.msg(OrderI18nKey.ORDER_PROVINCE_REQUIRED));
-        }
-        if (city == null || city.trim().isEmpty()) {
-            throw new IllegalArgumentException(I18N.msg(OrderI18nKey.ORDER_CITY_REQUIRED));
-        }
-        if (district == null || district.trim().isEmpty()) {
-            throw new IllegalArgumentException(I18N.msg(OrderI18nKey.ORDER_DISTRICT_REQUIRED));
-        }
-        if (detailAddress == null || detailAddress.trim().isEmpty()) {
-            throw new IllegalArgumentException(I18N.msg(OrderI18nKey.ORDER_DETAIL_REQUIRED));
-        }
+        AssertParam.assertTrue(receiverName != null && !receiverName.trim().isEmpty(), OrderI18nKey.ORDER_RECEIVER_REQUIRED);
+        AssertParam.assertTrue(receiverPhone != null && receiverPhone.matches("^1[3-9]\\d{9}$"),
+                OrderI18nKey.ORDER_RECEIVER_PHONE_INVALID);
+        AssertParam.assertTrue(province != null && !province.trim().isEmpty(), OrderI18nKey.ORDER_PROVINCE_REQUIRED);
+        AssertParam.assertTrue(city != null && !city.trim().isEmpty(), OrderI18nKey.ORDER_CITY_REQUIRED);
+        AssertParam.assertTrue(district != null && !district.trim().isEmpty(), OrderI18nKey.ORDER_DISTRICT_REQUIRED);
+        AssertParam.assertTrue(detailAddress != null && !detailAddress.trim().isEmpty(), OrderI18nKey.ORDER_DETAIL_REQUIRED);
 
         ShippingAddress address = new ShippingAddress();
         address.receiverName = receiverName;

@@ -1,6 +1,7 @@
 package com.youyu.user.infrastructure.persistence.repository;
 
-import com.youyu.common.exception.DomainException;
+import com.youyu.common.constant.BaseI18nKey;
+import com.youyu.common.exception.BusinessFaultException;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.model.Result;
 import com.youyu.user.domain.model.Address;
@@ -66,10 +67,11 @@ class AddressRepositoryImplTest {
         when(addressMapper.insert(any(AddressDO.class)))
                 .thenThrow(new DuplicateKeyException("uk_default_address_per_user"));
 
-        DomainException ex = assertThrows(DomainException.class, () -> repository.save(defaultAddress()));
+        BusinessFaultException ex = assertThrows(BusinessFaultException.class, () -> repository.save(defaultAddress()));
 
-        assertEquals(Result.CONFLICT, ex.getCode());
-        assertEquals("数据已被他人更新", ex.getMessage());
+        assertEquals(Result.CONFLICT, ex.spec().code());
+        // 异常里只放 key：文案由 GlobalExceptionHandler 在出口解析
+        assertEquals(BaseI18nKey.COMMON_CONCURRENT_CONFLICT, ex.getMessage());
     }
 
     @Test
@@ -78,8 +80,8 @@ class AddressRepositoryImplTest {
         when(addressMapper.updateById(any(AddressDO.class)))
                 .thenThrow(new DuplicateKeyException("uk_default_address_per_user"));
 
-        DomainException ex = assertThrows(DomainException.class, () -> repository.update(defaultAddress()));
+        BusinessFaultException ex = assertThrows(BusinessFaultException.class, () -> repository.update(defaultAddress()));
 
-        assertEquals(Result.CONFLICT, ex.getCode());
+        assertEquals(Result.CONFLICT, ex.spec().code());
     }
 }

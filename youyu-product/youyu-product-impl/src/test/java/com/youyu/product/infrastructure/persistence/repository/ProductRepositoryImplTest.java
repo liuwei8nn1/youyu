@@ -2,7 +2,7 @@ package com.youyu.product.infrastructure.persistence.repository;
 
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
-import com.youyu.common.exception.DomainException;
+import com.youyu.common.exception.BusinessFaultException;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.model.Result;
 import com.youyu.product.domain.model.Product;
@@ -86,9 +86,9 @@ class ProductRepositoryImplTest {
     void updateInfo_shouldThrowConflictWhenVersionMismatch() {
         when(mapper.updateById(any(ProductDO.class))).thenReturn(0);
 
-        DomainException ex = assertThrows(DomainException.class, () -> repository.updateInfo(product(), 3));
+        BusinessFaultException ex = assertThrows(BusinessFaultException.class, () -> repository.updateInfo(product(), 3));
 
-        assertEquals(Result.CONFLICT, ex.getCode());
+        assertEquals(Result.CONFLICT, ex.spec().code());
     }
 
     @Test

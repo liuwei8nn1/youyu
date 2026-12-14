@@ -6,8 +6,6 @@ import com.youyu.basics.domain.file.FileTypeDetector;
 import com.youyu.basics.domain.file.StoragePathRules;
 import com.youyu.basics.domain.file.UploadSlot;
 import com.youyu.basics.infrastructure.file.FileStorageProperties;
-import com.youyu.common.exception.DomainException;
-import com.youyu.common.i18n.I18N;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.util.StringUtils;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
@@ -38,6 +36,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
 import java.time.Duration;
+import com.youyu.common.exception.BusinessFaultException;
 
 /**
  * S3 协议对象存储实现（Cloudflare R2 / MinIO / AWS S3 / OSS 兼容端点）。
@@ -122,7 +121,7 @@ public class S3FileStorageGateway implements FileStorageGateway, AutoCloseable {
      */
     @Override
     public void receive(Long fileId, InputStream content, long contentLength, long maxSize) {
-        throw new DomainException(I18N.msg(BasicsI18nKey.FILE_UPLOAD_RELAY_UNSUPPORTED));
+        throw BusinessFaultException.of(BasicsI18nKey.FILE_UPLOAD_RELAY_UNSUPPORTED);
     }
 
     /**
@@ -139,11 +138,11 @@ public class S3FileStorageGateway implements FileStorageGateway, AutoCloseable {
         long size = head.contentLength() == null ? 0L : head.contentLength();
         if (size <= 0) {
             deleteQuietly(tmpKey);
-            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_CONTENT_EMPTY));
+            throw BusinessFaultException.of(BasicsI18nKey.FILE_CONTENT_EMPTY);
         }
         if (size > maxSize) {
             deleteQuietly(tmpKey);
-            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_SIZE_EXCEEDED, maxSize));
+            throw BusinessFaultException.of(BasicsI18nKey.FILE_SIZE_EXCEEDED,  maxSize);
         }
         // 文件头校验：扩展名与实际内容必须一致（挡住「改扩展名传脚本」）
         FileTypeDetector.validate(StoragePathRules.extensionWithDot(fileName), readHead(tmpKey));
@@ -164,7 +163,7 @@ public class S3FileStorageGateway implements FileStorageGateway, AutoCloseable {
             deleteQuietly(tmpKey);
         } catch (S3Exception e) {
             deleteQuietly(tmpKey);
-            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_PUBLISH_FAILED, describe(e)));
+            throw BusinessFaultException.of(BasicsI18nKey.FILE_PUBLISH_FAILED,  describe(e));
         }
         return size;
     }
@@ -178,7 +177,7 @@ public class S3FileStorageGateway implements FileStorageGateway, AutoCloseable {
     public StoredFile store(Long fileId, String fileName, String contentType, String businessType,
                             Long ownerUserId, long contentLength, InputStream content) throws IOException {
         if (contentLength <= 0) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_STORE_LENGTH_REQUIRED));
+            throw BusinessFaultException.of(BasicsI18nKey.FILE_STORE_LENGTH_REQUIRED);
         }
         String storagePath = buildStoragePath(fileId, fileName, businessType, ownerUserId);
         PutObjectRequest request = PutObjectRequest.builder()
@@ -190,7 +189,7 @@ public class S3FileStorageGateway implements FileStorageGateway, AutoCloseable {
         try (InputStream in = content) {
             client.putObject(request, RequestBody.fromInputStream(in, contentLength));
         } catch (S3Exception e) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_STORE_FAILED, describe(e)));
+            throw BusinessFaultException.of(BasicsI18nKey.FILE_STORE_FAILED,  describe(e));
         }
         return new StoredFile(storagePath);
     }
@@ -256,12 +255,12 @@ public class S3FileStorageGateway implements FileStorageGateway, AutoCloseable {
                     .key(key)
                     .build());
         } catch (NoSuchKeyException e) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_UPLOAD_NOT_FOUND));
+            throw BusinessFaultException.of(BasicsI18nKey.FILE_UPLOAD_NOT_FOUND);
         } catch (S3Exception e) {
             if (e.statusCode() == 404) {
-                throw new DomainException(I18N.msg(BasicsI18nKey.FILE_UPLOAD_NOT_FOUND));
+                throw BusinessFaultException.of(BasicsI18nKey.FILE_UPLOAD_NOT_FOUND);
             }
-            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_UPLOAD_READ_FAILED, describe(e)));
+            throw BusinessFaultException.of(BasicsI18nKey.FILE_UPLOAD_READ_FAILED,  describe(e));
         }
     }
 
@@ -275,7 +274,7 @@ public class S3FileStorageGateway implements FileStorageGateway, AutoCloseable {
         try (ResponseInputStream<GetObjectResponse> in = client.getObject(request)) {
             return in.readNBytes(FileTypeDetector.HEAD_BYTES);
         } catch (IOException | S3Exception e) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_HEAD_READ_FAILED, e.getMessage()));
+            throw BusinessFaultException.of(BasicsI18nKey.FILE_HEAD_READ_FAILED,  e.getMessage());
         }
     }
 

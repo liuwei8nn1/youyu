@@ -3,22 +3,38 @@ package com.youyu.common.validator;
 import java.lang.annotation.*;
 
 /**
- * 字段检查注解
+ * 字段检查注解：声明字段<b>是否参与校验</b>，以及它的<b>文案 key</b>。
  * <p>
- * 用于标记需要验证的字段，提供基本的验证配置。
- * 通常与其他验证规则注解（如 @NotEmpty, @Email 等）配合使用。
+ * <b>不是必须的</b>：字段只要带了任意规则注解（{@link NotEmpty} / {@link Size} / {@link Email} ...），
+ * 就自动参与校验。本注解只在需要覆盖默认值时写：
+ * <ul>
+ *   <li>{@link #required()} = {@code false}：允许为空（默认必填）；</li>
+ *   <li>{@link #key()}：字段文案换一个 key（默认 {@code validate.field.<字段名>}）。</li>
+ * </ul>
+ * <p>
+ * <b>以前这里是中文 label（{@code @Check("用户名")}），是这套框架唯一违反国际化规范的地方</b>：
+ * 英文 locale 下 {@code validate.required={0} is required} 会拼出「用户名 is required」。
+ * 现在文案完全由 key 决定，中英文都走 {@code base.properties} / {@code base_zh_CN.properties}。
  * <p>
  * 使用示例：
  * <pre>{@code
- * public class UserForm {
- *     @Check(value = "用户名", required = true)
- *     @NotEmpty
- *     private String username;
- * }
+ * // 文案取 validate.field.username，必填
+ * @Check
+ * @Size(min = 3, max = 50)
+ * private String username;
+ *
+ * // 可选字段：手机号为空时不校验，非空才走 @Phone
+ * @Check(required = false)
+ * @Phone
+ * private String phone;
+ *
+ * // 同名字段在不同表单里含义不同（"password" 在这里是"新密码"）
+ * @Check(key = "validate.field.newPassword")
+ * private String password;
  * }</pre>
  *
- * @see NotEmpty 非空验证
- * @see Email 邮箱验证
+ * @see CheckForm 表单级注解（触发整个对象的校验）
+ * @see ValidateError#fieldLabelKey(String) 字段文案 key 的推导规则
  * @since 1.0
  */
 @Documented
@@ -27,32 +43,23 @@ import java.lang.annotation.*;
 public @interface Check {
 
 	/**
-	 * 字段显示名称（用于错误提示）
+	 * 字段文案的 i18n key。
 	 * <p>
-	 * 例如：value="用户名"，验证失败时提示“用户名不能为空”
+	 * 留空时按字段名推导：{@code validate.field.<字段名>}。
+	 * 指向的文案会替换错误模板里的 {@code {0}}，例如
+	 * {@code validate.required={0}不能为空} → 「用户名不能为空」/「Username is required」。
 	 *
-	 * @return 字段名称
+	 * @return 字段文案 key，空表示用字段名推导
 	 */
-	String value() default "";
+	String key() default "";
 
 	/**
 	 * 是否必填
 	 * <p>
-	 * true: 字段不能为 null 或空
-	 * false: 字段可以为 null 或空
+	 * true: 字段不能为 null 或空串；false: 可以为空（非空时才继续走规则注解）
 	 *
 	 * @return 是否必填
 	 */
 	boolean required() default true;
-
-	/**
-	 * 是否启用国际化
-	 * <p>
-	 * true: 错误消息会通过 i18n 解析
-	 * false: 直接使用原始消息
-	 *
-	 * @return 是否启用国际化
-	 */
-	boolean i18n() default true;
 
 }

@@ -7,7 +7,6 @@ import com.alibaba.csp.sentinel.EntryType;
 import com.alibaba.csp.sentinel.SphU;
 import com.alibaba.csp.sentinel.slots.block.BlockException;
 import com.youyu.common.i18n.I18N;
-import com.youyu.common.exception.DomainException;
 import com.youyu.order.api.dto.SeckillOrderMessage;
 import com.youyu.seckill.application.converter.ShippingAddressConverter;
 import com.youyu.seckill.application.dto.SeckillOrderRequest;
@@ -21,6 +20,7 @@ import com.youyu.seckill.infrastructure.messaging.SeckillOrderMessageProducer;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import com.youyu.common.exception.BusinessFaultException;
 
 /**
  * 秒杀订单应用服务（应用层）
@@ -98,7 +98,7 @@ public class SeckillOrderApplicationService {
             BigDecimal amount = seckillPrice.multiply(BigDecimal.valueOf(quantity));
 
             var address = userRepository.findAddress(userId, request.getAddressId())
-                    .orElseThrow(() -> new DomainException(I18N.msg(SeckillI18nKey.SECKILL_ADDRESS_NOT_FOUND)));
+                    .orElseThrow(() -> BusinessFaultException.of(SeckillI18nKey.SECKILL_ADDRESS_NOT_FOUND));
             var shippingAddress = ShippingAddressConverter.INSTANCE.toSnapshot(address);
 
             // 4. 原子扣减库存（库存/限购 Key 的 TTL 取「活动结束 + 24h」，避免跨天活动限购重置）

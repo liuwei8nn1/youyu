@@ -2,7 +2,7 @@ package com.youyu.framework.context;
 
 import com.youyu.common.constant.BaseI18nKey;
 import com.youyu.common.context.UserInfo;
-import com.youyu.common.exception.DomainException;
+import com.youyu.common.exception.BusinessFaultException;
 import com.youyu.common.i18n.I18N;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -25,7 +25,7 @@ class UserContextHolderRequireTest {
 
     /**
      * 纯 POJO 测试没有 Spring 容器：不初始化 I18N 的话，{@code I18N.msg()} 会先抛
-     * IllegalStateException，导致「应该抛 DomainException」的断言看到的是环境错误
+     * IllegalStateException，导致「应该抛 BusinessFaultException」的断言看到的是环境错误
      */
     @BeforeEach
     void initI18n() {
@@ -59,19 +59,19 @@ class UserContextHolderRequireTest {
     }
 
     @Test
-    @DisplayName("未登录（EMPTY）时 requireUserId 抛 DomainException，不能返回 null")
+    @DisplayName("未登录（EMPTY）时 requireUserId 抛 BusinessFaultException，不能返回 null")
     void requireUserIdFailsWhenNotLoggedIn() {
         UserContextHolder.clear();
 
-        assertThrows(DomainException.class, UserContextHolder::requireUserId);
+        assertThrows(BusinessFaultException.class, UserContextHolder::requireUserId);
     }
 
     @Test
-    @DisplayName("未登录时 requireSid 抛 DomainException")
+    @DisplayName("未登录时 requireSid 抛 BusinessFaultException")
     void requireSidFailsWhenNotLoggedIn() {
         UserContextHolder.clear();
 
-        assertThrows(DomainException.class, UserContextHolder::requireSid);
+        assertThrows(BusinessFaultException.class, UserContextHolder::requireSid);
     }
 
     @Test
@@ -80,6 +80,6 @@ class UserContextHolderRequireTest {
         UserContextHolder.setUserInfo(UserInfo.builder().userId(1001L).build());
 
         assertEquals(1001L, UserContextHolder.requireUserId());
-        assertThrows(DomainException.class, UserContextHolder::requireSid);
+        assertThrows(BusinessFaultException.class, UserContextHolder::requireSid);
     }
 }

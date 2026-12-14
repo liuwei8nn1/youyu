@@ -12,7 +12,6 @@ import com.youyu.auth.interfaces.vo.LoginLogVO;
 import com.youyu.common.context.UserType;
 import com.youyu.common.context.UserInfo;
 import com.youyu.common.exception.PermissionException;
-import com.youyu.common.i18n.I18N;
 import com.youyu.common.model.Result;
 import com.youyu.framework.context.web.resolver.ProxyRequest;
 import com.youyu.framework.datasource.mybatis.Page;
@@ -54,7 +53,7 @@ public class LoginLogController {
 
     private void assertPlatformStaff(UserInfo userInfo) {
         if (!userInfo.isPlatformStaff()) {
-            throw new PermissionException(I18N.msg(AuthI18nKey.AUTH_LOGIN_LOG_PLATFORM_ONLY));
+            throw new PermissionException(AuthI18nKey.AUTH_LOGIN_LOG_PLATFORM_ONLY);
         }
     }
 

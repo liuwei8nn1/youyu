@@ -19,21 +19,22 @@
 命中白名单外内容即校验失败拒绝，**不静默清洗**（清洗 = 静默篡改用户输入，拒绝能让用户自行修正）：
 
 ```java
-@CheckForm(label = "商品发布")
+@CheckForm
 public class ProductPublishForm implements Form {
-    @Check(value = "商品详情", required = true)
+    @Check
+
     @XssCheck          // 宽松白名单（允许 img），适用于商品详情
     private String detail;
 
-    @Check(value = "评论内容", required = true)
+    @Check
     @XssCheck(mode = XssCheck.Mode.BASIC)   // 默认白名单（不含 img），适用于评论
     private String comment;
 }
 ```
 
 **为什么拦截而不是清洗？** 用户输入 `<b>好</b><script>坏</script>` 被静默改成 `<b>好</b>`
-时用户毫无感知；直接拒绝则用户明确知道内容不合法。真正需要保留安全标签的场景，
-走 `Form.preHandle()` 或存储时 `XssCleaner.clean()` 主动清洗。
+时用户毫无感知；直接拒绝则用户明确知道内容不合法。真正需要保留安全标签的场景，在**存储时**用 `XssCleaner.clean()` 主动清洗
+（`Form.preHandle()` 已删除：校验期改对象状态违反 `ConstraintValidator` 的幂等契约）。
 
 ## 三、XssCleaner 存储 / 判定 API
 

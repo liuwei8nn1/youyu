@@ -8,8 +8,6 @@ import com.youyu.basics.api.operlog.dto.OperLogMessage;
 import com.youyu.basics.sdk.operlog.OperLogParams;
 import com.youyu.basics.sdk.operlog.OperLogPublisher;
 import com.youyu.common.context.UserInfo;
-import com.youyu.common.exception.DomainException;
-import com.youyu.common.i18n.I18N;
 import com.youyu.common.i18n.AssertParam;
 import com.youyu.common.util.CheckDigitUtil;
 import com.youyu.framework.context.MerchantContextHolder;
@@ -34,6 +32,7 @@ import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.youyu.common.exception.BusinessFaultException;
 
 @Slf4j
 @Service
@@ -83,11 +82,11 @@ public class OrderApplicationService {
 
         // 1. 查询商品详情
         ProductDetailDTO product = productRepository.findById(productId)
-            .orElseThrow(() -> new DomainException(I18N.msg(OrderI18nKey.ORDER_PRODUCT_NOT_FOUND, productId)));
+            .orElseThrow(() -> BusinessFaultException.of(OrderI18nKey.ORDER_PRODUCT_NOT_FOUND,  productId));
 
         // 2. 查询本人选定的收货地址，固定本次订单的地址快照
         ShippingAddress shippingAddress = userRepository.findAddress(userId, request.getAddressId())
-            .orElseThrow(() -> new DomainException(I18N.msg(OrderI18nKey.ORDER_ADDRESS_NOT_FOUND, userId)));
+            .orElseThrow(() -> BusinessFaultException.of(OrderI18nKey.ORDER_ADDRESS_NOT_FOUND,  userId));
 
         // 3. 先生成订单（拿到订单号和 ID），再扣库存：
         //    库存流水要记「哪一单扣的」，订单号必须先在手里；反过来先扣再建单，
@@ -162,8 +161,7 @@ public class OrderApplicationService {
 
         // 2. 查商品拿商户归属与名称（价格已从 MQ 消息中拿到，商户归属/名称拿不到，只能再查一次）
         ProductDetailDTO product = productRepository.findById(cmd.productId())
-            .orElseThrow(() -> new DomainException(
-                    I18N.msg(OrderI18nKey.ORDER_PRODUCT_NOT_FOUND, cmd.productId())));
+            .orElseThrow(() -> BusinessFaultException.of(OrderI18nKey.ORDER_PRODUCT_NOT_FOUND,  cmd.productId()));
 
         // 3. 调用领域服务创建订单
         Order order = orderDomainService.createSeckillOrder(cmd.toBuilder()
@@ -176,7 +174,7 @@ public class OrderApplicationService {
         // 4. 扣减商品库存
         //    秒杀扣的是 Redis 里的「秒杀配额」，yy_product.stock 才是真实可发库存；
         //    只扣前者的话商品库存永远不减，活动卖掉的货在商品侧仍算可售，会二次超卖。
-        //    库存不足（活动配额 > 实际库存）会抛 DomainException，由消费者回滚秒杀配额
+        //    库存不足（活动配额 > 实际库存）会抛 BusinessFaultException，由消费者回滚秒杀配额
         productRepository.deductStock(cmd.productId(), cmd.quantity(), order.getOrderNo());
 
         // 5. 落库 + 发超时消息：与普通下单一致，扣库存之后任何一步失败都要补回库存，
@@ -266,8 +264,7 @@ public class OrderApplicationService {
         
         // 1. 查询订单
         Order order = orderRepository.findById(timeoutMessage.getOrderId())
-            .orElseThrow(() -> new DomainException(
-                    I18N.msg(OrderI18nKey.ORDER_NOT_FOUND, timeoutMessage.getOrderId())));
+            .orElseThrow(() -> BusinessFaultException.of(OrderI18nKey.ORDER_NOT_FOUND,  timeoutMessage.getOrderId()));
 
         // 2. 已支付 / 已取消的订单收到超时消息是正常现象（延时消息在下单时就发出去了），
         //    直接 ACK 返回：既不能重复取消，也不该让它重试进死信
@@ -357,26 +354,26 @@ public class OrderApplicationService {
      * 而顾客看自己的订单本来就是合法请求。归属判定统一交给 {@link #canView}
      * （显式跨商户才全量 / 其余按当前商户边界 / 顾客限本人），仓储边界只在有商户身份时继续兜一层。
      *
-     * @throws DomainException 订单不存在或当前用户无权查看
+     * @throws com.youyu.common.exception.BusinessFaultException 订单不存在或当前用户无权查看
      */
     public OrderVO getOrderById(Long orderId) {
         return findByIdForVisibility(orderId)
                 .filter(this::canView)
                 .map(OrderConverter.INSTANCE::toVO)
-                .orElseThrow(() -> new DomainException(I18N.msg(OrderI18nKey.ORDER_NOT_VISIBLE)));
+                .orElseThrow(() -> BusinessFaultException.of(OrderI18nKey.ORDER_NOT_VISIBLE));
     }
 
     /**
      * 按订单号查询订单
      *
-     * @throws DomainException 订单不存在或当前用户无权查看
+     * @throws com.youyu.common.exception.BusinessFaultException 订单不存在或当前用户无权查看
      */
     public OrderVO getOrderByOrderNo(String orderNo) {
         AssertParam.assertTrue(CheckDigitUtil.validate(orderNo));
         return findByOrderNoForVisibility(orderNo)
                 .filter(this::canView)
                 .map(OrderConverter.INSTANCE::toVO)
-                .orElseThrow(() -> new DomainException(I18N.msg(OrderI18nKey.ORDER_NOT_VISIBLE)));
+                .orElseThrow(() -> BusinessFaultException.of(OrderI18nKey.ORDER_NOT_VISIBLE));
     }
 
     /**
@@ -396,17 +393,17 @@ public class OrderApplicationService {
     public PayResultVO payOrder(Long orderId, Long userId) {
         Order order = findByIdForVisibility(orderId)
                 .filter(o -> Objects.equals(o.getUserId(), userId))
-                .orElseThrow(() -> new DomainException(I18N.msg(OrderI18nKey.ORDER_NOT_VISIBLE)));
+                .orElseThrow(() -> BusinessFaultException.of(OrderI18nKey.ORDER_NOT_VISIBLE));
 
         // 已支付：幂等返回，不重复写流水
         if (order.isPaid()) {
             return buildPayResultVO(order, true, null);
         }
         if (Objects.equals(order.getStatus(), Order.STATUS_CANCELLED)) {
-            throw new DomainException(I18N.msg(OrderI18nKey.ORDER_PAY_CANCELLED));
+            throw BusinessFaultException.of(OrderI18nKey.ORDER_PAY_CANCELLED);
         }
         if (order.isExpired()) {
-            throw new DomainException(I18N.msg(OrderI18nKey.ORDER_PAY_EXPIRED));
+            throw BusinessFaultException.of(OrderI18nKey.ORDER_PAY_EXPIRED);
         }
 
         PayResult result = paymentGateway.pay(order);
@@ -419,14 +416,14 @@ public class OrderApplicationService {
         if (!orderRepository.markPaidIfPending(orderId, result.payChannel(), result.payNo(), result.payTime())) {
             // 并发：支付前订单刚被超时关单或已被另一笔支付成功。重读确认最终状态
             Order latest = findByIdForVisibility(orderId)
-                    .orElseThrow(() -> new DomainException(I18N.msg(OrderI18nKey.ORDER_NOT_FOUND, orderId)));
+                    .orElseThrow(() -> BusinessFaultException.of(OrderI18nKey.ORDER_NOT_FOUND,  orderId));
             if (latest.isPaid()) {
                 return buildPayResultVO(latest, true, null);
             }
             if (Objects.equals(latest.getStatus(), Order.STATUS_CANCELLED)) {
-                throw new DomainException(I18N.msg(OrderI18nKey.ORDER_PAY_CANCELLED));
+                throw BusinessFaultException.of(OrderI18nKey.ORDER_PAY_CANCELLED);
             }
-            throw new DomainException(I18N.msg(OrderI18nKey.ORDER_PAY_EXPIRED));
+            throw BusinessFaultException.of(OrderI18nKey.ORDER_PAY_EXPIRED);
         }
 
         PayResultVO vo = new PayResultVO();

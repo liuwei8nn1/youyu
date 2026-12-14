@@ -1,6 +1,5 @@
 package com.youyu.seckill.domain.service;
 
-import com.youyu.common.i18n.I18N;
 import com.youyu.seckill.api.constant.SeckillI18nKey;
 import java.util.Collection;
 import java.util.HashMap;
@@ -12,7 +11,6 @@ import java.util.concurrent.TimeUnit;
 import com.alibaba.fastjson2.JSON;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
-import com.youyu.common.exception.DomainException;
 import com.youyu.framework.cache.redis.RedisUtil;
 import com.youyu.framework.cache.sync.core.CacheCleanHandler;
 import com.youyu.framework.cache.sync.core.CacheSyncPublisher;
@@ -24,6 +22,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import jakarta.annotation.Resource;
+import com.youyu.common.exception.BusinessFaultException;
+import com.youyu.common.exception.ClientFaultException;
 
 /**
  * 秒杀库存领域服务（领域层）
@@ -149,7 +149,7 @@ public class SeckillStockDomainService implements CacheCleanHandler {
      * @param limit     用户限购数量
      * @param limitTtlSeconds 限购记录 TTL（秒），取活动结束时间 + 24h
      * @return 剩余库存
-     * @throws DomainException 库存不足或超过限购
+     * @throws com.youyu.common.exception.BusinessFaultException 库存不足或超过限购
      */
     public Long deductStockAndRecordPurchase(Long productId, Long userId, Integer quantity,
                                              Integer limit, long limitTtlSeconds) {
@@ -171,13 +171,13 @@ public class SeckillStockDomainService implements CacheCleanHandler {
         if (remainingStock == null || remainingStock == -1) {
             deductMetrics.deductNoStock();
             log.warn("秒杀库存不足，productId: {}, userId: {}", productId, userId);
-            throw new DomainException(I18N.msg(SeckillI18nKey.SECKILL_STOCK_INSUFFICIENT));
+            throw BusinessFaultException.of(SeckillI18nKey.SECKILL_STOCK_INSUFFICIENT);
         }
 
         if (remainingStock == -2) {
             deductMetrics.deductOverLimit();
             log.warn("用户已达限购数量，productId: {}, userId: {}, limit: {}", productId, userId, limit);
-            throw new DomainException(I18N.msg(SeckillI18nKey.SECKILL_LIMIT_EXCEEDED));
+            throw BusinessFaultException.of(SeckillI18nKey.SECKILL_LIMIT_EXCEEDED);
         }
 
         deductMetrics.deductOk();
@@ -468,7 +468,7 @@ public class SeckillStockDomainService implements CacheCleanHandler {
             SeckillActivity activity = activityRepository.findByProductIdIgnoreScope(productId);
             if (activity == null) {
                 log.warn("秒杀活动不存在，productId: {}", productId);
-                throw new IllegalArgumentException(I18N.msg(SeckillI18nKey.SECKILL_ACTIVITY_NOT_FOUND));
+                throw ClientFaultException.of(SeckillI18nKey.SECKILL_ACTIVITY_NOT_FOUND);
             }
             // 缓存到 Redis；库存 Key 只在缺失时补建，快照过期回源不能把已售库存覆盖回配置库存
             // get 的加载回调返回后会自动写入本地缓存，不能在回调内对同一 Key 再次 put

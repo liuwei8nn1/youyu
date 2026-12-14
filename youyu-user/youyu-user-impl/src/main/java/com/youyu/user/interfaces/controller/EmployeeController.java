@@ -274,7 +274,7 @@ public class EmployeeController {
                     @Menu(name = "员工管理-分配角色", args = {PARAM_SCENE, SCENE_ORG},
                             value = "employee:assign_role")
             })
-    public Result<Void> replaceEmployeeRoles(@RequestBody ReplaceEmployeeRolesRequest request) {
+    public Result<Void> replaceEmployeeRoles(@Valid @RequestBody ReplaceEmployeeRolesRequest request) {
         employeeApplicationService.replaceEmployeeRoles(request.getId(), request.getRoleIds());
         return Result.success();
     }

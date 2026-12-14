@@ -1,5 +1,6 @@
 package com.youyu.common.model;
 
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -9,6 +10,7 @@ import java.time.Duration;
 import java.time.Instant;
 
 import com.youyu.common.constant.BaseI18nKey;
+import com.youyu.common.exception.ClientFaultException;
 import com.youyu.common.enums.TimeRangeType;
 import com.youyu.common.i18n.I18N;
 
@@ -108,13 +110,8 @@ public class TimeRangeQueryTest {
 		TimeRangeQuery query = range(TimeRangeType.CUSTOM);
 		query.setStartTime(Instant.parse("2026-11-01T00:00:00Z"));
 
-		try {
-			query.resolve(NOW);
-			fail("只给 startTime 应当被拒绝");
-		}
-		catch (IllegalArgumentException expected) {
-			assertTrue(expected.getMessage().contains("startTime"));
-		}
+		ClientFaultException expected = assertThrows(ClientFaultException.class, () -> query.resolve(NOW));
+		assertEquals(BaseI18nKey.RANGE_CUSTOM_REQUIRES_BOUNDS, expected.msgKey());
 	}
 
 	@Test
@@ -123,13 +120,8 @@ public class TimeRangeQueryTest {
 		query.setStartTime(Instant.parse("2026-11-15T00:00:00Z"));
 		query.setEndTime(Instant.parse("2026-11-15T00:00:00Z"));
 
-		try {
-			query.resolve(NOW);
-			fail("起点等于终点应当被拒绝");
-		}
-		catch (IllegalArgumentException expected) {
-			assertTrue(expected.getMessage().contains("起点"));
-		}
+		ClientFaultException expected = assertThrows(ClientFaultException.class, () -> query.resolve(NOW));
+		assertEquals(BaseI18nKey.RANGE_START_BEFORE_END, expected.msgKey());
 	}
 
 	@Test

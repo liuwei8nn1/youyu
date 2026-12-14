@@ -1,6 +1,5 @@
 package com.youyu.user.domain.model;
 
-import com.youyu.common.i18n.I18N;
 import com.youyu.user.api.constant.UserI18nKey;
 import com.youyu.user.domain.command.CreateAddressCmd;
 import com.youyu.user.domain.command.UpdateAddressCmd;
@@ -9,6 +8,7 @@ import lombok.Setter;
 
 import java.io.Serial;
 import java.io.Serializable;
+import com.youyu.common.i18n.AssertParam;
 
 /**
  * 收货地址实体
@@ -42,27 +42,14 @@ public class Address implements Serializable {
      * 创建收货地址
      */
     public static Address create(CreateAddressCmd cmd) {
-        if (cmd.userId() == null || cmd.userId() <= 0) {
-            throw new IllegalArgumentException(I18N.msg(UserI18nKey.USER_ID_POSITIVE));
-        }
-        if (cmd.receiverName() == null || cmd.receiverName().trim().isEmpty()) {
-            throw new IllegalArgumentException(I18N.msg(UserI18nKey.ADDRESS_RECEIVER_REQUIRED));
-        }
-        if (cmd.receiverPhone() == null || !cmd.receiverPhone().matches("^1[3-9]\\d{9}$")) {
-            throw new IllegalArgumentException(I18N.msg(UserI18nKey.ADDRESS_PHONE_INVALID));
-        }
-        if (cmd.province() == null || cmd.province().trim().isEmpty()) {
-            throw new IllegalArgumentException(I18N.msg(UserI18nKey.ADDRESS_PROVINCE_REQUIRED));
-        }
-        if (cmd.city() == null || cmd.city().trim().isEmpty()) {
-            throw new IllegalArgumentException(I18N.msg(UserI18nKey.ADDRESS_CITY_REQUIRED));
-        }
-        if (cmd.district() == null || cmd.district().trim().isEmpty()) {
-            throw new IllegalArgumentException(I18N.msg(UserI18nKey.ADDRESS_DISTRICT_REQUIRED));
-        }
-        if (cmd.detailAddress() == null || cmd.detailAddress().trim().isEmpty()) {
-            throw new IllegalArgumentException(I18N.msg(UserI18nKey.ADDRESS_DETAIL_REQUIRED));
-        }
+        AssertParam.assertTrue(cmd.userId() != null && cmd.userId() > 0, UserI18nKey.USER_ID_POSITIVE);
+        AssertParam.assertTrue(cmd.receiverName() != null && !cmd.receiverName().trim().isEmpty(), UserI18nKey.ADDRESS_RECEIVER_REQUIRED);
+        AssertParam.assertTrue(cmd.receiverPhone() != null && cmd.receiverPhone().matches("^1[3-9]\\d{9}$"),
+                UserI18nKey.ADDRESS_PHONE_INVALID);
+        AssertParam.assertTrue(cmd.province() != null && !cmd.province().trim().isEmpty(), UserI18nKey.ADDRESS_PROVINCE_REQUIRED);
+        AssertParam.assertTrue(cmd.city() != null && !cmd.city().trim().isEmpty(), UserI18nKey.ADDRESS_CITY_REQUIRED);
+        AssertParam.assertTrue(cmd.district() != null && !cmd.district().trim().isEmpty(), UserI18nKey.ADDRESS_DISTRICT_REQUIRED);
+        AssertParam.assertTrue(cmd.detailAddress() != null && !cmd.detailAddress().trim().isEmpty(), UserI18nKey.ADDRESS_DETAIL_REQUIRED);
 
         Address address = new Address();
         address.userId = cmd.userId();
@@ -103,21 +90,12 @@ public class Address implements Serializable {
      * 验证数据有效性
      */
     public void validate() {
-        if (receiverName == null || receiverName.trim().isEmpty()) {
-            throw new IllegalArgumentException(I18N.msg(UserI18nKey.ADDRESS_RECEIVER_REQUIRED));
-        }
-        if (receiverPhone != null && !receiverPhone.matches("^1[3-9]\\d{9}$")) {
-            throw new IllegalArgumentException(I18N.msg(UserI18nKey.ADDRESS_PHONE_INVALID));
-        }
-        if (province == null || province.trim().isEmpty()) {
-            throw new IllegalArgumentException(I18N.msg(UserI18nKey.ADDRESS_PROVINCE_REQUIRED));
-        }
-        if (city == null || city.trim().isEmpty()) {
-            throw new IllegalArgumentException(I18N.msg(UserI18nKey.ADDRESS_CITY_REQUIRED));
-        }
-        if (detailAddress == null || detailAddress.trim().isEmpty()) {
-            throw new IllegalArgumentException(I18N.msg(UserI18nKey.ADDRESS_DETAIL_REQUIRED));
-        }
+        AssertParam.assertTrue(receiverName != null && !receiverName.trim().isEmpty(), UserI18nKey.ADDRESS_RECEIVER_REQUIRED);
+        AssertParam.assertTrue(receiverPhone == null || receiverPhone.matches("^1[3-9]\\d{9}$"),
+                UserI18nKey.ADDRESS_PHONE_INVALID);
+        AssertParam.assertTrue(province != null && !province.trim().isEmpty(), UserI18nKey.ADDRESS_PROVINCE_REQUIRED);
+        AssertParam.assertTrue(city != null && !city.trim().isEmpty(), UserI18nKey.ADDRESS_CITY_REQUIRED);
+        AssertParam.assertTrue(detailAddress != null && !detailAddress.trim().isEmpty(), UserI18nKey.ADDRESS_DETAIL_REQUIRED);
     }
 
     /**

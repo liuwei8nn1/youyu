@@ -6,10 +6,10 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import com.youyu.common.constant.BaseI18nKey;
-import com.youyu.common.i18n.I18N;
 
 import static java.lang.annotation.ElementType.*;
 import static java.lang.annotation.RetentionPolicy.RUNTIME;
+import com.youyu.common.exception.ClientFaultException;
 
 /**
  * 整数集合验证注解
@@ -63,7 +63,7 @@ public @interface IntSet {
 			int[] values = rule.value();
 			range = Arrays.stream(values).boxed().collect(Collectors.toSet());
 			if (values.length != range.size()) {
-				throw new ValidateException(I18N.msg(BaseI18nKey.VALIDATOR_INTSET_DUPLICATE));
+				throw ClientFaultException.of(BaseI18nKey.VALIDATOR_INTSET_DUPLICATE);
 			}
 		}
 

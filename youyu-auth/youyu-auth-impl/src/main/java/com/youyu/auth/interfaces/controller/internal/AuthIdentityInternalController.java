@@ -5,8 +5,8 @@ import com.youyu.auth.api.dto.CreateUserIdentityRequest;
 import com.youyu.auth.api.dto.CreateUserIdentityResponse;
 import com.youyu.auth.application.service.UserIdentityApplicationService;
 import com.youyu.common.model.Result;
-import com.youyu.common.validator.PasswordPolicy;
 import jakarta.annotation.Resource;
+import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -52,19 +52,10 @@ public class AuthIdentityInternalController implements UserIdentityFeignClient {
      */
     @PostMapping("/createIdentity")
     @Override
-    public Result<CreateUserIdentityResponse> createUserIdentity(@RequestBody CreateUserIdentityRequest request) {
+    public Result<CreateUserIdentityResponse> createUserIdentity(@Valid @RequestBody CreateUserIdentityRequest request) {
         log.info("内部服务创建用户身份，username: {}, userType: {}", request.getUsername(), request.getUserType());
-
-        // 1. 参数校验
-        if (request.getUsername() == null || request.getUsername().trim().isEmpty()) {
-            return Result.error("用户名不能为空");
-        }
-        try {
-            PasswordPolicy.validate(request.getPassword());
-        } catch (RuntimeException e) {
-            return Result.error(e.getMessage());
-        }
-
+        // 校验在 DTO 的 validate() 里（非空 + 密码强度），失败由全局处理器返回 400 ——
+        // 内部调用同样是信任边界，不要再在这里手写 if + Result.error（那是 200 + 硬编码中文）
         return Result.success(userIdentityApplicationService.createUserIdentity(request));
     }
 }

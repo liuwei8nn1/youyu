@@ -1,13 +1,14 @@
 package com.youyu.framework.mq.enhancer.dlq;
 
 import com.youyu.common.constant.BaseI18nKey;
-import com.youyu.common.i18n.I18N;
 import com.youyu.framework.datasource.mybatis.Page;
 import lombok.extern.slf4j.Slf4j;
 
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import com.youyu.common.i18n.AssertParam;
+import com.youyu.common.exception.BusinessFaultException;
 
 /**
  * 死信运维服务（按服务隔离）。
@@ -74,12 +75,9 @@ public class DeadLetterAdminService {
      * 详情（含消息体 / headers / 堆栈）；不存在时抛出参数异常，由全局异常处理转成业务错误。
      */
     public DeadLetterView detail(Long id) {
-        if (id == null) {
-            throw new IllegalArgumentException(I18N.msg(BaseI18nKey.DEAD_LETTER_ID_REQUIRED));
-        }
+        AssertParam.assertNotNull(id, BaseI18nKey.DEAD_LETTER_ID_REQUIRED);
         DeadLetterRecord record = deadLetterRepository.findById(id, serviceName)
-                .orElseThrow(() -> new IllegalArgumentException(
-                        I18N.msg(BaseI18nKey.DEAD_LETTER_NOT_FOUND, id)));
+                .orElseThrow(() -> BusinessFaultException.of(BaseI18nKey.DEAD_LETTER_NOT_FOUND, id));
         return DeadLetterView.of(record, true);
     }
 
@@ -87,9 +85,7 @@ public class DeadLetterAdminService {
      * 重放单条死信（立即重新投递到原 topic）。
      */
     public boolean replay(Long id, String operator) {
-        if (id == null) {
-            throw new IllegalArgumentException(I18N.msg(BaseI18nKey.DEAD_LETTER_ID_REQUIRED));
-        }
+        AssertParam.assertNotNull(id, BaseI18nKey.DEAD_LETTER_ID_REQUIRED);
         return replayService.replayById(id, operator);
     }
 
@@ -108,9 +104,7 @@ public class DeadLetterAdminService {
      * @return 影响行数（0 表示记录不存在、不属于当前服务或状态不允许）
      */
     public int markIgnored(Long id) {
-        if (id == null) {
-            throw new IllegalArgumentException(I18N.msg(BaseI18nKey.DEAD_LETTER_ID_REQUIRED));
-        }
+        AssertParam.assertNotNull(id, BaseI18nKey.DEAD_LETTER_ID_REQUIRED);
         var opt = deadLetterRepository.findById(id, serviceName);
         if (opt.isEmpty()) {
             log.warn("[DLQ] 标记忽略失败，未找到记录: id={}, service={}", id, serviceName);
@@ -135,9 +129,7 @@ public class DeadLetterAdminService {
      * @return 影响行数（0 表示记录不存在或不属于当前服务）
      */
     public int delete(Long id) {
-        if (id == null) {
-            throw new IllegalArgumentException(I18N.msg(BaseI18nKey.DEAD_LETTER_ID_REQUIRED));
-        }
+        AssertParam.assertNotNull(id, BaseI18nKey.DEAD_LETTER_ID_REQUIRED);
         return deadLetterRepository.deleteById(id, serviceName);
     }
 

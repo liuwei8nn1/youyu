@@ -1,7 +1,6 @@
 package com.youyu.user.application.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
-import com.youyu.common.i18n.I18N;
 import com.youyu.common.i18n.AssertParam;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
@@ -14,7 +13,7 @@ import lombok.Data;
  * @since 2026/10/10
  */
 @Data
-@CheckForm(label = "添加收货地址")
+@CheckForm
 @Schema(description = "添加收货地址请求")
 public class AddAddressRequest implements Form {
 

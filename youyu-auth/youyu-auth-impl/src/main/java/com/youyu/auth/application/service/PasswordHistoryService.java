@@ -2,13 +2,12 @@ package com.youyu.auth.application.service;
 
 import com.youyu.auth.api.constant.AuthI18nKey;
 import com.youyu.auth.domain.repository.PasswordHistoryRepository;
-import com.youyu.common.i18n.I18N;
 import com.youyu.common.util.PasswordUtil;
-import com.youyu.common.validator.ValidateException;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import com.youyu.common.exception.ClientFaultException;
 
 /**
  * 密码历史服务
@@ -37,18 +36,18 @@ public class PasswordHistoryService {
      * @param identityId      用户身份ID
      * @param currentEncoded  当前密码密文
      * @param newRawPassword  新密码明文
-     * @throws ValidateException 命中当前密码或历史密码
+     * @throws com.youyu.common.exception.ClientFaultException 命中当前密码或历史密码
      */
     public void assertNotReused(Long identityId, String currentEncoded, String newRawPassword) {
         if (PasswordUtil.matches(newRawPassword, currentEncoded)) {
-            throw new ValidateException(I18N.msg(AuthI18nKey.AUTH_PASSWORD_SAME));
+            throw ClientFaultException.of(AuthI18nKey.AUTH_PASSWORD_SAME);
         }
         if (historySize <= 0) {
             return;
         }
         for (String history : passwordHistoryRepository.findRecent(identityId, historySize)) {
             if (PasswordUtil.matches(newRawPassword, history)) {
-                throw new ValidateException(I18N.msg(AuthI18nKey.AUTH_PASSWORD_REUSED, historySize));
+                throw ClientFaultException.of(AuthI18nKey.AUTH_PASSWORD_REUSED,  historySize);
             }
         }
     }

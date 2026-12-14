@@ -1,6 +1,6 @@
 package com.youyu.seckill.domain.service;
 
-import com.youyu.common.exception.DomainException;
+import com.youyu.common.exception.BusinessFaultException;
 import com.youyu.common.i18n.I18N;
 import com.youyu.framework.cache.redis.RedisUtil;
 import com.youyu.seckill.api.constant.SeckillI18nKey;
@@ -75,7 +75,7 @@ class SeckillStockDeductTest {
         @Test
         @DisplayName("返回 -1：库存不足")
         void minusOneMeansStockInsufficient() {
-            DomainException e = deductWithLuaResult(-1L);
+            BusinessFaultException e = deductWithLuaResult(-1L);
 
             assertEquals(SeckillI18nKey.SECKILL_STOCK_INSUFFICIENT, e.getMessage());
         }
@@ -83,7 +83,7 @@ class SeckillStockDeductTest {
         @Test
         @DisplayName("返回 null：按库存不足处理，不能当成扣减成功")
         void nullMeansStockInsufficient() {
-            DomainException e = deductWithLuaResult(null);
+            BusinessFaultException e = deductWithLuaResult(null);
 
             assertEquals(SeckillI18nKey.SECKILL_STOCK_INSUFFICIENT, e.getMessage());
         }
@@ -91,7 +91,7 @@ class SeckillStockDeductTest {
         @Test
         @DisplayName("返回 -2：超过每人限购")
         void minusTwoMeansLimitExceeded() {
-            DomainException e = deductWithLuaResult(-2L);
+            BusinessFaultException e = deductWithLuaResult(-2L);
 
             assertEquals(SeckillI18nKey.SECKILL_LIMIT_EXCEEDED, e.getMessage());
         }
@@ -109,11 +109,11 @@ class SeckillStockDeductTest {
             }
         }
 
-        private DomainException deductWithLuaResult(Long luaResult) {
+        private BusinessFaultException deductWithLuaResult(Long luaResult) {
             try (MockedStatic<RedisUtil> redis = mockStatic(RedisUtil.class)) {
                 redis.when(() -> RedisUtil.executeLuaScript(anyString(), anyList(), anyList(), eq(Long.class)))
                         .thenReturn(luaResult);
-                return assertThrows(DomainException.class,
+                return assertThrows(BusinessFaultException.class,
                         () -> service.deductStockAndRecordPurchase(PRODUCT_ID, USER_ID, 1, 1, 3600));
             }
         }
@@ -128,7 +128,7 @@ class SeckillStockDeductTest {
         void notStartedActivityRejected() {
             SeckillActivity activity = activity(now().plusHours(1), now().plusHours(2));
 
-            DomainException e = assertThrows(DomainException.class, activity::assertActive);
+            BusinessFaultException e = assertThrows(BusinessFaultException.class, activity::assertActive);
 
             assertEquals(SeckillI18nKey.SECKILL_NOT_STARTED, e.getMessage());
             assertTrue(activity.isNotStarted());
@@ -140,7 +140,7 @@ class SeckillStockDeductTest {
         void endedActivityRejected() {
             SeckillActivity activity = activity(now().minusHours(2), now().minusHours(1));
 
-            DomainException e = assertThrows(DomainException.class, activity::assertActive);
+            BusinessFaultException e = assertThrows(BusinessFaultException.class, activity::assertActive);
 
             assertEquals(SeckillI18nKey.SECKILL_ENDED, e.getMessage());
             assertTrue(activity.isEnded());

@@ -2,7 +2,7 @@ package com.youyu.order.application.service;
 
 import com.youyu.basics.api.operlog.dto.OperLogMessage;
 import com.youyu.basics.sdk.operlog.OperLogPublisher;
-import com.youyu.common.exception.DomainException;
+import com.youyu.common.exception.BusinessFaultException;
 import com.youyu.common.i18n.I18N;
 import com.youyu.framework.context.MerchantContextHolder;
 import com.youyu.order.api.dto.SeckillOrderTimeoutMessage;
@@ -117,7 +117,7 @@ class OrderPaymentTimeoutTest {
         void cancelledOrderCannotPay() {
             givenOrder(order(Order.STATUS_CANCELLED, Order.ORDER_TYPE_NORMAL, null, plusMinutes(30)));
 
-            DomainException e = assertThrows(DomainException.class, () -> service.payOrder(ORDER_ID, USER_ID));
+            BusinessFaultException e = assertThrows(BusinessFaultException.class, () -> service.payOrder(ORDER_ID, USER_ID));
 
             assertEquals(OrderI18nKey.ORDER_PAY_CANCELLED, e.getMessage());
             verifyNoInteractions(paymentGateway);
@@ -128,7 +128,7 @@ class OrderPaymentTimeoutTest {
         void expiredOrderCannotPay() {
             givenOrder(order(Order.STATUS_PENDING, Order.ORDER_TYPE_NORMAL, null, plusMinutes(-1)));
 
-            DomainException e = assertThrows(DomainException.class, () -> service.payOrder(ORDER_ID, USER_ID));
+            BusinessFaultException e = assertThrows(BusinessFaultException.class, () -> service.payOrder(ORDER_ID, USER_ID));
 
             assertEquals(OrderI18nKey.ORDER_PAY_EXPIRED, e.getMessage());
             verifyNoInteractions(paymentGateway);
@@ -139,7 +139,7 @@ class OrderPaymentTimeoutTest {
         void otherUsersOrderIsNotVisible() {
             givenOrder(order(Order.STATUS_PENDING, Order.ORDER_TYPE_NORMAL, null, plusMinutes(30)));
 
-            DomainException e = assertThrows(DomainException.class, () -> service.payOrder(ORDER_ID, 9999L));
+            BusinessFaultException e = assertThrows(BusinessFaultException.class, () -> service.payOrder(ORDER_ID, 9999L));
 
             assertEquals(OrderI18nKey.ORDER_NOT_VISIBLE, e.getMessage());
         }
@@ -149,7 +149,7 @@ class OrderPaymentTimeoutTest {
         void missingOrderIsNotVisible() {
             when(orderRepository.findByIdIgnoreScope(ORDER_ID)).thenReturn(Optional.empty());
 
-            DomainException e = assertThrows(DomainException.class, () -> service.payOrder(ORDER_ID, USER_ID));
+            BusinessFaultException e = assertThrows(BusinessFaultException.class, () -> service.payOrder(ORDER_ID, USER_ID));
 
             assertEquals(OrderI18nKey.ORDER_NOT_VISIBLE, e.getMessage());
         }
@@ -213,7 +213,7 @@ class OrderPaymentTimeoutTest {
                     .thenReturn(PayResult.success("MOCK", "PAY001", LocalDateTime.now()));
             when(orderRepository.markPaidIfPending(any(), any(), any(), any())).thenReturn(false);
 
-            DomainException e = assertThrows(DomainException.class, () -> service.payOrder(ORDER_ID, USER_ID));
+            BusinessFaultException e = assertThrows(BusinessFaultException.class, () -> service.payOrder(ORDER_ID, USER_ID));
 
             assertEquals(OrderI18nKey.ORDER_PAY_CANCELLED, e.getMessage());
         }
@@ -229,7 +229,7 @@ class OrderPaymentTimeoutTest {
                     .thenReturn(PayResult.success("MOCK", "PAY001", LocalDateTime.now()));
             when(orderRepository.markPaidIfPending(any(), any(), any(), any())).thenReturn(false);
 
-            DomainException e = assertThrows(DomainException.class, () -> service.payOrder(ORDER_ID, USER_ID));
+            BusinessFaultException e = assertThrows(BusinessFaultException.class, () -> service.payOrder(ORDER_ID, USER_ID));
 
             assertEquals(OrderI18nKey.ORDER_PAY_EXPIRED, e.getMessage());
         }

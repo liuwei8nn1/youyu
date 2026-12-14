@@ -1,8 +1,8 @@
 package com.youyu.common.util;
 
 import com.youyu.common.constant.BaseI18nKey;
-import com.youyu.common.i18n.I18N;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import com.youyu.common.i18n.AssertParam;
 
 /**
  * 密码加密工具类
@@ -23,9 +23,7 @@ public final class PasswordUtil {
      * @return 加密后的密码
      */
     public static String encode(String rawPassword) {
-        if (rawPassword == null || rawPassword.isEmpty()) {
-            throw new IllegalArgumentException(I18N.msg(BaseI18nKey.USER_PASSWORD_REQUIRED));
-        }
+        AssertParam.assertTrue(rawPassword != null && !rawPassword.isEmpty(), BaseI18nKey.USER_PASSWORD_REQUIRED);
         return ENCODER.encode(rawPassword);
     }
 

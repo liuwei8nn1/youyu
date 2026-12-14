@@ -4,7 +4,7 @@ import java.math.BigDecimal;
 import java.util.Locale;
 import java.util.Optional;
 
-import com.youyu.common.exception.DomainException;
+import com.youyu.common.exception.BusinessFaultException;
 import com.youyu.common.i18n.I18N;
 import com.youyu.order.api.dto.ShippingAddressDTO;
 import com.youyu.order.application.dto.CreateOrderRequest;
@@ -28,6 +28,7 @@ import org.springframework.context.support.StaticMessageSource;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
+import com.youyu.common.exception.ClientFaultException;
 
 @ExtendWith(MockitoExtension.class)
 class OrderAddressTest {
@@ -63,7 +64,7 @@ class OrderAddressTest {
         when(productRepository.findById(5L)).thenReturn(Optional.of(product()));
         when(userRepository.findAddress(1L, 10L)).thenReturn(Optional.empty());
 
-        assertThrows(DomainException.class, () -> service.createOrder(1L, request()));
+        assertThrows(BusinessFaultException.class, () -> service.createOrder(1L, request()));
 
         verify(productRepository, never()).deductStock(any(), any(), any());
         verifyNoInteractions(orderDomainService, orderRepository, orderTimeoutMessageProducer);
@@ -135,14 +136,14 @@ class OrderAddressTest {
             assertEquals("310000", result.getZipCode());
         }
         dto.setReceiverName(null);
-        assertThrows(IllegalArgumentException.class, () -> ShippingAddressConverter.INSTANCE.toDomain(dto));
+        assertThrows(ClientFaultException.class, () -> ShippingAddressConverter.INSTANCE.toDomain(dto));
     }
 
     @Test
     void boundaryRequiresAnAddress() {
         var request = request();
         request.setAddressId(null);
-        assertThrows(IllegalArgumentException.class, request::validate);
+        assertThrows(ClientFaultException.class, request::validate);
     }
 
     private CreateOrderRequest request() {

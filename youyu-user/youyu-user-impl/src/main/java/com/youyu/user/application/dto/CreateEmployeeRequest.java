@@ -1,7 +1,6 @@
 package com.youyu.user.application.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
-import com.youyu.common.i18n.I18N;
 import com.youyu.common.i18n.AssertParam;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
@@ -16,7 +15,7 @@ import lombok.Data;
  * 主账号只由商户注册流程产生。
  */
 @Data
-@CheckForm(label = "创建员工")
+@CheckForm
 @Schema(description = "创建员工请求")
 public class CreateEmployeeRequest implements Form {
 

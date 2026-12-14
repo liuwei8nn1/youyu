@@ -2,8 +2,8 @@ package com.youyu.common.context;
 
 import com.youyu.common.constant.BaseI18nKey;
 import com.youyu.common.enums.ValueEnum;
-import com.youyu.common.i18n.I18N;
 import lombok.Getter;
+import com.youyu.common.exception.ClientFaultException;
 
 /**
  * 用户类型枚举
@@ -72,7 +72,7 @@ public enum UserType implements ValueEnum<UserType, Integer> {
                 return type;
             }
         }
-        throw new IllegalArgumentException(I18N.msg(BaseI18nKey.USER_TYPE_INVALID, code));
+        throw ClientFaultException.of(BaseI18nKey.USER_TYPE_INVALID,  code);
     }
 
     public static UserType of(Integer value) {

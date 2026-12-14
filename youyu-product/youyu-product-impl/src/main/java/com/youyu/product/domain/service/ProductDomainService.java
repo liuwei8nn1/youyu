@@ -1,13 +1,12 @@
 package com.youyu.product.domain.service;
 
-import com.youyu.common.exception.DomainException;
-import com.youyu.common.i18n.I18N;
 import com.youyu.product.api.constant.ProductI18nKey;
 import com.youyu.product.domain.model.Product;
 import com.youyu.product.domain.repository.ProductRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import jakarta.annotation.Resource;
+import com.youyu.common.exception.BusinessFaultException;
 
 /**
  * 商品领域服务
@@ -40,14 +39,14 @@ public class ProductDomainService {
         if (!product.isStockSufficient(quantity)) {
             log.warn("库存不足，productId: {}, quantity: {}, currentStock: {}",
                 product.getId(), quantity, product.getStock());
-            throw new DomainException(I18N.msg(ProductI18nKey.PRODUCT_STOCK_INSUFFICIENT,
-                product.getStock(), quantity));
+            throw BusinessFaultException.of(ProductI18nKey.PRODUCT_STOCK_INSUFFICIENT, 
+                product.getStock(),  quantity);
         }
 
         boolean success = productRepository.deductStock(product.getId(), quantity);
         if (!success) {
             log.warn("数据库扣减失败（并发冲突），productId: {}, quantity: {}", product.getId(), quantity);
-            throw new DomainException(I18N.msg(ProductI18nKey.PRODUCT_STOCK_DEDUCT_FAILED));
+            throw BusinessFaultException.of(ProductI18nKey.PRODUCT_STOCK_DEDUCT_FAILED);
         }
 
         log.info("数据库库存扣减成功，productId: {}, quantity: {}", product.getId(), quantity);

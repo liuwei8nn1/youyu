@@ -6,10 +6,11 @@ import java.lang.annotation.*;
 import com.youyu.common.constant.BaseI18nKey;
 import com.youyu.common.enums.ValueEnum;
 import com.youyu.common.enums.ValueEnumLookup;
-import com.youyu.common.i18n.I18N;
 
 import static java.lang.annotation.ElementType.*;
 import static java.lang.annotation.RetentionPolicy.RUNTIME;
+import com.youyu.common.exception.ClientFaultException;
+import com.youyu.common.i18n.AssertParam;
 
 /**
  * 枚举值验证注解
@@ -114,11 +115,9 @@ public @interface EnumSet {
 			isValueEnum = ValueEnum.class.isAssignableFrom(enumClass);
 			values = enumClass.getEnumConstants();
 			valueFrom = rule.valueFrom();
-			if (valueFrom < -1 || valueFrom > 2) {
-				throw new ValidateException(I18N.msg(BaseI18nKey.VALIDATOR_ENUMSET_VALUE_FROM_INVALID));
-			}
+			AssertParam.assertTrue(valueFrom >= -1 && valueFrom <= 2, BaseI18nKey.VALIDATOR_ENUMSET_VALUE_FROM_INVALID);
 			if (valueFrom == FROM_VALUE_ENUM && !isValueEnum) {
-				throw new ValidateException(I18N.msg(BaseI18nKey.VALIDATOR_ENUMSET_NOT_VALUE_ENUM));
+				throw ClientFaultException.of(BaseI18nKey.VALIDATOR_ENUMSET_NOT_VALUE_ENUM);
 			}
 			if (isValueEnum) {
 				@SuppressWarnings("unchecked")
@@ -138,7 +137,7 @@ public @interface EnumSet {
 				} else if (value instanceof String) {
 					valueFrom = FROM_NAME;
 				} else {
-					throw new ValidateException(I18N.msg(BaseI18nKey.VALIDATOR_ENUMSET_TYPE_UNSUPPORTED));
+					throw ClientFaultException.of(BaseI18nKey.VALIDATOR_ENUMSET_TYPE_UNSUPPORTED);
 				}
 			}
 			boolean valid = switch (valueFrom) {

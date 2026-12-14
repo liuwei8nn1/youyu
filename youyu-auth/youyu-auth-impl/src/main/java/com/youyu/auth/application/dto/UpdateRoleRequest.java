@@ -2,15 +2,14 @@ package com.youyu.auth.application.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import com.youyu.auth.api.constant.AuthI18nKey;
-import com.youyu.common.i18n.I18N;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
-import com.youyu.common.validator.ValidateException;
 import com.youyu.common.context.UserType;
 import lombok.Data;
+import com.youyu.common.i18n.AssertParam;
 
 @Data
-@CheckForm(label = "更新角色")
+@CheckForm
 public class UpdateRoleRequest implements Form {
     @Schema(description = "角色ID")
     private Long roleId;
@@ -25,11 +24,7 @@ public class UpdateRoleRequest implements Form {
 
     @Override
     public void validate() {
-        if (roleId == null) {
-            throw new ValidateException(I18N.msg(AuthI18nKey.AUTH_ROLE_ID_REQUIRED));
-        }
-        if (roleName == null || roleName.isBlank()) {
-            throw new ValidateException(I18N.msg(AuthI18nKey.AUTH_ROLE_NAME_REQUIRED));
-        }
+        AssertParam.assertNotNull(roleId, AuthI18nKey.AUTH_ROLE_ID_REQUIRED);
+        AssertParam.assertTrue(roleName != null && !roleName.isBlank(), AuthI18nKey.AUTH_ROLE_NAME_REQUIRED);
     }
 }

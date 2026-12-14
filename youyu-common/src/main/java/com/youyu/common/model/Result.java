@@ -35,9 +35,11 @@ public class Result<T> implements Serializable {
     /**
      * 通用业务失败
      * <p>
-     * {@link #error(String)} 及 {@code ErrorMessageException} 的默认码：业务规则/条件不满足时使用，
-     * 一律 HTTP 200 + body 该码返回，不提升为 HTTP 4xx/5xx，避免污染错误率；
-     * 与 {@link #ERROR}（仅未预期兜底异常使用，HTTP 500）严格区分。
+     * {@link #error(String)} 的默认码：业务规则/条件不满足时使用，HTTP 200 + body 该码返回，
+     * 不提升为 HTTP 4xx/5xx，避免污染错误率；与 {@link #ERROR}（未预期兜底异常，HTTP 500）严格区分。
+     * <p>
+     * <b>HTTP 状态由异常类型决定，不由这里的码值决定</b>：同样的 400001 如果放进
+     * {@code ClientFaultException} 就是真实 400。不要把本类的常量当协议开关用。
      */
     public static final String BUSINESS_ERROR = "400001";
     public static final String TOO_MANY_REQUESTS = "429";

@@ -1,6 +1,5 @@
 package com.youyu.user.domain.model;
 
-import com.youyu.common.i18n.I18N;
 import com.youyu.framework.datasource.mybatis.BaseDO;
 import com.youyu.user.api.constant.UserI18nKey;
 import lombok.Getter;
@@ -9,6 +8,7 @@ import lombok.Setter;
 import java.io.Serial;
 import java.io.Serializable;
 import java.time.LocalDateTime;
+import com.youyu.common.i18n.AssertParam;
 
 /**
  * 岗位领域模型
@@ -49,12 +49,8 @@ public class Post extends BaseDO implements Serializable {
      * 创建岗位
      */
     public static Post create(Long merchantId, String postCode, String postName, Integer sortOrder, String remark) {
-        if (postCode == null || postCode.trim().isEmpty()) {
-            throw new IllegalArgumentException(I18N.msg(UserI18nKey.POST_CODE_REQUIRED));
-        }
-        if (postName == null || postName.trim().isEmpty()) {
-            throw new IllegalArgumentException(I18N.msg(UserI18nKey.POST_NAME_REQUIRED));
-        }
+        AssertParam.assertTrue(postCode != null && !postCode.trim().isEmpty(), UserI18nKey.POST_CODE_REQUIRED);
+        AssertParam.assertTrue(postName != null && !postName.trim().isEmpty(), UserI18nKey.POST_NAME_REQUIRED);
 
         Post post = new Post();
         post.merchantId = merchantId;

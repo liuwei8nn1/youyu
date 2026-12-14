@@ -8,14 +8,14 @@ import com.youyu.basics.domain.file.FileStorageGateway;
 import com.youyu.basics.domain.file.FileTokenCodec;
 import com.youyu.basics.domain.file.FileUploadPolicy;
 import com.youyu.basics.domain.file.model.File;
-import com.youyu.common.exception.DomainException;
-import com.youyu.common.i18n.I18N;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.List;
 import jakarta.annotation.Resource;
+import com.youyu.common.exception.BusinessFaultException;
+import com.youyu.common.i18n.AssertBusiness;
 
 /**
  * 文件访问地址服务：签发/解析带有效期的下载令牌。
@@ -108,21 +108,17 @@ public class FileUrlService {
     /**
      * 解析下载令牌，返回 fileId。
      *
-     * @throws DomainException 令牌非法、类型不符或已过期
+     * @throws com.youyu.common.exception.BusinessFaultException 令牌非法、类型不符或已过期
      */
     public Long resolveFileId(String token) {
         JSONObject payload = JSON.parseObject(fileTokenCodec.verify(token));
-        if (payload == null || !TOKEN_KIND_DOWNLOAD.equals(payload.getString("k"))) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_TOKEN_TYPE_MISMATCH));
-        }
+        AssertBusiness.assertTrue(payload != null && TOKEN_KIND_DOWNLOAD.equals(payload.getString("k")), BasicsI18nKey.FILE_TOKEN_TYPE_MISMATCH);
         long expireAt = payload.getLongValue("x");
         if (expireAt > 0 && expireAt < nowSeconds()) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_DOWNLOAD_URL_EXPIRED));
+            throw BusinessFaultException.of(BasicsI18nKey.FILE_DOWNLOAD_URL_EXPIRED);
         }
         Long fileId = payload.getLong("f");
-        if (fileId == null || fileId <= 0) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_TOKEN_PAYLOAD_INCOMPLETE));
-        }
+        AssertBusiness.assertTrue(fileId != null && fileId > 0, BasicsI18nKey.FILE_TOKEN_PAYLOAD_INCOMPLETE);
         return fileId;
     }
 
@@ -132,7 +128,7 @@ public class FileUrlService {
      * 供应用层在「查库之前」调用：即使 fileIds 为空、没有文件要签发，
      * 非法参数也不该被静默接受。
      *
-     * @throws DomainException 有效期非正数或超过上限
+     * @throws com.youyu.common.exception.BusinessFaultException 有效期非正数或超过上限
      */
     public void validateTtl(Long ttlSeconds) {
         resolveTtl(ttlSeconds);
@@ -159,11 +155,11 @@ public class FileUrlService {
             return fileUploadPolicy.downloadUrlTtlSeconds();
         }
         if (ttlSeconds <= 0) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_URL_TTL_POSITIVE));
+            throw BusinessFaultException.of(BasicsI18nKey.FILE_URL_TTL_POSITIVE);
         }
         long max = fileUploadPolicy.downloadUrlMaxTtlSeconds();
         if (ttlSeconds > max) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_URL_TTL_EXCEEDED, max));
+            throw BusinessFaultException.of(BasicsI18nKey.FILE_URL_TTL_EXCEEDED,  max);
         }
         return ttlSeconds;
     }

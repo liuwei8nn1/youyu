@@ -1,7 +1,6 @@
 package com.youyu.ai.application.dto;
 
 import com.youyu.ai.api.constant.AiI18nKey;
-import com.youyu.common.i18n.I18N;
 import com.youyu.common.i18n.AssertParam;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
@@ -15,7 +14,7 @@ import java.util.regex.Pattern;
  * 新增 AI 提供商请求
  */
 @Data
-@CheckForm(label = "新增 AI 提供商")
+@CheckForm
 public class AiProviderCreateRequest implements Form, Serializable {
 
     @Serial

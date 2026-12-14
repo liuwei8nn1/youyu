@@ -2,11 +2,10 @@ package com.youyu.auth.application.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import com.youyu.auth.api.constant.AuthI18nKey;
-import com.youyu.common.i18n.I18N;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
-import com.youyu.common.validator.ValidateException;
 import lombok.Data;
+import com.youyu.common.i18n.AssertParam;
 
 /**
  * 创建角色入参
@@ -15,7 +14,7 @@ import lombok.Data;
  * 请求体传了也不认。
  */
 @Data
-@CheckForm(label = "创建角色")
+@CheckForm
 @Schema(description = "创建角色入参")
 public class CreateRoleRequest implements Form {
     @Schema(description = "角色编码")
@@ -32,14 +31,8 @@ public class CreateRoleRequest implements Form {
 
     @Override
     public void validate() {
-        if (roleCode == null || roleCode.isBlank()) {
-            throw new ValidateException(I18N.msg(AuthI18nKey.AUTH_ROLE_CODE_REQUIRED));
-        }
-        if (roleName == null || roleName.isBlank()) {
-            throw new ValidateException(I18N.msg(AuthI18nKey.AUTH_ROLE_NAME_REQUIRED));
-        }
-        if (userType == null) {
-            throw new ValidateException(I18N.msg(AuthI18nKey.AUTH_USER_TYPE_REQUIRED));
-        }
+        AssertParam.assertTrue(roleCode != null && !roleCode.isBlank(), AuthI18nKey.AUTH_ROLE_CODE_REQUIRED);
+        AssertParam.assertTrue(roleName != null && !roleName.isBlank(), AuthI18nKey.AUTH_ROLE_NAME_REQUIRED);
+        AssertParam.assertNotNull(userType, AuthI18nKey.AUTH_USER_TYPE_REQUIRED);
     }
 }

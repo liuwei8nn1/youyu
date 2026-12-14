@@ -26,7 +26,7 @@ public interface MerchantRepository {
      *
      * @param merchant        商户（主键必填）
      * @param expectedVersion 期望版本号；为空时用 {@code merchant.version}
-     * @throws com.youyu.common.exception.DomainException 版本不匹配
+     * @throws com.youyu.common.exception.BusinessFaultException 版本不匹配
      */
     void updateInfo(Merchant merchant, Integer expectedVersion);
 

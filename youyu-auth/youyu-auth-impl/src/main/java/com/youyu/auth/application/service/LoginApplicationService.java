@@ -20,8 +20,6 @@ import com.youyu.auth.infrastructure.persistence.redis.AuthRedisService;
 import com.youyu.auth.api.JwtTokenProvider;
 import com.youyu.common.constant.BaseI18nKey;
 import com.youyu.common.exception.AuthFailException;
-import com.youyu.common.exception.DomainException;
-import com.youyu.common.i18n.I18N;
 import com.youyu.common.model.Result;
 import com.youyu.common.util.CollectionUtil;
 import com.youyu.common.util.StringUtil;
@@ -41,6 +39,8 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
+import com.youyu.common.exception.BusinessFaultException;
+import com.youyu.common.exception.ClientFaultException;
 
 /**
  * 登录应用服务
@@ -143,7 +143,7 @@ public class LoginApplicationService {
             // 用户不存在：与"密码错误"返回完全一致的文案，消除用户名枚举信号；
             // 日志里也只记登录名与来源，便于排查撞库
             recordFailure(logBase.toBuilder().failReason(LoginLogService.REASON_USER_NOT_FOUND).build());
-            throw new DomainException(I18N.msg(AuthI18nKey.AUTH_LOGIN_BAD_CREDENTIALS));
+            throw BusinessFaultException.of(AuthI18nKey.AUTH_LOGIN_BAD_CREDENTIALS);
         }
         String username = userInfo.getUsername();
 
@@ -157,7 +157,7 @@ public class LoginApplicationService {
                     .identityId(userInfo.getIdentityId())
                     .failReason(LoginLogService.REASON_USER_NOT_FOUND)
                     .build());
-            throw new DomainException(I18N.msg(BaseI18nKey.COMMON_NOT_FOUND));
+            throw BusinessFaultException.of(BaseI18nKey.COMMON_NOT_FOUND);
         }
 
         // 获取用户身份ID (sid) 与业务用户ID（员工=employeeId，顾客=身份ID自身）
@@ -170,7 +170,7 @@ public class LoginApplicationService {
                     .identityId(userIdentityId).userId(userId)
                     .failReason(LoginLogService.REASON_DISABLED)
                     .build());
-            throw new DomainException(I18N.msg(AuthI18nKey.AUTH_IDENTITY_DISABLED));
+            throw BusinessFaultException.of(AuthI18nKey.AUTH_IDENTITY_DISABLED);
         }
 
         // 防暴力破解：密码校验前先检查账号是否临时锁定
@@ -179,7 +179,7 @@ public class LoginApplicationService {
                     .identityId(userIdentityId).userId(userId)
                     .failReason(LoginLogService.REASON_LOCKED)
                     .build());
-            throw new DomainException(I18N.msg(AuthI18nKey.AUTH_LOGIN_LOCKED));
+            throw BusinessFaultException.of(AuthI18nKey.AUTH_LOGIN_LOCKED);
         }
 
         // 验证密码（仅用户名登录需要）
@@ -191,7 +191,7 @@ public class LoginApplicationService {
                         .identityId(userIdentityId).userId(userId)
                         .failReason(LoginLogService.REASON_BAD_CREDENTIALS)
                         .build());
-                throw new DomainException(I18N.msg(AuthI18nKey.AUTH_LOGIN_BAD_CREDENTIALS));
+                throw BusinessFaultException.of(AuthI18nKey.AUTH_LOGIN_BAD_CREDENTIALS);
             }
         }
         // 检查用户是否被禁用（Redis），禁用标记按身份维度存
@@ -200,7 +200,7 @@ public class LoginApplicationService {
                     .identityId(userIdentityId).userId(userId)
                     .failReason(LoginLogService.REASON_DISABLED)
                     .build());
-            throw new DomainException(I18N.msg(AuthI18nKey.AUTH_LOGIN_DISABLED_REASON, authRedisService.getDisableReason(userIdentityId, userType)));
+            throw BusinessFaultException.of(AuthI18nKey.AUTH_LOGIN_DISABLED_REASON,  authRedisService.getDisableReason(userIdentityId, userType));
         }
 
         // 加载用户角色（编码 + ID 都写入 Token：编码供业务判断，ID 供精确指向某条角色）
@@ -327,7 +327,7 @@ public class LoginApplicationService {
             case "PHONE" -> userServiceAdapter.findByPhone(credential, userType).orElse(null);
             // EMAIL 未开放：没有邮箱验证码通道，只能靠密码，而邮箱登录当前不走密码校验，
             // 放进来等于免密登录。白名单已在 LoginRequest#validate 里挡掉，这里不再列分支。
-            default -> throw new IllegalArgumentException(I18N.msg(BaseI18nKey.COMMON_INVALID_PARAM));
+            default -> throw ClientFaultException.of(BaseI18nKey.COMMON_INVALID_PARAM);
         };
 
         if (userInfo == null) {
@@ -423,16 +423,16 @@ public class LoginApplicationService {
             // 前端据此清理本地会话并跳登录页，不能落进 5xx。
             // 这里必须显式 throw：后面的 claims 依赖编译器「一定不会往下走」的判断，
             // 换成 AssertBusiness.failWithCode 会报「变量可能未初始化」。
-            throw new DomainException(Result.AUTH_REFRESH_TOKEN_EXPIRED, I18N.msg(BaseI18nKey.AUTH_REFRESH_TOKEN_EXPIRED));
+            throw BusinessFaultException.ofCode(Result.AUTH_REFRESH_TOKEN_EXPIRED, BaseI18nKey.AUTH_REFRESH_TOKEN_EXPIRED);
         } catch (JwtException | IllegalArgumentException e) {
             // 签名错误、格式非法等真正的认证失败，保持 401。
             // 注意 JwtTokenProvider#validateToken 会把非过期类 JwtException 统一包成
             // IllegalArgumentException，所以两种类型都要接，只接 JwtException 会漏掉签名错误。
-            throw new AuthFailException(Result.UNAUTHORIZED, I18N.msg(BaseI18nKey.AUTH_TOKEN_INVALID));
+            throw new AuthFailException(Result.UNAUTHORIZED, BaseI18nKey.AUTH_TOKEN_INVALID);
         }
         // access token 不能拿来刷新，避免长短期凭据混用
         if (!jwtTokenProvider.isRefreshToken(claims)) {
-            throw new AuthFailException(Result.UNAUTHORIZED, I18N.msg(BaseI18nKey.AUTH_TOKEN_INVALID));
+            throw new AuthFailException(Result.UNAUTHORIZED, BaseI18nKey.AUTH_TOKEN_INVALID);
         }
         UserInfo userInfo = jwtTokenProvider.getUserInfo(claims);
         Long userIdentityId = userInfo.getSid();  // 从 Token 中解析 sid
@@ -447,12 +447,12 @@ public class LoginApplicationService {
 
         // 2. 检查用户是否被禁用
         if (authRedisService.isUserDisabled(userIdentityId, userType)) {
-            throw new DomainException(I18N.msg(AuthI18nKey.AUTH_IDENTITY_DISABLED));
+            throw BusinessFaultException.of(AuthI18nKey.AUTH_IDENTITY_DISABLED);
         }
 
         // 3. 检查设备是否在线（使用 deviceId，Long类型）
         if (!authRedisService.isDeviceOnline(userIdentityId, userType, deviceId)) {
-            throw new DomainException(I18N.msg(BaseI18nKey.AUTH_DEVICE_OFFLINE));
+            throw BusinessFaultException.of(BaseI18nKey.AUTH_DEVICE_OFFLINE);
         }
 
         // 3.1 按间隔回查设备记录：默认 5 × AccessToken TTL = 75 分钟最多查一次。
@@ -464,7 +464,7 @@ public class LoginApplicationService {
                 * Math.max(1L, deviceCheckIntervalMultiplier);
         if (lastVerifiedAt == null || now - lastVerifiedAt >= checkIntervalSeconds) {
             if (!userDeviceRepository.isOnlineDevice(userIdentityId, deviceId)) {
-                throw new DomainException(I18N.msg(AuthI18nKey.AUTH_LOGIN_DEVICE_INVALID));
+                throw BusinessFaultException.of(AuthI18nKey.AUTH_LOGIN_DEVICE_INVALID);
             }
             lastVerifiedAt = now;
             log.info("刷新Token时完成设备校验，userId: {}, deviceId: {}", userId, deviceId);

@@ -1,7 +1,6 @@
 package com.youyu.user.application.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
-import com.youyu.common.i18n.I18N;
 import com.youyu.common.i18n.AssertParam;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
@@ -14,7 +13,7 @@ import lombok.Data;
  * 用户名与归属不允许修改（登录名变更需要重建身份，不在 P1 范围）。
  */
 @Data
-@CheckForm(label = "更新员工")
+@CheckForm
 @Schema(description = "更新员工请求")
 public class UpdateEmployeeRequest implements Form {
 

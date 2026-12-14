@@ -22,9 +22,9 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
  * <p>
  * 使用示例：
  * <pre>{@code
- * @CheckForm(label = "商品发布")
+ * @CheckForm
  * public class ProductPublishForm implements Form {
- *     @Check(value = "商品详情", required = true)
+ *     @Check
  *     @XssCheck
  *     private String detail;  // 富文本字段，命中 XSS 直接拒绝
  * }

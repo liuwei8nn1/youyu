@@ -92,6 +92,12 @@ public class AuthI18nKey extends BaseI18nKey {
     public static final String AUTH_MENU_HAS_CHILDREN = "auth.menu.has.children";
     /** 菜单不存在 */
     public static final String AUTH_MENU_NOT_FOUND = "auth.menu.not.found";
+    /** 角色不存在 */
+    public static final String AUTH_ROLE_NOT_FOUND = "auth.role.not.found";
+    /** 用户身份不存在 */
+    public static final String AUTH_IDENTITY_NOT_FOUND = "auth.identity.not.found";
+    /** 用户不存在 */
+    public static final String AUTH_USER_NOT_FOUND = "auth.user.not.found";
     /** 商户功能上限至少保留一个菜单 */
     public static final String AUTH_MERCHANT_MENU_KEEP_ONE = "auth.merchant.menu.keep.one";
     /** 菜单不在可配置范围内 */

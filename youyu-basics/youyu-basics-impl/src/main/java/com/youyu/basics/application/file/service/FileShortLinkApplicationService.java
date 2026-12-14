@@ -1,7 +1,6 @@
 package com.youyu.basics.application.file.service;
 
 import com.youyu.basics.api.constant.BasicsI18nKey;
-import com.youyu.common.i18n.I18N;
 import java.security.SecureRandom;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -15,11 +14,12 @@ import com.youyu.basics.domain.file.model.File;
 import com.youyu.basics.domain.file.model.FileShortLink;
 import com.youyu.basics.domain.file.repository.FileRepository;
 import com.youyu.basics.domain.file.repository.FileShortLinkRepository;
-import com.youyu.common.exception.DomainException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import jakarta.annotation.Resource;
+import com.youyu.common.exception.BusinessFaultException;
+import com.youyu.common.i18n.AssertBusiness;
 
 /**
  * 文件短链应用服务。
@@ -45,7 +45,7 @@ public class FileShortLinkApplicationService {
     /** 短码冲突（唯一索引）时的重试次数 */
     private static final int MAX_CODE_RETRY = 5;
 
-    /** 短链不存在时的业务码：用 404 而不是 {@link DomainException} 默认的 400，语义更准确 */
+    /** 短链不存在时的业务码：用 404 而不是 {@link com.youyu.common.exception.BusinessFaultException} 默认的 400，语义更准确 */
     private static final String NOT_FOUND = "404";
 
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -70,11 +70,9 @@ public class FileShortLinkApplicationService {
     public ShortLinkVO create(ShortLinkCreateRequest request, long userId) {
         Long fileId = parseFileId(request.getFileId());
         File file = fileRepository.findById(fileId);
-        if (file == null) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_NOT_FOUND));
-        }
+        AssertBusiness.assertNotNull(file, BasicsI18nKey.FILE_NOT_FOUND);
         if (!Objects.equals(file.getOwnerUserId(), userId)) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_ACCESS_FORBIDDEN));
+            throw BusinessFaultException.of(BasicsI18nKey.FILE_ACCESS_FORBIDDEN);
         }
 
         Long expireAt = resolveExpireAt(request.getTtlSeconds());
@@ -92,7 +90,7 @@ public class FileShortLinkApplicationService {
                 link.regenerateCode(randomCode());
             }
         }
-        throw new DomainException(I18N.msg(BasicsI18nKey.FILE_SHORTLINK_CREATE_FAILED));
+        throw BusinessFaultException.of(BasicsI18nKey.FILE_SHORTLINK_CREATE_FAILED);
     }
 
     /**
@@ -103,10 +101,10 @@ public class FileShortLinkApplicationService {
     public boolean revoke(String code, long userId) {
         FileShortLink link = fileShortLinkRepository.findByCode(code);
         if (link == null) {
-            throw new DomainException(NOT_FOUND, I18N.msg(BasicsI18nKey.FILE_SHORTLINK_NOT_FOUND));
+            throw BusinessFaultException.ofCode(NOT_FOUND, BasicsI18nKey.FILE_SHORTLINK_NOT_FOUND);
         }
         if (!link.isOwnedBy(userId)) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_SHORTLINK_FORBIDDEN));
+            throw BusinessFaultException.of(BasicsI18nKey.FILE_SHORTLINK_FORBIDDEN);
         }
         boolean revoked = fileShortLinkRepository.revoke(link.getId());
         if (revoked) {
@@ -126,15 +124,15 @@ public class FileShortLinkApplicationService {
     public String resolveRedirect(String code) {
         FileShortLink link = fileShortLinkRepository.findByCode(code);
         if (link == null) {
-            throw new DomainException(NOT_FOUND, I18N.msg(BasicsI18nKey.FILE_SHORTLINK_NOT_FOUND));
+            throw BusinessFaultException.ofCode(NOT_FOUND, BasicsI18nKey.FILE_SHORTLINK_NOT_FOUND);
         }
         if (link.isExpired(nowSeconds())) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_SHORTLINK_EXPIRED));
+            throw BusinessFaultException.of(BasicsI18nKey.FILE_SHORTLINK_EXPIRED);
         }
         File file = fileRepository.findById(link.getFileId());
         if (file == null) {
             // 文件被删除后短链必须同步失效，否则会跳到 404
-            throw new DomainException(NOT_FOUND, "文件不存在或已被删除");
+            throw BusinessFaultException.ofCode(NOT_FOUND, BasicsI18nKey.FILE_SHORTLINK_NOT_FOUND);
         }
         try {
             fileShortLinkRepository.touch(link.getId());
@@ -177,11 +175,11 @@ public class FileShortLinkApplicationService {
             return null;
         }
         if (ttlSeconds <= 0) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_SHORTLINK_TTL_POSITIVE));
+            throw BusinessFaultException.of(BasicsI18nKey.FILE_SHORTLINK_TTL_POSITIVE);
         }
         long max = shortLinkPolicy.maxTtlSeconds();
         if (max > 0 && ttlSeconds > max) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_SHORTLINK_TTL_EXCEEDED, max));
+            throw BusinessFaultException.of(BasicsI18nKey.FILE_SHORTLINK_TTL_EXCEEDED,  max);
         }
         return nowSeconds() + ttlSeconds;
     }
@@ -202,17 +200,15 @@ public class FileShortLinkApplicationService {
     }
 
     private static Long parseFileId(String fileId) {
-        if (fileId == null || fileId.isBlank()) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_ID_REQUIRED));
-        }
+        AssertBusiness.assertTrue(fileId != null && !fileId.isBlank(), BasicsI18nKey.FILE_ID_REQUIRED);
         try {
             long value = Long.parseLong(fileId.trim());
             if (value <= 0) {
-                throw new DomainException(I18N.msg(BasicsI18nKey.FILE_ID_INVALID));
+                throw BusinessFaultException.of(BasicsI18nKey.FILE_ID_INVALID);
             }
             return value;
         } catch (NumberFormatException e) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.FILE_ID_INVALID));
+            throw BusinessFaultException.of(BasicsI18nKey.FILE_ID_INVALID);
         }
     }
 

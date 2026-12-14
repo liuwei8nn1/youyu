@@ -19,9 +19,7 @@ import com.youyu.ai.interfaces.vo.AiSceneRouteVO;
 import com.youyu.basics.api.operlog.dto.OperLogMessage;
 import com.youyu.basics.sdk.operlog.OperLogParams;
 import com.youyu.basics.sdk.operlog.OperLogPublisher;
-import com.youyu.common.exception.DomainException;
 import com.youyu.common.i18n.AssertBusiness;
-import com.youyu.common.i18n.I18N;
 import com.youyu.common.model.Result;
 import com.youyu.framework.cache.sync.core.CacheSyncPublisher;
 import jakarta.annotation.Resource;
@@ -35,6 +33,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import com.youyu.common.exception.BusinessFaultException;
 
 /**
  * AI 配置管理应用服务（管理端读写）
@@ -280,14 +279,12 @@ public class AiConfigApplicationService {
 
     private AiProviderConfig requireProvider(Long id) {
         return providerConfigRepository.findById(id)
-                .orElseThrow(() -> new DomainException(Result.BUSINESS_ERROR,
-                        I18N.msg(AiI18nKey.AI_PROVIDER_NOT_FOUND)));
+                .orElseThrow(() -> BusinessFaultException.ofCode(Result.BUSINESS_ERROR, AiI18nKey.AI_PROVIDER_NOT_FOUND));
     }
 
     private AiSceneRoute requireRoute(Long id) {
         return sceneRouteRepository.findById(id)
-                .orElseThrow(() -> new DomainException(Result.BUSINESS_ERROR,
-                        I18N.msg(AiI18nKey.AI_ROUTE_NOT_FOUND)));
+                .orElseThrow(() -> BusinessFaultException.ofCode(Result.BUSINESS_ERROR, AiI18nKey.AI_ROUTE_NOT_FOUND));
     }
 
     /**

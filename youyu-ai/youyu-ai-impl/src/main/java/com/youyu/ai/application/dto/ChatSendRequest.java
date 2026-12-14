@@ -1,7 +1,6 @@
 package com.youyu.ai.application.dto;
 
 import com.youyu.ai.api.constant.AiI18nKey;
-import com.youyu.common.i18n.I18N;
 import com.youyu.common.i18n.AssertParam;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
@@ -16,7 +15,7 @@ import java.io.Serial;
  * 防止客户端伪造归属。{@code productId} 可选，商品上下文按消息生效。
  */
 @Data
-@CheckForm(label = "AI 助理发送消息")
+@CheckForm
 public class ChatSendRequest implements Form {
 
     @Serial

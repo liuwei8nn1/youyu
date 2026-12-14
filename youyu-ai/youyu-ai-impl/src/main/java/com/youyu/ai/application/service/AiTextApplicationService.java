@@ -13,7 +13,7 @@ import com.youyu.ai.domain.service.ProviderCatalog;
 import com.youyu.ai.domain.service.SceneRouteCatalog;
 import com.youyu.ai.domain.service.SceneRoutePolicy;
 import com.youyu.ai.infrastructure.external.adapter.chat.AiChatClientRegistry;
-import com.youyu.common.exception.DomainException;
+import com.youyu.common.exception.YouyuException;
 import com.youyu.framework.context.UserContextHolder;
 import com.youyu.framework.context.web.util.TraceIdGenerator;
 import jakarta.annotation.Resource;
@@ -167,8 +167,8 @@ public class AiTextApplicationService {
     }
 
     private String errorCodeOf(RuntimeException e) {
-        if (e instanceof DomainException domainException) {
-            return domainException.getCode();
+        if (e instanceof YouyuException youyuException) {
+            return youyuException.code();
         }
         return e.getClass().getSimpleName();
     }

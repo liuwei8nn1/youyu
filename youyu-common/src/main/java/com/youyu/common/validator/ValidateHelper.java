@@ -237,7 +237,9 @@ public class ValidateHelper {
 	 */
 	public static int castAsInt(long val) throws IllegalArgumentException {
 		// 确保数据转换时不会发生整数数据截断
-		AssertParam.assertTrue(val <= Integer.MAX_VALUE, () -> "number is too small: " + val);
+		if (val > Integer.MAX_VALUE) {
+			throw new IllegalArgumentException("number is too large: " + val);
+		}
 		return (int) val;
 	}
 
@@ -246,7 +248,9 @@ public class ValidateHelper {
 	 */
 	public static void checkInt(long val) throws IllegalArgumentException {
 		// 确保数据转换时不会发生整数数据截断
-		AssertParam.assertTrue(val <= Integer.MAX_VALUE, () -> "number is too large: " + val);
+		if (val > Integer.MAX_VALUE) {
+			throw new IllegalArgumentException("number is too large: " + val);
+		}
 	}
 
 }

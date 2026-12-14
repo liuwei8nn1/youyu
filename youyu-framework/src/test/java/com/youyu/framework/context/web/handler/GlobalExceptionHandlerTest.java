@@ -1,17 +1,26 @@
 package com.youyu.framework.context.web.handler;
 
-import com.youyu.common.exception.DomainException;
+import com.youyu.common.exception.AuthFailException;
+import com.youyu.common.exception.BusinessFaultException;
+import com.youyu.common.exception.ClientFaultException;
+import com.youyu.common.exception.PermissionException;
+import com.youyu.common.exception.RateLimitException;
+import com.youyu.common.i18n.I18N;
 import com.youyu.common.model.Result;
-import com.youyu.common.validator.ValidateException;
 import com.youyu.framework.metrics.ApiErrorMetrics;
+import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
+import jakarta.validation.ValidationException;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
+import org.springframework.context.i18n.LocaleContextHolder;
+import org.springframework.context.support.StaticMessageSource;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -21,6 +30,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 import static org.hamcrest.Matchers.containsString;
@@ -33,13 +44,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * {@link GlobalExceptionHandler} 的 HTTP 状态 / body code 映射测试。
+ * {@link GlobalExceptionHandler} 的协议契约测试。
  * <p>
- * 这里钉的是「协议契约」：同一类异常将来谁改动了状态码或业务码，这几条会立刻红。
- * 特别是不变量 —— 业务异常永远不产生 HTTP 5xx，403003（强制改密）永远不提升为 403。
- * <p>
- * 用 standalone MockMvc，不起 Spring 容器：I18N 没有 MessageSource，文案会退化成 key 本身，
- * 所以断言只看 code / status，不看中文文案。
+ * 钉的是「责任归属 → HTTP 状态」这张表，以及两条不变量：
+ * <ul>
+ *   <li>业务拒绝永远 200，不进 4xx 面板；</li>
+ *   <li>错误响应里不出现内部细节（SQL / 类名 / key 以外的技术栈信息）。</li>
+ * </ul>
+ * 用 standalone MockMvc，只挂 {@link StaticMessageSource}：文案能真正解析，才能验证「key 在出口解析一次」。
  */
 class GlobalExceptionHandlerTest {
 
@@ -56,71 +68,116 @@ class GlobalExceptionHandlerTest {
         GlobalExceptionHandler handler = new GlobalExceptionHandler();
         ReflectionTestUtils.setField(handler, "apiErrorMetrics", metrics);
 
+        // 只配一条文案：用来同时验证「命中」和「缺失」两条路径
+        StaticMessageSource messageSource = new StaticMessageSource();
+        messageSource.addMessage("test.stock.short", Locale.SIMPLIFIED_CHINESE, "库存不足");
+        messageSource.setUseCodeAsDefaultMessage(true);
+        I18N.messageSource = messageSource;
+        I18N.localeSupplier = () -> Locale.SIMPLIFIED_CHINESE;
+
         mockMvc = MockMvcBuilders.standaloneSetup(new ProbeController())
                 .setControllerAdvice(handler)
                 .build();
     }
 
+    @AfterEach
+    void tearDown() {
+        // I18N 是静态入口，别把容器外的 MessageSource / Locale 留给其他测试
+        I18N.messageSource = null;
+        I18N.localeSupplier = LocaleContextHolder::getLocale;
+    }
+
     @Test
-    @DisplayName("默认 DomainException（code=400）保持 HTTP 200，并记入 domain 指标")
-    void domainDefaultStaysHttp200() throws Exception {
-        mockMvc.perform(get("/probe/domain-default"))
+    @DisplayName("业务拒绝：HTTP 200 + 业务码，文案在出口解析，并记 fault/uri 指标")
+    void businessFaultStaysHttp200() throws Exception {
+        mockMvc.perform(get("/probe/business"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(Result.BAD_REQUEST))
                 .andExpect(jsonPath("$.message").value("库存不足"));
 
-        assertEquals(1.0, sceneCount("domain"));
-        // 兜底码 400 不进 business 维度，否则 TopN 会被垃圾值占满
-        assertEquals(0.0, businessCount(Result.BAD_REQUEST));
+        assertEquals(1.0, maskedCount("business"));
+        // 兜底码 400 不进业务码维度，否则 TopN 会被垃圾值占满
+        assertEquals(0, registry.find(ApiErrorMetrics.BUSINESS_ERROR_METRIC).tag("code", "400").counters().size());
     }
 
     @Test
-    @DisplayName("白名单业务码提升为真实 HTTP 状态：429 / 401001 / 403002")
-    void protocolCodesRaiseHttpStatus() throws Exception {
-        mockMvc.perform(get("/probe/domain-429"))
-                .andExpect(status().isTooManyRequests())
-                .andExpect(jsonPath("$.code").value(Result.TOO_MANY_REQUESTS));
+    @DisplayName("显式业务码：409001 冲突仍是 200，并进 code 下钻")
+    void explicitBusinessCodeIsDrilledDown() throws Exception {
+        mockMvc.perform(get("/probe/conflict"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(Result.CONFLICT));
 
-        mockMvc.perform(get("/probe/domain-401"))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value(Result.UNAUTHORIZED));
-
-        mockMvc.perform(get("/probe/domain-403"))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value(Result.PERMISSION_DENIED));
-
-        // 状态码已经能表达的失败，不再记进 200 掩盖的指标（避免一错两曲线）
-        assertEquals(0.0, sceneCount("domain"));
-        assertEquals(0.0, businessCount(Result.TOO_MANY_REQUESTS));
+        assertEquals(1.0, registry.get(ApiErrorMetrics.BUSINESS_ERROR_METRIC).tag("code", Result.CONFLICT).counter().count());
     }
 
     @Test
-    @DisplayName("403003 强制改密刻意不提升：HTTP 200 + 业务码，并进 business 下钻")
+    @DisplayName("403003 强制改密刻意不提升为 403：它是员工首次登录的预期状态，不该污染 4xx 错误率")
     void mustChangePasswordKeepsHttp200() throws Exception {
-        mockMvc.perform(get("/probe/domain-must-change-password"))
+        mockMvc.perform(get("/probe/must-change-password"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(Result.MUST_CHANGE_PASSWORD));
 
-        assertEquals(1.0, businessCount(Result.MUST_CHANGE_PASSWORD));
+        assertEquals(1.0, registry.get(ApiErrorMetrics.BUSINESS_ERROR_METRIC)
+                .tag("code", Result.MUST_CHANGE_PASSWORD).counter().count());
     }
 
     @Test
-    @DisplayName("AssertParam / ValidateException 保持 HTTP 200 + body 400，并记 validation 指标")
-    void parameterAssertionsStayHttp200() throws Exception {
-        mockMvc.perform(get("/probe/illegal-argument"))
-                .andExpect(status().isOk())
+    @DisplayName("参数错误：HTTP 400（与 Spring 绑定类 400 同口径），不再用 200 掩盖")
+    void clientFaultIsReal400() throws Exception {
+        mockMvc.perform(get("/probe/client"))
+                .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(Result.BAD_REQUEST))
-                .andExpect(jsonPath("$.message").value("商品ID不能为空"));
+                .andExpect(jsonPath("$.message").value("库存不足"));
 
-        mockMvc.perform(get("/probe/validate-exception"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value(Result.BAD_REQUEST));
-
-        assertEquals(2.0, sceneCount("validation"));
+        // 有真实状态码，靠 http_server_requests 记，不再在本指标里重复一条
+        assertEquals(0.0, maskedCount("client"));
     }
 
     @Test
-    @DisplayName("上传超限返回 413，而不是被兜底成 500")
+    @DisplayName("限流：429 + ext 透传（前端靠 retryAfterSeconds 起倒计时）")
+    void rateLimitIs429() throws Exception {
+        mockMvc.perform(get("/probe/rate-limit"))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value(Result.TOO_MANY_REQUESTS))
+                .andExpect(jsonPath("$.ext.retryAfterSeconds").value(60));
+    }
+
+    @Test
+    @DisplayName("认证 / 权限：按异常类型给 401 / 403，不靠业务码白名单")
+    void authAndPermissionUseType() throws Exception {
+        mockMvc.perform(get("/probe/auth")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/probe/permission")).andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("i18n key 缺失：返回 key 本身并上报指标，不静默降级成通用文案")
+    void missingKeyIsReported() throws Exception {
+        mockMvc.perform(get("/probe/missing-key"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.message").value("test.not.configured"));
+
+        assertEquals(1.0, registry.get(ApiErrorMetrics.I18N_MISSING_METRIC)
+                .tag("key", "test.not.configured").counter().count());
+    }
+
+    @Test
+    @DisplayName("Hibernate 包装的校验异常：解包成业务异常，不让参数错误变成 500")
+    void unwrapsValidationException() throws Exception {
+        mockMvc.perform(get("/probe/wrapped-client"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(Result.BAD_REQUEST));
+    }
+
+    @Test
+    @DisplayName("校验器自身 bug（无业务异常可解包）：500，不再伪装成 400")
+    void validatorBugIs500() throws Exception {
+        mockMvc.perform(get("/probe/validator-bug"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.code").value(Result.ERROR));
+    }
+
+    @Test
+    @DisplayName("上传超限：413，而不是被兜底成 500")
     void maxUploadSizeReturns413() throws Exception {
         mockMvc.perform(get("/probe/upload-too-large"))
                 .andExpect(status().isPayloadTooLarge())
@@ -128,7 +185,7 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    @DisplayName("方法级 ConstraintViolationException 返回 400 + 具体字段文案")
+    @DisplayName("方法级 ConstraintViolationException：400 + 具体字段文案")
     void constraintViolationReturns400() throws Exception {
         mockMvc.perform(get("/probe/constraint-violation"))
                 .andExpect(status().isBadRequest())
@@ -137,78 +194,84 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    @DisplayName("校验 message 是未配置的 i18n key 时降级成通用文案，并记 i18n 缺失指标")
-    void missingI18nKeyFallsBackAndIsCounted() throws Exception {
+    @DisplayName("@Valid 绑定失败：多条文案用 CRLF 拼接，不再把已解析文案当 key 二次解析")
+    void bindExceptionKeepsMessages() throws Exception {
         mockMvc.perform(get("/probe/bind"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value(Result.BAD_REQUEST))
-                // I18N 无 MessageSource 时 msg() 原样返回 key，被识别成「漏配」后降级
-                .andExpect(jsonPath("$.message").value("common.invalid.param"));
-
-        assertEquals(1.0, registry.get(ApiErrorMetrics.I18N_MISSING_METRIC)
-                .tag("key", "user.username.required").counter().count());
+                .andExpect(jsonPath("$.message").value("用户名不能为空"));
     }
 
     @Test
-    @DisplayName("未预期异常返回 500 + 固定文案，不泄漏内部细节")
+    @DisplayName("未预期异常：500 + 固定文案，不泄漏内部细节")
     void unexpectedExceptionReturns500WithFixedMessage() throws Exception {
         mockMvc.perform(get("/probe/unexpected"))
                 .andExpect(status().isInternalServerError())
-                .andExpect(jsonPath("$.code").value("500"))
-                .andExpect(jsonPath("$.message").value("common.server.error"))
+                .andExpect(jsonPath("$.code").value(Result.ERROR))
                 .andExpect(jsonPath("$.message", not(containsString("jdbc"))));
     }
 
-    private double sceneCount(String type) {
-        return registry.get(ApiErrorMetrics.ERROR_METRIC).tag("type", type).counter().count();
-    }
-
-    private double businessCount(String code) {
-        return registry.find(ApiErrorMetrics.BUSINESS_ERROR_METRIC).tag("code", code).counter() == null
-                ? 0.0
-                : registry.get(ApiErrorMetrics.BUSINESS_ERROR_METRIC).tag("code", code).counter().count();
+    /** 按 fault 汇总（uri 是另一个维度，这里不关心具体路由） */
+    private double maskedCount(String fault) {
+        return registry.find(ApiErrorMetrics.ERROR_METRIC).tag("fault", fault).counters().stream()
+                .mapToDouble(Counter::count)
+                .sum();
     }
 
     /**
-     * 只用来把异常抛出来的探针端点：一个路径对应一条映射规则。
+     * 一个路径对应一条映射规则。
      */
     @RestController
     @RequestMapping("/probe")
     static class ProbeController {
 
-        @GetMapping("/domain-default")
-        Result<Void> domainDefault() {
-            throw new DomainException("库存不足");
+        @GetMapping("/business")
+        Result<Void> business() {
+            throw BusinessFaultException.of("test.stock.short");
         }
 
-        @GetMapping("/domain-429")
-        Result<Void> domain429() {
-            throw new DomainException(Result.TOO_MANY_REQUESTS, "请求过于频繁");
+        @GetMapping("/conflict")
+        Result<Void> conflict() {
+            throw BusinessFaultException.ofCode(Result.CONFLICT, "test.stock.short");
         }
 
-        @GetMapping("/domain-401")
-        Result<Void> domain401() {
-            throw new DomainException(Result.UNAUTHORIZED, "未登录");
+        @GetMapping("/must-change-password")
+        Result<Void> mustChangePassword() {
+            throw BusinessFaultException.ofCode(Result.MUST_CHANGE_PASSWORD, "test.stock.short");
         }
 
-        @GetMapping("/domain-403")
-        Result<Void> domain403() {
-            throw new DomainException(Result.PERMISSION_DENIED, "权限不足");
+        @GetMapping("/client")
+        Result<Void> client() {
+            throw ClientFaultException.of("test.stock.short", 1);
         }
 
-        @GetMapping("/domain-must-change-password")
-        Result<Void> domainMustChangePassword() {
-            throw new DomainException(Result.MUST_CHANGE_PASSWORD, "必须先修改密码");
+        @GetMapping("/rate-limit")
+        Result<Void> rateLimit() {
+            throw RateLimitException.of("test.stock.short").withExt(Map.of("retryAfterSeconds", 60));
         }
 
-        @GetMapping("/illegal-argument")
-        Result<Void> illegalArgument() {
-            throw new IllegalArgumentException("商品ID不能为空");
+        @GetMapping("/auth")
+        Result<Void> auth() {
+            throw new AuthFailException("test.stock.short");
         }
 
-        @GetMapping("/validate-exception")
-        Result<Void> validateException() {
-            throw new ValidateException("收货人姓名不能为空");
+        @GetMapping("/permission")
+        Result<Void> permission() {
+            throw new PermissionException("test.stock.short");
+        }
+
+        @GetMapping("/missing-key")
+        Result<Void> missingKey() {
+            throw BusinessFaultException.of("test.not.configured");
+        }
+
+        @GetMapping("/wrapped-client")
+        Result<Void> wrappedClient() {
+            throw new ValidationException(ClientFaultException.of("test.stock.short"));
+        }
+
+        @GetMapping("/validator-bug")
+        Result<Void> validatorBug() {
+            throw new ValidationException(new NullPointerException("npe in validator"));
         }
 
         @GetMapping("/upload-too-large")
@@ -226,7 +289,7 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/bind")
         Result<Void> bind() throws BindException {
             BindException ex = new BindException(new Object(), "form");
-            ex.reject("user.username.required", "user.username.required");
+            ex.reject("user.username.required", "用户名不能为空");
             throw ex;
         }
 

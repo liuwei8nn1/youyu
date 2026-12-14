@@ -195,12 +195,8 @@ public class BaseI18nKey {
     public static final String ANTISHAKE_KEY_REQUIRED = "antishake.key.required";
     /** SpEL 表达式结果为空：{0} */
     public static final String ANTISHAKE_SPEL_EMPTY = "antishake.spel.empty";
-    /** SpEL 表达式解析失败：{0} */
-    public static final String ANTISHAKE_SPEL_PARSE_FAILED = "antishake.spel.parse.failed";
     /** @AntiShake 生成的 key 片段为空 */
     public static final String ANTISHAKE_KEY_FRAGMENT_EMPTY = "antishake.key.fragment.empty";
-    /** @AntiShake useAutoKey 无法序列化方法参数，请改用 keyExpression：{0} */
-    public static final String ANTISHAKE_SERIALIZE_FAILED = "antishake.serialize.failed";
 
     // ==================== 文件导出注解 ====================
     /** @Export.value() 不能为空 */

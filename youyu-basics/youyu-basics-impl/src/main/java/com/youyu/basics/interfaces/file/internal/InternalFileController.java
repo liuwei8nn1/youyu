@@ -1,6 +1,7 @@
 package com.youyu.basics.interfaces.file.internal;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.List;
 
 import com.youyu.basics.api.file.FileFeignClient;
@@ -62,7 +63,11 @@ public class InternalFileController implements FileFeignClient {
                     contentType != null ? contentType : file.getContentType(),
                     file.getInputStream(), file.getSize()));
         } catch (IOException e) {
-            throw new com.youyu.common.exception.DomainException("读取上传文件失败: " + e.getMessage());
+            // 技术异常：文案只进日志，响应是固定的 500 文案，所以不走 i18n —— 给用户看的文案
+            // 一律由 GlobalExceptionHandler 决定，把异常 message 拼给用户反而会漏内部细节。
+            // 用 UncheckedIOException 而不是 IllegalStateException：后者表示「对象状态不对」，
+            // 这里明确是 IO 失败。
+            throw new UncheckedIOException("读取上传文件失败: recordId=" + recordId + ", fileName=" + fileName, e);
         }
     }
 

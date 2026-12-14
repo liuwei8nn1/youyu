@@ -50,7 +50,7 @@ public interface FileStorageGateway {
     /**
      * 校验并发布：校验大小 / Content-Type / 文件头（magic number），通过后转为正式可访问状态。
      * <p>
-     * 校验不通过抛 {@link com.youyu.common.exception.DomainException}，调用方负责 {@link #discard}。
+     * 校验不通过抛 {@link com.youyu.common.exception.BusinessFaultException}，调用方负责 {@link #discard}。
      *
      * @param fileId      文件ID
      * @param storagePath 目标相对路径（presign 时算好并落库）

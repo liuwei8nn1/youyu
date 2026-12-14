@@ -4,8 +4,6 @@ import com.youyu.basics.api.file.FileFeignClient;
 import com.youyu.basics.api.file.dto.FileOwnershipRequest;
 import com.youyu.basics.api.file.dto.FileUrlBatchRequest;
 import com.youyu.basics.api.file.dto.FileUrlVO;
-import com.youyu.common.exception.DomainException;
-import com.youyu.common.i18n.I18N;
 import com.youyu.framework.context.UserContextHolder;
 import com.youyu.common.model.Result;
 import com.youyu.framework.cache.redis.RedisUtil;
@@ -44,6 +42,9 @@ import java.util.List;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import jakarta.annotation.Resource;
+import com.youyu.common.exception.BusinessFaultException;
+import com.youyu.common.exception.ClientFaultException;
+import com.youyu.common.i18n.AssertBusiness;
 
 @Slf4j
 @Service
@@ -139,7 +140,7 @@ public class UserProfileApplicationService {
         }
         UserType type = UserType.of(userType);
         return switch (type) {
-            case UNKNOWN -> throw new IllegalArgumentException(I18N.msg(UserI18nKey.USER_TYPE_UNKNOWN));
+            case UNKNOWN -> throw ClientFaultException.of(UserI18nKey.USER_TYPE_UNKNOWN);
             case CUSTOMER -> customerRepository.existsByPhone(phone);
             case STAFF -> employeeRepository.existsByPhone(phone);
         };
@@ -154,7 +155,7 @@ public class UserProfileApplicationService {
         }
         UserType type = UserType.of(userType);
         return switch (type) {
-	        case UNKNOWN -> throw new IllegalArgumentException(I18N.msg(UserI18nKey.USER_TYPE_UNKNOWN));
+	        case UNKNOWN -> throw ClientFaultException.of(UserI18nKey.USER_TYPE_UNKNOWN);
 	        case CUSTOMER -> customerRepository.existsByEmail(email);
             case STAFF -> employeeRepository.existsByEmail(email);
         };
@@ -281,16 +282,16 @@ public class UserProfileApplicationService {
         if (value.startsWith(BUILTIN_AVATAR_PREFIX)) {
             String code = value.substring(BUILTIN_AVATAR_PREFIX.length());
             if (!builtinCodes().contains(code)) {
-                throw new DomainException(I18N.msg(UserI18nKey.USER_AVATAR_UNSUPPORTED, code));
+                throw BusinessFaultException.of(UserI18nKey.USER_AVATAR_UNSUPPORTED,  code);
             }
             return value;
         }
         if (!value.chars().allMatch(Character::isDigit)) {
             // 既不是内置头像也不是 fileId：拒绝，避免它变成"存任意 URL"的口子
-            throw new DomainException(I18N.msg(UserI18nKey.USER_AVATAR_FORMAT_UNSUPPORTED));
+            throw BusinessFaultException.of(UserI18nKey.USER_AVATAR_FORMAT_UNSUPPORTED);
         }
         if (!isOwnedBy(value, userId)) {
-            throw new DomainException(I18N.msg(UserI18nKey.USER_AVATAR_NOT_FOUND));
+            throw BusinessFaultException.of(UserI18nKey.USER_AVATAR_NOT_FOUND);
         }
         return value;
     }
@@ -314,11 +315,9 @@ public class UserProfileApplicationService {
         } catch (RuntimeException e) {
             // 网络/超时也按失败处理，不能让异常穿成 500 让用户以为是自己填错了
             log.warn("头像归属校验调用失败: fileId={}", fileId, e);
-            throw new DomainException(I18N.msg(UserI18nKey.USER_AVATAR_VERIFY_FAILED));
+            throw BusinessFaultException.of(UserI18nKey.USER_AVATAR_VERIFY_FAILED);
         }
-        if (result == null || !result.isSuccess()) {
-            throw new DomainException(I18N.msg(UserI18nKey.USER_AVATAR_VERIFY_FAILED));
-        }
+        AssertBusiness.assertTrue(result != null && result.isSuccess(), UserI18nKey.USER_AVATAR_VERIFY_FAILED);
         return result.getData() != null && result.getData().contains(fileId);
     }
 
@@ -367,10 +366,10 @@ public class UserProfileApplicationService {
     public void updateAddress(UpdateAddressRequest request) {
         Long userId = UserContextHolder.requireUserId();
         Address address = addressRepository.findById(request.getAddressId())
-                .orElseThrow(() -> new IllegalArgumentException("地址不存在"));
+                .orElseThrow(() -> BusinessFaultException.of(UserI18nKey.ADDRESS_NOT_FOUND));
 
         if (!address.getUserId().equals(userId)) {
-            throw new IllegalArgumentException(I18N.msg(UserI18nKey.ADDRESS_FORBIDDEN));
+            throw ClientFaultException.of(UserI18nKey.ADDRESS_FORBIDDEN);
         }
 
         address.updateInfo(AddressRequestConverter.INSTANCE.toUpdateCmd(request));
@@ -383,10 +382,10 @@ public class UserProfileApplicationService {
     @Transactional
     public void deleteAddress(Long addressId, Long userId) {
         Address address = addressRepository.findById(addressId)
-                .orElseThrow(() -> new IllegalArgumentException("地址不存在"));
+                .orElseThrow(() -> BusinessFaultException.of(UserI18nKey.ADDRESS_NOT_FOUND));
         
         if (!address.getUserId().equals(userId)) {
-            throw new IllegalArgumentException(I18N.msg(UserI18nKey.ADDRESS_FORBIDDEN));
+            throw ClientFaultException.of(UserI18nKey.ADDRESS_FORBIDDEN);
         }
 
         addressRepository.delete(addressId);
@@ -398,10 +397,10 @@ public class UserProfileApplicationService {
     @Transactional
     public void setDefaultAddress(Long addressId, Long userId) {
         Address address = addressRepository.findById(addressId)
-                .orElseThrow(() -> new IllegalArgumentException("地址不存在"));
+                .orElseThrow(() -> BusinessFaultException.of(UserI18nKey.ADDRESS_NOT_FOUND));
         
         if (!address.getUserId().equals(userId)) {
-            throw new IllegalArgumentException(I18N.msg(UserI18nKey.ADDRESS_FORBIDDEN));
+            throw ClientFaultException.of(UserI18nKey.ADDRESS_FORBIDDEN);
         }
 
         // 取消所有默认地址

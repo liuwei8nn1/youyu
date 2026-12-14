@@ -1,6 +1,5 @@
 package com.youyu.user.application.dto;
 
-import com.youyu.common.i18n.I18N;
 import com.youyu.common.i18n.AssertParam;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
@@ -16,7 +15,7 @@ import java.util.List;
  * 员工ID由请求体携带（接口路径已扁平化，不再使用路径变量）。
  */
 @Data
-@CheckForm(label = "替换员工角色")
+@CheckForm
 public class ReplaceEmployeeRolesRequest implements Form {
 
     /** 员工ID */

@@ -1,7 +1,6 @@
 package com.youyu.ai.application.dto;
 
 import com.youyu.ai.api.constant.AiI18nKey;
-import com.youyu.common.i18n.I18N;
 import com.youyu.common.i18n.AssertParam;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
@@ -16,7 +15,7 @@ import java.io.Serializable;
  * {@code apiKey} 留空表示不改密钥：页面只回显掩码，运维不填就不动原值。
  */
 @Data
-@CheckForm(label = "编辑 AI 提供商")
+@CheckForm
 public class AiProviderUpdateRequest implements Form, Serializable {
 
     @Serial

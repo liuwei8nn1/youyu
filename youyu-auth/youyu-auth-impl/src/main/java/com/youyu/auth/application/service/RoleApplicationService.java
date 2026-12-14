@@ -22,8 +22,6 @@ import com.youyu.basics.sdk.operlog.OperLogParams;
 import com.youyu.basics.sdk.operlog.OperLogPublisher;
 import com.youyu.common.context.UserType;
 import com.youyu.common.enums.RoleScope;
-import com.youyu.common.exception.DomainException;
-import com.youyu.common.i18n.I18N;
 import com.youyu.framework.cache.sync.core.CacheSyncPublisher;
 import com.youyu.framework.context.UserContextHolder;
 import com.youyu.framework.datasource.mybatis.MerchantScoped;
@@ -44,6 +42,10 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
+import com.youyu.common.exception.BusinessFaultException;
+import com.youyu.common.exception.ClientFaultException;
+import com.youyu.common.i18n.AssertParam;
+import com.youyu.common.i18n.AssertBusiness;
 
 /**
  * 角色管理应用服务
@@ -125,14 +127,14 @@ public class RoleApplicationService {
         // 挂到商户名下既分配不出去（assertAssignable 要求 STAFF），又会绕过商户功能上限
         if (merchantId != MerchantScoped.PLATFORM_MERCHANT_ID
                 && !Objects.equals(UserType.STAFF.getValue(), cmd.userType())) {
-            throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_ROLE_MERCHANT_STAFF_ONLY));
+            throw ClientFaultException.of(AuthI18nKey.AUTH_ROLE_MERCHANT_STAFF_ONLY);
         }
 
         if (roleRepository.existsByRoleCode(merchantId, cmd.roleCode())) {
-            throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_ROLE_CODE_EXISTS, cmd.roleCode()));
+            throw ClientFaultException.of(AuthI18nKey.AUTH_ROLE_CODE_EXISTS,  cmd.roleCode());
         }
         if (RESERVED_ROLE_CODES.contains(cmd.roleCode())) {
-            throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_ROLE_CODE_RESERVED, cmd.roleCode()));
+            throw ClientFaultException.of(AuthI18nKey.AUTH_ROLE_CODE_RESERVED,  cmd.roleCode());
         }
 
         Role role = Role.create(cmd, merchantId);
@@ -160,14 +162,14 @@ public class RoleApplicationService {
     public void updateRole(UpdateRoleRequest request) {
         Long roleId = request.getRoleId();
         Role role = roleRepository.findById(roleId)
-                .orElseThrow(() -> new IllegalArgumentException("角色不存在: " + roleId));
+                .orElseThrow(() -> BusinessFaultException.of(AuthI18nKey.AUTH_ROLE_NOT_FOUND, roleId));
         assertOperable(role);
 
         // 用户类型创建后不可改：改了它，已成套的菜单会按新类型过滤成空集，
         // 角色静默失效且不报错，比直接拒绝更难排查
         if (request.getUserType() != null
                 && !Objects.equals(role.getUserType(), request.getUserType())) {
-            throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_ROLE_USER_TYPE_IMMUTABLE, role.getRoleCode()));
+            throw ClientFaultException.of(AuthI18nKey.AUTH_ROLE_USER_TYPE_IMMUTABLE,  role.getRoleCode());
         }
 
         role.updateInfo(RoleRequestConverter.INSTANCE.toUpdateCmd(request));
@@ -179,14 +181,14 @@ public class RoleApplicationService {
     @Transactional
     public void deleteRole(Long roleId) {
         Role role = roleRepository.findById(roleId)
-                .orElseThrow(() -> new IllegalArgumentException("角色不存在: " + roleId));
+                .orElseThrow(() -> BusinessFaultException.of(AuthI18nKey.AUTH_ROLE_NOT_FOUND, roleId));
         assertOperable(role);
 
         if (role.isBuiltin()) {
-            throw new DomainException(I18N.msg(AuthI18nKey.AUTH_ROLE_BUILTIN_NOT_DELETABLE, role.getRoleCode()));
+            throw BusinessFaultException.of(AuthI18nKey.AUTH_ROLE_BUILTIN_NOT_DELETABLE,  role.getRoleCode());
         }
         if (roleRepository.isUsedByUsers(roleId)) {
-            throw new DomainException(I18N.msg(AuthI18nKey.AUTH_ROLE_IN_USE));
+            throw BusinessFaultException.of(AuthI18nKey.AUTH_ROLE_IN_USE);
         }
 
         // 先摘关联行：角色逻辑删除后 role_menu 不会自己消失，
@@ -236,23 +238,23 @@ public class RoleApplicationService {
     public void assertAssignable(Role role, Long targetMerchantId) {
         role.validateActive();
         if (!Objects.equals(UserType.STAFF.getValue(), role.getUserType())) {
-            throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_ROLE_ASSIGN_STAFF_ONLY, role.getRoleCode()));
+            throw ClientFaultException.of(AuthI18nKey.AUTH_ROLE_ASSIGN_STAFF_ONLY,  role.getRoleCode());
         }
         if (!role.belongsTo(targetMerchantId)) {
-            throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_ROLE_ASSIGN_OTHER_MERCHANT, role.getRoleCode()));
+            throw ClientFaultException.of(AuthI18nKey.AUTH_ROLE_ASSIGN_OTHER_MERCHANT,  role.getRoleCode());
         }
         // 无条件拦截：开通流程不发这条路径（它直接落 yy_user_role）。
         // 不依赖登录上下文判断——员工账号创建走 MQ 线程，那里没有登录信息，
         // 带 isLogin() 条件等于给异步链路开了个后门。
         if (MERCHANT_OWNER_ROLE_CODE.equals(role.getRoleCode())) {
-            throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_ROLE_OWNER_ONBOARDING_ONLY));
+            throw ClientFaultException.of(AuthI18nKey.AUTH_ROLE_OWNER_ONBOARDING_ONLY);
         }
         Set<String> callerPermissions = currentPermissionCodesOrNull();
         if (callerPermissions != null) {
             Set<String> missing = new HashSet<>(permissionCodesOfRole(role));
             missing.removeAll(callerPermissions);
             if (!missing.isEmpty()) {
-                throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_ROLE_ASSIGN_BEYOND_SELF, role.getRoleCode(), missing));
+                throw ClientFaultException.of(AuthI18nKey.AUTH_ROLE_ASSIGN_BEYOND_SELF,  role.getRoleCode(),  missing);
             }
         }
     }
@@ -333,11 +335,11 @@ public class RoleApplicationService {
     @Transactional
     public void assignMenusToRole(Long roleId, List<Long> menuIds, Integer expectedVersion) {
         Role role = roleRepository.findById(roleId)
-                .orElseThrow(() -> new IllegalArgumentException("角色不存在: " + roleId));
+                .orElseThrow(() -> BusinessFaultException.of(AuthI18nKey.AUTH_ROLE_NOT_FOUND, roleId));
         assertOperable(role);
 
         if (role.isBuiltin()) {
-            throw new DomainException(I18N.msg(AuthI18nKey.AUTH_ROLE_MENU_BUILTIN_LOCKED, role.getRoleCode()));
+            throw BusinessFaultException.of(AuthI18nKey.AUTH_ROLE_MENU_BUILTIN_LOCKED,  role.getRoleCode());
         }
 
         List<Long> targetMenuIds = menuIds == null ? Collections.emptyList()
@@ -352,7 +354,7 @@ public class RoleApplicationService {
                 .filter(id -> !existingMenuIds.contains(id))
                 .collect(Collectors.toList());
         if (!unknownMenuIds.isEmpty()) {
-            throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_MENU_NOT_FOUND, unknownMenuIds));
+            throw ClientFaultException.of(AuthI18nKey.AUTH_MENU_NOT_FOUND,  unknownMenuIds);
         }
 
         // 作用域硬校验：平台角色不能挂商户菜单，商户角色不能挂平台专属菜单。
@@ -364,7 +366,7 @@ public class RoleApplicationService {
                 .map(menu -> menu.getName() + "(" + scopeLabel(menu.getScope()) + ")")
                 .collect(Collectors.toList());
         if (!outOfScope.isEmpty()) {
-            throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_ROLE_MENU_OUT_OF_SCOPE, outOfScope));
+            throw ClientFaultException.of(AuthI18nKey.AUTH_ROLE_MENU_OUT_OF_SCOPE,  outOfScope);
         }
 
         // 用户类型必须对齐：C 端角色挂 B 端菜单，查询侧按 userType 过滤后一屏都不会显示，
@@ -376,7 +378,7 @@ public class RoleApplicationService {
                 .map(Menu::getName)
                 .collect(Collectors.toList());
         if (!typeMismatch.isEmpty()) {
-            throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_ROLE_MENU_TYPE_MISMATCH, typeMismatch));
+            throw ClientFaultException.of(AuthI18nKey.AUTH_ROLE_MENU_TYPE_MISMATCH,  typeMismatch);
         }
 
         // 商户功能上限：平台可能已经给这家店减了功能，商户不能从角色里把它勾回来。
@@ -392,7 +394,7 @@ public class RoleApplicationService {
                     .map(Menu::getName)
                     .collect(Collectors.toList());
             if (!beyondCap.isEmpty()) {
-                throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_ROLE_MENU_BEYOND_CAP, beyondCap));
+                throw ClientFaultException.of(AuthI18nKey.AUTH_ROLE_MENU_BEYOND_CAP,  beyondCap);
             }
         }
 
@@ -402,7 +404,7 @@ public class RoleApplicationService {
             Set<String> granting = permissionCodesOfMenus(new HashSet<>(targetMenuIds), role.getUserType());
             granting.removeAll(callerPermissions);
             if (!granting.isEmpty()) {
-                throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_ROLE_MENU_NOT_OWNED, granting));
+                throw ClientFaultException.of(AuthI18nKey.AUTH_ROLE_MENU_NOT_OWNED,  granting);
             }
         }
 
@@ -430,7 +432,7 @@ public class RoleApplicationService {
      */
     private void assertOperable(Role role) {
         if (!role.belongsTo(currentMerchantIdOrThrow())) {
-            throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_ROLE_FORBIDDEN_OTHER_MERCHANT, role.getRoleCode()));
+            throw ClientFaultException.of(AuthI18nKey.AUTH_ROLE_FORBIDDEN_OTHER_MERCHANT,  role.getRoleCode());
         }
     }
 
@@ -456,15 +458,11 @@ public class RoleApplicationService {
      */
     @Transactional
     public Long initializeMerchantRoles(Long merchantId, Long ownerIdentityId) {
-        if (merchantId == null || merchantId == MerchantScoped.PLATFORM_MERCHANT_ID) {
-            throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_ROLE_MERCHANT_ID_INVALID, merchantId));
-        }
+        AssertParam.assertTrue(merchantId != null && merchantId != MerchantScoped.PLATFORM_MERCHANT_ID, AuthI18nKey.AUTH_ROLE_MERCHANT_ID_INVALID,  merchantId);
         UserIdentity owner = userIdentityRepository.findById(ownerIdentityId)
-                .orElseThrow(() -> new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_ROLE_OWNER_IDENTITY_NOT_FOUND, ownerIdentityId)));
+                .orElseThrow(() -> ClientFaultException.of(AuthI18nKey.AUTH_ROLE_OWNER_IDENTITY_NOT_FOUND,  ownerIdentityId));
         // 身份与商户必须对得上：这是内部接口，没有登录上下文可依，传错就是跨租户把主账号角色授出去
-        if (!owner.isStaff() || !Objects.equals(owner.getMerchantId(), merchantId)) {
-            throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_ROLE_OWNER_MERCHANT_MISMATCH, ownerIdentityId, merchantId, owner.getMerchantId()));
-        }
+        AssertParam.assertTrue(owner.isStaff() && Objects.equals(owner.getMerchantId(), merchantId), AuthI18nKey.AUTH_ROLE_OWNER_MERCHANT_MISMATCH,  ownerIdentityId,  merchantId,  owner.getMerchantId());
 
         List<Menu> allMenus = menuRepository.listAll();
         List<Long> ownerMenuIds = merchantMenuIds(allMenus);
@@ -510,7 +508,7 @@ public class RoleApplicationService {
         // 0 是平台：listAll(0) 返回的是平台角色，删下去等于把平台后台拆了。
         // 内部接口没有登录上下文，这道校验是唯一兜底。
         if (merchantId <= MerchantScoped.PLATFORM_MERCHANT_ID) {
-            throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_ROLE_PLATFORM_NO_CLEANUP, merchantId));
+            throw ClientFaultException.of(AuthI18nKey.AUTH_ROLE_PLATFORM_NO_CLEANUP,  merchantId);
         }
         List<Role> roles = roleRepository.listAll(merchantId);
         for (Role role : roles) {
@@ -613,9 +611,7 @@ public class RoleApplicationService {
      */
     private Long currentMerchantIdOrThrow() {
         Long merchantId = UserContextHolder.getMerchantId();
-        if (merchantId == null) {
-            throw new DomainException(I18N.msg(AuthI18nKey.AUTH_ROLE_NO_MERCHANT_CONTEXT));
-        }
+        AssertBusiness.assertNotNull(merchantId, AuthI18nKey.AUTH_ROLE_NO_MERCHANT_CONTEXT);
         return merchantId;
     }
 

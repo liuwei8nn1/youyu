@@ -15,7 +15,6 @@ import com.youyu.basics.domain.meta.model.MetaConfig;
 import com.youyu.basics.domain.meta.query.MetaPageQuery;
 import com.youyu.basics.domain.meta.repository.MetaRepository;
 import com.youyu.common.enums.EnableStatus;
-import com.youyu.common.exception.DomainException;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.util.JacksonJsonUtil;
 import com.youyu.common.util.StringUtil;
@@ -33,6 +32,8 @@ import java.time.Duration;
 import java.util.Map;
 import java.util.List;
 import java.util.Optional;
+import com.youyu.common.exception.BusinessFaultException;
+import com.youyu.common.i18n.AssertBusiness;
 
 /**
  * meta 配置应用服务（内部读取 + 管理端 CRUD）。
@@ -100,9 +101,7 @@ public class MetaApplicationService implements CacheCleanHandler {
      * @return 配置值；不存在时返回 {@code null}；已禁用时 {@code status=0}
      */
     public MetaValueVO get(Long merchantId, Integer metaType) {
-        if (merchantId == null) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.META_MERCHANT_REQUIRED));
-        }
+        AssertBusiness.assertNotNull(merchantId, BasicsI18nKey.META_MERCHANT_REQUIRED);
         MetaType type = requireType(metaType);
         MetaValueVO own = load(type, merchantId);
         if (own != null) {
@@ -169,14 +168,14 @@ public class MetaApplicationService implements CacheCleanHandler {
                 id = metaRepository.save(new MetaConfig(null, MetaConfig.DEFAULT_MERCHANT_ID, type.getDomain(),
                         type.getValue(), finalName, value, finalStatus, null));
             } catch (DuplicateKeyException e) {
-                throw new DomainException(I18N.msg(BasicsI18nKey.META_ALREADY_EXISTS));
+                throw BusinessFaultException.of(BasicsI18nKey.META_ALREADY_EXISTS);
             }
             log.info("[meta] 新建平台默认配置: id={}, type={}", id, type.name());
         } else {
             boolean updated = metaRepository.updateDefault(new MetaConfig(existing.id(), MetaConfig.DEFAULT_MERCHANT_ID,
                     type.getDomain(), type.getValue(), finalName, value, finalStatus, existing.updateTime()));
             if (!updated) {
-                throw new DomainException(I18N.msg(BasicsI18nKey.META_UPDATE_FAILED));
+                throw BusinessFaultException.of(BasicsI18nKey.META_UPDATE_FAILED);
             }
             log.info("[meta] 修改平台默认配置: id={}, type={}", existing.id(), type.name());
         }
@@ -214,7 +213,7 @@ public class MetaApplicationService implements CacheCleanHandler {
         requireStatus(status);
 
         if (metaRepository.existsType(type.getDomain(), merchantId, type.getValue())) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.META_ALREADY_EXISTS));
+            throw BusinessFaultException.of(BasicsI18nKey.META_ALREADY_EXISTS);
         }
         MetaConfig meta = new MetaConfig(null, merchantId, type.getDomain(), type.getValue(),
                 name, request.getValue(), status, null);
@@ -223,7 +222,7 @@ public class MetaApplicationService implements CacheCleanHandler {
             log.info("[meta] 新建配置: id={}, merchantId={}, type={}", id, merchantId, type.name());
         } catch (DuplicateKeyException e) {
             // 并发新建同商户同类型：前置 exists 可能同时通过，最终由唯一键兜底
-            throw new DomainException(I18N.msg(BasicsI18nKey.META_ALREADY_EXISTS));
+            throw BusinessFaultException.of(BasicsI18nKey.META_ALREADY_EXISTS);
         }
         evictAll();
     }
@@ -240,7 +239,7 @@ public class MetaApplicationService implements CacheCleanHandler {
         MetaConfig updated = new MetaConfig(meta.id(), meta.merchantId(), meta.domain(), meta.metaType(),
                 name, request.getValue(), request.getStatus(), meta.updateTime());
         if (!metaRepository.update(updated)) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.META_UPDATE_FAILED));
+            throw BusinessFaultException.of(BasicsI18nKey.META_UPDATE_FAILED);
         }
         log.info("[meta] 修改配置: id={}, merchantId={}, type={}", meta.id(), meta.merchantId(), type.name());
         evictAll();
@@ -251,7 +250,7 @@ public class MetaApplicationService implements CacheCleanHandler {
     public void delete(Long id) {
         MetaConfig meta = requireMeta(id);
         if (!metaRepository.deleteById(id)) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.META_DELETE_FAILED));
+            throw BusinessFaultException.of(BasicsI18nKey.META_DELETE_FAILED);
         }
         log.info("[meta] 删除配置: id={}, merchantId={}, type={}", id, meta.merchantId(), meta.metaType());
         evictAll();
@@ -260,57 +259,45 @@ public class MetaApplicationService implements CacheCleanHandler {
     // ==================== 校验与工具 ====================
 
     private MetaConfig requireMeta(Long id) {
-        if (id == null) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.META_ID_REQUIRED));
-        }
+        AssertBusiness.assertNotNull(id, BasicsI18nKey.META_ID_REQUIRED);
         MetaConfig meta = metaRepository.findById(id);
-        if (meta == null) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.META_NOT_FOUND));
-        }
+        AssertBusiness.assertNotNull(meta, BasicsI18nKey.META_NOT_FOUND);
         return meta;
     }
 
     private MetaType requireType(Integer metaType) {
-        if (metaType == null) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.META_TYPE_REQUIRED));
-        }
+        AssertBusiness.assertNotNull(metaType, BasicsI18nKey.META_TYPE_REQUIRED);
         MetaType type = MetaType.of(metaType);
-        if (type == null) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.META_TYPE_UNSUPPORTED, metaType));
-        }
+        AssertBusiness.assertNotNull(type, BasicsI18nKey.META_TYPE_UNSUPPORTED,  metaType);
         return type;
     }
 
     private String requireName(String name) {
         if (StringUtil.isBlank(name)) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.META_NAME_REQUIRED));
+            throw BusinessFaultException.of(BasicsI18nKey.META_NAME_REQUIRED);
         }
         return name.trim();
     }
 
     private void requireStatus(Integer status) {
-        if (EnableStatus.of(status) == null) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.META_STATUS_INVALID));
-        }
+        AssertBusiness.assertNotNull(EnableStatus.of(status), BasicsI18nKey.META_STATUS_INVALID);
     }
 
     private void validateValue(MetaType type, String value) {
         if (StringUtil.isBlank(value)) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.META_VALUE_REQUIRED));
+            throw BusinessFaultException.of(BasicsI18nKey.META_VALUE_REQUIRED);
         }
         if (value.length() > MAX_VALUE_LENGTH) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.META_VALUE_TOO_LARGE, MAX_VALUE_LENGTH));
+            throw BusinessFaultException.of(BasicsI18nKey.META_VALUE_TOO_LARGE,  MAX_VALUE_LENGTH);
         }
         MetaValue parsed;
         try {
             parsed = JacksonJsonUtil.fromJson(value, type.getValueType());
         } catch (RuntimeException e) {
             String reason = e.getCause() == null ? e.getMessage() : e.getCause().getMessage();
-            throw new DomainException(I18N.msg(BasicsI18nKey.META_VALUE_INVALID, reason));
+            throw BusinessFaultException.of(BasicsI18nKey.META_VALUE_INVALID,  reason);
         }
-        if (parsed == null) {
-            throw new DomainException(I18N.msgOrDefault(BasicsI18nKey.META_VALUE_INVALID, "value must not be null"));
-        }
+        AssertBusiness.assertNotNull(parsed, I18N.msgOrDefault(BasicsI18nKey.META_VALUE_INVALID, "value must not be null"));
         parsed.validate();
     }
 
@@ -329,9 +316,7 @@ public class MetaApplicationService implements CacheCleanHandler {
         if (StringUtil.isBlank(domain)) {
             return null;
         }
-        if (MetaDomain.of(domain) == null) {
-            throw new DomainException(I18N.msg(BasicsI18nKey.META_DOMAIN_INVALID, domain));
-        }
+        AssertBusiness.assertNotNull(MetaDomain.of(domain), BasicsI18nKey.META_DOMAIN_INVALID,  domain);
         return domain;
     }
 

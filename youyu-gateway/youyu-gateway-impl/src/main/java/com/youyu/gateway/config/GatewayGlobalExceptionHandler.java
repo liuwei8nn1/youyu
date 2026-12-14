@@ -67,8 +67,8 @@ public class GatewayGlobalExceptionHandler implements ErrorWebExceptionHandler {
 
 		// code 与 HTTP 状态保持一致，排障时不用再对着日志反推；message 走固定文案，不透传异常细节
 		String message = status.is4xxClientError()
-				? I18N.msg(messageKeyOf4xx(status.value()))
-				: I18N.msg(BaseI18nKey.COMMON_SERVER_ERROR);
+				? I18N.resolve(messageKeyOf4xx(status.value()))
+				: I18N.resolve(BaseI18nKey.COMMON_SERVER_ERROR);
 		String errorMessage = JsonUtil.toJson(Result.error(String.valueOf(status.value()), message));
 
 		DataBufferFactory bufferFactory = response.bufferFactory();

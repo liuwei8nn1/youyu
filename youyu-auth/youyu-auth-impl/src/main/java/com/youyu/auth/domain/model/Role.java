@@ -1,8 +1,6 @@
 package com.youyu.auth.domain.model;
 
 import com.youyu.auth.api.constant.AuthI18nKey;
-import com.youyu.common.exception.DomainException;
-import com.youyu.common.i18n.I18N;
 import java.time.LocalDateTime;
 
 import com.youyu.auth.domain.command.CreateRoleCmd;
@@ -14,6 +12,7 @@ import com.youyu.framework.datasource.mybatis.MerchantScoped;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.experimental.Accessors;
+import com.youyu.common.i18n.AssertBusiness;
 
 /**
  * 角色聚合根
@@ -166,9 +165,7 @@ public class Role extends BaseDO {
      * 验证角色是否可用
      */
     public void validateActive() {
-        if (this.status == null || this.status != 1) {
-            throw new DomainException(I18N.msg(AuthI18nKey.AUTH_ROLE_DISABLED));
-        }
+        AssertBusiness.assertTrue(this.status != null && this.status == 1, AuthI18nKey.AUTH_ROLE_DISABLED);
     }
 
     /**

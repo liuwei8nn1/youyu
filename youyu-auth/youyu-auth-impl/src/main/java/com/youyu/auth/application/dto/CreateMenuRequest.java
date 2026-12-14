@@ -2,16 +2,15 @@ package com.youyu.auth.application.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import com.youyu.auth.api.constant.AuthI18nKey;
-import com.youyu.common.i18n.I18N;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
-import com.youyu.common.validator.ValidateException;
 import com.youyu.common.context.UserType;
 import com.youyu.common.enums.RoleScope;
 import lombok.Data;
+import com.youyu.common.i18n.AssertParam;
 
 @Data
-@CheckForm(label = "创建菜单")
+@CheckForm
 public class CreateMenuRequest implements Form {
     @Schema(description = "上级菜单ID")
     private Long parentId;
@@ -46,14 +45,8 @@ public class CreateMenuRequest implements Form {
 
     @Override
     public void validate() {
-        if (name == null || name.isBlank()) {
-            throw new ValidateException(I18N.msg(AuthI18nKey.AUTH_MENU_NAME_REQUIRED));
-        }
-        if (type == null) {
-            throw new ValidateException(I18N.msg(AuthI18nKey.AUTH_MENU_TYPE_REQUIRED));
-        }
-        if (scope != null && RoleScope.of(scope) == null) {
-            throw new ValidateException(I18N.msg(AuthI18nKey.AUTH_MENU_SCOPE_INVALID, scope));
-        }
+        AssertParam.assertTrue(name != null && !name.isBlank(), AuthI18nKey.AUTH_MENU_NAME_REQUIRED);
+        AssertParam.assertNotNull(type, AuthI18nKey.AUTH_MENU_TYPE_REQUIRED);
+        AssertParam.assertTrue(scope == null || RoleScope.of(scope) != null, AuthI18nKey.AUTH_MENU_SCOPE_INVALID, scope);
     }
 }

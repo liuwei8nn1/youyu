@@ -1,22 +1,14 @@
 package com.youyu.product.domain.model;
 
-import com.youyu.common.exception.DomainException;
-import com.youyu.common.i18n.I18N;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
+import com.youyu.product.api.constant.ProductI18nKey;
+import com.youyu.common.exception.BusinessFaultException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.context.MessageSource;
 
 import java.math.BigDecimal;
-import java.util.Locale;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 /**
  * {@link Product} 删除态守卫
@@ -25,19 +17,6 @@ import static org.mockito.Mockito.when;
  * 调一次上架接口就能把「已删除」救回「已上架」，绕过删除时做的未完成订单校验。
  */
 class ProductTest {
-
-    private final MessageSource messageSource = mock(MessageSource.class);
-
-    @BeforeEach
-    void setUp() {
-        when(messageSource.getMessage(anyString(), any(), any(Locale.class))).thenReturn("商品已删除");
-        I18N.messageSource = messageSource;
-    }
-
-    @AfterEach
-    void tearDown() {
-        I18N.messageSource = null;
-    }
 
     private static Product deletedProduct() {
         // status = -1 即 markAsDeleted 的结果
@@ -50,9 +29,9 @@ class ProductTest {
     void putOnShelfRejectsDeletedProduct() {
         Product product = deletedProduct();
 
-        DomainException ex = assertThrows(DomainException.class, product::putOnShelf);
+        BusinessFaultException ex = assertThrows(BusinessFaultException.class, product::putOnShelf);
 
-        assertEquals("商品已删除", ex.getMessage());
+        assertEquals(ProductI18nKey.PRODUCT_DELETED, ex.msgKey(), "异常里只放 key，文案在出口解析");
         assertEquals(-1, product.getStatus(), "拒绝之后状态不能被改掉");
     }
 
@@ -61,9 +40,9 @@ class ProductTest {
     void takeOffShelfRejectsDeletedProduct() {
         Product product = deletedProduct();
 
-        DomainException ex = assertThrows(DomainException.class, product::takeOffShelf);
+        BusinessFaultException ex = assertThrows(BusinessFaultException.class, product::takeOffShelf);
 
-        assertEquals("商品已删除", ex.getMessage());
+        assertEquals(ProductI18nKey.PRODUCT_DELETED, ex.msgKey(), "异常里只放 key，文案在出口解析");
         assertEquals(-1, product.getStatus());
     }
 

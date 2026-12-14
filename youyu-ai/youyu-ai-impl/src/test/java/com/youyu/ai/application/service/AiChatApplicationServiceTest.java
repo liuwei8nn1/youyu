@@ -22,7 +22,7 @@ import com.youyu.ai.infrastructure.external.adapter.graph.AssistantNode;
 import com.youyu.ai.infrastructure.external.adapter.graph.ConversationGraphFactory;
 import com.youyu.ai.infrastructure.external.adapter.graph.StreamSinkRegistry;
 import com.youyu.ai.support.MockChatModel;
-import com.youyu.common.exception.DomainException;
+import com.youyu.common.exception.BusinessFaultException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -71,7 +71,7 @@ class AiChatApplicationServiceTest {
         AiChatApplicationService service = service(conversations, mock(ChatMessageRepository.class),
                 mock(AiCallRecordRepository.class), new MockChatModel("ok"));
 
-        assertThrows(DomainException.class,
+        assertThrows(BusinessFaultException.class,
                 () -> service.conversationDetail(OTHER_USER, CONVERSATION_ID));
     }
 
@@ -115,7 +115,7 @@ class AiChatApplicationServiceTest {
                 mock(AiCallRecordRepository.class), new MockChatModel("ok"));
 
         ChatSendRequest request = sendRequest(CONVERSATION_ID, "继续问", null);
-        assertThrows(DomainException.class,
+        assertThrows(BusinessFaultException.class,
                 () -> service.streamMessage(USER, request, event -> { }));
     }
 

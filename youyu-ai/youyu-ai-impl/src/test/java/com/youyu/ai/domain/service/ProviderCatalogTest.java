@@ -2,7 +2,7 @@ package com.youyu.ai.domain.service;
 
 import com.youyu.ai.domain.model.AiProviderConfig;
 import com.youyu.ai.domain.repository.AiProviderConfigRepository;
-import com.youyu.common.exception.DomainException;
+import com.youyu.common.exception.BusinessFaultException;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.model.Result;
 import org.junit.jupiter.api.AfterEach;
@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import com.youyu.ai.api.constant.AiI18nKey;
 
 /**
  * 提供商目录语义：表空可启动、默认 provider 唯一、无 key/停用不进快照、refresh 后重新回源。
@@ -48,10 +49,10 @@ class ProviderCatalogTest {
         ProviderCatalog catalog = newCatalog(List.of());
 
         assertTrue(catalog.availableCodes().isEmpty());
-        DomainException ex = assertThrows(DomainException.class, () -> catalog.require(null));
-        // AssertBusiness 统一走 DomainException 单参构造，业务码固定 "400"（不再是 Result.BUSINESS_ERROR 400001）
-        assertEquals(Result.BAD_REQUEST, ex.getCode());
-        assertTrue(ex.getMessage().contains("尚未配置"), ex.getMessage());
+        BusinessFaultException ex = assertThrows(BusinessFaultException.class, () -> catalog.require(null));
+        // AssertBusiness 统一走 BusinessFaultException 单参构造，业务码固定 "400"（不再是 Result.BUSINESS_ERROR 400001）
+        assertEquals(Result.BAD_REQUEST, ex.spec().code());
+        assertEquals(AiI18nKey.AI_NOT_CONFIGURED, ex.msgKey());
     }
 
     @Test
@@ -72,8 +73,8 @@ class ProviderCatalogTest {
                 config("b", "sk-bbbbbbbbbb", true, false)));
 
         assertEquals(2, catalog.availableCodes().size());
-        DomainException ex = assertThrows(DomainException.class, () -> catalog.require(null));
-        assertTrue(ex.getMessage().contains("默认不唯一"), ex.getMessage());
+        BusinessFaultException ex = assertThrows(BusinessFaultException.class, () -> catalog.require(null));
+        assertEquals(AiI18nKey.AI_DEFAULT_PROVIDER_AMBIGUOUS, ex.msgKey());
     }
 
     @Test
@@ -84,7 +85,7 @@ class ProviderCatalogTest {
                 config("no-key", "  ", true, true)));
 
         assertTrue(catalog.availableCodes().isEmpty());
-        assertThrows(DomainException.class, () -> catalog.require("disabled"));
+        assertThrows(BusinessFaultException.class, () -> catalog.require("disabled"));
     }
 
     @Test
@@ -92,9 +93,9 @@ class ProviderCatalogTest {
     void unknownProviderIsRejected() {
         ProviderCatalog catalog = newCatalog(List.of(config("mock", "sk-1234567890", true, true)));
 
-        DomainException ex = assertThrows(DomainException.class, () -> catalog.require("nope"));
+        BusinessFaultException ex = assertThrows(BusinessFaultException.class, () -> catalog.require("nope"));
         // StaticMessageSource 不做 {0} 替换，这里只校验文案命中与异常类型
-        assertTrue(ex.getMessage().contains("提供商不可用"), ex.getMessage());
+        assertEquals(AiI18nKey.AI_PROVIDER_NOT_AVAILABLE, ex.msgKey());
     }
 
     @Test

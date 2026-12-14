@@ -2,11 +2,10 @@ package com.youyu.auth.application.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import com.youyu.auth.api.constant.AuthI18nKey;
-import com.youyu.common.i18n.I18N;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
-import com.youyu.common.validator.ValidateException;
 import lombok.Data;
+import com.youyu.common.i18n.AssertParam;
 
 /**
  * 强制下线请求（管理端）
@@ -15,7 +14,7 @@ import lombok.Data;
  * 「设备ID与身份不匹配」的误踢。
  */
 @Data
-@CheckForm(label = "强制下线")
+@CheckForm
 @Schema(description = "强制下线请求（管理端）")
 public class KickOnlineUserRequest implements Form {
 
@@ -31,14 +30,8 @@ public class KickOnlineUserRequest implements Form {
 
     @Override
     public void validate() {
-        if (identityId == null) {
-            throw new ValidateException(I18N.msg(AuthI18nKey.AUTH_IDENTITY_ID_REQUIRED));
-        }
-        if (userType == null) {
-            throw new ValidateException(I18N.msg(AuthI18nKey.AUTH_USER_TYPE_REQUIRED));
-        }
-        if (deviceId == null) {
-            throw new ValidateException(I18N.msg(AuthI18nKey.AUTH_DEVICE_ID_REQUIRED));
-        }
+        AssertParam.assertNotNull(identityId, AuthI18nKey.AUTH_IDENTITY_ID_REQUIRED);
+        AssertParam.assertNotNull(userType, AuthI18nKey.AUTH_USER_TYPE_REQUIRED);
+        AssertParam.assertNotNull(deviceId, AuthI18nKey.AUTH_DEVICE_ID_REQUIRED);
     }
 }

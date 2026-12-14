@@ -28,10 +28,10 @@
 
 ```java
 // ❌ Controller 已 @Valid，Service 又判一遍格式
-if (req.getUserId() == null) { throw new DomainException("用户不能为空"); }
+if (req.getUserId() == null) { throw BusinessFaultException.of(UserI18nKey.USER_ID_REQUIRED); }
 
 // ✅ 只守业务不变量
-if (req.getQuantity() <= 0) { throw new DomainException("购买数量必须大于 0"); }
+if (order.getStatus() != STATUS_PENDING) { throw BusinessFaultException.of(OrderI18nKey.ORDER_STATUS_ILLEGAL); }
 ```
 
 ---
@@ -90,31 +90,40 @@ return Result.success(service.doIt());
 
 | 异常 | 前端拿到 | 日志 |
 |------|---------|------|
-| `IllegalArgumentException` / `ValidateException`（参数不合法） | 原始 message | `warn` |
-| `DomainException`（业务规则不允许） | 原始 message | `warn` |
+| `ClientFaultException`（参数不合法，`AssertParam` 抛） | 原始文案 | `info` 单行（route + code + key）；真实 400，趋势看 `http_server_requests` |
+| `BusinessFaultException`（业务规则不允许） | 原始文案 | `info` 单行；量看 `youyu_api_errors_total{fault="business"}` |
+| `RateLimitException`（限流 / 防抖） | 原始文案 | `warn` 单行（安全事件留痕）；429 由状态码表达 |
 | 技术异常（NPE / SQL / IO / 第三方 SDK） | 固定文案「服务器内部错误」 | `error` + 完整堆栈 |
 
-判据一句话：**message 是写给用户看的就透传；写给排查的人看的（表名 / SQL / 类名 / 路径）一律换成固定文案。**
+判据一句话：**文案是写给用户看的就透传；写给排查的人看的（表名 / SQL / 类名 / 路径）一律换成固定文案。**
 
-**参数类异常统一用 JDK 自带的 `IllegalArgumentException`**，不新造异常类（标准库能表达就别新增，见第四节）。
-两类参数异常（`IllegalArgumentException` / `ValidateException`）在 `GlobalExceptionHandler`
-里归一化为同一个处理器：400 + 透传 message，为空时补「参数无效」。
+**拒绝类日志一律 info 起步，且不带堆栈**：生产文件日志默认只收 INFO 及以上，落 debug 等于线上永远看不见。
+业务拒绝的堆栈只说明「在哪个方法抛的」，而 route + code + key 已经把「哪一次、哪个接口、哪条规则」说清楚了。
+完整映射与日志级别见 [`docs/框架组件/异常处理.md`](../框架组件/异常处理.md)。
+
+**异常里只放 i18n key，不放译文** —— 这是硬约束，因为文案的解析时机决定了三件事：
+日志里能不能按 key 聚合、MQ / 定时任务线程会不会用错 `Locale`、以及「文案漏配」能不能被检测到。
+`getMessage()` 返回的就是 key；需要文案时用 `I18N.resolve(ex.msgKey(), ex.args())`，**只有出口**
+（`GlobalExceptionHandler` 和 SSE 这类直接写响应的位置）才允许调用。
+
+**不要用 `IllegalArgumentException` 表达「用户参数错了」**：JDK 里它的语义是「调用这个方法的那段代码传错了参数」，
+是编程错误，`GlobalExceptionHandler` 会把它当 500。面向用户的入参校验一律走 `AssertParam`。
 
 **断言统一用 `AssertParam` / `AssertBusiness` 单行断言**，不写 `if + throw new ...Exception(...)` 样板 ——
 两个类靠名字区分异常语义，断言条件一律是「通过」的谓词：
 
 | 类 | 语义 | 抛出 | 全局处理器行为 |
 |---|---|---|---|
-| `AssertParam` | 调用方的参数不合法（DTO validate、边界入参校验） | `IllegalArgumentException` | HTTP 200 + body code 400 + VALIDATION 指标 |
-| `AssertBusiness` | 业务规则没满足（服务端状态触顶：轮数上限、编码重复等） | `DomainException` | HTTP 200 + 业务码 + DOMAIN 指标 |
+| `AssertParam` | 调用方的参数不合法（DTO validate、边界入参校验） | `ClientFaultException` | **HTTP 400**（与 Spring 绑定类 400 同口径，4xx 面板 = 契约违约率） |
+| `AssertBusiness` | 业务规则没满足（服务端状态不满足：轮数上限、编码重复、库存不足） | `BusinessFaultException` | **HTTP 200 + 业务码** + `youyu_api_errors_total{fault,uri}` |
 
 ```java
-// ❌ 三行说一件事（参数校验）
+// ❌ 三行说一件事（参数校验），且在断言处就把 key 解成了译文
 if (providerCode == null || providerCode.isBlank()) {
-    throw new ValidateException(I18N.msg(AiI18nKey.AI_PROVIDER_CODE_REQUIRED));
+    throw ClientFaultException.of(I18N.msg(AiI18nKey.AI_PROVIDER_CODE_REQUIRED));
 }
 
-// ✅ 一行一条规则，validate() / domain 守卫通用
+// ✅ 一行一条规则，只传 key
 AssertParam.assertTrue(providerCode != null && !providerCode.isBlank(), AiI18nKey.AI_PROVIDER_CODE_REQUIRED);
 AssertParam.assertTrue(maxTokens == null || (maxTokens >= MIN && maxTokens <= MAX),
         AiI18nKey.AI_MAX_TOKENS_INVALID, MIN, MAX);
@@ -122,20 +131,22 @@ AssertParam.assertTrue(maxTokens == null || (maxTokens >= MIN && maxTokens <= MA
 // ✅ 业务规则（不是参数错了，是状态不允许）：走 AssertBusiness，别混进 AssertParam
 AssertBusiness.assertTrue(turnCount < turnLimit, AiI18nKey.AI_CONVERSATION_TURN_LIMIT);
 
-// ✅ 需要指定业务码（429 限流 / 409001 冲突）：码必须显式给，否则进不了 business_errors{code} 下钻
+// ✅ 需要指定业务码（409001 冲突）：码必须显式给，否则进不了 business_errors{code} 下钻
 AssertBusiness.assertTrueWithCode(versionMatches, Result.CONFLICT, BaseI18nKey.COMMON_CONCURRENT_CONFLICT);
-AssertBusiness.failWithCode(Result.TOO_MANY_REQUESTS, SeckillI18nKey.SECKILL_SYSTEM_BUSY);
+AssertBusiness.failWithCode(Result.CONFLICT, BaseI18nKey.COMMON_CONCURRENT_CONFLICT);
+
+// ✅ 限流不是业务拒绝：独立类型，走真实 429，还能带 ext（前端据此起倒计时）
+throw RateLimitException.of(SeckillI18nKey.SECKILL_SYSTEM_BUSY).withExt(Map.of("retryAfterSeconds", 3));
 ```
 
 注意条件是「通过」的谓词（正向断言），不是抛错条件；`null` 允许缺省的字段写成 `xx == null || 合法`。
-取不到就抛的场景（`Optional orElseThrow`）不走断言，保持 `orElseThrow(() -> new DomainException(...))` 原样。
-两个类的完整方法面看源码：`AssertParam` 带 `assertFalse` / `assertNotNull`（含无消息与惰性诊断文案变体），
-`AssertBusiness` 是其业务异常版子集，另有 `*WithCode` / `failWithCode`（显式业务码）与 `*NoTrace` 系列
-（`ErrorMessageException` 无堆栈变体）。编译器需要「这里一定抛出」的位置（catch 之后还要用 try 里赋的值、
-方法有返回值）保持 `throw new DomainException(...)` 原样。
+取不到就抛的场景（`Optional orElseThrow`）不走断言：`.orElseThrow(() -> BusinessFaultException.of(XxxI18nKey.XXX))`。
+完整方法面看源码：`AssertParam` 带 `assertFalse` / `assertNotNull`；`AssertBusiness` 是其业务异常版子集，
+另有 `*WithCode` / `failWithCode`（显式业务码）。编译器需要「这里一定抛出」的位置（catch 之后还要用 try 里赋的值、
+方法有返回值）保持 `throw BusinessFaultException.ofCode(...)` 原样。
 
-⚠️ 断言的无消息版本刻意不取文案：`I18N.msg()` 依赖 `MessageSource`，MQ 消费者 / 定时任务 / 单测里可能未初始化。
-带 msgCode 的版本在非 Web 线程只会得到裸 key，不会炸。
+⚠️ 断言不接受 `Supplier<String>` 这类「本地拼调试文案」的入参：文案必须是 key。无消息版本抛通用参数错误，
+在 MQ 消费者 / 定时任务 / 单测里同样不会炸（`I18N.resolve` 在 `MessageSource` 未初始化时直接返回 key）。
 
 **文案本身怎么写**（key 命名、常量类、中英文两份）见 [国际化规范](./国际化规范.md) —— 这里只管抛什么异常，不管文案内容。
 

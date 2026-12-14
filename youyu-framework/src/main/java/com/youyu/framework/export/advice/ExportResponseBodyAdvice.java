@@ -38,6 +38,7 @@ import org.springframework.http.converter.HttpMessageConverter;
 import org.springframework.http.server.*;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyAdvice;
+import com.youyu.common.i18n.AssertParam;
 
 /**
  * 导出响应增强。
@@ -376,9 +377,7 @@ public class ExportResponseBodyAdvice implements ResponseBodyAdvice<Object> {
      * 解析 @Export.value() 逗号分隔字段。
      */
     private List<String> parseFieldNames(String value) {
-        if (value == null || value.isBlank()) {
-            throw new IllegalArgumentException(I18N.msg(BaseI18nKey.EXPORT_VALUE_REQUIRED));
-        }
+        AssertParam.assertTrue(value != null && !value.isBlank(), BaseI18nKey.EXPORT_VALUE_REQUIRED);
         return Arrays.stream(value.split(","))
                 .map(String::trim)
                 .filter(s -> !s.isEmpty())

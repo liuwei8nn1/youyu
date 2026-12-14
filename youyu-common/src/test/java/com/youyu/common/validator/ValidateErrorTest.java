@@ -51,13 +51,14 @@ public class ValidateErrorTest {
 
     @Test
     public void requiredMessageUsesFieldLabel() {
-        assertEquals("用户名不能为空", ValidateError.resolveRequiredError("用户名"));
+        // 标签是 key 不是译文：validate.field.username → 用户名
+        assertEquals("用户名不能为空", ValidateError.resolveRequiredError(ValidateError.fieldLabelKey("username")));
     }
 
     @Test
     public void rangeMessageFormatsBoundary() {
-        assertEquals("金额不能大于100",
-                new ValidateError(ValidateError.range_le_max_invalid, "金额", 100).get());
+        assertEquals("用户名不能大于100",
+                new ValidateError(ValidateError.range_le_max_invalid, ValidateError.fieldLabelKey("username"), 100).get());
     }
 
     @Test

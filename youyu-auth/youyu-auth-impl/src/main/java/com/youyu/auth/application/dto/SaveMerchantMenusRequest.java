@@ -2,19 +2,18 @@ package com.youyu.auth.application.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import com.youyu.auth.api.constant.AuthI18nKey;
-import com.youyu.common.i18n.I18N;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
-import com.youyu.common.validator.ValidateException;
 import lombok.Data;
 
 import java.util.List;
+import com.youyu.common.i18n.AssertParam;
 
 /**
  * 保存商户可用菜单入参（平台侧）
  */
 @Data
-@CheckForm(label = "配置商户功能权限")
+@CheckForm
 @Schema(description = "保存商户可用菜单入参（平台侧）")
 public class SaveMerchantMenusRequest implements Form {
 
@@ -28,8 +27,6 @@ public class SaveMerchantMenusRequest implements Form {
 
     @Override
     public void validate() {
-        if (merchantId == null || merchantId <= 0) {
-            throw new ValidateException(I18N.msg(AuthI18nKey.AUTH_MERCHANT_ID_REQUIRED));
-        }
+        AssertParam.assertTrue(merchantId != null && merchantId > 0, AuthI18nKey.AUTH_MERCHANT_ID_REQUIRED);
     }
 }

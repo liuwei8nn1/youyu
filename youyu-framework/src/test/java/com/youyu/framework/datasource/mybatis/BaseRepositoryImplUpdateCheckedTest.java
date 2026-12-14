@@ -2,7 +2,7 @@ package com.youyu.framework.datasource.mybatis;
 
 import com.baomidou.mybatisplus.annotation.Version;
 import com.youyu.common.constant.BaseI18nKey;
-import com.youyu.common.exception.DomainException;
+import com.youyu.common.exception.BusinessFaultException;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.model.Result;
 import lombok.Data;
@@ -14,20 +14,15 @@ import org.springframework.context.MessageSource;
 import java.io.Serial;
 import java.util.Locale;
 
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 
 /**
  * {@link BaseRepositoryImpl#updateChecked} 单元测试
  * <p>
- * 锁住「并发冲突必须让调用方看见」这条：影响行数为 0 时抛 {@link DomainException}，
+ * 锁住「并发冲突必须让调用方看见」这条：影响行数为 0 时抛 {@link BusinessFaultException}，
  * 业务码固定 409001；影响行数为 1 时静默通过。全部 Mock Mapper，不连数据库。
  */
 class BaseRepositoryImplUpdateCheckedTest {
@@ -53,10 +48,11 @@ class BaseRepositoryImplUpdateCheckedTest {
         VersionedDO entity = entity();
         when(mapper.updateById(any(VersionedDO.class))).thenReturn(0);
 
-        DomainException ex = assertThrows(DomainException.class, () -> repository.updateChecked(entity));
+        BusinessFaultException ex = assertThrows(BusinessFaultException.class, () -> repository.updateChecked(entity));
 
-        assertEquals(Result.CONFLICT, ex.getCode(), "业务码必须是 409001，前端据此提示刷新");
-        assertEquals("冲突", ex.getMessage());
+        assertEquals(Result.CONFLICT, ex.spec().code(), "业务码必须是 409001，前端据此提示刷新");
+        // 异常里存的是 key 不是译文：文案由 GlobalExceptionHandler 在出口解析，日志因此可聚合
+        assertEquals(BaseI18nKey.COMMON_CONCURRENT_CONFLICT, ex.getMessage());
     }
 
     @Test

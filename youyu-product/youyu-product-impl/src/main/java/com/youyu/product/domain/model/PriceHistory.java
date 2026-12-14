@@ -1,6 +1,5 @@
 package com.youyu.product.domain.model;
 
-import com.youyu.common.i18n.I18N;
 import com.youyu.product.api.constant.ProductI18nKey;
 import lombok.Getter;
 
@@ -8,6 +7,7 @@ import java.io.Serial;
 import java.io.Serializable;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import com.youyu.common.i18n.AssertParam;
 
 @Getter
 public class PriceHistory implements Serializable {
@@ -68,14 +68,8 @@ public class PriceHistory implements Serializable {
     }
 
     public void validate() {
-        if (productId == null || productId <= 0) {
-            throw new IllegalArgumentException(I18N.msg(ProductI18nKey.PRODUCT_ID_INVALID));
-        }
-        if (oldPrice == null) {
-            throw new IllegalArgumentException(I18N.msg(ProductI18nKey.PRICE_OLD_REQUIRED));
-        }
-        if (newPrice == null) {
-            throw new IllegalArgumentException(I18N.msg(ProductI18nKey.PRICE_NEW_REQUIRED));
-        }
+        AssertParam.assertTrue(productId != null && productId > 0, ProductI18nKey.PRODUCT_ID_INVALID);
+        AssertParam.assertNotNull(oldPrice, ProductI18nKey.PRICE_OLD_REQUIRED);
+        AssertParam.assertNotNull(newPrice, ProductI18nKey.PRICE_NEW_REQUIRED);
     }
 }

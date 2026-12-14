@@ -46,7 +46,7 @@ public class ProviderCatalog implements CacheCleanHandler {
     /**
      * 取提供商配置；{@code providerCode} 为空表示取默认提供商。
      *
-     * @throws DomainException 未配置任何可用提供商 / 默认不唯一 / 指定编码不可用
+     * @throws com.youyu.common.exception.BusinessFaultException 未配置任何可用提供商 / 默认不唯一 / 指定编码不可用
      */
     public AiProviderConfig require(String providerCode) {
         Snapshot snapshot = snapshot();

@@ -6,11 +6,12 @@ import com.youyu.auth.api.constant.AuthI18nKey;
 import com.youyu.auth.domain.model.UserIdentity;
 import com.youyu.auth.domain.repository.UserIdentityRepository;
 import com.youyu.common.context.UserType;
-import com.youyu.common.i18n.I18N;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.youyu.common.exception.ClientFaultException;
+import com.youyu.common.exception.BusinessFaultException;
 
 /**
  * 用户身份应用服务
@@ -37,7 +38,7 @@ public class UserIdentityApplicationService {
 
         // 1. 检查用户名唯一性
         if (userIdentityRepository.existsByUsername(request.getUsername(), request.getUserType())) {
-            throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_USERNAME_EXISTS, request.getUsername()));
+            throw ClientFaultException.of(AuthI18nKey.AUTH_USERNAME_EXISTS,  request.getUsername());
         }
 
         // 2. 加密密码
@@ -96,7 +97,7 @@ public class UserIdentityApplicationService {
                 .map(UserIdentity::getId)
                 .orElseGet(() -> {
                     if (userIdentityRepository.existsByUsername(username, UserType.STAFF.getValue())) {
-                        throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_USERNAME_EXISTS, username));
+                        throw ClientFaultException.of(AuthI18nKey.AUTH_USERNAME_EXISTS,  username);
                     }
                     UserIdentity identity = UserIdentity.create(employeeId, username, passwordHash,
                             UserType.STAFF, merchantId);
@@ -128,11 +129,11 @@ public class UserIdentityApplicationService {
 
         // 1. 查询用户身份
         UserIdentity userIdentity = userIdentityRepository.findById(identityId)
-                .orElseThrow(() -> new IllegalArgumentException("用户不存在"));
+                .orElseThrow(() -> BusinessFaultException.of(AuthI18nKey.AUTH_USER_NOT_FOUND));
 
         // 2. 验证用户状态
         if (!userIdentity.isActive()) {
-            throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_IDENTITY_DISABLED));
+            throw ClientFaultException.of(AuthI18nKey.AUTH_IDENTITY_DISABLED);
         }
 
         // 3. 禁止复用当前密码 / 最近 N 次历史密码

@@ -1,6 +1,5 @@
 package com.youyu.product.application.dto;
 
-import com.youyu.common.i18n.I18N;
 import com.youyu.common.i18n.AssertParam;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
@@ -15,7 +14,7 @@ import java.math.BigDecimal;
  * @since 2026/10/10
  */
 @Data
-@CheckForm(label = "更新商品")
+@CheckForm
 public class UpdateProductRequest implements Form {
 
     private Long productId;

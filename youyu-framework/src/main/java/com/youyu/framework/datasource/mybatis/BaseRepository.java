@@ -53,7 +53,7 @@ public interface BaseRepository<T, K extends Serializable> {
 	 * 实体未带版本号时退化为普通按主键更新，此时 0 行意味着行已被删除，同样按冲突处理。
 	 *
 	 * @param entity 待更新实体（必须带主键）
-	 * @throws com.youyu.common.exception.DomainException 影响行数为 0（版本不匹配或行已不存在）
+	 * @throws com.youyu.common.exception.BusinessFaultException 影响行数为 0（版本不匹配或行已不存在）
 	 */
 	void updateChecked(T entity);
 

@@ -4,7 +4,6 @@ import java.util.Collection;
 import com.youyu.common.i18n.AssertParam;
 import java.util.function.Predicate;
 
-import com.youyu.common.util.ObjUtil;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -20,7 +19,7 @@ import org.jspecify.annotations.Nullable;
  * <p>
  * 使用示例：
  * <pre>{@code
- * @CheckForm(label = "商品查询")
+ * @CheckForm
  * public class ProductQueryForm implements Form {
  *     private Integer pageNum;
  *     private Integer pageSize;
@@ -102,10 +101,10 @@ public interface FormHelper {
 	/**
 	 * 断言指定的参数 > 0
 	 * <p>
-	 * 如果验证失败，抛出 IllegalArgumentException
+	 * 如果验证失败，抛出 ClientFaultException（HTTP 400）
 	 *
 	 * @param val 要验证的参数
-	 * @throws IllegalArgumentException 如果 val <= 0
+	 * @throws com.youyu.common.exception.ClientFaultException 如果 val <= 0
 	 */
 	default void assertGtZero(Integer val) {
 		AssertParam.assertTrue(val > 0);
@@ -118,7 +117,7 @@ public interface FormHelper {
 	 *
 	 * @param a 第一个参数
 	 * @param b 第二个参数
-	 * @throws IllegalArgumentException 如果任一参数 <= 0
+	 * @throws com.youyu.common.exception.ClientFaultException 如果任一参数 <= 0
 	 */
 	default void assertGtZero(Integer a, Integer b) {
 		AssertParam.assertTrue(a > 0 && b > 0);
@@ -132,7 +131,7 @@ public interface FormHelper {
 	 * @param a 第一个参数
 	 * @param b 第二个参数
 	 * @param c 第三个参数
-	 * @throws IllegalArgumentException 如果任一参数 <= 0
+	 * @throws com.youyu.common.exception.ClientFaultException 如果任一参数 <= 0
 	 */
 	default void assertGtZero(Integer a, Integer b, Integer c) {
 		AssertParam.assertTrue(a > 0 && b > 0 && c > 0);
@@ -146,7 +145,7 @@ public interface FormHelper {
 	 * @param matcher 条件判断器
 	 * @param a       第一个参数
 	 * @param b       第二个参数
-	 * @throws IllegalArgumentException 如果任一参数不符合条件
+	 * @throws com.youyu.common.exception.ClientFaultException 如果任一参数不符合条件
 	 */
 	default <T> void assertMatchAll(Predicate<T> matcher, T a, T b) {
 		AssertParam.assertTrue(matcher.test(a) && matcher.test(b));
@@ -161,7 +160,7 @@ public interface FormHelper {
 	 * @param a       第一个参数
 	 * @param b       第二个参数
 	 * @param c       第三个参数
-	 * @throws IllegalArgumentException 如果任一参数不符合条件
+	 * @throws com.youyu.common.exception.ClientFaultException 如果任一参数不符合条件
 	 */
 	default <T> void assertMatchAll(Predicate<T> matcher, T a, T b, T c) {
 		AssertParam.assertTrue(matcher.test(a) && matcher.test(b) && matcher.test(c));
@@ -177,15 +176,13 @@ public interface FormHelper {
 	 * - 两个选项只能选其一
 	 * - 两种状态不能同时存在
 	 *
-	 * @param a     第一个条件
-	 * @param b     第二个条件
-	 * @param error 错误消息（可以是 String 或 Supplier<String>）
-	 * @throws IllegalArgumentException 如果两个条件不互斥
+	 * @param a      第一个条件
+	 * @param b      第二个条件
+	 * @param msgKey 互斥失败时的文案 key（不传译文）
+	 * @throws com.youyu.common.exception.ClientFaultException 如果两个条件不互斥（HTTP 400）
 	 */
-	default void assertMutex(boolean a, boolean b, Object error) {
-		if (a == b) {
-			throw new IllegalArgumentException((String) ObjUtil.tryUnwrap(error));
-		}
+	default void assertMutex(boolean a, boolean b, String msgKey) {
+		AssertParam.assertTrue(a != b, msgKey);
 	}
 
 }

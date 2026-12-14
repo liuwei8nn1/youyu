@@ -4,14 +4,13 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 import com.youyu.common.constant.BaseI18nKey;
-import com.youyu.common.i18n.I18N;
 import com.youyu.common.util.JsonUtil;
 import com.youyu.framework.antishake.cache.AntiShakeCache;
 import com.youyu.framework.antishake.cache.impl.CaffeineAntiShakeCache;
 import com.youyu.framework.antishake.cache.impl.RedisAntiShakeCache;
 import com.youyu.framework.antishake.annotation.AntiShake;
 import com.youyu.framework.antishake.annotation.CacheType;
-import com.youyu.framework.antishake.exception.AntiShakeException;
+import com.youyu.common.exception.RateLimitException;
 import com.youyu.framework.cache.redis.RedisKeys;
 import com.youyu.framework.context.UserContextHolder;
 import com.youyu.common.context.UserInfo;
@@ -27,6 +26,8 @@ import org.springframework.core.annotation.Order;
 import org.springframework.expression.Expression;
 import org.springframework.expression.spel.standard.SpelExpressionParser;
 import org.springframework.expression.spel.support.StandardEvaluationContext;
+import com.youyu.common.exception.ClientFaultException;
+import com.youyu.common.i18n.AssertParam;
 
 /**
  * 参数级短窗口去重切面
@@ -34,7 +35,7 @@ import org.springframework.expression.spel.support.StandardEvaluationContext;
  * 流程：
  * 1. 解析 @AntiShake，生成 key：{@code yy:antishake:{app}:{prefix}:{identity}:{suffix}}；
  * 2. 按 cacheType 选择本地或 Redis 实现，原子占位；
- * 3. 占位失败抛出 {@link AntiShakeException}（code=429，warn 日志，无堆栈）；
+ * 3. 占位失败抛出 {@link RateLimitException}（code=429）；
  * 4. 占位成功执行目标方法。
  * <p>
  * 切面优先级高于事务切面，保证重试请求在开启事务之前就被拒绝。
@@ -70,7 +71,7 @@ public class AntiShakeAspect {
     @Around("@annotation(antiShake)")
     public Object around(ProceedingJoinPoint joinPoint, AntiShake antiShake) throws Throwable {
         if (antiShake.intervalMs() <= 0) {
-            throw new IllegalArgumentException(I18N.msg(BaseI18nKey.ANTISHAKE_INTERVAL_INVALID, antiShake.intervalMs()));
+            throw ClientFaultException.of(BaseI18nKey.ANTISHAKE_INTERVAL_INVALID,  antiShake.intervalMs());
         }
 
         String key = generateKey(joinPoint, antiShake);
@@ -78,7 +79,7 @@ public class AntiShakeAspect {
 
         if (!cache.tryAcquire(key, antiShake.intervalMs())) {
             log.warn("防抖拦截：key={}, 方法={}", key, joinPoint.getSignature().toShortString());
-            throw new AntiShakeException(I18N.msg(BaseI18nKey.ANTI_SHAKE_LIMIT));
+            throw RateLimitException.of(BaseI18nKey.ANTI_SHAKE_LIMIT);
         }
 
         try {
@@ -110,7 +111,7 @@ public class AntiShakeAspect {
         } else if (antiShake.useAutoKey()) {
             suffix = generateAutoKey(joinPoint);
         } else {
-            throw new IllegalArgumentException(I18N.msg(BaseI18nKey.ANTISHAKE_KEY_REQUIRED));
+            throw ClientFaultException.of(BaseI18nKey.ANTISHAKE_KEY_REQUIRED);
         }
         return compact(suffix);
     }
@@ -149,15 +150,14 @@ public class AntiShakeAspect {
 
             Expression spELExpression = EXPRESSION_CACHE.computeIfAbsent(expression, SPEL_PARSER::parseExpression);
             String result = spELExpression.getValue(context, String.class);
-            if (result == null || result.isEmpty()) {
-                throw new IllegalArgumentException(I18N.msg(BaseI18nKey.ANTISHAKE_SPEL_EMPTY, expression));
-            }
+            AssertParam.assertTrue(result != null && !result.isEmpty(), BaseI18nKey.ANTISHAKE_SPEL_EMPTY,  expression);
             return result;
         } catch (IllegalStateException | IllegalArgumentException e) {
             throw e;
         } catch (Exception e) {
             log.error("SpEL 表达式解析失败：expression={}", expression, e);
-            throw new IllegalArgumentException(I18N.msg(BaseI18nKey.ANTISHAKE_SPEL_PARSE_FAILED, expression), e);
+            // 注解里的 SpEL 写错 = 开发者配置错误（编程错误），message 只进日志，不走 i18n
+            throw new IllegalArgumentException("@AntiShake keyExpression 解析失败: " + expression, e);
         }
     }
 
@@ -171,7 +171,7 @@ public class AntiShakeAspect {
             return methodName + ":" + DigestUtils.md5Hex(JsonUtil.toJson(joinPoint.getArgs()));
         } catch (Exception e) {
             throw new IllegalArgumentException(
-                    I18N.msg(BaseI18nKey.ANTISHAKE_SERIALIZE_FAILED, methodName), e);
+                    "@AntiShake useAutoKey 无法序列化方法参数: " + methodName, e);
         }
     }
 
@@ -179,9 +179,7 @@ public class AntiShakeAspect {
      * 规范化片段：去掉控制字符；过长时取 SHA-256 前 32 位，避免超长 Redis Key
      */
     private String compact(String value) {
-        if (value == null || value.isEmpty()) {
-            throw new IllegalArgumentException(I18N.msg(BaseI18nKey.ANTISHAKE_KEY_FRAGMENT_EMPTY));
-        }
+        AssertParam.assertTrue(value != null && !value.isEmpty(), BaseI18nKey.ANTISHAKE_KEY_FRAGMENT_EMPTY);
         String cleaned = value.replaceAll("\\p{Cntrl}", "");
         if (cleaned.length() > MAX_SUFFIX_LENGTH) {
             return DigestUtils.sha256Hex(cleaned).substring(0, 32);

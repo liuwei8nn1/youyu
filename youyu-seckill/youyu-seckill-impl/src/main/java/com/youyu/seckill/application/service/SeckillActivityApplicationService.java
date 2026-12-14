@@ -3,8 +3,6 @@ package com.youyu.seckill.application.service;
 import com.youyu.basics.api.operlog.dto.OperLogMessage;
 import com.youyu.basics.sdk.operlog.OperLogParams;
 import com.youyu.basics.sdk.operlog.OperLogPublisher;
-import com.youyu.common.exception.DomainException;
-import com.youyu.common.i18n.I18N;
 import com.youyu.common.util.CollectionUtil;
 import com.youyu.framework.context.MerchantContextHolder;
 import com.youyu.framework.datasource.mybatis.Page;
@@ -29,6 +27,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import com.youyu.common.exception.BusinessFaultException;
+import com.youyu.common.i18n.AssertParam;
+import com.youyu.common.i18n.AssertBusiness;
 
 /**
  * 秒杀活动应用服务（应用层）
@@ -128,9 +129,7 @@ public class SeckillActivityApplicationService {
 
     public SeckillActivityVO getById(Long id) {
         SeckillActivity activity = activityRepository.findById(id);
-        if (activity == null) {
-            throw new DomainException(I18N.msg(SeckillI18nKey.SECKILL_ACTIVITY_NOT_FOUND));
-        }
+        AssertBusiness.assertNotNull(activity, SeckillI18nKey.SECKILL_ACTIVITY_NOT_FOUND);
         SeckillActivityVO vo = SeckillActivityConverter.INSTANCE.toVO(activity);
         vo.setRemainingStock(stockDomainService.getStock(activity.getProductId()));
         return vo;
@@ -149,7 +148,7 @@ public class SeckillActivityApplicationService {
 
         SeckillActivity existing = activityRepository.findByProductId(request.getProductId());
         if (existing != null) {
-            throw new DomainException(I18N.msg(SeckillI18nKey.SECKILL_ACTIVITY_PRODUCT_EXISTS));
+            throw BusinessFaultException.of(SeckillI18nKey.SECKILL_ACTIVITY_PRODUCT_EXISTS);
         }
 
         SeckillActivity activity = SeckillActivity.create(
@@ -164,7 +163,7 @@ public class SeckillActivityApplicationService {
             // 前面的 findByProductId 挡不住并发：两人同时创建时都会读不到，最终撞 uk_product_id。
             // 转成业务提示，别让唯一索引异常冒成 500
             log.warn("秒杀活动创建撞唯一索引，productId: {}", request.getProductId());
-            throw new DomainException(I18N.msg(SeckillI18nKey.SECKILL_ACTIVITY_PRODUCT_EXISTS));
+            throw BusinessFaultException.of(SeckillI18nKey.SECKILL_ACTIVITY_PRODUCT_EXISTS);
         }
         stockDomainService.cacheActivity(activity);
         // 新建活动才允许初始化库存（同商品旧 Key 残留也要覆盖，避免沿用上一场活动的余量）
@@ -195,14 +194,10 @@ public class SeckillActivityApplicationService {
     public void updateActivity(SeckillActivityRequest request) {
         // id 不在 SeckillActivityRequest#validate() 的校验范围（创建时不传），这里必须自己挡；
         // 价格/库存/商品/时间已由 @CheckForm → validate() 保证非空，不再重复判空
-        if (request.getId() == null) {
-            throw new IllegalArgumentException(I18N.msg(SeckillI18nKey.SECKILL_ACTIVITY_ID_REQUIRED));
-        }
+        AssertParam.assertNotNull(request.getId(), SeckillI18nKey.SECKILL_ACTIVITY_ID_REQUIRED);
 
         SeckillActivity existing = activityRepository.findById(request.getId());
-        if (existing == null) {
-            throw new DomainException(I18N.msg(SeckillI18nKey.SECKILL_ACTIVITY_NOT_FOUND));
-        }
+        AssertBusiness.assertNotNull(existing, SeckillI18nKey.SECKILL_ACTIVITY_NOT_FOUND);
 
         boolean started = existing.isStarted();
         // 限购未传视为「不改」：新建走聚合根的默认值 1，更新保留库里原值。
@@ -221,9 +216,8 @@ public class SeckillActivityApplicationService {
         if (productChanged) {
             // 只有未开始的活动才可能换商品：换到已配置活动的商品要拒，并重新继承新商品的商户
             SeckillActivity sameProduct = activityRepository.findByProductId(request.getProductId());
-            if (sameProduct != null && !Objects.equals(sameProduct.getId(), existing.getId())) {
-                throw new DomainException(I18N.msg(SeckillI18nKey.SECKILL_ACTIVITY_PRODUCT_EXISTS));
-            }
+            AssertBusiness.assertTrue(sameProduct == null || Objects.equals(sameProduct.getId(), existing.getId()),
+                    SeckillI18nKey.SECKILL_ACTIVITY_PRODUCT_EXISTS);
             merchantId = requireAccessibleProduct(request.getProductId()).getMerchantId();
         }
 
@@ -280,10 +274,10 @@ public class SeckillActivityApplicationService {
                 || !Objects.equals(existing.getStartTime(), request.getStartTime())
                 || !Objects.equals(existing.getLimitPerUser(), limitPerUser);
         if (lockedChanged) {
-            throw new DomainException(I18N.msg(SeckillI18nKey.SECKILL_ACTIVITY_STARTED_LOCKED));
+            throw BusinessFaultException.of(SeckillI18nKey.SECKILL_ACTIVITY_STARTED_LOCKED);
         }
         if (request.getStock() < existing.getStock()) {
-            throw new DomainException(I18N.msg(SeckillI18nKey.SECKILL_ACTIVITY_STOCK_DECREASE_LOCKED));
+            throw BusinessFaultException.of(SeckillI18nKey.SECKILL_ACTIVITY_STOCK_DECREASE_LOCKED);
         }
     }
 
@@ -321,9 +315,7 @@ public class SeckillActivityApplicationService {
     @Transactional(rollbackFor = Exception.class)
     public void deleteActivity(Long id) {
         SeckillActivity activity = activityRepository.findById(id);
-        if (activity == null) {
-            throw new DomainException(I18N.msg(SeckillI18nKey.SECKILL_ACTIVITY_NOT_FOUND));
-        }
+        AssertBusiness.assertNotNull(activity, SeckillI18nKey.SECKILL_ACTIVITY_NOT_FOUND);
 
         stockDomainService.removeCachedActivity(activity.getProductId());
         activityRepository.delete(id);
@@ -359,12 +351,10 @@ public class SeckillActivityApplicationService {
      */
     private ProductDetailDTO requireAccessibleProduct(Long productId) {
         ProductDetailDTO product = productRepository.findById(productId)
-                .orElseThrow(() -> new DomainException(I18N.msg(SeckillI18nKey.SECKILL_PRODUCT_NOT_FOUND)));
+                .orElseThrow(() -> BusinessFaultException.of(SeckillI18nKey.SECKILL_PRODUCT_NOT_FOUND));
 
         Long currentMerchantId = MerchantContextHolder.currentMerchantId();
-        if (currentMerchantId == null || !Objects.equals(currentMerchantId, product.getMerchantId())) {
-            throw new DomainException(I18N.msg(SeckillI18nKey.SECKILL_PRODUCT_NOT_OWNED));
-        }
+        AssertBusiness.assertTrue(currentMerchantId != null && Objects.equals(currentMerchantId, product.getMerchantId()), SeckillI18nKey.SECKILL_PRODUCT_NOT_OWNED);
         return product;
     }
 }

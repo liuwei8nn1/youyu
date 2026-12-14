@@ -11,7 +11,6 @@ import com.youyu.basics.sdk.operlog.OperLogParams;
 import com.youyu.basics.sdk.operlog.OperLogPublisher;
 import com.youyu.common.context.UserType;
 import com.youyu.common.enums.RoleScope;
-import com.youyu.common.i18n.I18N;
 import com.youyu.framework.cache.sync.core.CacheSyncPublisher;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -26,6 +25,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
+import com.youyu.common.exception.ClientFaultException;
+import com.youyu.common.i18n.AssertParam;
 
 /**
  * 商户功能权限应用服务（平台侧）
@@ -93,7 +94,7 @@ public class MerchantMenuApplicationService {
         List<Long> targetIds = menuIds == null ? Collections.emptyList()
                 : menuIds.stream().filter(Objects::nonNull).distinct().collect(Collectors.toList());
         if (targetIds.isEmpty()) {
-            throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_MERCHANT_MENU_KEEP_ONE));
+            throw ClientFaultException.of(AuthI18nKey.AUTH_MERCHANT_MENU_KEEP_ONE);
         }
 
         // 只能配「平台与商户」档的 B 端菜单，平台专属菜单不在可售范围内
@@ -104,7 +105,7 @@ public class MerchantMenuApplicationService {
                 .filter(id -> !configurableIds.contains(id))
                 .collect(Collectors.toList());
         if (!illegal.isEmpty()) {
-            throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_MENU_OUT_OF_CONFIGURABLE, illegal));
+            throw ClientFaultException.of(AuthI18nKey.AUTH_MENU_OUT_OF_CONFIGURABLE,  illegal);
         }
 
         List<Long> before = merchantMenuRepository.findMenuIdsByMerchantId(merchantId);
@@ -148,9 +149,7 @@ public class MerchantMenuApplicationService {
      * 「平台能用哪些菜单」这个概念本身不存在，所以直接拒绝而不是当空集处理。
      */
     private void assertMerchantId(Long merchantId) {
-        if (merchantId == null || merchantId <= 0) {
-            throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_MERCHANT_NOT_CONFIGURABLE, merchantId));
-        }
+        AssertParam.assertTrue(merchantId != null && merchantId > 0, AuthI18nKey.AUTH_MERCHANT_NOT_CONFIGURABLE,  merchantId);
     }
 
     private void publishAudit(String operation, Object params) {

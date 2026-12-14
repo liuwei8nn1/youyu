@@ -5,7 +5,6 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import com.youyu.basics.api.operlog.dto.OperLogMessage;
 import com.youyu.basics.sdk.operlog.OperLogParams;
 import com.youyu.basics.sdk.operlog.OperLogPublisher;
-import com.youyu.common.i18n.I18N;
 import com.youyu.common.util.CollectionUtil;
 import com.youyu.framework.cache.sync.core.CacheCleanHandler;
 import com.youyu.framework.cache.sync.core.CacheSyncPublisher;
@@ -33,6 +32,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import com.youyu.common.exception.ClientFaultException;
+import com.youyu.common.exception.BusinessFaultException;
 
 /**
  * 岗位应用服务
@@ -82,7 +83,7 @@ public class PostApplicationService implements CacheCleanHandler {
     public Long createPost(CreatePostRequest request) {
         String code = request.getPostCode().trim().toUpperCase();
         if (postRepository.existsByCode(code)) {
-            throw new IllegalArgumentException(I18N.msg(UserI18nKey.POST_CODE_EXISTS, code));
+            throw ClientFaultException.of(UserI18nKey.POST_CODE_EXISTS,  code);
         }
 
         Post post = Post.create(UserContextHolder.getMerchantId(), code,
@@ -101,7 +102,7 @@ public class PostApplicationService implements CacheCleanHandler {
     @Transactional
     public void updatePost(UpdatePostRequest request) {
         Post post = postRepository.findById(request.getId())
-                .orElseThrow(() -> new IllegalArgumentException("岗位不存在或不属于当前商户"));
+                .orElseThrow(() -> BusinessFaultException.of(UserI18nKey.POST_NOT_IN_MERCHANT));
 
         post.updateInfo(request.getPostName(), request.getSortOrder(), request.getStatus(), request.getRemark());
         postRepository.update(post);
@@ -118,9 +119,9 @@ public class PostApplicationService implements CacheCleanHandler {
     public void deletePost(Long postId) {
         // 先判存在再判引用，报错信息才准确
         Post post = postRepository.findById(postId)
-                .orElseThrow(() -> new IllegalArgumentException("岗位不存在或不属于当前商户"));
+                .orElseThrow(() -> BusinessFaultException.of(UserI18nKey.POST_NOT_IN_MERCHANT));
         if (employeeRepository.existsByPostId(postId)) {
-            throw new IllegalArgumentException(I18N.msg(UserI18nKey.POST_IN_USE));
+            throw ClientFaultException.of(UserI18nKey.POST_IN_USE);
         }
 
         postRepository.removeById(postId);
@@ -234,7 +235,7 @@ public class PostApplicationService implements CacheCleanHandler {
      */
     public PostVO getPost(Long id) {
         Post post = postRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("岗位不存在或不属于当前商户"));
+                .orElseThrow(() -> BusinessFaultException.of(UserI18nKey.POST_NOT_IN_MERCHANT));
         PostVO vo = PostConverter.INSTANCE.toVO(post);
         fillMerchantNames(List.of(vo));
         return vo;

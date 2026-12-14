@@ -1,11 +1,11 @@
 package com.youyu.auth.domain.model;
 
 import com.youyu.auth.api.constant.AuthI18nKey;
-import com.youyu.common.i18n.I18N;
 import com.youyu.framework.datasource.mybatis.BaseDO;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.experimental.Accessors;
+import com.youyu.common.i18n.AssertParam;
 
 /**
  * 用户-角色关联实体（DDD: Auth 领域）
@@ -47,17 +47,9 @@ public class UserRole extends BaseDO {
      * 验证关联的有效性
      */
     public void validate() {
-        if (userIdentityId == null || userIdentityId <= 0) {
-            throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_IDENTITY_ID_REQUIRED));
-        }
-        if (userId == null || userId <= 0) {
-            throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_USER_ID_REQUIRED));
-        }
-        if (userType == null) {
-            throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_USER_TYPE_REQUIRED));
-        }
-        if (roleId == null || roleId <= 0) {
-            throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_ROLE_ID_REQUIRED));
-        }
+        AssertParam.assertTrue(userIdentityId != null && userIdentityId > 0, AuthI18nKey.AUTH_IDENTITY_ID_REQUIRED);
+        AssertParam.assertTrue(userId != null && userId > 0, AuthI18nKey.AUTH_USER_ID_REQUIRED);
+        AssertParam.assertNotNull(userType, AuthI18nKey.AUTH_USER_TYPE_REQUIRED);
+        AssertParam.assertTrue(roleId != null && roleId > 0, AuthI18nKey.AUTH_ROLE_ID_REQUIRED);
     }
 }

@@ -3,17 +3,9 @@ package com.youyu.ai.application.service;
 import com.alibaba.cloud.ai.graph.OverAllState;
 import com.alibaba.cloud.ai.graph.RunnableConfig;
 import com.alibaba.cloud.ai.graph.checkpoint.BaseCheckpointSaver;
-import com.youyu.ai.application.dto.ChatSendRequest;
 import com.youyu.ai.api.constant.AiI18nKey;
-import com.youyu.ai.domain.model.AiCallRecord;
-import com.youyu.ai.domain.model.AiProviderConfig;
-import com.youyu.ai.domain.model.AiScene;
-import com.youyu.ai.domain.model.AiSceneRoute;
-import com.youyu.ai.domain.model.CallSettlement;
-import com.youyu.ai.domain.model.ChatMessage;
-import com.youyu.ai.domain.model.ChatStreamEvent;
-import com.youyu.ai.domain.model.ChatTarget;
-import com.youyu.ai.domain.model.Conversation;
+import com.youyu.ai.application.dto.ChatSendRequest;
+import com.youyu.ai.domain.model.*;
 import com.youyu.ai.domain.repository.AiCallRecordRepository;
 import com.youyu.ai.domain.repository.ChatMessageRepository;
 import com.youyu.ai.domain.repository.ConversationRepository;
@@ -24,9 +16,9 @@ import com.youyu.ai.infrastructure.external.adapter.graph.AiStreamAbortedExcepti
 import com.youyu.ai.infrastructure.external.adapter.graph.ConversationGraphFactory;
 import com.youyu.ai.infrastructure.external.adapter.graph.GraphKeys;
 import com.youyu.ai.infrastructure.external.adapter.graph.StreamSinkRegistry;
-import com.youyu.common.exception.DomainException;
+import com.youyu.common.exception.BusinessFaultException;
+import com.youyu.common.exception.YouyuException;
 import com.youyu.common.i18n.AssertBusiness;
-import com.youyu.common.i18n.I18N;
 import com.youyu.common.util.JacksonJsonUtil;
 import com.youyu.common.util.StringUtil;
 import com.youyu.framework.context.web.util.TraceIdGenerator;
@@ -44,12 +36,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.StringUtils;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.UUID;
+import java.util.*;
 import java.util.function.Consumer;
 
 /**
@@ -175,7 +162,7 @@ public class AiChatApplicationService {
 
     private Conversation requireOwned(Long userId, Long conversationId) {
         return conversationRepository.findByIdAndUser(conversationId, userId)
-                .orElseThrow(() -> new DomainException(I18N.msg(AiI18nKey.AI_CONVERSATION_FORBIDDEN)));
+                .orElseThrow(() -> BusinessFaultException.of(AiI18nKey.AI_CONVERSATION_FORBIDDEN));
     }
 
     // ==================== 发消息（SSE 流式） ====================
@@ -430,7 +417,7 @@ public class AiChatApplicationService {
                     ? aborted.getCause().getClass().getSimpleName()
                     : "STREAM_ABORTED";
         }
-        return e instanceof DomainException domain ? domain.getCode() : e.getClass().getSimpleName();
+        return e instanceof YouyuException youyu ? youyu.code() : e.getClass().getSimpleName();
     }
 
     /** 调用日志正文：默认不记录，开启后按长度截断。只作用于账本，不作用于聊天记录 */

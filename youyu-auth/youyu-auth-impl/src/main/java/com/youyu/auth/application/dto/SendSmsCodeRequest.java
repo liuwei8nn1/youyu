@@ -1,7 +1,6 @@
 package com.youyu.auth.application.dto;
 
 import com.youyu.auth.api.constant.AuthI18nKey;
-import com.youyu.common.i18n.I18N;
 import com.youyu.common.i18n.AssertParam;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
@@ -16,7 +15,7 @@ import lombok.Data;
  * 用「重置密码」的额度绕过登录的冷却。
  */
 @Data
-@CheckForm(label = "发送短信验证码")
+@CheckForm
 @Schema(description = "发送短信验证码请求")
 public class SendSmsCodeRequest implements Form {
 

@@ -5,8 +5,6 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import com.youyu.basics.api.operlog.dto.OperLogMessage;
 import com.youyu.basics.sdk.operlog.OperLogParams;
 import com.youyu.basics.sdk.operlog.OperLogPublisher;
-import com.youyu.common.exception.DomainException;
-import com.youyu.common.i18n.I18N;
 import com.youyu.framework.cache.sync.core.CacheCleanHandler;
 import com.youyu.framework.cache.sync.core.CacheSyncPublisher;
 import com.youyu.framework.context.UserContextHolder;
@@ -32,6 +30,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
+import com.youyu.common.exception.BusinessFaultException;
+import com.youyu.common.exception.ClientFaultException;
 
 /**
  * 部门应用服务
@@ -80,12 +80,12 @@ public class DeptApplicationService implements CacheCleanHandler {
         // 检查父部门是否存在（parentId=0表示根部门，不需要检查）
         if (cmd.parentId() != null && cmd.parentId() != 0) {
             deptRepository.findById(cmd.parentId())
-                    .orElseThrow(() -> new IllegalArgumentException("父部门不存在: " + cmd.parentId()));
+                    .orElseThrow(() -> BusinessFaultException.of(UserI18nKey.DEPARTMENT_PARENT_NOT_FOUND, cmd.parentId()));
         }
 
         // 检查部门编码唯一性（编码必填，同商户内唯一；库上还有 uk_merchant_dept_code_delete_time 兜底）
         if (deptRepository.existsByDeptCode(cmd.deptCode())) {
-            throw new IllegalArgumentException(I18N.msg(UserI18nKey.DEPT_CODE_EXISTS, cmd.deptCode()));
+            throw ClientFaultException.of(UserI18nKey.DEPT_CODE_EXISTS,  cmd.deptCode());
         }
 
         // 商户归属由当前登录者决定：商户员工的部门树在本商户内自成体系
@@ -105,13 +105,13 @@ public class DeptApplicationService implements CacheCleanHandler {
     public void updateDept(UpdateDeptRequest request) {
         UpdateDeptCmd cmd = DeptRequestConverter.INSTANCE.toUpdateCmd(request);
         Dept dept = deptRepository.findById(cmd.deptId())
-                .orElseThrow(() -> new IllegalArgumentException("部门不存在: " + cmd.deptId()));
+                .orElseThrow(() -> BusinessFaultException.of(UserI18nKey.DEPARTMENT_NOT_FOUND, cmd.deptId()));
 
         // 改编码时也要查重，否则会直接撞库上的唯一索引
         if (cmd.deptCode() != null && !cmd.deptCode().isBlank()
                 && !cmd.deptCode().equals(dept.getDeptCode())
                 && deptRepository.existsByDeptCode(cmd.deptCode())) {
-            throw new IllegalArgumentException(I18N.msg(UserI18nKey.DEPT_CODE_EXISTS, cmd.deptCode()));
+            throw ClientFaultException.of(UserI18nKey.DEPT_CODE_EXISTS,  cmd.deptCode());
         }
 
         dept.updateInfo(cmd);
@@ -127,16 +127,16 @@ public class DeptApplicationService implements CacheCleanHandler {
     @Transactional
     public void deleteDept(Long deptId) {
         Dept dept = deptRepository.findById(deptId)
-                .orElseThrow(() -> new IllegalArgumentException("部门不存在: " + deptId));
+                .orElseThrow(() -> BusinessFaultException.of(UserI18nKey.DEPARTMENT_NOT_FOUND, deptId));
 
         // 检查是否有子部门
         if (deptRepository.hasChildren(deptId)) {
-            throw new DomainException(I18N.msg(UserI18nKey.DEPT_HAS_CHILDREN));
+            throw BusinessFaultException.of(UserI18nKey.DEPT_HAS_CHILDREN);
         }
 
         // 检查是否还有员工挂在该部门下，否则会留下 dept_id 指向空部门的孤儿档案
         if (employeeRepository.existsByDeptId(deptId)) {
-            throw new DomainException(I18N.msg(UserI18nKey.DEPT_HAS_EMPLOYEES));
+            throw BusinessFaultException.of(UserI18nKey.DEPT_HAS_EMPLOYEES);
         }
 
         deptRepository.removeById(deptId);

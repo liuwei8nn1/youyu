@@ -5,7 +5,6 @@ import com.youyu.auth.api.constant.AuthI18nKey;
 import com.youyu.common.enums.TerminalType;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
-import com.youyu.common.i18n.I18N;
 import com.youyu.common.i18n.AssertParam;
 import com.youyu.common.context.UserType;
 import lombok.Data;
@@ -22,7 +21,7 @@ import lombok.Data;
  * @since 2026/9/29
  */
 @Data
-@CheckForm(label = "用户登录")
+@CheckForm
 @Schema(description = "登录请求")
 public class LoginRequest implements Form {
 

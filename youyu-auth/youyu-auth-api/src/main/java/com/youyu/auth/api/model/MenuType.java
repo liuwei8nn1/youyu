@@ -3,8 +3,8 @@ package com.youyu.auth.api.model;
 import com.youyu.auth.api.constant.AuthI18nKey;
 import com.youyu.common.enums.ValueEnum;
 import com.youyu.common.context.UserType;
-import com.youyu.common.i18n.I18N;
 import lombok.Getter;
+import com.youyu.common.i18n.AssertParam;
 
 /**
  * 菜单类型枚举
@@ -56,9 +56,7 @@ public enum MenuType implements ValueEnum<MenuType, Integer> {
             return null;
         }
         MenuType type = ValueEnum.of(MenuType.class, value);
-        if (type == null) {
-            throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_MENU_TYPE_INVALID, value));
-        }
+        AssertParam.assertNotNull(type, AuthI18nKey.AUTH_MENU_TYPE_INVALID,  value);
         return type;
     }
 }

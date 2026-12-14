@@ -1,6 +1,5 @@
 package com.youyu.user.application.service;
 
-import com.youyu.common.i18n.I18N;
 import com.youyu.user.api.constant.UserI18nKey;
 import java.util.ArrayList;
 import java.util.List;
@@ -16,6 +15,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import jakarta.annotation.Resource;
+import com.youyu.common.exception.ClientFaultException;
+import com.youyu.common.i18n.AssertParam;
 
 /**
  * 员工批量导入
@@ -46,11 +47,9 @@ public class EmployeeImportService {
      * @param rows 行数据（已由前端解析并做基础格式校验）
      */
     public ImportEmployeesResult importEmployees(List<CreateEmployeeRequest> rows) {
-        if (rows == null || rows.isEmpty()) {
-            throw new IllegalArgumentException(I18N.msg(UserI18nKey.EMPLOYEE_IMPORT_EMPTY));
-        }
+        AssertParam.assertTrue(rows != null && !rows.isEmpty(), UserI18nKey.EMPLOYEE_IMPORT_EMPTY);
         if (maxRows > 0 && rows.size() > maxRows) {
-            throw new IllegalArgumentException(I18N.msg(UserI18nKey.EMPLOYEE_IMPORT_TOO_MANY, maxRows));
+            throw ClientFaultException.of(UserI18nKey.EMPLOYEE_IMPORT_TOO_MANY,  maxRows);
         }
 
         List<RowFailure> failures = new ArrayList<>();
@@ -60,9 +59,7 @@ public class EmployeeImportService {
             // 行号按 Excel 习惯：第 1 行是表头，数据从第 2 行开始
             int rowNo = i + 2;
             try {
-                if (row == null) {
-                    throw new IllegalArgumentException(I18N.msg(UserI18nKey.EMPLOYEE_IMPORT_BLANK_ROW));
-                }
+                AssertParam.assertNotNull(row, UserI18nKey.EMPLOYEE_IMPORT_BLANK_ROW);
                 // 嵌套 List 里的元素不会被 @Valid 级联校验，必须显式调用
                 row.validate();
                 employeeApplicationService.createEmployee(row);

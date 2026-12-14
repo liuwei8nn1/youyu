@@ -24,7 +24,7 @@ import org.jspecify.annotations.Nullable;
  * <p>
  * 使用示例：
  * <pre>{@code
- * @CheckForm(label = "用户注册")
+ * @CheckForm
  * public class UserRegisterForm implements Form {
  *     @NotEmpty
  *     private String username;
@@ -93,14 +93,15 @@ public interface ValidateContext {
 	AnnotatedValidatorEntry getCurrentEntry();
 
 	/**
-	 * 获取当前字段的显示标签
+	 * 获取当前字段的文案 key（不是译文）
 	 * <p>
-	 * 用于生成友好的错误提示，如："用户名不能为空"
+	 * 供错误模板的 {@code {0}} 使用，最终由 {@link ValidateError#resolveError} 在
+	 * 生成文案时解析一次。保持 key 形态的意义：缺 key 能被 {@code youyu.i18n.missing{key}} 抓到。
 	 *
-	 * @return 字段标签
+	 * @return 字段文案 key，形如 {@code validate.field.username}
 	 */
-	default String getCurrentLabel() {
-		return getCurrent().info.label;
+	default String getCurrentLabelKey() {
+		return getCurrent().info.labelKey;
 	}
 
 	/**
@@ -124,18 +125,30 @@ public interface ValidateContext {
 	/**
 	 * 添加验证错误
 	 * <p>
-	 * 错误信息使用 Supplier 延迟生成，只有在真正需要展示时才计算，提升性能
+	 * 错误信息使用 Supplier 延迟生成，只有在真正需要展示时才计算，提升性能。
+	 * 当前字段名由实现自动捕获 —— 这样每条错误都能带上字段路径，排障时看得出错在哪个字段。
 	 *
 	 * @param error 错误信息提供者
 	 */
 	void addError(Supplier<String> error);
 
 	/**
-	 * 获取所有收集到的验证错误
+	 * 获取所有收集到的验证错误（带字段名）
+	 * <p>
+	 * 全量返回而不是只取第一条：前端要能一次看到所有不合法字段，而不是改一个再提交发现下一个。
 	 *
 	 * @return 错误信息列表
 	 */
-	List<Supplier<String>> getErrors();
+	List<FieldError> getFieldErrors();
+
+	/**
+	 * 一条字段错误：字段名 + 延迟生成的文案。
+	 *
+	 * @param field   字段名（根对象为 {@code null}）
+	 * @param message 文案提供者
+	 */
+	record FieldError(@Nullable String field, Supplier<String> message) {
+	}
 
 	/**
 	 * 验证项：封装单个字段的验证相关信息
@@ -226,30 +239,30 @@ public interface ValidateContext {
 		
 		/** 字段名 */
 		protected final String name;
-		
-		/** 字段显示标签（用于错误提示） */
-		protected final String label;
-		
+
+		/** 字段文案 key（不是译文），默认 {@code validate.field.<字段名>} */
+		protected final String labelKey;
+
 		/** 是否必填 */
 		protected final boolean required;
-		
+
 		/** 需要应用的验证规则列表 */
 		protected final AnnotatedValidatorEntry[] toValidates;
 
 		/**
 		 * 构造字段元信息
 		 *
-		 * @param target     目标字段（反射 Field 对象）
-		 * @param type       字段类型
-		 * @param name       字段名
-		 * @param label      字段标签（为空时使用字段名）
-		 * @param required   是否必填
+		 * @param target      目标字段（反射 Field 对象）
+		 * @param type        字段类型
+		 * @param name        字段名
+		 * @param labelKey    字段文案 key（为空时按字段名推导）
+		 * @param required    是否必填
 		 * @param toValidates 验证规则数组
 		 */
 		@SneakyThrows
-		public ValidateItemInfo(@Nullable Field target, Class<?> type, String name, String label, boolean required, AnnotatedValidatorEntry[] toValidates) {
-			if (target != null && StringUtil.isEmpty(label)) {
-				label = target.getName();
+		public ValidateItemInfo(@Nullable Field target, Class<?> type, String name, String labelKey, boolean required, AnnotatedValidatorEntry[] toValidates) {
+			if (target != null && StringUtil.isEmpty(labelKey)) {
+				labelKey = ValidateError.fieldLabelKey(target.getName());
 			}
 
 			// 创建 VarHandle，用于后续高性能访问字段
@@ -258,7 +271,7 @@ public interface ValidateContext {
 			this.field = target == null ? null : JavaUtil.getLookup(target.getDeclaringClass()).findVarHandle(target.getDeclaringClass(), name, type);
 			this.type = type;
 			this.name = name;
-			this.label = label;
+			this.labelKey = labelKey;
 			this.required = required;
 			this.toValidates = toValidates;
 		}
@@ -266,24 +279,24 @@ public interface ValidateContext {
 		/**
 		 * 构造根对象的元信息（没有具体字段）
 		 *
-		 * @param rootVal  根对象实例
-		 * @param rootLabel 根对象标签
-		 * @param required 是否必填
+		 * @param rootVal   根对象实例
+		 * @param rootLabelKey 根对象文案 key（{@code @CheckForm.key()}）
+		 * @param required  是否必填
 		 */
-		public ValidateItemInfo(Object rootVal, String rootLabel, boolean required) {
-			this(null, rootVal.getClass(), null, rootLabel, required, null);
+		public ValidateItemInfo(Object rootVal, String rootLabelKey, boolean required) {
+			this(null, rootVal.getClass(), null, rootLabelKey, required, null);
 		}
 
 		/**
 		 * 从反射 Field 构造元信息
 		 *
 		 * @param field       反射字段对象
-		 * @param label       字段标签
+		 * @param labelKey    字段文案 key
 		 * @param required    是否必填
 		 * @param toValidates 验证规则数组
 		 */
-		public ValidateItemInfo(Field field, String label, boolean required, AnnotatedValidatorEntry[] toValidates) {
-			this(field, field.getType(), field.getName(), label, required, toValidates);
+		public ValidateItemInfo(Field field, String labelKey, boolean required, AnnotatedValidatorEntry[] toValidates) {
+			this(field, field.getType(), field.getName(), labelKey, required, toValidates);
 		}
 
 	}
@@ -347,8 +360,8 @@ public interface ValidateContext {
 		/** 所有字段的验证项映射（字段名 -> 验证项） */
 		protected final Map<String, ValidateItem> items;
 		
-		/** 收集的错误信息列表（使用 LinkedList 便于追加） */
-		protected final List<Supplier<String>> errors = new LinkedList<>();
+		/** 收集的错误信息列表（带字段名，按发现顺序） */
+		protected final List<FieldError> errors = new LinkedList<>();
 		
 		/** 当前正在验证的字段项 */
 		@Setter
@@ -396,11 +409,12 @@ public interface ValidateContext {
 
 		@Override
 		public void addError(Supplier<String> error) {
-			errors.add(error);
+			// 字段名在这里捕获：addError 的调用点（各种 RuleValidator）拿不到上下文里的 current
+			errors.add(new FieldError(current == null ? null : current.getInfo().getName(), error));
 		}
 
 		@Override
-		public List<Supplier<String>> getErrors() {
+		public List<FieldError> getFieldErrors() {
 			return errors;
 		}
 

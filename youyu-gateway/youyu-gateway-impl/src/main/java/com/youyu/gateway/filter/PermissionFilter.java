@@ -175,7 +175,7 @@ public class PermissionFilter extends AbstractGatewayFilterFactory<PermissionFil
 		response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
 
 		// 使用 I18N 获取国际化消息
-		String message = I18N.msg(messageCode);
+		String message = I18N.resolve(messageCode);
 		Result<Void> result = Result.error(code, message);
 
 		try {

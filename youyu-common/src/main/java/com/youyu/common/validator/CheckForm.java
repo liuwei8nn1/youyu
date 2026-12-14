@@ -12,25 +12,27 @@ import jakarta.validation.Payload;
  * 这是验证框架的入口注解，所有需要验证的 DTO/VO 都应该添加此注解。
  * <p>
  * 验证流程：
- * 1. Spring Validation 检测到 @CheckForm 注解
+ * 1. Spring Validation 检测到 @CheckForm 注解（依赖 Controller 参数上的 {@code @Valid} 触发）
  * 2. 调用 FormValidator 进行验证
  * 3. FormValidator 遍历所有字段，应用对应的验证规则
- * 4. 收集所有错误并抛出 ValidateException
+ * 4. 收集所有错误，逐条产出约束违规（带字段路径），由全局处理器渲染成 400 + 文案
  * <p>
  * 使用示例：
  * <pre>{@code
- * @CheckForm(label = "用户注册")
+ * @CheckForm
  * public class UserRegisterForm implements Form {
+ *     @Check
  *     @NotEmpty
  *     private String username;
- *     
+ *
+ *     @Check(required = false)
  *     @Email
  *     private String email;
  * }
- * 
- * // Controller 中使用
+ *
+ * // Controller 中使用：@Valid 不能漏，否则整张表单静默不校验
  * public Result register(@Valid @RequestBody UserRegisterForm form) {
- *     // 如果验证失败，会自动抛出 ValidateException
+ *     // 校验失败时 FormValidator 产出约束违规，全局处理器渲染成 400 + 文案
  * }
  * }</pre>
  *
@@ -82,12 +84,13 @@ public @interface CheckForm {
 	boolean notNull() default true;
 
 	/**
-	 * 表单显示标签（用于错误提示）
+	 * 表单文案的 i18n key：只在<b>整个表单对象为 null</b> 时用得上（提示「{0}不能为空」）。
 	 * <p>
-	 * 例如：label="用户注册"，验证失败时可能提示“用户注册数据验证失败”
+	 * 默认 {@code validate.form}（「请求数据」/「Request data」），一般不需要改。
+	 * 以前这里是中文字面量 {@code label = "用户注册"}，英文 locale 下会拼出中文，已删除。
 	 *
-	 * @return 表单标签
+	 * @return 表单文案 key
 	 */
-	String label();
+	String key() default "validate.form";
 
 }

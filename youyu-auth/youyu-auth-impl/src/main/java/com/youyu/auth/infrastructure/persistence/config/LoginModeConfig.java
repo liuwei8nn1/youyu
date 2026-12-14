@@ -1,10 +1,10 @@
 package com.youyu.auth.infrastructure.persistence.config;
 
 import com.youyu.auth.api.constant.AuthI18nKey;
-import com.youyu.common.i18n.I18N;
 import lombok.*;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
+import com.youyu.common.exception.ClientFaultException;
 
 /**
  * 登录模式配置
@@ -64,16 +64,16 @@ public class LoginModeConfig {
                 try {
                     int max = Integer.parseInt(upper.substring(4));
                     if (max <= 0) {
-                        throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_LOGIN_MODE_MAX_INVALID));
+                        throw ClientFaultException.of(AuthI18nKey.AUTH_LOGIN_MODE_MAX_INVALID);
                     }
                     LoginMode mode = MAX;
                     mode.maxDevices = max;
                     return mode;
                 } catch (NumberFormatException e) {
-                    throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_LOGIN_MODE_MAX_CONFIG_INVALID, modeStr));
+                    throw ClientFaultException.of(AuthI18nKey.AUTH_LOGIN_MODE_MAX_CONFIG_INVALID,  modeStr);
                 }
             } else {
-                throw new IllegalArgumentException(I18N.msg(AuthI18nKey.AUTH_LOGIN_MODE_INVALID, modeStr));
+                throw ClientFaultException.of(AuthI18nKey.AUTH_LOGIN_MODE_INVALID,  modeStr);
             }
         }
     }

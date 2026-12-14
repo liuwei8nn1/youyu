@@ -1,9 +1,12 @@
 package com.youyu.common.i18n;
 
 import java.util.Locale;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import org.jspecify.annotations.NonNull;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
 
@@ -14,9 +17,67 @@ import org.springframework.context.i18n.LocaleContextHolder;
  */
 public class I18N {
 
+	private static final Logger log = LoggerFactory.getLogger(I18N.class);
+
+	/**
+	 * 「查不到」哨兵：绝不会是任何一条真实文案，用来把「命中」和「未命中」区分开。
+	 * <p>
+	 * 不用 {@code null} 作默认值：{@code AbstractMessageSource} 在 defaultMessage 为 null 时会回落到
+	 * {@code getDefaultMessage(code)}，部分实现会返回 code 本身，判定不稳定。哨兵是确定的。
+	 */
+	private static final String MISSING_TEXT = "\u0000youyu.i18n.missing";
+
 	public static MessageSource messageSource;
 
     public static Supplier<Locale> localeSupplier = LocaleContextHolder::getLocale;
+
+	/** 缺 key 上报钩子：由 framework 的 ApiErrorMetrics 注册，common 不反向依赖监控实现 */
+	private static volatile Consumer<String> missingKeyListener = key -> {
+	};
+
+	public static void setMissingKeyListener(Consumer<String> listener) {
+		if (listener != null) {
+			missingKeyListener = listener;
+		}
+	}
+
+	/**
+	 * 解析响应文案：<b>异常出口专用的那一次解析</b>。
+	 * <p>
+	 * 与 {@link #msg(String, Object...)} 的区别只有一点，但很关键：<b>不靠异常判断未命中</b>。
+	 * {@code msg(code, args)} 走三参 {@code getMessage(code, args, locale)}，key 缺失时抛
+	 * {@code NoSuchMessageException} 再被 catch —— 一次失败要构造异常 + 填栈，热路径上代价可观。
+	 * 这里改走四参加默认值的重载：未命中直接返回哨兵，<b>全链路零异常</b>。
+	 * <p>
+	 * 也因此不需要「先判断字符串像不像 key」：调用方（{@code YouyuException} / 断言）已经确定它是 key，
+	 * 类型上不再有歧义，正则只会白扫一遍字符串。
+	 * <p>
+	 * 三种情况：
+	 * <ul>
+	 *   <li>命中 → 返回译文；</li>
+	 *   <li>未命中 → 上报 {@code youyu.i18n.missing{key}} + warn 日志，返回 <b>key 本身</b>。
+	 *       刻意不降级成「参数无效」这类通用文案：通用文案会让用户看到一条错误提示但内容不对，
+	 *       比看到 key 更难排查；key 泄露是丑的，但一定被测试和告警抓出来；</li>
+	 *   <li>MessageSource 未初始化（单测 / 纯 MQ 进程）→ 直接返回 key，不做缺失判定，
+	 *       避免把「没装容器」误报成「文案漏配」。</li>
+	 * </ul>
+	 */
+	public static String resolve(String msgKey, Object... args) {
+		if (msgKey == null || msgKey.isBlank()) {
+			return "";
+		}
+		if (messageSource == null) {
+			return msgKey;
+		}
+		String text = msgOrDefault(msgKey, args, MISSING_TEXT);
+		// useCodeAsDefaultMessage=true 时未命中会原样返回 code，与哨兵一起覆盖「有参 / 无参」两条路径
+		if (MISSING_TEXT.equals(text) || msgKey.equals(text)) {
+			log.warn("国际化文案缺失: {}", msgKey);
+			missingKeyListener.accept(msgKey);
+			return msgKey;
+		}
+		return text;
+	}
 	/**
      * 根据消息代码获取国际化消息
      * 自动从HTTP请求头 Accept-Language 解析当前语言

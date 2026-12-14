@@ -2,9 +2,9 @@ package com.youyu.basics.api.meta.model;
 
 import com.youyu.basics.api.constant.BasicsI18nKey;
 import com.youyu.basics.api.meta.MetaValue;
-import com.youyu.common.i18n.I18N;
 import com.youyu.common.util.StringUtil;
 import lombok.Data;
+import com.youyu.common.exception.ClientFaultException;
 
 /**
  * 客服联系方式配置值（{@code customer.service}）。
@@ -37,7 +37,7 @@ public class CustomerServiceConfig implements MetaValue {
     @Override
     public void validate() {
         if (StringUtil.isBlank(phone) && StringUtil.isBlank(email) && StringUtil.isBlank(wechat)) {
-            throw new IllegalArgumentException(I18N.msg(BasicsI18nKey.META_TYPE_CUSTOMER_SERVICE_CONTACT_REQUIRED));
+            throw ClientFaultException.of(BasicsI18nKey.META_TYPE_CUSTOMER_SERVICE_CONTACT_REQUIRED);
         }
     }
 }

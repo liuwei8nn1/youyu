@@ -7,7 +7,7 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 import com.youyu.common.constant.BaseI18nKey;
-import com.youyu.common.exception.ErrorMessageException;
+import com.youyu.common.exception.RateLimitException;
 import com.youyu.common.model.Result;
 import com.youyu.common.util.DateUtil;
 import com.youyu.common.util.NumberUtil;
@@ -38,11 +38,11 @@ public class RedisRateLimiter {
 	 *
 	 * @param redisKey            用于标识被限制操作的 Redis key
 	 * @param exclusivePeriodInMs 单次请求的独占时间（毫秒）
-	 * @throws ErrorMessageException 当请求频率过快时抛出
+	 * @throws RateLimitException 当请求频率过快时抛出
 	 */
 	public static void assertFreqValid(String redisKey, long exclusivePeriodInMs) {
 		if (!Boolean.TRUE.equals(RedisUtil.opsForValue().setIfAbsent(redisKey, "1", exclusivePeriodInMs, TimeUnit.MILLISECONDS))) {
-			throw new ErrorMessageException(I18N.msg(BaseI18nKey.REQUEST_TOO_FAST), Result.TOO_MANY_REQUESTS, false).report();
+			throw RateLimitException.of(BaseI18nKey.REQUEST_TOO_FAST);
 		}
 	}
 
@@ -50,7 +50,7 @@ public class RedisRateLimiter {
 	 * 断言请求频率正常（默认独占期 3s），否则抛出异常
 	 *
 	 * @param redisKey 用于标识被限制操作的 Redis key
-	 * @throws ErrorMessageException 当请求频率过快时抛出
+	 * @throws RateLimitException 当请求频率过快时抛出
 	 */
 	public static void assertFreqValid(String redisKey) {
 		assertFreqValid(redisKey, 3000);
@@ -69,10 +69,10 @@ public class RedisRateLimiter {
 	 *
 	 * @param redisKey            用于标识被限制操作的 Redis key
 	 * @param exclusivePeriodInMs 独占期（毫秒）
-	 * @param message             超限时返回给调用方的文案（调用方用 I18N 生成）
-	 * @throws ErrorMessageException 当请求频率过快时抛出（code=429，HTTP 429）
+	 * @param msgKey              超限时返回的文案 key（不传译文；文案在出口处统一解析）
+	 * @throws RateLimitException 当请求频率过快时抛出（code=429，HTTP 429）
 	 */
-	public static void assertFreqValid(String redisKey, long exclusivePeriodInMs, String message) {
+	public static void assertFreqValid(String redisKey, long exclusivePeriodInMs, String msgKey) {
 		if (Boolean.TRUE.equals(RedisUtil.opsForValue().setIfAbsent(redisKey, "1", exclusivePeriodInMs, TimeUnit.MILLISECONDS))) {
 			return;
 		}
@@ -81,8 +81,7 @@ public class RedisRateLimiter {
 		final Map<String, Object> ext = (remainMs != null && remainMs > 0)
 				? Map.of("retryAfterSeconds", (remainMs + 999) / 1000)
 				: Map.of();
-		throw new ErrorMessageException(
-				Result.error(Result.TOO_MANY_REQUESTS, message).setExt(ext), false).report();
+		throw RateLimitException.of(msgKey).withExt(ext);
 	}
 
 	/**
@@ -103,7 +102,7 @@ public class RedisRateLimiter {
 	 * @param fallback       超限时的兜底值提供者（为 null 时超限抛异常）
 	 * @return 业务任务执行结果或兜底值
 	 * @param <T> 返回值类型
-	 * @throws ErrorMessageException 当请求频率过快且无兜底值时抛出
+	 * @throws RateLimitException 当请求频率过快且无兜底值时抛出
 	 */
 	public static <T> T assertFreqValid(final String redisKey, int maxTimes, int perPeriodSecs, @Nullable Predicate<? super T> successTester, Supplier<T> task, @Nullable Supplier<T> fallback) {
 		final long increment = RedisUtil.opsForValue().increment(redisKey);
@@ -116,7 +115,7 @@ public class RedisRateLimiter {
 			}
 			if (increment > maxTimes) {
 				if (fallback == null) {
-					throw new ErrorMessageException(I18N.msg(BaseI18nKey.REQUEST_TOO_FAST), Result.TOO_MANY_REQUESTS, false).report();
+					throw RateLimitException.of(BaseI18nKey.REQUEST_TOO_FAST);
 				}
 				return fallback.get();
 			}
@@ -230,7 +229,7 @@ public class RedisRateLimiter {
 		 * @param fallback      超限时的兜底值提供者（为 null 时超限抛异常）
 		 * @return 业务任务执行结果或兜底值
 		 * @param <T> 返回值类型
-		 * @throws ErrorMessageException 当当天请求次数超限且无兜底值时抛出
+		 * @throws RateLimitException 当当天请求次数超限且无兜底值时抛出
 		 */
 		public <T> T safeExec(String field, int max, @Nullable Predicate<? super T> successTester, Supplier<T> task, @Nullable Supplier<T> fallback) {
 			final LocalDateTime now = LocalDateTime.now();
@@ -256,7 +255,7 @@ public class RedisRateLimiter {
 				// 超限：这里不能 100% 保证回滚（并发下极端情况可能多回滚），但在业务中可以容忍
 				redisHash.increment(redisKey, field, -1L);
 				if (fallback == null) {
-					throw new ErrorMessageException(I18N.msg(BaseI18nKey.DAILY_REQUEST_TOO_MANY), Result.TOO_MANY_REQUESTS, false).report();
+					throw RateLimitException.of(BaseI18nKey.DAILY_REQUEST_TOO_MANY);
 				}
 				return fallback.get();
 			}

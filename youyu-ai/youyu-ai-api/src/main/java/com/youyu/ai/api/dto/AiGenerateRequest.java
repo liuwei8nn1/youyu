@@ -1,7 +1,6 @@
 package com.youyu.ai.api.dto;
 
 import com.youyu.ai.api.constant.AiI18nKey;
-import com.youyu.common.i18n.I18N;
 import com.youyu.common.i18n.AssertParam;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
@@ -20,7 +19,7 @@ import java.util.Set;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@CheckForm(label = "AI 文本生成")
+@CheckForm
 public class AiGenerateRequest implements Form {
 
     @Serial

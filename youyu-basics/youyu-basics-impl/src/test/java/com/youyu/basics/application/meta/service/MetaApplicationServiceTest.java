@@ -8,7 +8,7 @@ import com.youyu.basics.domain.meta.model.MetaConfig;
 import com.youyu.basics.domain.meta.query.MetaPageQuery;
 import com.youyu.basics.domain.meta.repository.MetaRepository;
 import com.youyu.common.enums.EnableStatus;
-import com.youyu.common.exception.DomainException;
+import com.youyu.common.exception.BusinessFaultException;
 import com.youyu.common.i18n.I18N;
 import com.youyu.framework.cache.sync.core.CacheSyncPublisher;
 import com.youyu.framework.context.MerchantContextHolder;
@@ -165,7 +165,7 @@ public class MetaApplicationServiceTest {
         try {
             service.saveDefault(MetaType.CUSTOMER_SERVICE.getValue(), null, "phone=400", null);
             fail("非 JSON 的配置值应被拒绝");
-        } catch (DomainException expected) {
+        } catch (BusinessFaultException expected) {
             // expected
         }
     }
@@ -183,8 +183,8 @@ public class MetaApplicationServiceTest {
 
         try {
             service.page(new Page<>(), request);
-            fail("未知领域应抛 DomainException");
-        } catch (DomainException expected) {
+            fail("未知领域应抛 BusinessFaultException");
+        } catch (BusinessFaultException expected) {
             // expected
         }
     }
