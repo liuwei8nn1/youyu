@@ -29,6 +29,9 @@ public class BaseI18nKey {
     /** 请求内容类型不支持（如端点要求 multipart/json，客户端传了别的） */
     public static final String COMMON_MEDIA_TYPE_NOT_SUPPORTED = "common.media.type.not.supported";
 
+    /** 上传文件超过大小限制（413） */
+    public static final String COMMON_UPLOAD_TOO_LARGE = "common.upload.too.large";
+
     /** 并发更新冲突：数据在本次提交前已被他人修改，需要刷新后重试 */
     public static final String COMMON_CONCURRENT_CONFLICT = "common.concurrent.conflict";
 

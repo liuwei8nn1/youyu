@@ -4,13 +4,15 @@ SET NAMES utf8mb4;
 -- User Service - 用户模块 DDL
 -- ============================================
 
-DROP TABLE IF EXISTS `yy_user_profile`;
-DROP TABLE IF EXISTS `yy_address`;
-DROP TABLE IF EXISTS `yy_customer`;
-DROP TABLE IF EXISTS `yy_employee`;
-DROP TABLE IF EXISTS `yy_sys_post`;
-DROP TABLE IF EXISTS `yy_sys_dept`;
-DROP TABLE IF EXISTS `yy_merchant`;
+-- 本脚本只建表、不删表：重跑会在种子 INSERT 处撞主键中断，但不会清掉已有数据。
+-- 要重建先 DROP DATABASE（见 docs/部署文档/部署与初始化.md 第九节）；下面的 DROP 仅作备份保留，不要打开。
+-- DROP TABLE IF EXISTS `yy_user_profile`;
+-- DROP TABLE IF EXISTS `yy_address`;
+-- DROP TABLE IF EXISTS `yy_customer`;
+-- DROP TABLE IF EXISTS `yy_employee`;
+-- DROP TABLE IF EXISTS `yy_sys_post`;
+-- DROP TABLE IF EXISTS `yy_sys_dept`;
+-- DROP TABLE IF EXISTS `yy_merchant`;
 
 -- 1. 商户表（平台上的入驻商家，一个商品只能属于一个商户）
 CREATE TABLE IF NOT EXISTS `yy_merchant` (

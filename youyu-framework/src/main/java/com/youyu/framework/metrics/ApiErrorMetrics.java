@@ -21,7 +21,8 @@ import java.util.concurrent.ConcurrentHashMap;
  *       （限流已是真实 429，但状态码不区分 flow/param_flow/degrade，authority 还是 403）；</li>
  *   <li>token 续期基线 → {@code gateway_auth_failures_total{reason}}；</li>
  *   <li>业务规则失败明细 → {@code youyu_api_business_errors_total{code}}；</li>
- *   <li>参数错误、领域拒绝（HTTP 200 + body code）→ 本类的 {@code youyu.api.errors{type}}。</li>
+ *   <li>参数错误、领域拒绝（HTTP 200 + body code）→ 本类的 {@code youyu.api.errors{type}}；</li>
+ *   <li>i18n 文案缺失 → {@code youyu.i18n.missing{key}}（文案已降级成通用提示，靠它找出漏配的 key）。</li>
  * </ul>
  * 所以这里只有两个 type：
  * <ul>
@@ -41,8 +42,9 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public class ApiErrorMetrics {
 
-    static final String ERROR_METRIC = "youyu.api.errors";
-    static final String BUSINESS_ERROR_METRIC = "youyu.api.business.errors";
+    public static final String ERROR_METRIC = "youyu.api.errors";
+    public static final String BUSINESS_ERROR_METRIC = "youyu.api.business.errors";
+    public static final String I18N_MISSING_METRIC = "youyu.i18n.missing";
 
     /** 参数校验类错误（HTTP 200 + body code 400） */
     public static final String VALIDATION = "validation";
@@ -59,6 +61,9 @@ public class ApiErrorMetrics {
 
     /** 业务码 Counter：码值来自代码常量，数量有限但编译期不可枚举，按需 cached */
     private final Map<String, Counter> businessCounters = new ConcurrentHashMap<>();
+
+    /** i18n 缺失 Counter：key 来自 DTO 注解 / 常量类，数量有限，按需 cached */
+    private final Map<String, Counter> i18nMissingCounters = new ConcurrentHashMap<>();
 
     public ApiErrorMetrics(ObjectProvider<MeterRegistry> registryProvider) {
         this.registry = registryProvider.getIfAvailable();
@@ -92,6 +97,20 @@ public class ApiErrorMetrics {
         String tag = (code == null || code.isBlank()) ? "unknown" : code;
         businessCounters.computeIfAbsent(tag,
                 t -> Counter.builder(BUSINESS_ERROR_METRIC).tag("code", t).register(registry)).increment();
+    }
+
+    /**
+     * 记一次 i18n 文案缺失：key 形态的提示查不到配置，已降级成通用文案。
+     * <p>
+     * 这类问题只会留下一条 warn 日志，线上根本没人翻；用 key 做标签后，
+     * 「某次发布漏了英文文案」能直接从曲线上定位到具体是哪条。
+     */
+    public void recordMissingI18nKey(String key) {
+        if (registry == null || key == null || key.isBlank()) {
+            return;
+        }
+        i18nMissingCounters.computeIfAbsent(key,
+                k -> Counter.builder(I18N_MISSING_METRIC).tag("key", k).register(registry)).increment();
     }
 
     private Counter newTypeCounter(String type) {

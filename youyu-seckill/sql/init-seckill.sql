@@ -4,6 +4,7 @@ SET NAMES utf8mb4;
 -- Seckill Service - 秒杀模块 DDL
 -- ============================================
 
+-- 本脚本只建表、不删表：重跑会撞种子主键中断（不会清数据），要重建先 DROP DATABASE（见 docs/部署文档/部署与初始化.md 第九节）。
 -- DROP TABLE IF EXISTS `yy_seckill_activity`;
 
 CREATE TABLE IF NOT EXISTS `yy_seckill_activity` (

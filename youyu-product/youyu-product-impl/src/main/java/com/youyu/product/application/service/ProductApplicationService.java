@@ -2,6 +2,7 @@ package com.youyu.product.application.service;
 
 import com.youyu.common.constant.BaseI18nKey;
 import com.youyu.common.exception.DomainException;
+import com.youyu.common.i18n.AssertBusiness;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.model.Result;
 import com.youyu.product.api.constant.ProductI18nKey;
@@ -395,7 +396,7 @@ public class ProductApplicationService {
         if (!productRepository.changeStatus(product.getId(), fromStatus, product.getStatus())) {
             log.warn("商品状态已被他人修改，拒绝覆盖，productId: {}, 期望原状态: {}",
                     product.getId(), fromStatus);
-            throw new DomainException(Result.CONFLICT, I18N.msg(BaseI18nKey.COMMON_CONCURRENT_CONFLICT));
+            AssertBusiness.failWithCode(Result.CONFLICT, BaseI18nKey.COMMON_CONCURRENT_CONFLICT);
         }
     }
 

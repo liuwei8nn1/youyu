@@ -3,7 +3,7 @@ SET NAMES utf8mb4;
 -- =====================================================
 -- 文件表初始化脚本（youyu-basics file 服务）
 -- 执行顺序：随 basics 服务所在库执行（公共库）。
--- 项目未上线，无存量数据：表结构变更直接 DROP TABLE 后重建即可，不写迁移脚本。
+-- 项目未上线，无存量数据：表结构变更直接 DROP DATABASE 重建，不写迁移脚本。
 -- =====================================================
 CREATE TABLE IF NOT EXISTS `yy_file` (
     `id`            BIGINT       NOT NULL COMMENT '文件ID（雪花算法生成，同时作为业务侧 fileId）',

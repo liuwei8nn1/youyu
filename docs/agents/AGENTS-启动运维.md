@@ -193,7 +193,9 @@ drain + graceful 等待（默认 3s + 30s）；动态线程池和定时任务默
 
 每个模块独立管理 SQL 脚本，位于 `模块/sql/init-*.sql`。完整顺序、种子账号与清库步骤见 [部署与初始化](../部署文档/部署与初始化.md)。
 
-执行顺序：auth → user → product → order → seckill → basics（`init-file.sql` → `init-oper-log.sql` → `init-message.sql`）；`youyu-ai/sql/init-ai.sql` 可选。
+执行顺序：auth → user → product → order → seckill → basics（`init-file.sql` → `init-oper-log.sql` → `init-message.sql` → `init-meta.sql`）→ `youyu-ai/sql/init-ai.sql`（可选）。10 个脚本全部建在 `youyu_db`，`youyu_ai` 独立库已废弃。
+
+所有 `init-*.sql` 只做 `CREATE TABLE IF NOT EXISTS`，开头的 `DROP TABLE` 全部注释掉（避免误跑清库，也意味着重跑不会更新表结构）。非空库上重跑会撞种子主键，重来一律先 `DROP DATABASE youyu_db` 再全套执行。
 
 **账号与组织**：8 个种子账号密码均为 `Admin123`（`platform_admin` / `platform_operator` / `platform_dev` / `merchant_owner` / `merchant_admin` / `merchant_staff` / `youpin_owner` / `customer01`）。员工、岗位、部门都在 `youyu-user/sql/init-user.sql`。
 

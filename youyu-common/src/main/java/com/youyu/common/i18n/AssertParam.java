@@ -5,8 +5,11 @@ import org.jspecify.annotations.Nullable;
 /**
  * 入参断言：校验「调用方给的参数是否合法」，失败抛 {@link IllegalArgumentException}。
  * <p>
- * 全局处理器把这类异常归一化为 <b>HTTP 400 + 通用参数码</b>，并记入 VALIDATION 指标——
+ * 全局处理器把这类异常归一化为 <b>HTTP 200 + body code 400</b>（透传 message），并记入 VALIDATION 指标——
  * 语义是「调用方的锅」：前端 bug、爬虫乱打、网关透传畸形请求，都会堆在这条曲线上。
+ * <p>
+ * 注意区分：{@code @Valid} / 缺参 / 类型不匹配 / 请求体解析失败这些<b>请求绑定</b>失败才是真实 HTTP 400，
+ * 它们由 Spring 抛出、与断言无关。
  * <p>
  * 与 {@link AssertBusiness} 的分工：
  * <ul>

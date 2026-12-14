@@ -105,7 +105,7 @@ return Result.success(service.doIt());
 
 | 类 | 语义 | 抛出 | 全局处理器行为 |
 |---|---|---|---|
-| `AssertParam` | 调用方的参数不合法（DTO validate、边界入参校验） | `IllegalArgumentException` | HTTP 400 + VALIDATION 指标 |
+| `AssertParam` | 调用方的参数不合法（DTO validate、边界入参校验） | `IllegalArgumentException` | HTTP 200 + body code 400 + VALIDATION 指标 |
 | `AssertBusiness` | 业务规则没满足（服务端状态触顶：轮数上限、编码重复等） | `DomainException` | HTTP 200 + 业务码 + DOMAIN 指标 |
 
 ```java
@@ -121,12 +121,18 @@ AssertParam.assertTrue(maxTokens == null || (maxTokens >= MIN && maxTokens <= MA
 
 // ✅ 业务规则（不是参数错了，是状态不允许）：走 AssertBusiness，别混进 AssertParam
 AssertBusiness.assertTrue(turnCount < turnLimit, AiI18nKey.AI_CONVERSATION_TURN_LIMIT);
+
+// ✅ 需要指定业务码（429 限流 / 409001 冲突）：码必须显式给，否则进不了 business_errors{code} 下钻
+AssertBusiness.assertTrueWithCode(versionMatches, Result.CONFLICT, BaseI18nKey.COMMON_CONCURRENT_CONFLICT);
+AssertBusiness.failWithCode(Result.TOO_MANY_REQUESTS, SeckillI18nKey.SECKILL_SYSTEM_BUSY);
 ```
 
 注意条件是「通过」的谓词（正向断言），不是抛错条件；`null` 允许缺省的字段写成 `xx == null || 合法`。
 取不到就抛的场景（`Optional orElseThrow`）不走断言，保持 `orElseThrow(() -> new DomainException(...))` 原样。
 两个类的完整方法面看源码：`AssertParam` 带 `assertFalse` / `assertNotNull`（含无消息与惰性诊断文案变体），
-`AssertBusiness` 是其业务异常版子集，另有 `*NoTrace` 系列（`ErrorMessageException` 无堆栈变体）。
+`AssertBusiness` 是其业务异常版子集，另有 `*WithCode` / `failWithCode`（显式业务码）与 `*NoTrace` 系列
+（`ErrorMessageException` 无堆栈变体）。编译器需要「这里一定抛出」的位置（catch 之后还要用 try 里赋的值、
+方法有返回值）保持 `throw new DomainException(...)` 原样。
 
 ⚠️ 断言的无消息版本刻意不取文案：`I18N.msg()` 依赖 `MessageSource`，MQ 消费者 / 定时任务 / 单测里可能未初始化。
 带 msgCode 的版本在非 Web 线程只会得到裸 key，不会炸。

@@ -158,7 +158,8 @@ public class SeckillController {
     public Result<SeckillOrderResponse> seckillBlockHandler(SeckillOrderRequest request, BlockException ex) {
         log.warn("秒杀接口被限流，productId: {}", request.getProductId());
         // 抛 DomainException 让 GlobalExceptionHandler 按 code 白名单设状态；
-        // 429 是限流语义，不是服务端故障，不能用 500 让前端误判并触发重试
+        // 429 是限流语义，不是服务端故障，不能用 500 让前端误判并触发重试。
+        // 这里必须显式 throw：blockHandler 有返回值，编译器不认为 failWithCode 一定不返回。
         throw new DomainException(Result.TOO_MANY_REQUESTS, I18N.msg(SeckillI18nKey.SECKILL_SYSTEM_BUSY));
     }
 }

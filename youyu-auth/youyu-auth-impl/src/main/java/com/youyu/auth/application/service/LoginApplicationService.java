@@ -421,6 +421,8 @@ public class LoginApplicationService {
         } catch (ExpiredJwtException e) {
             // 长期会话自然结束（老用户隔很久回来）：不是接口故障，返回 200 + 专用业务码，
             // 前端据此清理本地会话并跳登录页，不能落进 5xx。
+            // 这里必须显式 throw：后面的 claims 依赖编译器「一定不会往下走」的判断，
+            // 换成 AssertBusiness.failWithCode 会报「变量可能未初始化」。
             throw new DomainException(Result.AUTH_REFRESH_TOKEN_EXPIRED, I18N.msg(BaseI18nKey.AUTH_REFRESH_TOKEN_EXPIRED));
         } catch (JwtException | IllegalArgumentException e) {
             // 签名错误、格式非法等真正的认证失败，保持 401。

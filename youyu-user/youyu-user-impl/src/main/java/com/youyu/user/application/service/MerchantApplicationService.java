@@ -2,8 +2,8 @@ package com.youyu.user.application.service;
 
 import com.youyu.auth.api.client.AuthRoleFeignClient;
 import com.youyu.common.constant.BaseI18nKey;
-import com.youyu.common.exception.DomainException;
 import com.youyu.common.exception.PermissionException;
+import com.youyu.common.i18n.AssertBusiness;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.model.Result;
 import com.youyu.framework.context.UserContextHolder;
@@ -131,7 +131,7 @@ public class MerchantApplicationService {
                 .orElseThrow(() -> new IllegalArgumentException(I18N.msg(UserI18nKey.MERCHANT_NOT_FOUND, merchantId)));
 
         if (!merchantRepository.changeStatus(merchantId, status)) {
-            throw new DomainException(Result.CONFLICT, I18N.msg(BaseI18nKey.COMMON_CONCURRENT_CONFLICT));
+            AssertBusiness.failWithCode(Result.CONFLICT, BaseI18nKey.COMMON_CONCURRENT_CONFLICT);
         }
         log.info("商户营业状态变更，merchantId: {}, status: {}", merchantId, status);
     }
