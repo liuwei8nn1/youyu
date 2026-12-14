@@ -6,6 +6,7 @@ import com.youyu.basics.api.file.dto.DownloadRecordRequest;
 import com.youyu.common.model.Result;
 import com.youyu.common.util.StringUtil;
 import com.youyu.common.i18n.I18N;
+import com.youyu.common.i18n.AssertParam;
 import com.youyu.framework.export.async.DownloadRecordService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -33,7 +34,7 @@ public class BasicsDownloadRecordService implements DownloadRecordService {
         DownloadRecordRequest request = DownloadRecordRequest.of(userId, filename,
                 StringUtil.isBlank(type) ? DEFAULT_TYPE : type, subType, remark);
         Result<String> result = client.create(request);
-        I18N.assertTrue(result.isSuccess());
+        AssertParam.assertTrue(result.isSuccess());
         return result.getData();
     }
 
@@ -41,6 +42,6 @@ public class BasicsDownloadRecordService implements DownloadRecordService {
     public void markFail(String id, String reason) {
         DownloadRecordMarkFailRequest request = DownloadRecordMarkFailRequest.of(id, reason);
         Result<Boolean> result = client.markFail(request);
-        I18N.assertTrue(result.isSuccess());
+        AssertParam.assertTrue(result.isSuccess());
     }
 }

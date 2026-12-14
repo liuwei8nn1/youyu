@@ -189,6 +189,11 @@ public class AiTextApplicationService {
             prompt.append("目标语言: ").append(request.getTargetLanguage()).append("\n");
         }
 
+        // 用户用自己的话补的润色方向（可选）：原样透传给模型，不翻译不加工
+        if (StringUtils.hasText(request.getHint())) {
+            prompt.append("润色要求: ").append(request.getHint().trim()).append("\n");
+        }
+
         if (request.getMaxLength() != null && request.getMaxLength() > 0) {
             prompt.append("长度限制: 不超过 ").append(request.getMaxLength()).append(" 字\n");
         }

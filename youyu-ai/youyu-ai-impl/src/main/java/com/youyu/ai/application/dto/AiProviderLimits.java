@@ -2,6 +2,7 @@ package com.youyu.ai.application.dto;
 
 import com.youyu.ai.api.constant.AiI18nKey;
 import com.youyu.common.i18n.I18N;
+import com.youyu.common.i18n.AssertParam;
 
 /**
  * 提供商配置的数值区间校验（新增与编辑共用，避免两处各写一套阈值）。
@@ -28,11 +29,11 @@ final class AiProviderLimits {
      */
     static void checkNumeric(Integer timeoutMs, Integer maxRetries, Integer inputPricePer1k,
                              Integer outputPricePer1k) {
-        I18N.assertTrue(timeoutMs == null || (timeoutMs >= TIMEOUT_MIN && timeoutMs <= TIMEOUT_MAX),
+        AssertParam.assertTrue(timeoutMs == null || (timeoutMs >= TIMEOUT_MIN && timeoutMs <= TIMEOUT_MAX),
                 AiI18nKey.AI_PROVIDER_TIMEOUT_INVALID, TIMEOUT_MIN, TIMEOUT_MAX);
-        I18N.assertTrue(maxRetries == null || (maxRetries >= RETRIES_MIN && maxRetries <= RETRIES_MAX),
+        AssertParam.assertTrue(maxRetries == null || (maxRetries >= RETRIES_MIN && maxRetries <= RETRIES_MAX),
                 AiI18nKey.AI_PROVIDER_RETRIES_INVALID, RETRIES_MIN, RETRIES_MAX);
-        I18N.assertTrue((inputPricePer1k == null || inputPricePer1k >= 0)
+        AssertParam.assertTrue((inputPricePer1k == null || inputPricePer1k >= 0)
                         && (outputPricePer1k == null || outputPricePer1k >= 0),
                 AiI18nKey.AI_PROVIDER_PRICE_INVALID);
     }

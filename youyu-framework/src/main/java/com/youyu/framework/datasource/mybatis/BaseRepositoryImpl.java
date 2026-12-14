@@ -19,8 +19,8 @@ import com.baomidou.mybatisplus.extension.toolkit.SqlHelper;
 import com.youyu.common.constant.BaseI18nKey;
 import com.youyu.common.exception.DomainException;
 import com.youyu.common.i18n.I18N;
+import com.youyu.common.i18n.AssertParam;
 import com.youyu.common.model.Result;
-import com.youyu.common.util.Assert;
 import com.youyu.common.util.ObjUtil;
 import com.youyu.framework.context.Env;
 import com.youyu.framework.context.web.util.SpringUtil;
@@ -65,7 +65,7 @@ public abstract class BaseRepositoryImpl<T extends Bean<K>, D extends BaseDao<T>
 	}
 
 	protected static void checkIdRequired(ID entity) {
-		Assert.isTrue(ID.hasId(entity));
+		AssertParam.assertTrue(ID.hasId(entity));
 	}
 
 	@Override
@@ -197,7 +197,7 @@ public abstract class BaseRepositoryImpl<T extends Bean<K>, D extends BaseDao<T>
 	 * 根据 用户ID 查询关联的实体对象
 	 */
 	protected T getByUserId(@NonNull Long userId) {
-		Assert.notNull(userId);
+		AssertParam.assertNotNull(userId);
 		QueryWrapper<T> wrapper = new QueryWrapper<T>()
 				.eq("user_id", userId);
 		return baseDao.selectOne(wrapper);
@@ -379,7 +379,7 @@ public abstract class BaseRepositoryImpl<T extends Bean<K>, D extends BaseDao<T>
 	 */
 	@Transactional
 	public boolean delete(T entity) {
-		Assert.notNull(Bean.idOf(entity));
+		AssertParam.assertNotNull(Bean.idOf(entity));
 		return deleteById(entity.getId());
 	}
 
@@ -419,7 +419,7 @@ public abstract class BaseRepositoryImpl<T extends Bean<K>, D extends BaseDao<T>
 	 * 更新符合指定条件的数据
 	 */
 	protected int update(UpdateWrapper<T> wrapper) {
-		Assert.notNull(wrapper);
+		AssertParam.assertNotNull(wrapper);
 		return baseDao.update(null, wrapper);
 	}
 
@@ -427,7 +427,7 @@ public abstract class BaseRepositoryImpl<T extends Bean<K>, D extends BaseDao<T>
 	 * 更新符合指定条件的数据
 	 */
 	protected int update(T toUpdate, UpdateWrapper<T> wrapper) {
-		Assert.isTrue(toUpdate != null || wrapper != null);
+		AssertParam.assertTrue(toUpdate != null || wrapper != null);
 		return baseDao.update(toUpdate, wrapper);
 	}
 

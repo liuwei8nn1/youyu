@@ -3,7 +3,6 @@ package com.youyu.common.i18n;
 import java.util.Locale;
 import java.util.function.Supplier;
 
-import com.youyu.common.exception.ErrorMessageException;
 import org.jspecify.annotations.NonNull;
 import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
@@ -114,104 +113,6 @@ public class I18N {
             return messageSource.getMessage(code, args, defaultMessage, locale);
         } catch (Exception e) {
             return defaultMessage;
-        }
-    }
-
-    public static void assertTrue(boolean result) {
-        if (!result) {
-            // 不在这里取国际化文案：msg() 依赖 MessageSource，MQ 消费者 / 定时任务 / 单测里可能未初始化，
-            // 会抛 IllegalStateException，把「参数错误」变成服务端故障。空 message 由全局处理器补默认文案。
-            throw new IllegalArgumentException();
-        }
-    }
-
-    public static void assertTrue(boolean result, String msgCode) {
-        if (!result) {
-            throw new IllegalArgumentException(msg(msgCode));
-        }
-    }
-
-    public static void assertTrue(boolean result, String msgCode, Object... args) {
-        if (!result) {
-            throw new IllegalArgumentException(msg(msgCode, args));
-        }
-    }
-
-    public static void assertTrue(boolean result, String msgCode, Object arg) {
-        if (!result) {
-            throw new IllegalArgumentException(msg(msgCode, arg));
-        }
-    }
-
-    public static void assertNotNull(Object obj) {
-        if (obj == null) {
-            throw new IllegalArgumentException();
-        }
-    }
-
-    public static <T> T assertNotNull(T obj, String msgCode) {
-        if (obj == null) {
-            throw new IllegalArgumentException(msg(msgCode));
-        }
-        return obj;
-    }
-
-    public static <T> T assertNotNull(T obj, String msgCode, Object arg) {
-        if (obj == null) {
-            throw new IllegalArgumentException(msg(msgCode, arg));
-        }
-        return obj;
-    }
-
-    public static <T> T assertNotNull(T obj, String msgCode, Object... args) {
-        if (obj == null) {
-            throw new IllegalArgumentException(msg(msgCode, args));
-        }
-        return obj;
-    }
-
-    public static void assertFalse(boolean result) {
-        assertTrue(!result);
-    }
-    public static void assertFalse(boolean result, String msgCode) {
-        assertTrue(!result, msgCode);
-    }
-
-    public static void assertFalse(boolean result, String msgCode, Object arg) {
-        assertTrue(!result, msgCode, arg);
-    }
-
-    public static void assertFalse(boolean result, String msgCode, Object... args) {
-        assertTrue(!result, msgCode, args);
-    }
-
-    public static void assertTrueNoTrace(boolean result, String msgCode) {
-        if (!result) {
-            throw new ErrorMessageException(msg(msgCode), false);
-        }
-    }
-
-    public static void assertTrueNoTrace(boolean result, String msgCode, Object... args) {
-        if (!result) {
-            throw new ErrorMessageException(msg(msgCode, args), false);
-        }
-    }
-
-    public static void assertTrueNoTrace(boolean result, Supplier<String> msgCode) {
-        if (!result) {
-            throw new ErrorMessageException(msgCode.get(), false);
-        }
-    }
-
-    public static void assertFalseNoTrace(boolean result, String msgCode) {
-        if (result) {
-            throw new ErrorMessageException(msg(msgCode), false);
-        }
-    }
-
-    public static void assertFalseNoTrace(boolean result, String msgCode, Object... args) {
-        if (result) {
-            throw new ErrorMessageException(msg(msgCode, args), false);
         }
     }
 

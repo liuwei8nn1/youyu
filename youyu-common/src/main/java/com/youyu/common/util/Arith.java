@@ -1,6 +1,7 @@
 package com.youyu.common.util;
 
 import java.math.*;
+import com.youyu.common.i18n.AssertParam;
 import java.util.Objects;
 
 import org.jspecify.annotations.Nullable;
@@ -46,7 +47,7 @@ public class Arith {
 	 * 构造一个为指定 BigDecimal 值的商业计算数
 	 */
 	public Arith(BigDecimal val) {
-		value = Assert.notNull(val);
+		value = AssertParam.assertNotNull(val);
 	}
 
 	/**

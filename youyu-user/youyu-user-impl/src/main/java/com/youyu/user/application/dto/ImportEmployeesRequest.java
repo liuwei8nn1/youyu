@@ -3,6 +3,7 @@ package com.youyu.user.application.dto;
 import java.util.List;
 
 import com.youyu.common.i18n.I18N;
+import com.youyu.common.i18n.AssertParam;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
 import lombok.Data;
@@ -23,6 +24,6 @@ public class ImportEmployeesRequest implements Form {
 
     @Override
     public void validate() {
-        I18N.assertTrue(rows != null && !rows.isEmpty(), "导入数据不能为空");
+        AssertParam.assertTrue(rows != null && !rows.isEmpty(), "导入数据不能为空");
     }
 }

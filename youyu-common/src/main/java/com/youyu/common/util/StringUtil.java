@@ -360,6 +360,37 @@ public abstract class StringUtil {
 	}
 
 	/**
+	 * null 转空串，非 null 原样返回。
+	 * <p>
+	 * 用于对外输出字段（SSE 事件 / 拼装 JSON 等）不允许出现 {@code null} 的场合；
+	 * 不要拿它做判空——判空用 {@link #isEmpty(CharSequence)} / {@link #isBlank(CharSequence)}。
+	 *
+	 * @param str 指定的字符串
+	 * @return {@code null} 返回空串 {@code ""}，否则原样返回
+	 * @since 0.4.3
+	 */
+	@NonNull
+	public static String orEmpty(@Nullable String str) {
+		return str == null ? "" : str;
+	}
+
+	/**
+	 * 把字符串截断到最大长度，超出部分直接丢弃，<b>不补后缀</b>；{@code null} 转空串。
+	 * <p>
+	 * 与 {@link #limitChars(String, int)} 的区别：那个超出长度时会补 {@code "..."},
+	 * 适合展示；本方法适合「长度预算」场景（如标题落库上限），截断后的长度不超过 {@code maxLength}。
+	 *
+	 * @param str 指定的字符串
+	 * @param maxLength 最大长度
+	 * @return 长度不超过 {@code maxLength} 的字符串，{@code null} 返回空串 {@code ""}
+	 * @since 0.4.3
+	 */
+	@NonNull
+	public static String truncate(@Nullable String str, int maxLength) {
+		return limitChars(str, maxLength, "");
+	}
+
+	/**
 	 * 如果指定字符串超过限制长度<code>maxLength</code>,则返回限制长度前面的部分字符串<br>
 	 * 如果指定字符串==null，则返回空字符串<br>
 	 * 如果字符串超出指定长度，则返回maxLength前面的部分，并在末尾加上后缀<code>suffix</code>

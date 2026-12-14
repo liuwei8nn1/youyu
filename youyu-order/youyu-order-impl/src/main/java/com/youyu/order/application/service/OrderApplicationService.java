@@ -10,6 +10,7 @@ import com.youyu.basics.sdk.operlog.OperLogPublisher;
 import com.youyu.common.context.UserInfo;
 import com.youyu.common.exception.DomainException;
 import com.youyu.common.i18n.I18N;
+import com.youyu.common.i18n.AssertParam;
 import com.youyu.common.util.CheckDigitUtil;
 import com.youyu.framework.context.MerchantContextHolder;
 import com.youyu.framework.context.UserContextHolder;
@@ -371,7 +372,7 @@ public class OrderApplicationService {
      * @throws DomainException 订单不存在或当前用户无权查看
      */
     public OrderVO getOrderByOrderNo(String orderNo) {
-        I18N.assertTrue(CheckDigitUtil.validate(orderNo));
+        AssertParam.assertTrue(CheckDigitUtil.validate(orderNo));
         return findByOrderNoForVisibility(orderNo)
                 .filter(this::canView)
                 .map(OrderConverter.INSTANCE::toVO)

@@ -2,6 +2,7 @@ package com.youyu.ai.application.dto;
 
 import com.youyu.ai.api.constant.AiI18nKey;
 import com.youyu.common.i18n.I18N;
+import com.youyu.common.i18n.AssertParam;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
 import lombok.Data;
@@ -61,15 +62,15 @@ public class AiProviderCreateRequest implements Form, Serializable {
 
     @Override
     public void validate() {
-        I18N.assertTrue(providerCode != null && !providerCode.isBlank(), AiI18nKey.AI_PROVIDER_CODE_REQUIRED);
-        I18N.assertTrue(providerCode != null && CODE_PATTERN.matcher(providerCode).matches(),
+        AssertParam.assertTrue(providerCode != null && !providerCode.isBlank(), AiI18nKey.AI_PROVIDER_CODE_REQUIRED);
+        AssertParam.assertTrue(providerCode != null && CODE_PATTERN.matcher(providerCode).matches(),
                 AiI18nKey.AI_PROVIDER_CODE_INVALID);
-        I18N.assertTrue(displayName != null && !displayName.isBlank(), AiI18nKey.AI_PROVIDER_NAME_REQUIRED);
-        I18N.assertTrue(baseUrl != null && !baseUrl.isBlank(), AiI18nKey.AI_PROVIDER_BASE_URL_REQUIRED);
-        I18N.assertTrue(baseUrl != null && (baseUrl.startsWith("http://") || baseUrl.startsWith("https://")),
+        AssertParam.assertTrue(displayName != null && !displayName.isBlank(), AiI18nKey.AI_PROVIDER_NAME_REQUIRED);
+        AssertParam.assertTrue(baseUrl != null && !baseUrl.isBlank(), AiI18nKey.AI_PROVIDER_BASE_URL_REQUIRED);
+        AssertParam.assertTrue(baseUrl != null && (baseUrl.startsWith("http://") || baseUrl.startsWith("https://")),
                 AiI18nKey.AI_PROVIDER_BASE_URL_INVALID);
-        I18N.assertTrue(model != null && !model.isBlank(), AiI18nKey.AI_PROVIDER_MODEL_REQUIRED);
-        I18N.assertTrue(apiKey != null && !apiKey.isBlank(), AiI18nKey.AI_PROVIDER_API_KEY_REQUIRED);
+        AssertParam.assertTrue(model != null && !model.isBlank(), AiI18nKey.AI_PROVIDER_MODEL_REQUIRED);
+        AssertParam.assertTrue(apiKey != null && !apiKey.isBlank(), AiI18nKey.AI_PROVIDER_API_KEY_REQUIRED);
         AiProviderLimits.checkNumeric(timeoutMs, maxRetries, inputPricePer1k, outputPricePer1k);
     }
 }

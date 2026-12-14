@@ -4,7 +4,6 @@ import com.alibaba.cloud.ai.graph.RunnableConfig;
 import com.alibaba.cloud.ai.graph.checkpoint.BaseCheckpointSaver;
 import com.alibaba.cloud.ai.graph.checkpoint.savers.MemorySaver;
 import com.youyu.ai.application.dto.ChatSendRequest;
-import com.youyu.ai.application.dto.ConversationCreateRequest;
 import com.youyu.ai.domain.model.AiCallRecord;
 import com.youyu.ai.domain.model.AiProviderConfig;
 import com.youyu.ai.domain.model.AiSceneRoute;
@@ -77,17 +76,33 @@ class AiChatApplicationServiceTest {
     }
 
     @Test
-    @DisplayName("新建会话返回数据库生成的主键")
-    void createConversationReturnsGeneratedId() {
+    @DisplayName("不带会话 ID 发消息：隐式创建新会话，标题取首条消息，meta 事件先回真实 id")
+    void firstMessageCreatesConversationImplicitly() {
         ConversationRepository conversations = mock(ConversationRepository.class);
         when(conversations.save(any())).thenReturn(7788L);
-        AiChatApplicationService service = service(conversations, mock(ChatMessageRepository.class),
-                mock(AiCallRecordRepository.class), new MockChatModel("ok"));
+        ChatMessageRepository messages = mock(ChatMessageRepository.class);
+        AiCallRecordRepository ledger = mock(AiCallRecordRepository.class);
 
-        ConversationCreateRequest request = new ConversationCreateRequest();
-        request.setTitle("测试会话");
+        AiChatApplicationService service = service(conversations, messages, ledger,
+                MockChatModel.streaming(List.of("答"), 1, 1));
 
-        assertEquals(7788L, service.createConversation(USER, request));
+        List<ChatStreamEvent> events = new ArrayList<>();
+        service.streamMessage(USER, sendRequest(null, "这个商品怎么样", null), events::add);
+
+        assertEquals(ChatStreamEvent.TYPE_META, events.get(0).type(), "meta 必须是第一个事件");
+        assertEquals(7788L, events.get(0).conversationId());
+
+        // 标题取首条消息（后续 TODO 换 LLM 生成），归属登录用户
+        ArgumentCaptor<Conversation> saved = ArgumentCaptor.forClass(Conversation.class);
+        verify(conversations).save(saved.capture());
+        assertEquals(USER, saved.getValue().getUserId());
+        assertEquals("这个商品怎么样", saved.getValue().getTitle());
+
+        // 消息落库用的是新会话 id，轮数自增同样指向它
+        ArgumentCaptor<ChatMessage> savedMessages = ArgumentCaptor.forClass(ChatMessage.class);
+        verify(messages, times(2)).save(savedMessages.capture());
+        assertEquals(7788L, savedMessages.getAllValues().get(0).getConversationId());
+        verify(conversations).touchAfterMessage(7788L, USER);
     }
 
     @Test
@@ -119,15 +134,17 @@ class AiChatApplicationServiceTest {
         List<ChatStreamEvent> events = new ArrayList<>();
         service.streamMessage(USER, sendRequest(CONVERSATION_ID, "这个商品怎么样", PRODUCT_ID), events::add);
 
-        // 两个文本片段 → 2 个 delta，随后 sources、done
-        assertEquals(4, events.size());
-        assertEquals(ChatStreamEvent.TYPE_DELTA, events.get(0).type());
-        assertEquals("你好", events.get(0).text());
+        // meta → 两个文本片段 → 2 个 delta，随后 sources、done
+        assertEquals(5, events.size());
+        assertEquals(ChatStreamEvent.TYPE_META, events.get(0).type());
+        assertEquals(CONVERSATION_ID, events.get(0).conversationId());
         assertEquals(ChatStreamEvent.TYPE_DELTA, events.get(1).type());
-        assertEquals(ChatStreamEvent.TYPE_SOURCES, events.get(2).type());
-        assertTrue(events.get(2).sources().isEmpty());
-        assertEquals(ChatStreamEvent.TYPE_DONE, events.get(3).type());
-        assertEquals("你好世界", events.get(3).answer());
+        assertEquals("你好", events.get(1).text());
+        assertEquals(ChatStreamEvent.TYPE_DELTA, events.get(2).type());
+        assertEquals(ChatStreamEvent.TYPE_SOURCES, events.get(3).type());
+        assertTrue(events.get(3).sources().isEmpty());
+        assertEquals(ChatStreamEvent.TYPE_DONE, events.get(4).type());
+        assertEquals("你好世界", events.get(4).answer());
         assertTrue(events.stream().noneMatch(e -> ChatStreamEvent.TYPE_ERROR.equals(e.type())));
 
         // 用户消息与助手消息都按原文落库：logContent=false 只影响账本，不能把聊天记录清空
@@ -204,9 +221,10 @@ class AiChatApplicationServiceTest {
         List<ChatStreamEvent> events = new ArrayList<>();
         service.streamMessage(USER, sendRequest(CONVERSATION_ID, "问题", null), events::add);
 
-        // 用户只看到降级后的一次完整回答，没有两段拼接
-        assertEquals(3, events.size());
-        assertEquals("备", events.get(2).answer());
+        // meta 先行；用户只看到降级后的一次完整回答，没有两段拼接
+        assertEquals(4, events.size());
+        assertEquals(ChatStreamEvent.TYPE_META, events.get(0).type());
+        assertEquals("备", events.get(3).answer());
 
         ArgumentCaptor<CallSettlement> settlement = ArgumentCaptor.forClass(CallSettlement.class);
         verify(ledger).settle(anyString(), settlement.capture());

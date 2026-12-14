@@ -4,7 +4,6 @@ import com.alibaba.cloud.ai.graph.OverAllState;
 import com.alibaba.cloud.ai.graph.RunnableConfig;
 import com.alibaba.cloud.ai.graph.checkpoint.BaseCheckpointSaver;
 import com.youyu.ai.application.dto.ChatSendRequest;
-import com.youyu.ai.application.dto.ConversationCreateRequest;
 import com.youyu.ai.api.constant.AiI18nKey;
 import com.youyu.ai.domain.model.AiCallRecord;
 import com.youyu.ai.domain.model.AiProviderConfig;
@@ -26,8 +25,10 @@ import com.youyu.ai.infrastructure.external.adapter.graph.ConversationGraphFacto
 import com.youyu.ai.infrastructure.external.adapter.graph.GraphKeys;
 import com.youyu.ai.infrastructure.external.adapter.graph.StreamSinkRegistry;
 import com.youyu.common.exception.DomainException;
+import com.youyu.common.i18n.AssertBusiness;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.util.JacksonJsonUtil;
+import com.youyu.common.util.StringUtil;
 import com.youyu.framework.context.web.util.TraceIdGenerator;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -120,12 +121,17 @@ public class AiChatApplicationService {
 
     // ==================== 会话 CRUD ====================
 
-    /** 新建会话；userId 来自登录态 */
-    public Long createConversation(Long userId, ConversationCreateRequest request) {
-        String title = StringUtils.hasText(request.getTitle())
-                ? trimTo(request.getTitle(), TITLE_MAX_LENGTH)
-                : I18N.msg(AiI18nKey.AI_CONVERSATION_DEFAULT_TITLE);
-        return conversationRepository.save(Conversation.create(userId, title));
+    /**
+     * 首条消息隐式建会话：标题取首条消息截断。
+     * <p>
+     * 没有「新建会话」接口——前端点"新会话"只是本地状态，没发消息就不会产生空会话。
+     *
+     * TODO 标题生成后续接 LLM：首轮回答结束后异步用小模型按对话内容起标题，覆盖这里的截断文本
+     * （首版先用截断标题，可读够用；LLM 版要注意失败静默回落，不能影响问答主链路）。
+     */
+    private Long createConversation(Long userId, String firstText) {
+        return conversationRepository.save(
+                Conversation.create(userId, StringUtil.truncate(firstText, TITLE_MAX_LENGTH)));
     }
 
     /** 历史会话列表；userId 来自登录态 */
@@ -185,10 +191,21 @@ public class AiChatApplicationService {
      * @param onEvent 事件回调（按到达顺序调用）
      */
     public void streamMessage(Long userId, ChatSendRequest request, Consumer<ChatStreamEvent> onEvent) {
-        Conversation conversation = requireOwned(userId, request.getConversationId());
-        if (conversation.getTurnCount() >= turnLimit) {
-            throw new DomainException(I18N.msg(AiI18nKey.AI_CONVERSATION_TURN_LIMIT));
+        Long conversationId;
+        int turnCount;
+        if (request.getConversationId() == null) {
+            conversationId = createConversation(userId, request.getText());
+            turnCount = 0;
+        } else {
+            Conversation conversation = requireOwned(userId, request.getConversationId());
+            conversationId = conversation.getId();
+            turnCount = conversation.getTurnCount();
         }
+        // 轮数上限是业务规则（状态触顶），走 AssertBusiness → HTTP 200 + 业务码；不是参数错误
+        AssertBusiness.assertTrue(turnCount < turnLimit, AiI18nKey.AI_CONVERSATION_TURN_LIMIT);
+
+        // 第一个事件先回话身份：新会话的客户端从这里拿真实 id，之后续聊都带它
+        onEvent.accept(ChatStreamEvent.meta(conversationId));
 
         long startTime = System.currentTimeMillis();
         String requestId = UUID.randomUUID().toString().replace("-", "");
@@ -197,10 +214,10 @@ public class AiChatApplicationService {
         String userText = request.getText();
 
         // 先读历史再落库本条：反过来本轮提问会在历史里出现两次
-        List<Message> history = historyOf(conversation.getId());
+        List<Message> history = historyOf(conversationId);
 
         // 用户消息立即落库：聊天记录是业务数据，存原文，不受「调用日志正文」开关影响
-        chatMessageRepository.save(ChatMessage.userMessage(conversation.getId(), userId, userText, productId));
+        chatMessageRepository.save(ChatMessage.userMessage(conversationId, userId, userText, productId));
 
         // 解析场景路由与提供商（未配置属于配置错误，没有真正发起调用，不记账）
         ChatTarget target = resolveTarget();
@@ -229,7 +246,7 @@ public class AiChatApplicationService {
 
             settle(requestId, AiCallRecord.STATUS_SUCCESS, used, promptTokens, completionTokens,
                     costTime, null, fullAnswer);
-            saveAssistantMessage(conversation, userId, productId, fullAnswer, promptTokens,
+            saveAssistantMessage(conversationId, userId, productId, fullAnswer, promptTokens,
                     completionTokens, costTime, requestId);
             // 本次运行已正常结束，没有可恢复的断点，尽早释放检查点
             releaseCheckpoint(requestId);
@@ -255,7 +272,7 @@ public class AiChatApplicationService {
                 // 已经吐字：用户看到了半截，按 PARTIAL 结算并保留半截回答，历史里对得上
                 settle(requestId, AiCallRecord.STATUS_PARTIAL, used, promptTokens, completionTokens,
                         costTime, errorCode, partialAnswer);
-                saveAssistantMessage(conversation, userId, productId, partialAnswer, promptTokens,
+                saveAssistantMessage(conversationId, userId, productId, partialAnswer, promptTokens,
                         completionTokens, costTime, requestId);
             } else {
                 settle(requestId, AiCallRecord.STATUS_FAIL, used, promptTokens, completionTokens,
@@ -379,12 +396,12 @@ public class AiChatApplicationService {
     }
 
     /** 助手消息落库 + 会话轮数递增 */
-    private void saveAssistantMessage(Conversation conversation, Long userId, Long productId, String answer,
+    private void saveAssistantMessage(Long conversationId, Long userId, Long productId, String answer,
                                       int promptTokens, int completionTokens, long costTime, String requestId) {
-        chatMessageRepository.save(ChatMessage.assistantMessage(conversation.getId(), userId, answer,
+        chatMessageRepository.save(ChatMessage.assistantMessage(conversationId, userId, answer,
                 productId, JacksonJsonUtil.toJson(NO_SOURCES), promptTokens, completionTokens,
                 costTime, requestId));
-        conversationRepository.touchAfterMessage(conversation.getId(), userId);
+        conversationRepository.touchAfterMessage(conversationId, userId);
     }
 
     private void settle(String requestId, int status, AiProviderConfig actual, int promptTokens,
@@ -421,11 +438,7 @@ public class AiChatApplicationService {
         if (!logContent || content == null) {
             return null;
         }
-        return content.length() <= contentMaxLength ? content : content.substring(0, contentMaxLength);
-    }
-
-    private String trimTo(String value, int max) {
-        return value.length() <= max ? value : value.substring(0, max);
+        return StringUtil.truncate(content, contentMaxLength);
     }
 
     /** bootstrap：入口可用性由后端下发，前端不硬编码 */

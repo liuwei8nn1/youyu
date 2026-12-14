@@ -67,6 +67,24 @@ class AiTextApplicationServiceTest {
     }
 
     @Test
+    @DisplayName("润色方向是可选的：填了原样进提示词，不填不出现")
+    void polishHintIsOptional() {
+        MockChatModel withHint = new MockChatModel("润色后的文案", 1, 1);
+        AiTextApplicationService service = service(withHint, new RecordingCallRecordRepository(), config(), null);
+        AiPolishRequest request = polishRequest("原文本", null);
+        request.setHint("突出性价比，面向年轻用户");
+        service.polishText(request);
+        assertTrue(withHint.getLastPrompt().getInstructions().get(0).getText().contains("润色要求: 突出性价比，面向年轻用户"),
+                "hint 要原样进提示词");
+
+        MockChatModel withoutHint = new MockChatModel("润色后的文案", 1, 1);
+        AiTextApplicationService service2 = service(withoutHint, new RecordingCallRecordRepository(), config(), null);
+        service2.polishText(polishRequest("原文本", null));
+        assertFalse(withoutHint.getLastPrompt().getInstructions().get(0).getText().contains("润色要求:"),
+                "hint 为空时提示词里不出现该段");
+    }
+
+    @Test
     @DisplayName("token 取 usage，成本按单价整数计算")
     void tokensAndCostComeFromUsage() {
         MockChatModel model = new MockChatModel("生成的文案", 120, 80);

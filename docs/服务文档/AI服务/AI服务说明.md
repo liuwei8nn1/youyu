@@ -175,11 +175,10 @@ Content-Type: application/json
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/ai/conversation/bootstrap` | 入口可用性、轮数上限、预置问题 |
-| POST | `/ai/conversation/create` | 新建会话（body `{ title? }`），返回会话 ID |
 | GET | `/ai/conversation/list` | 历史会话列表（按更新时间倒序） |
 | GET | `/ai/conversation/detail?id=` | 会话详情（完整消息流） |
 | POST | `/ai/conversation/delete?id=` | 删除会话（消息 + 摘要 + 账本正文；账单元数据保留） |
-| POST | `/ai/conversation/chat/stream` | 发送消息，**SSE** 流式返回 |
+| POST | `/ai/conversation/chat/stream` | 发送消息，**SSE** 流式返回；`conversationId` 为空 = 新会话（服务端随首条消息创建，标题取首条消息截断，TODO 后续换 LLM 生成），真实 id 从首个 `meta` 事件拿回。没有「新建会话」接口——没发消息就不产生空会话 |
 
 - **上下文**：发消息前读 `yy_ai_message` 最近 `youyu.ai.conversation.context-messages`（默认 10）条，
   转成 `UserMessage` / `AssistantMessage` 放进图 state；`AssistantNode` 按「system（含可选商品锚点）→ 历史 → 本轮提问」排好交给模型。

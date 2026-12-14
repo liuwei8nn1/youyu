@@ -124,7 +124,17 @@
           <el-input v-model="form.productName" placeholder="请输入商品名称" />
         </el-form-item>
         <el-form-item label="商品描述" prop="description">
-          <el-input v-model="form.description" type="textarea" :rows="3" placeholder="选填" />
+          <div class="desc-row">
+            <el-input v-model="form.description" type="textarea" :rows="3" placeholder="选填" />
+            <el-button
+              class="desc-polish-btn"
+              :icon="MagicStick"
+              :disabled="!form.description?.trim()"
+              @click="handlePolishOpen"
+            >
+              AI 润色
+            </el-button>
+          </div>
         </el-form-item>
         <el-form-item label="售价" prop="price">
           <el-input-number
@@ -146,6 +156,36 @@
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
         <el-button type="primary" :loading="submitLoading" @click="handleSubmit">确定</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- AI 润色：只出文本预览，写回仍由商品保存接口落库；嵌在编辑弹窗内，需要 append-to-body -->
+    <el-dialog v-model="polishDialogVisible" title="AI 润色" width="560px" destroy-on-close append-to-body>
+      <el-form label-width="90px">
+        <el-form-item label="润色要求">
+          <el-input
+            v-model="polishHint"
+            type="textarea"
+            :rows="2"
+            maxlength="200"
+            show-word-limit
+            placeholder="选填，用自己的话说想要的方向，如：突出性价比、面向年轻用户、更口语化"
+          />
+        </el-form-item>
+        <el-form-item label="润色结果">
+          <div v-if="polishLoading" class="form-hint">生成中，约需几秒…</div>
+          <el-input v-else-if="polishResult" v-model="polishResult" type="textarea" :rows="6" />
+          <span v-else class="form-hint">点「生成」开始润色，结果可直接改，确认后写回商品描述</span>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="polishDialogVisible = false">取消</el-button>
+        <el-button :loading="polishLoading" @click="handlePolish">
+          {{ polishResult ? '重新生成' : '生成' }}
+        </el-button>
+        <el-button type="primary" :disabled="!polishResult || polishLoading" @click="handleUsePolishResult">
+          使用结果
+        </el-button>
       </template>
     </el-dialog>
 
@@ -186,7 +226,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
-import { Plus, Search, Refresh, Edit, Delete } from '@element-plus/icons-vue'
+import { Plus, Search, Refresh, Edit, Delete, MagicStick } from '@element-plus/icons-vue'
 import {
   getProductList,
   createProduct,
@@ -198,6 +238,7 @@ import {
   type ProductQuery,
   type ProductPayload
 } from '@/api/product'
+import { polishText } from '@/api/ai'
 import type { Product } from '@/types'
 
 const products = ref<Product[]>([])
@@ -318,6 +359,42 @@ const handleSubmit = async () => {
   }
 }
 
+// ==================== AI 润色 ====================
+// 润色结果只在前端预览、可手改；写回 description 后仍走商品保存接口落库，AI 接口不碰商品数据
+const polishDialogVisible = ref(false)
+const polishLoading = ref(false)
+const polishHint = ref('')
+const polishResult = ref('')
+
+const handlePolishOpen = () => {
+  polishHint.value = ''
+  polishResult.value = ''
+  polishDialogVisible.value = true
+}
+
+const handlePolish = async () => {
+  const original = form.description?.trim()
+  if (!original) return
+  polishLoading.value = true
+  try {
+    const res = await polishText({
+      originalText: original,
+      hint: polishHint.value.trim() || undefined
+    })
+    polishResult.value = res.data.polishedText
+  } catch (error) {
+    console.error('AI 润色失败:', error)
+  } finally {
+    polishLoading.value = false
+  }
+}
+
+const handleUsePolishResult = () => {
+  form.description = polishResult.value
+  polishDialogVisible.value = false
+  ElMessage.success('已写回商品描述，点「确定」保存后生效')
+}
+
 // ==================== 调库存 ====================
 /** 库存调整走独立的「± 数量」入口，不和编辑表单混在一起：编辑里改库存等于覆盖，容易把并发扣减抹掉 */
 const stockDialogVisible = ref(false)
@@ -411,6 +488,21 @@ onMounted(() => {
     margin-left: 12px;
     color: var(--el-text-color-secondary);
     font-size: 12px;
+  }
+
+  .desc-row {
+    width: 100%;
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+
+    .el-textarea {
+      flex: 1;
+    }
+
+    .desc-polish-btn {
+      flex-shrink: 0;
+    }
   }
 
   .will-negative {

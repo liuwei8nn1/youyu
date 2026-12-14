@@ -6,6 +6,7 @@ import com.youyu.common.enums.TerminalType;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
 import com.youyu.common.i18n.I18N;
+import com.youyu.common.i18n.AssertParam;
 import com.youyu.common.context.UserType;
 import lombok.Data;
 
@@ -81,22 +82,22 @@ public class LoginRequest implements Form {
 
     @Override
     public void validate() {
-        I18N.assertTrue(deviceUniqueId != null && !deviceUniqueId.isBlank(), AuthI18nKey.AUTH_LOGIN_DEVICE_UNIQUE_ID_REQUIRED);
-        I18N.assertTrue(clientType != null && !clientType.isBlank(), AuthI18nKey.AUTH_LOGIN_CLIENT_TYPE_REQUIRED);
-        I18N.assertTrue(TerminalType.of(clientType) != null, AuthI18nKey.AUTH_LOGIN_CLIENT_TYPE_INVALID, clientType);
-        I18N.assertTrue(loginType != null && !loginType.isBlank(), AuthI18nKey.AUTH_LOGIN_LOGIN_TYPE_REQUIRED);
+        AssertParam.assertTrue(deviceUniqueId != null && !deviceUniqueId.isBlank(), AuthI18nKey.AUTH_LOGIN_DEVICE_UNIQUE_ID_REQUIRED);
+        AssertParam.assertTrue(clientType != null && !clientType.isBlank(), AuthI18nKey.AUTH_LOGIN_CLIENT_TYPE_REQUIRED);
+        AssertParam.assertTrue(TerminalType.of(clientType) != null, AuthI18nKey.AUTH_LOGIN_CLIENT_TYPE_INVALID, clientType);
+        AssertParam.assertTrue(loginType != null && !loginType.isBlank(), AuthI18nKey.AUTH_LOGIN_LOGIN_TYPE_REQUIRED);
         // 只开放「用户名 + 密码」和「手机号 + 短信码」两种。
         // EMAIL 没有邮箱验证码通道，也不走密码：放进来会变成「要了码但不验码」，
         // 填任意非空字符串就能登录任意已注册邮箱 —— 白名单直接拒掉，别再留假必填。
-        I18N.assertTrue("USERNAME".equals(loginType) || "PHONE".equals(loginType),
+        AssertParam.assertTrue("USERNAME".equals(loginType) || "PHONE".equals(loginType),
                 AuthI18nKey.AUTH_LOGIN_LOGIN_TYPE_INVALID, loginType);
-        I18N.assertTrue(credential != null && !credential.isBlank(), AuthI18nKey.AUTH_LOGIN_CREDENTIAL_REQUIRED);
+        AssertParam.assertTrue(credential != null && !credential.isBlank(), AuthI18nKey.AUTH_LOGIN_CREDENTIAL_REQUIRED);
 
         // 密码登录不需要验证码；只有手机验证码登录才要（校验在 LoginApplicationService 里做）
         if ("USERNAME".equals(loginType)) {
-            I18N.assertTrue(password != null && !password.isBlank(), AuthI18nKey.AUTH_LOGIN_PASSWORD_REQUIRED);
+            AssertParam.assertTrue(password != null && !password.isBlank(), AuthI18nKey.AUTH_LOGIN_PASSWORD_REQUIRED);
         } else {
-            I18N.assertTrue(verifyCode != null && !verifyCode.isBlank(), AuthI18nKey.AUTH_LOGIN_VERIFY_CODE_REQUIRED);
+            AssertParam.assertTrue(verifyCode != null && !verifyCode.isBlank(), AuthI18nKey.AUTH_LOGIN_VERIFY_CODE_REQUIRED);
         }
     }
 }

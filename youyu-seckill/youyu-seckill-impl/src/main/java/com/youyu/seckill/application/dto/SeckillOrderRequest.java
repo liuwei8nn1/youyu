@@ -1,6 +1,7 @@
 package com.youyu.seckill.application.dto;
 
 import com.youyu.common.i18n.I18N;
+import com.youyu.common.i18n.AssertParam;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
 import com.youyu.seckill.api.constant.SeckillI18nKey;
@@ -20,8 +21,8 @@ public class SeckillOrderRequest implements Form {
 
     @Override
     public void validate() {
-        I18N.assertTrue(productId != null && productId > 0, I18N.msg(SeckillI18nKey.SECKILL_PRODUCT_ID_INVALID));
-        I18N.assertTrue(quantity != null && quantity > 0, I18N.msg(SeckillI18nKey.SECKILL_QUANTITY_POSITIVE));
-        I18N.assertTrue(addressId != null && addressId > 0, I18N.msg(SeckillI18nKey.SECKILL_ADDRESS_REQUIRED));
+        AssertParam.assertTrue(productId != null && productId > 0, I18N.msg(SeckillI18nKey.SECKILL_PRODUCT_ID_INVALID));
+        AssertParam.assertTrue(quantity != null && quantity > 0, I18N.msg(SeckillI18nKey.SECKILL_QUANTITY_POSITIVE));
+        AssertParam.assertTrue(addressId != null && addressId > 0, I18N.msg(SeckillI18nKey.SECKILL_ADDRESS_REQUIRED));
     }
 }

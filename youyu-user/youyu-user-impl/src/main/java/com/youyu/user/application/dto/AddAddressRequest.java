@@ -2,6 +2,7 @@ package com.youyu.user.application.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import com.youyu.common.i18n.I18N;
+import com.youyu.common.i18n.AssertParam;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
 import lombok.Data;
@@ -38,12 +39,12 @@ public class AddAddressRequest implements Form {
 
     @Override
     public void validate() {
-        I18N.assertTrue(receiverName != null && !receiverName.isBlank(), "收货人姓名不能为空");
-        I18N.assertTrue(receiverPhone != null && !receiverPhone.isBlank(), "收货人电话不能为空");
-        I18N.assertTrue(receiverPhone != null && receiverPhone.matches("^1[3-9]\\d{9}$"), "收货人电话格式错误");
-        I18N.assertTrue(province != null && !province.isBlank(), "省份不能为空");
-        I18N.assertTrue(city != null && !city.isBlank(), "城市不能为空");
-        I18N.assertTrue(district != null && !district.isBlank(), "区/县不能为空");
-        I18N.assertTrue(detailAddress != null && !detailAddress.isBlank(), "详细地址不能为空");
+        AssertParam.assertTrue(receiverName != null && !receiverName.isBlank(), "收货人姓名不能为空");
+        AssertParam.assertTrue(receiverPhone != null && !receiverPhone.isBlank(), "收货人电话不能为空");
+        AssertParam.assertTrue(receiverPhone != null && receiverPhone.matches("^1[3-9]\\d{9}$"), "收货人电话格式错误");
+        AssertParam.assertTrue(province != null && !province.isBlank(), "省份不能为空");
+        AssertParam.assertTrue(city != null && !city.isBlank(), "城市不能为空");
+        AssertParam.assertTrue(district != null && !district.isBlank(), "区/县不能为空");
+        AssertParam.assertTrue(detailAddress != null && !detailAddress.isBlank(), "详细地址不能为空");
     }
 }

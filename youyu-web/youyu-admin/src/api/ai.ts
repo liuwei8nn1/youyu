@@ -154,3 +154,32 @@ export function deleteAiSceneRoute(id: number) {
     params: { id }
   })
 }
+
+// ==================== 一次性文本（业务接入） ====================
+
+export interface AiPolishPayload {
+  /** 待润色文本，必填，最多 4000 字 */
+  originalText: string
+  /** 润色方向 / 要求，可选，用自己的话说想要的效果，如「突出性价比」「更口语化」 */
+  hint?: string
+}
+
+export interface AiPolishResult {
+  polishedText: string
+  modelName: string
+  tokensUsed: number
+  processingTimeMs: number
+}
+
+/**
+ * 文本润色：走网关 /api/ai/text/polish（LOGIN），不经商品后端。
+ * 返回结果只在前端预览，写回仍由商品自己的保存接口落库。
+ */
+export function polishText(data: AiPolishPayload) {
+  return request<AiPolishResult>({
+    url: '/ai/text/polish',
+    method: 'post',
+    data,
+    timeout: 60000
+  })
+}

@@ -2,7 +2,6 @@ package com.youyu.ai.interfaces.controller;
 
 import com.youyu.ai.api.constant.AiI18nKey;
 import com.youyu.ai.application.dto.ChatSendRequest;
-import com.youyu.ai.application.dto.ConversationCreateRequest;
 import com.youyu.ai.application.service.AiChatApplicationService;
 import com.youyu.ai.domain.model.ChatMessage;
 import com.youyu.ai.domain.model.ChatStreamEvent;
@@ -13,6 +12,7 @@ import com.youyu.common.exception.DomainException;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.model.Result;
 import com.youyu.common.util.JacksonJsonUtil;
+import com.youyu.common.util.StringUtil;
 import com.youyu.common.validator.ValidateException;
 import com.youyu.framework.context.ContextTaskDecorator;
 import com.youyu.framework.context.UserContextHolder;
@@ -75,13 +75,6 @@ public class AiChatController {
         return Result.success(vo);
     }
 
-    @Operation(summary = "新建会话")
-    @PostMapping("/create")
-    public Result<Long> createConversation(@RequestBody ConversationCreateRequest request) {
-        long userId = UserContextHolder.requireUserId();
-        return Result.success(aiChatApplicationService.createConversation(userId, request));
-    }
-
     @Operation(summary = "历史会话列表")
     @GetMapping("/list")
     public Result<List<ConversationVO>> listConversations() {
@@ -111,7 +104,8 @@ public class AiChatController {
     /**
      * 发送消息（SSE 流式）。
      * <p>
-     * 事件帧：{@code delta} 增量文本 / {@code sources} 引用来源 / {@code done} 完成 / {@code error} 错误。
+     * 事件帧：{@code meta} 会话身份（第一个事件，新会话由服务端随首条消息创建）/
+     * {@code delta} 增量文本 / {@code sources} 引用来源 / {@code done} 完成 / {@code error} 错误。
      * userId 在请求线程先取好，避免虚拟线程里 ThreadLocal 丢失。
      */
     @Operation(summary = "发送消息（SSE）")
@@ -143,11 +137,12 @@ public class AiChatController {
     /** 把领域事件转成 SSE 帧；data 交给 Jackson 序列化，避免手拼 JSON 与手写转义 */
     private void sendEvent(SseEmitter emitter, ChatStreamEvent event) {
         Map<String, Object> payload = switch (event.type()) {
-            case ChatStreamEvent.TYPE_DELTA -> Map.of("text", (Object) orEmpty(event.text()));
+            case ChatStreamEvent.TYPE_META -> Map.of("conversationId", (Object) event.conversationId());
+            case ChatStreamEvent.TYPE_DELTA -> Map.of("text", (Object) StringUtil.orEmpty(event.text()));
             case ChatStreamEvent.TYPE_SOURCES ->
                     Map.of("sources", (Object) (event.sources() == null ? List.of() : event.sources()));
-            case ChatStreamEvent.TYPE_DONE -> Map.of("answer", (Object) orEmpty(event.answer()));
-            case ChatStreamEvent.TYPE_ERROR -> Map.of("message", (Object) orEmpty(event.message()));
+            case ChatStreamEvent.TYPE_DONE -> Map.of("answer", (Object) StringUtil.orEmpty(event.answer()));
+            case ChatStreamEvent.TYPE_ERROR -> Map.of("message", (Object) StringUtil.orEmpty(event.message()));
             default -> Map.of();
         };
         try {
@@ -166,9 +161,5 @@ public class AiChatController {
             return e.getMessage();
         }
         return I18N.msg(AiI18nKey.AI_UNAVAILABLE);
-    }
-
-    private String orEmpty(String value) {
-        return value == null ? "" : value;
     }
 }

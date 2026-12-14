@@ -3,6 +3,7 @@ package com.youyu.common.util;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 
+import com.youyu.common.i18n.AssertParam;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -17,7 +18,7 @@ public abstract class NumberUtil {
 	 * @param value 指定的对象
 	 */
 	public static byte getByte(Object value) {
-		Assert.notNull(value);
+		AssertParam.assertNotNull(value);
 		return value instanceof Number ? ((Number) value).byteValue() : Byte.parseByte(value.toString());
 	}
 
@@ -52,7 +53,7 @@ public abstract class NumberUtil {
 	 * @param value 指定的对象
 	 */
 	public static short getShort(Object value) {
-		Assert.notNull(value);
+		AssertParam.assertNotNull(value);
 		return value instanceof Number ? ((Number) value).shortValue() : Short.parseShort(value.toString());
 	}
 
@@ -201,7 +202,7 @@ public abstract class NumberUtil {
 	 * @param value 指定的对象
 	 */
 	public static float getFloat(Object value) {
-		Assert.notNull(value);
+		AssertParam.assertNotNull(value);
 		return value instanceof Number ? ((Number) value).floatValue() : Float.parseFloat(value.toString());
 	}
 
@@ -236,7 +237,7 @@ public abstract class NumberUtil {
 	 * @param value 指定的对象
 	 */
 	public static double getDouble(Object value) {
-		Assert.notNull(value);
+		AssertParam.assertNotNull(value);
 		return value instanceof Number ? ((Number) value).doubleValue() : Double.parseDouble(value.toString());
 	}
 

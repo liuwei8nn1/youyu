@@ -49,7 +49,8 @@ class ProviderCatalogTest {
 
         assertTrue(catalog.availableCodes().isEmpty());
         DomainException ex = assertThrows(DomainException.class, () -> catalog.require(null));
-        assertEquals(Result.BUSINESS_ERROR, ex.getCode());
+        // AssertBusiness 统一走 DomainException 单参构造，业务码固定 "400"（不再是 Result.BUSINESS_ERROR 400001）
+        assertEquals(Result.BAD_REQUEST, ex.getCode());
         assertTrue(ex.getMessage().contains("尚未配置"), ex.getMessage());
     }
 

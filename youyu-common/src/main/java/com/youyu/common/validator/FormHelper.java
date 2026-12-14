@@ -1,9 +1,9 @@
 package com.youyu.common.validator;
 
 import java.util.Collection;
+import com.youyu.common.i18n.AssertParam;
 import java.util.function.Predicate;
 
-import com.youyu.common.util.Assert;
 import com.youyu.common.util.ObjUtil;
 import org.jspecify.annotations.Nullable;
 
@@ -108,7 +108,7 @@ public interface FormHelper {
 	 * @throws IllegalArgumentException 如果 val <= 0
 	 */
 	default void assertGtZero(Integer val) {
-		Assert.isTrue(val > 0);
+		AssertParam.assertTrue(val > 0);
 	}
 
 	/**
@@ -121,7 +121,7 @@ public interface FormHelper {
 	 * @throws IllegalArgumentException 如果任一参数 <= 0
 	 */
 	default void assertGtZero(Integer a, Integer b) {
-		Assert.isTrue(a > 0 && b > 0);
+		AssertParam.assertTrue(a > 0 && b > 0);
 	}
 
 	/**
@@ -135,7 +135,7 @@ public interface FormHelper {
 	 * @throws IllegalArgumentException 如果任一参数 <= 0
 	 */
 	default void assertGtZero(Integer a, Integer b, Integer c) {
-		Assert.isTrue(a > 0 && b > 0 && c > 0);
+		AssertParam.assertTrue(a > 0 && b > 0 && c > 0);
 	}
 
 	/**
@@ -149,7 +149,7 @@ public interface FormHelper {
 	 * @throws IllegalArgumentException 如果任一参数不符合条件
 	 */
 	default <T> void assertMatchAll(Predicate<T> matcher, T a, T b) {
-		Assert.isTrue(matcher.test(a) && matcher.test(b));
+		AssertParam.assertTrue(matcher.test(a) && matcher.test(b));
 	}
 
 	/**
@@ -164,7 +164,7 @@ public interface FormHelper {
 	 * @throws IllegalArgumentException 如果任一参数不符合条件
 	 */
 	default <T> void assertMatchAll(Predicate<T> matcher, T a, T b, T c) {
-		Assert.isTrue(matcher.test(a) && matcher.test(b) && matcher.test(c));
+		AssertParam.assertTrue(matcher.test(a) && matcher.test(b) && matcher.test(c));
 	}
 
 	/**

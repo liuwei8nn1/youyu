@@ -4,7 +4,7 @@ import java.io.Serializable;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
-import com.youyu.common.util.Assert;
+import com.youyu.common.i18n.AssertParam;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -185,12 +185,12 @@ public interface Bean<K extends Serializable> extends ID {
 		};
 
 		public static void setGetClassProxy(@Nullable Function<Object, Class<?>> proxy) {
-			Assert.notNull(proxy);
+			AssertParam.assertNotNull(proxy);
 			getClassProxy = proxy;
 		}
 
 		public static void setNewInstanceProxy(@Nullable Function<Class<?>, ?> proxy) {
-			Assert.notNull(proxy);
+			AssertParam.assertNotNull(proxy);
 			newInstanceProxy = proxy;
 		}
 

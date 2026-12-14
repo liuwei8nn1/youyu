@@ -25,7 +25,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * </ul>
  * 所以这里只有两个 type：
  * <ul>
- *   <li>{@link #VALIDATION}：仍保持 HTTP 200 + body code 400 的 {@code IllegalArgumentException / AssertException / ValidateException}。
+ *   <li>{@link #VALIDATION}：仍保持 HTTP 200 + body code 400 的 {@code IllegalArgumentException / ValidateException}。
  *       {@code @Valid} 失败 / 缺参 / 类型不匹配 / 请求体解析失败已提升为真实 HTTP 400，
  *       改由 {@code http_server_requests} 的 4xx 覆盖，不再记进本指标（避免一错两曲线）；
  *       这里只兜 Http 200 掩盖的那些，价值是「某次发布后断言错误陡增」= 前后端契约被改坏；</li>

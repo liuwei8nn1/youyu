@@ -4,6 +4,7 @@ import com.youyu.auth.api.constant.AuthI18nKey;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
 import com.youyu.common.i18n.I18N;
+import com.youyu.common.i18n.AssertParam;
 import lombok.Data;
 
 /**
@@ -39,9 +40,9 @@ public class CreateUserIdentityRequest implements Form {
 
     @Override
     public void validate() {
-        I18N.assertTrue(userId != null, AuthI18nKey.AUTH_USER_ID_REQUIRED);
-        I18N.assertTrue(username != null, AuthI18nKey.AUTH_IDENTITY_USERNAME_REQUIRED);
-        I18N.assertTrue(userType != null, AuthI18nKey.AUTH_USER_TYPE_REQUIRED);
+        AssertParam.assertTrue(userId != null, AuthI18nKey.AUTH_USER_ID_REQUIRED);
+        AssertParam.assertTrue(username != null, AuthI18nKey.AUTH_IDENTITY_USERNAME_REQUIRED);
+        AssertParam.assertTrue(userType != null, AuthI18nKey.AUTH_USER_TYPE_REQUIRED);
     }
 
 }

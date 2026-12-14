@@ -2,6 +2,7 @@ package com.youyu.auth.application.dto;
 
 import com.youyu.auth.api.constant.AuthI18nKey;
 import com.youyu.common.i18n.I18N;
+import com.youyu.common.i18n.AssertParam;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
 import com.youyu.common.validator.ValidateHelper;
@@ -24,7 +25,7 @@ public class SendSmsCodeRequest implements Form {
 
     @Override
     public void validate() {
-        I18N.assertTrue(phone != null && !phone.isBlank(), AuthI18nKey.AUTH_SMS_PHONE_REQUIRED);
-        I18N.assertTrue(ValidateHelper.PHONE_MATCHER.test(phone), AuthI18nKey.AUTH_SMS_PHONE_INVALID, phone);
+        AssertParam.assertTrue(phone != null && !phone.isBlank(), AuthI18nKey.AUTH_SMS_PHONE_REQUIRED);
+        AssertParam.assertTrue(ValidateHelper.PHONE_MATCHER.test(phone), AuthI18nKey.AUTH_SMS_PHONE_INVALID, phone);
     }
 }

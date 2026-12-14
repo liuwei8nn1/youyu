@@ -90,35 +90,46 @@ return Result.success(service.doIt());
 
 | 异常 | 前端拿到 | 日志 |
 |------|---------|------|
-| `IllegalArgumentException` / `AssertException` / `ValidateException`（参数不合法） | 原始 message | `warn` |
+| `IllegalArgumentException` / `ValidateException`（参数不合法） | 原始 message | `warn` |
 | `DomainException`（业务规则不允许） | 原始 message | `warn` |
 | 技术异常（NPE / SQL / IO / 第三方 SDK） | 固定文案「服务器内部错误」 | `error` + 完整堆栈 |
 
 判据一句话：**message 是写给用户看的就透传；写给排查的人看的（表名 / SQL / 类名 / 路径）一律换成固定文案。**
 
 **参数类异常统一用 JDK 自带的 `IllegalArgumentException`**，不新造异常类（标准库能表达就别新增，见第四节）。
-三种参数异常（`IllegalArgumentException` / `AssertException` / `ValidateException`）在 `GlobalExceptionHandler`
+两类参数异常（`IllegalArgumentException` / `ValidateException`）在 `GlobalExceptionHandler`
 里归一化为同一个处理器：400 + 透传 message，为空时补「参数无效」。
 
-**校验写法统一用 `I18N.assertTrue` 单行断言**，不写 `if + throw new ValidateException(...)` 样板 ——
-`I18N.assertTrue` 本身抛的就是带国际化文案的 `IllegalArgumentException`，三个参数重载正好对应
-「无条件 / 带 key / 带 key + 占位参数」：
+**断言统一用 `AssertParam` / `AssertBusiness` 单行断言**，不写 `if + throw new ...Exception(...)` 样板 ——
+两个类靠名字区分异常语义，断言条件一律是「通过」的谓词：
+
+| 类 | 语义 | 抛出 | 全局处理器行为 |
+|---|---|---|---|
+| `AssertParam` | 调用方的参数不合法（DTO validate、边界入参校验） | `IllegalArgumentException` | HTTP 400 + VALIDATION 指标 |
+| `AssertBusiness` | 业务规则没满足（服务端状态触顶：轮数上限、编码重复等） | `DomainException` | HTTP 200 + 业务码 + DOMAIN 指标 |
 
 ```java
-// ❌ 三行说一件事
+// ❌ 三行说一件事（参数校验）
 if (providerCode == null || providerCode.isBlank()) {
     throw new ValidateException(I18N.msg(AiI18nKey.AI_PROVIDER_CODE_REQUIRED));
 }
 
 // ✅ 一行一条规则，validate() / domain 守卫通用
-I18N.assertTrue(providerCode != null && !providerCode.isBlank(), AiI18nKey.AI_PROVIDER_CODE_REQUIRED);
-I18N.assertTrue(maxTokens == null || (maxTokens >= MIN && maxTokens <= MAX),
+AssertParam.assertTrue(providerCode != null && !providerCode.isBlank(), AiI18nKey.AI_PROVIDER_CODE_REQUIRED);
+AssertParam.assertTrue(maxTokens == null || (maxTokens >= MIN && maxTokens <= MAX),
         AiI18nKey.AI_MAX_TOKENS_INVALID, MIN, MAX);
+
+// ✅ 业务规则（不是参数错了，是状态不允许）：走 AssertBusiness，别混进 AssertParam
+AssertBusiness.assertTrue(turnCount < turnLimit, AiI18nKey.AI_CONVERSATION_TURN_LIMIT);
 ```
 
 注意条件是「通过」的谓词（正向断言），不是抛错条件；`null` 允许缺省的字段写成 `xx == null || 合法`。
+取不到就抛的场景（`Optional orElseThrow`）不走断言，保持 `orElseThrow(() -> new DomainException(...))` 原样。
+两个类的完整方法面看源码：`AssertParam` 带 `assertFalse` / `assertNotNull`（含无消息与惰性诊断文案变体），
+`AssertBusiness` 是其业务异常版子集，另有 `*NoTrace` 系列（`ErrorMessageException` 无堆栈变体）。
 
-⚠️ 断言里不要调 `I18N.msg()` 取文案：它依赖 `MessageSource`，MQ 消费者 / 定时任务 / 单测里可能未初始化，会抛 `IllegalStateException` 把参数错误变成 500。
+⚠️ 断言的无消息版本刻意不取文案：`I18N.msg()` 依赖 `MessageSource`，MQ 消费者 / 定时任务 / 单测里可能未初始化。
+带 msgCode 的版本在非 Web 线程只会得到裸 key，不会炸。
 
 **文案本身怎么写**（key 命名、常量类、中英文两份）见 [国际化规范](./国际化规范.md) —— 这里只管抛什么异常，不管文案内容。
 

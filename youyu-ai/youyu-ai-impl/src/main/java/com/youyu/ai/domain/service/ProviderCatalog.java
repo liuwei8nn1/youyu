@@ -6,9 +6,7 @@ import com.youyu.ai.api.constant.AiI18nKey;
 import com.youyu.ai.constant.AiCacheSync;
 import com.youyu.ai.domain.model.AiProviderConfig;
 import com.youyu.ai.domain.repository.AiProviderConfigRepository;
-import com.youyu.common.exception.DomainException;
-import com.youyu.common.i18n.I18N;
-import com.youyu.common.model.Result;
+import com.youyu.common.i18n.AssertBusiness;
 import com.youyu.framework.cache.sync.core.CacheCleanHandler;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -52,24 +50,16 @@ public class ProviderCatalog implements CacheCleanHandler {
      */
     public AiProviderConfig require(String providerCode) {
         Snapshot snapshot = snapshot();
-        if (snapshot.configs().isEmpty()) {
-            throw new DomainException(Result.BUSINESS_ERROR, I18N.msg(AiI18nKey.AI_NOT_CONFIGURED));
-        }
+        AssertBusiness.assertFalse(snapshot.configs().isEmpty(), AiI18nKey.AI_NOT_CONFIGURED);
         String code = providerCode;
         if (code == null || code.isBlank()) {
-            code = snapshot.defaultProviderCode();
-            if (code == null) {
-                throw new DomainException(Result.BUSINESS_ERROR,
-                        I18N.msg(AiI18nKey.AI_DEFAULT_PROVIDER_AMBIGUOUS));
-            }
+            // 取默认：取不到说明配置坏了（多个启用又没标默认），不是参数问题
+            code = AssertBusiness.assertNotNull(snapshot.defaultProviderCode(),
+                    AiI18nKey.AI_DEFAULT_PROVIDER_AMBIGUOUS);
         }
-        AiProviderConfig config = snapshot.configs().get(code);
-        if (config == null) {
-            // 显式 Object[]：单个 String 参数会命中 msg(code, defaultMessage) 重载，{0} 不会被替换
-            throw new DomainException(Result.BUSINESS_ERROR,
-                    I18N.msg(AiI18nKey.AI_PROVIDER_NOT_AVAILABLE, new Object[] { code }));
-        }
-        return config;
+        // 显式编码取不到 = 该 provider 被停用/删除后仍有路由指向它
+        return AssertBusiness.assertNotNull(snapshot.configs().get(code),
+                AiI18nKey.AI_PROVIDER_NOT_AVAILABLE, code);
     }
 
     /**

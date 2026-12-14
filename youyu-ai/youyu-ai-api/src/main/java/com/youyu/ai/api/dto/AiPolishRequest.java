@@ -2,6 +2,7 @@ package com.youyu.ai.api.dto;
 
 import com.youyu.ai.api.constant.AiI18nKey;
 import com.youyu.common.i18n.I18N;
+import com.youyu.common.i18n.AssertParam;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
 import lombok.AllArgsConstructor;
@@ -31,6 +32,9 @@ public class AiPolishRequest implements Form {
     /** 目标语言长度上限 */
     private static final int TARGET_LANGUAGE_MAX_LENGTH = 32;
 
+    /** 润色方向说明长度上限 */
+    private static final int HINT_MAX_LENGTH = 200;
+
     /** 最大长度限制的下限 */
     private static final int MAX_LENGTH_MIN = 1;
 
@@ -43,6 +47,9 @@ public class AiPolishRequest implements Form {
     /** 待润色的原始文本，必填，最多 4000 字 */
     private String originalText;
 
+    /** 润色方向 / 要求，可选，用户用自己的话说想要的效果，如「突出性价比」「更口语化」，最多 200 字 */
+    private String hint;
+
     /** 润色风格，可选，取 professional / casual / marketing / concise */
     private String style;
 
@@ -54,13 +61,15 @@ public class AiPolishRequest implements Form {
 
     @Override
     public void validate() {
-        I18N.assertTrue(originalText != null && !originalText.isBlank(), AiI18nKey.AI_ORIGINAL_TEXT_REQUIRED);
-        I18N.assertTrue(originalText.length() <= TEXT_MAX_LENGTH, AiI18nKey.AI_ORIGINAL_TEXT_TOO_LONG,
+        AssertParam.assertTrue(originalText != null && !originalText.isBlank(), AiI18nKey.AI_ORIGINAL_TEXT_REQUIRED);
+        AssertParam.assertTrue(originalText.length() <= TEXT_MAX_LENGTH, AiI18nKey.AI_ORIGINAL_TEXT_TOO_LONG,
                 TEXT_MAX_LENGTH);
-        I18N.assertTrue(style == null || STYLES.contains(style), AiI18nKey.AI_STYLE_INVALID);
-        I18N.assertTrue(targetLanguage == null || targetLanguage.length() <= TARGET_LANGUAGE_MAX_LENGTH,
+        AssertParam.assertTrue(style == null || STYLES.contains(style), AiI18nKey.AI_STYLE_INVALID);
+        AssertParam.assertTrue(hint == null || hint.length() <= HINT_MAX_LENGTH,
+                AiI18nKey.AI_HINT_TOO_LONG, HINT_MAX_LENGTH);
+        AssertParam.assertTrue(targetLanguage == null || targetLanguage.length() <= TARGET_LANGUAGE_MAX_LENGTH,
                 AiI18nKey.AI_TARGET_LANGUAGE_TOO_LONG, TARGET_LANGUAGE_MAX_LENGTH);
-        I18N.assertTrue(maxLength == null || (maxLength >= MAX_LENGTH_MIN && maxLength <= MAX_LENGTH_MAX),
+        AssertParam.assertTrue(maxLength == null || (maxLength >= MAX_LENGTH_MIN && maxLength <= MAX_LENGTH_MAX),
                 AiI18nKey.AI_MAX_LENGTH_INVALID, MAX_LENGTH_MIN, MAX_LENGTH_MAX);
     }
 }

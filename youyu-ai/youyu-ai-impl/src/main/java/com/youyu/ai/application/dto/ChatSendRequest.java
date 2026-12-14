@@ -2,6 +2,7 @@ package com.youyu.ai.application.dto;
 
 import com.youyu.ai.api.constant.AiI18nKey;
 import com.youyu.common.i18n.I18N;
+import com.youyu.common.i18n.AssertParam;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
 import lombok.Data;
@@ -24,7 +25,7 @@ public class ChatSendRequest implements Form {
     /** 消息文本长度上限 */
     private static final int TEXT_MAX_LENGTH = 4000;
 
-    /** 会话 ID，必填 */
+    /** 会话 ID，可空：空表示新会话，服务端随首条消息创建并把 id 从 SSE meta 事件推回 */
     private Long conversationId;
 
     /** 消息文本，必填，最多 4000 字 */
@@ -35,9 +36,8 @@ public class ChatSendRequest implements Form {
 
     @Override
     public void validate() {
-        I18N.assertTrue(conversationId != null, AiI18nKey.AI_CONVERSATION_ID_REQUIRED);
-        I18N.assertTrue(text != null && !text.isBlank(), AiI18nKey.AI_MESSAGE_TEXT_REQUIRED);
-        I18N.assertTrue(text == null || text.length() <= TEXT_MAX_LENGTH,
+        AssertParam.assertTrue(text != null && !text.isBlank(), AiI18nKey.AI_MESSAGE_TEXT_REQUIRED);
+        AssertParam.assertTrue(text == null || text.length() <= TEXT_MAX_LENGTH,
                 AiI18nKey.AI_MESSAGE_TEXT_TOO_LONG, TEXT_MAX_LENGTH);
     }
 }

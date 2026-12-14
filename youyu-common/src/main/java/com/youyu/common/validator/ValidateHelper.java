@@ -10,8 +10,10 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
+import com.youyu.common.i18n.AssertParam;
 import com.youyu.common.util.*;
 import org.jspecify.annotations.Nullable;
+import org.springframework.util.Assert;
 
 /**
  * 验证辅助工具类
@@ -211,7 +213,7 @@ public class ValidateHelper {
 	 */
 	public static long calcAmount(Number baseAmount, @Nullable Number fixedAmount, @Nullable Integer rate, int fixedCount) throws IllegalArgumentException {
 		if (fixedAmount != null) {
-			Assert.isNull(rate);
+			AssertParam.assertTrue(rate == null);
 			return (long) fixedAmount * fixedCount;
 		}
 		if (rate != null) {
@@ -235,7 +237,7 @@ public class ValidateHelper {
 	 */
 	public static int castAsInt(long val) throws IllegalArgumentException {
 		// 确保数据转换时不会发生整数数据截断
-		Assert.isTrue(val <= Integer.MAX_VALUE, () -> "number is too small: " + val);
+		AssertParam.assertTrue(val <= Integer.MAX_VALUE, () -> "number is too small: " + val);
 		return (int) val;
 	}
 
@@ -244,7 +246,7 @@ public class ValidateHelper {
 	 */
 	public static void checkInt(long val) throws IllegalArgumentException {
 		// 确保数据转换时不会发生整数数据截断
-		Assert.isTrue(val <= Integer.MAX_VALUE, () -> "number is too large: " + val);
+		AssertParam.assertTrue(val <= Integer.MAX_VALUE, () -> "number is too large: " + val);
 	}
 
 }

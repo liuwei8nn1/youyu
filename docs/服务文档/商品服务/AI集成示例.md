@@ -16,7 +16,7 @@
 ## 前端调用
 
 ```javascript
-// 商品编辑页：点「AI 润色」
+// 商品编辑页：点「AI 润色」（管理端商品编辑弹窗已接入，见 views/product/list/index.vue）
 async function polishDescription() {
   const originalText = form.description
   if (!originalText.trim()) return
@@ -25,7 +25,8 @@ async function polishDescription() {
   try {
     const resp = await request.post('/api/ai/text/polish', {
       originalText,
-      style: 'marketing',      // 营销推广风格
+      hint: polishHint.value || undefined,  // 可选：用户用自己的话给润色方向，如「突出性价比」，不填也能润
+      style: 'marketing',                   // 营销推广风格
       targetLanguage: 'zh',
       maxLength: Math.min(originalText.length * 2, 2000)
     })

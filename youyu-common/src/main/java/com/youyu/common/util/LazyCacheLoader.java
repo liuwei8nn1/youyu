@@ -1,6 +1,7 @@
 package com.youyu.common.util;
 
 import java.util.function.Supplier;
+import com.youyu.common.i18n.AssertParam;
 
 /**
  * 懒加载缓存工具类
@@ -14,7 +15,7 @@ public class LazyCacheLoader<E> {
     protected final Supplier<E> loader;
 
     public LazyCacheLoader(Supplier<E> loader) {
-        Assert.notNull(loader);
+        AssertParam.assertNotNull(loader);
         this.loader = loader;
     }
 

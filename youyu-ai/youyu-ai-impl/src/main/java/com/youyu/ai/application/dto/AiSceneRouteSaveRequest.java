@@ -3,6 +3,7 @@ package com.youyu.ai.application.dto;
 import com.youyu.ai.api.constant.AiI18nKey;
 import com.youyu.ai.domain.model.AiScene;
 import com.youyu.common.i18n.I18N;
+import com.youyu.common.i18n.AssertParam;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
 import lombok.Data;
@@ -49,13 +50,13 @@ public class AiSceneRouteSaveRequest implements Form, Serializable {
 
     @Override
     public void validate() {
-        I18N.assertTrue(id != null || (sceneCode != null && AiScene.of(sceneCode) != null),
+        AssertParam.assertTrue(id != null || (sceneCode != null && AiScene.of(sceneCode) != null),
                 AiI18nKey.AI_ROUTE_SCENE_INVALID);
-        I18N.assertTrue(providerCode != null && !providerCode.isBlank(), AiI18nKey.AI_ROUTE_PROVIDER_REQUIRED);
-        I18N.assertTrue(temperature == null || (temperature >= 0 && temperature <= 1),
+        AssertParam.assertTrue(providerCode != null && !providerCode.isBlank(), AiI18nKey.AI_ROUTE_PROVIDER_REQUIRED);
+        AssertParam.assertTrue(temperature == null || (temperature >= 0 && temperature <= 1),
                 AiI18nKey.AI_ROUTE_TEMPERATURE_INVALID);
-        I18N.assertTrue(maxTokens == null || (maxTokens >= MAX_TOKENS_MIN && maxTokens <= MAX_TOKENS_MAX),
+        AssertParam.assertTrue(maxTokens == null || (maxTokens >= MAX_TOKENS_MIN && maxTokens <= MAX_TOKENS_MAX),
                 AiI18nKey.AI_ROUTE_MAX_TOKENS_INVALID, MAX_TOKENS_MIN, MAX_TOKENS_MAX);
-        I18N.assertTrue(dailyQuota == null || dailyQuota >= 0, AiI18nKey.AI_ROUTE_QUOTA_INVALID);
+        AssertParam.assertTrue(dailyQuota == null || dailyQuota >= 0, AiI18nKey.AI_ROUTE_QUOTA_INVALID);
     }
 }

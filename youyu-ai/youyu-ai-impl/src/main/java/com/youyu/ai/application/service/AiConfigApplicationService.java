@@ -20,6 +20,7 @@ import com.youyu.basics.api.operlog.dto.OperLogMessage;
 import com.youyu.basics.sdk.operlog.OperLogParams;
 import com.youyu.basics.sdk.operlog.OperLogPublisher;
 import com.youyu.common.exception.DomainException;
+import com.youyu.common.i18n.AssertBusiness;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.model.Result;
 import com.youyu.framework.cache.sync.core.CacheSyncPublisher;
@@ -97,10 +98,8 @@ public class AiConfigApplicationService {
     @Transactional
     public Long createProvider(AiProviderCreateRequest request) {
         String code = request.getProviderCode();
-        if (providerConfigRepository.existsByCode(code)) {
-            throw new DomainException(Result.BUSINESS_ERROR,
-                    I18N.msg(AiI18nKey.AI_PROVIDER_CODE_EXISTS, new Object[] { code }));
-        }
+        AssertBusiness.assertFalse(providerConfigRepository.existsByCode(code),
+                AiI18nKey.AI_PROVIDER_CODE_EXISTS, code);
         boolean asDefault = Boolean.TRUE.equals(request.getDefaultProvider());
         if (asDefault) {
             providerConfigRepository.clearDefault();
@@ -158,10 +157,8 @@ public class AiConfigApplicationService {
                 usedScenes.add(route.getSceneCode());
             }
         }
-        if (!usedScenes.isEmpty()) {
-            throw new DomainException(Result.BUSINESS_ERROR,
-                    I18N.msg(AiI18nKey.AI_PROVIDER_IN_USE, new Object[] { String.join(", ", usedScenes) }));
-        }
+        AssertBusiness.assertTrue(usedScenes.isEmpty(),
+                AiI18nKey.AI_PROVIDER_IN_USE, String.join(", ", usedScenes));
         providerConfigRepository.removeById(id);
         refreshConfig("删除提供商");
         publishAudit("删除 AI 提供商", Map.of("providerId", id, "providerCode", config.getProviderCode()));
@@ -174,11 +171,9 @@ public class AiConfigApplicationService {
     @Transactional
     public void setDefault(Long id) {
         AiProviderConfig config = requireProvider(id);
-        if (!config.isEnabled()) {
-            // 停用的 provider 不会被加载，设成默认等于制造一个「有默认但不可用」的假象
-            throw new DomainException(Result.BUSINESS_ERROR,
-                    I18N.msg(AiI18nKey.AI_PROVIDER_NOT_AVAILABLE, new Object[] { config.getProviderCode() }));
-        }
+        // 停用的 provider 不会被加载，设成默认等于制造一个「有默认但不可用」的假象
+        AssertBusiness.assertTrue(config.isEnabled(),
+                AiI18nKey.AI_PROVIDER_NOT_AVAILABLE, config.getProviderCode());
         providerConfigRepository.clearDefault();
         config.changeDefault(true);
         providerConfigRepository.update(config);
@@ -210,10 +205,8 @@ public class AiConfigApplicationService {
         providerConfigRepository.updateHealth(config.getId(), health, config.getLastCheckTime());
         publishAudit("测试 AI 提供商连通性", Map.of("providerId", id, "providerCode", config.getProviderCode(),
                 "health", health));
-        if (failReason != null) {
-            throw new DomainException(Result.BUSINESS_ERROR,
-                    I18N.msg(AiI18nKey.AI_PROVIDER_TEST_FAILED, new Object[] { failReason }));
-        }
+        AssertBusiness.assertTrue(failReason == null,
+                AiI18nKey.AI_PROVIDER_TEST_FAILED, failReason);
         return AiConfigConverter.INSTANCE.toProviderVO(config);
     }
 
@@ -244,23 +237,17 @@ public class AiConfigApplicationService {
     @Transactional
     public Long saveRoute(AiSceneRouteSaveRequest request) {
         String providerCode = request.getProviderCode();
-        if (!providerConfigRepository.existsByCode(providerCode)) {
-            throw new DomainException(Result.BUSINESS_ERROR,
-                    I18N.msg(AiI18nKey.AI_ROUTE_PROVIDER_NOT_FOUND, new Object[] { providerCode }));
-        }
-        if (StringUtils.hasText(request.getFallbackCode())
-                && !providerConfigRepository.existsByCode(request.getFallbackCode())) {
-            throw new DomainException(Result.BUSINESS_ERROR,
-                    I18N.msg(AiI18nKey.AI_ROUTE_FALLBACK_NOT_FOUND, new Object[] { request.getFallbackCode() }));
-        }
+        AssertBusiness.assertTrue(providerConfigRepository.existsByCode(providerCode),
+                AiI18nKey.AI_ROUTE_PROVIDER_NOT_FOUND, providerCode);
+        AssertBusiness.assertTrue(!StringUtils.hasText(request.getFallbackCode())
+                        || providerConfigRepository.existsByCode(request.getFallbackCode()),
+                AiI18nKey.AI_ROUTE_FALLBACK_NOT_FOUND, request.getFallbackCode());
 
         Long id;
         if (request.getId() == null) {
             String sceneCode = request.getSceneCode();
-            if (sceneRouteRepository.existsBySceneCode(sceneCode)) {
-                throw new DomainException(Result.BUSINESS_ERROR,
-                        I18N.msg(AiI18nKey.AI_ROUTE_EXISTS, new Object[] { sceneCode }));
-            }
+            AssertBusiness.assertFalse(sceneRouteRepository.existsBySceneCode(sceneCode),
+                    AiI18nKey.AI_ROUTE_EXISTS, sceneCode);
             id = sceneRouteRepository.save(AiSceneRoute.create(sceneCode, providerCode, request.getFallbackCode(),
                     request.getModelOverride(), request.getTemperature(), request.getMaxTokens(),
                     request.getDailyQuota()));

@@ -1,6 +1,7 @@
 package com.youyu.seckill.application.dto;
 
 import com.youyu.common.i18n.I18N;
+import com.youyu.common.i18n.AssertParam;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
 import com.youyu.seckill.api.constant.SeckillI18nKey;
@@ -55,12 +56,12 @@ public class SeckillActivityRequest implements Form {
 
     @Override
     public void validate() {
-        I18N.assertTrue(productId != null && productId > 0, I18N.msg(SeckillI18nKey.SECKILL_PRODUCT_ID_INVALID));
-        I18N.assertTrue(seckillPrice != null && seckillPrice.compareTo(BigDecimal.ZERO) > 0,
+        AssertParam.assertTrue(productId != null && productId > 0, I18N.msg(SeckillI18nKey.SECKILL_PRODUCT_ID_INVALID));
+        AssertParam.assertTrue(seckillPrice != null && seckillPrice.compareTo(BigDecimal.ZERO) > 0,
                 I18N.msg(SeckillI18nKey.SECKILL_PRICE_POSITIVE));
-        I18N.assertTrue(stock != null && stock > 0, I18N.msg(SeckillI18nKey.SECKILL_STOCK_POSITIVE));
-        I18N.assertTrue(startTime != null, I18N.msg(SeckillI18nKey.SECKILL_START_TIME_REQUIRED));
-        I18N.assertTrue(endTime != null, I18N.msg(SeckillI18nKey.SECKILL_END_TIME_REQUIRED));
-        I18N.assertTrue(endTime != null && endTime.isAfter(startTime), I18N.msg(SeckillI18nKey.SECKILL_TIME_ORDER_INVALID));
+        AssertParam.assertTrue(stock != null && stock > 0, I18N.msg(SeckillI18nKey.SECKILL_STOCK_POSITIVE));
+        AssertParam.assertTrue(startTime != null, I18N.msg(SeckillI18nKey.SECKILL_START_TIME_REQUIRED));
+        AssertParam.assertTrue(endTime != null, I18N.msg(SeckillI18nKey.SECKILL_END_TIME_REQUIRED));
+        AssertParam.assertTrue(endTime != null && endTime.isAfter(startTime), I18N.msg(SeckillI18nKey.SECKILL_TIME_ORDER_INVALID));
     }
 }

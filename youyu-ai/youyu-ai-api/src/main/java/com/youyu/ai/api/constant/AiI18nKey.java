@@ -45,6 +45,9 @@ public class AiI18nKey extends BaseI18nKey {
     /** 待润色文本超过长度上限: {0} */
     public static final String AI_ORIGINAL_TEXT_TOO_LONG = "ai.original.text.too.long";
 
+    /** 润色方向说明超过长度上限: {0} */
+    public static final String AI_HINT_TOO_LONG = "ai.hint.too.long";
+
     /** 润色风格取值非法 */
     public static final String AI_STYLE_INVALID = "ai.style.invalid";
 
@@ -129,9 +132,6 @@ public class AiI18nKey extends BaseI18nKey {
 
     // ==================== C 端会话与消息 ====================
 
-    /** 会话ID不能为空 */
-    public static final String AI_CONVERSATION_ID_REQUIRED = "ai.conversation.id.required";
-
     /** 消息文本不能为空 */
     public static final String AI_MESSAGE_TEXT_REQUIRED = "ai.message.text.required";
 
@@ -143,9 +143,6 @@ public class AiI18nKey extends BaseI18nKey {
 
     /** 会话轮数已达上限，请开启新会话 */
     public static final String AI_CONVERSATION_TURN_LIMIT = "ai.conversation.turn.limit";
-
-    /** 新建会话的默认标题 */
-    public static final String AI_CONVERSATION_DEFAULT_TITLE = "ai.conversation.default.title";
 
     /** AI 服务暂不可用，请稍后再试 */
     public static final String AI_UNAVAILABLE = "ai.unavailable";

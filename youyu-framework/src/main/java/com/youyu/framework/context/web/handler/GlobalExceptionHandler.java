@@ -12,7 +12,6 @@ import com.alibaba.csp.sentinel.slots.system.SystemBlockException;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.constant.BaseI18nKey;
 import com.youyu.common.model.Result;
-import com.youyu.common.exception.AssertException;
 import com.youyu.common.exception.AuthFailException;
 import com.youyu.common.exception.DomainException;
 import com.youyu.common.exception.ErrorMessageException;
@@ -234,8 +233,7 @@ public class GlobalExceptionHandler {
     public Result<Object> handleValidationInternalException(ValidationException ex, HttpServletResponse response) {
         Throwable cause = ex.getCause() == null ? ex : ex.getCause();
         boolean clientFacing = cause instanceof ValidateException
-                || cause instanceof IllegalArgumentException
-                || cause instanceof AssertException;
+                || cause instanceof IllegalArgumentException;
         if (clientFacing) {
             log.warn("校验异常[{}]: {}", cause.getClass().getSimpleName(), cause.getMessage());
         } else {
@@ -293,8 +291,7 @@ public class GlobalExceptionHandler {
      * <p>
      * 三种来源语义相同 —— 调用方给的参数不合法，统一返回 400 并透传 message：
      * <ul>
-     *   <li>{@link IllegalArgumentException}：JDK / 业务显式抛出，含 {@code I18N.assert*} 失败</li>
-     *   <li>{@link AssertException}：{@code common.util.Assert} 断言失败</li>
+     *   <li>{@link IllegalArgumentException}：JDK / {@code AssertParam} 断言失败</li>
      *   <li>{@link ValidateException}：{@code Form} 表单自定义校验失败</li>
      * </ul>
      * 不处理会落到 {@link #handleGenericException} 兜底成 500，把「参数错了」误报为服务端故障。
@@ -302,7 +299,7 @@ public class GlobalExceptionHandler {
      * 透传 message 是刻意的：这三类异常的文案都是写给调用方看的（含国际化后的提示），
      * 外层需要知道具体错在哪；message 为空时退回通用文案。
      */
-    @ExceptionHandler({IllegalArgumentException.class, AssertException.class, ValidateException.class})
+    @ExceptionHandler({IllegalArgumentException.class, ValidateException.class})
     public Result<Object> handleParameterException(RuntimeException ex) {
         log.warn("参数异常[{}]: {}", ex.getClass().getSimpleName(), ex.getMessage());
         apiErrorMetrics.record(ApiErrorMetrics.VALIDATION);

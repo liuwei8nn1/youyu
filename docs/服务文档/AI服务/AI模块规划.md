@@ -222,12 +222,13 @@ GET    /usage?from=&to=                  用量与成本汇总（未做，属 AI
 - **改动**：
   - 接口（网关视角 `/api/ai/**`，`StripPrefix=2`，Controller 挂在 `/conversation`）：
     ```
-    POST /api/ai/conversation/create            新建会话 → 会话 ID
+    POST /api/ai/conversation/chat/stream       发送消息（SSE）：{ conversationId?, text, productId? }
+                                                → event: meta / delta / sources / done / error
+                                                （conversationId 为空 = 新会话，服务端随首条消息创建，
+                                                meta 事件把真实 id 推回；没有独立的新建会话接口）
     GET  /api/ai/conversation/list              历史会话列表
     GET  /api/ai/conversation/detail?id=        会话详情（完整消息流）
     POST /api/ai/conversation/delete?id=        删除会话（含消息与摘要、抹账本正文）
-    POST /api/ai/conversation/chat/stream       发送消息（SSE）：{ conversationId, text, productId? }
-                                                → event: delta / sources / done / error
     GET  /api/ai/conversation/bootstrap         入口可用性、轮数上限、预置问题
     ```
   - **用户端发消息走 SSE**（F-A4 / AI-14，见下）；管理端接口一律 JSON 同步，不流式。
