@@ -19,8 +19,8 @@ service:
     auth-service: http://localhost:9001
     basics-service: http://localhost:9000
     product-service: http://localhost:9003
-    # AiFeignClient 没有 url 占位符，走服务发现，下面这条目前无人读取；
-    # 仍按真实端口填写，避免将来加占位符时又踩错端口
+    # AI 不再有 Feign 契约（youyu-ai-api/sdk 已删），下面这条目前无人读取；
+    # 仍按真实端口填写，避免将来真要直连时又踩错端口
     ai-service: http://localhost:9010
     # 自调配置，不会被读取
     order-service: http://localhost:9002

@@ -5,15 +5,15 @@
 > **产品视角（做什么功能、给谁用、分几期）见 [AI产品功能规划](./AI产品功能规划.md)**；本文只回答「怎么实现」，任务编号 AI-xx 与产品功能 F* 的映射见该文第十六节。
 
 **当前阶段**：Phase B（平台政策资料库与 RAG）—— Phase 0 的 AI-00 / AI-01 / AI-02 / AI-03 / AI-07 与 Phase A 的 AI-16 / AI-18 / AI-14 已完成（2026-12-13，后端；前端入口未接）。本期执行顺序为 **A 会话地基 → B 资料库 RAG → C 应用内只读工具 → D 压缩与润色**；MCP 与写操作（E）在工具稳定后做。
-**最后更新**：2026-12-13
+**最后更新**：2026-12-14
 
 ---
 
-## 一、现状（2026-12-13 代码核对，非文档描述）
+## 一、现状（2026-12-13 代码核对，2026-12-14 修订）
 
 | 项 | 现状 | 影响 |
 | --- | --- | --- |
-| 调用方 | 除 `youyu-ai` 自身外，全仓库无一处依赖 `youyu-ai-sdk`、无一处调用 `AiFeignClient`（商品服务的润色示例仅是文档设想） | AI 是孤岛；阶段 D 的润色接入是第一次真实落地 |
+| 调用方 | 无任何服务依赖 AI（`youyu-ai-api` / `youyu-ai-sdk` 模块保留作契约骨架，但内部 Feign 提供方已删，全仓库也没有调用方）；前端经网关 `/api/ai/**` 直调 | AI 是孤岛；润色改由 H5 直接调 `/api/ai/text/polish` |
 | 调用记录 | `yy_ai_call_record` / `yy_ai_usage_stats` 已建表并有写入：`AiTextApplicationService` 每次调用落账（成功失败都记），`AiUsageStatsTask` 定时重算聚合 | 成本与效果可度量，是各阶段的验证依据 |
 | Token 计量 | 取模型返回的真实 `Usage`（prompt / completion），`estimateTokens()` 已删除；成本按「分/千 token」整数微元计 | 成本账准，可做配额与报价 |
 | 默认模型 | `ProviderCatalog` 只认 DB 中 `is_default=1` 的那一个；仅一个可用时它就是默认；多个启用却没设默认直接报配置错误 | 已消除「取 Map 第一个」的不确定性 |
@@ -66,7 +66,7 @@
 
 改造前是**启动期就把 Client 建好了**：`AiClientConfig#chatClients()` 是 `@Bean`，从 `youyu.ai.providers` 读配置装配 `Map<String, ChatClient>`，要求「启动时就有 key」，与「key 在 DB」直接冲突。现已按下面四条改完（`AiClientConfig` / `AiProvidersConfig` 已删除）：
 
-1. **`ProviderCatalog` 持有配置快照**：Caffeine 懒加载（首次访问回源 DB → 过滤不可用项 → 缓存 `Snapshot`），没有 `@PostConstruct`；广播或管理端写后调 `refresh()` 失效，下次访问重新回源；TTL 10 分钟只是兜底。客户端不在这里构建，由 `SpringAiChatGateway` 按 `provider_code + config_version` 缓存，版本没变就复用（避免每次刷新都新建连接池）。
+1. **`ProviderCatalog` 持有配置快照**：Caffeine 懒加载（首次访问回源 DB → 过滤不可用项 → 缓存 `Snapshot`），没有 `@PostConstruct`；广播或管理端写后调 `refresh()` 失效，下次访问重新回源；TTL 10 分钟只是兜底。客户端不在这里构建，由 `AiChatClientRegistry` 按 `provider_code + config_version` 缓存，版本没变就复用（避免每次刷新都新建连接池）。
 2. **中和官方 starter 的自动配置**：`spring.ai.model.*` 全为 `none`，官方不再抢 `ChatModel` Bean，也不会在启动时索要 key。
 3. **表空可启动，但不伪造**：`init-ai.sql` 只建结构，**不 seed 任何可用 provider**；表空时服务正常启动，AI 接口返回 `AI_NOT_CONFIGURED`，文案由 `messages*.properties` 提供。测试用 `MockChatModel` 放在 `src/test`，生产 jar 里检索不到。
 4. **代价与补偿**：启动时多一次全表查询（毫秒级）；管理端「测试连通性」天然完成预热；DB 不可用时 AI 不可用，但 AI 服务本来就依赖 DB 记账，不算新增故障点。
@@ -125,7 +125,7 @@
 ### 3.4 生效机制（已落地）
 
 1. 管理端保存 → 写库（`api_key` 加密）→ `config_version + 1`。
-2. 调 `CacheSyncPublisher.publishCacheClean("ai", "config", "ai:config")` 发一条缓存同步消息；框架的 CacheSync 消费者（Redis Stream + 消费者组 + ACK/重试）投递到本服务，`ProviderCatalog` 与 `SceneRouteCatalog` 各自实现 `CacheCleanHandler`，收到后失效自己的 Caffeine 快照（下次访问回源）；客户端由 `SpringAiChatGateway` 按版本惰性重建，未变的 provider 不重建。
+2. 调 `CacheSyncPublisher.publishCacheClean("ai", "config", "ai:config")` 发一条缓存同步消息；框架的 CacheSync 消费者（Redis Stream + 消费者组 + ACK/重试）投递到本服务，`ProviderCatalog` 与 `SceneRouteCatalog` 各自实现 `CacheCleanHandler`，收到后失效自己的 Caffeine 快照（下次访问回源）；客户端由 `AiChatClientRegistry` 按版本惰性重建，未变的 provider 不重建。
 3. 不再自建 Redis 发布订阅、不再有 60s 轮询兜底——可靠性由 CacheSync 组件负责；也不针对 Redis 宕机做额外降级，Redis 挂了业务整体不可用，AI 不是特例。
 4. 本机实测（2026-12-13）：启动日志可见 3 个 `CacheCleanHandler`（含 `providerCatalogImpl` / `sceneRouteCatalogImpl`，`ai:config`）；`XADD cache:sync:stream` 发一条 `__type=ai __subType=config` → 日志同一秒出现「收到缓存同步消息 [ai:config]」并完成两个快照重载。目标「10 秒内生效、不重启」达成。
 
@@ -173,10 +173,11 @@ GET    /usage?from=&to=                  用量与成本汇总（未做，属 AI
 
 #### [x] AI-01 提供商注册表与场景路由（懒加载）
 - **目标**：消灭「取 Map 第一个」和「启动期就要 key」，模型选择可配置、可解释。
-- **改动**：`ProviderCatalog`（内存快照 + 原子替换）；`SceneRoutePolicy`（纯规则）；`SpringAiChatGateway`（按 `config_version` 缓存 ChatClient）；默认 provider 取 DB `is_default`。
+- **改动**：`ProviderCatalog`（内存快照 + 原子替换）；`SceneRoutePolicy`（纯规则）；`AiChatClientRegistry`（按 `config_version` 缓存 ChatClient）；默认 provider 取 DB `is_default`。
 - **验收**：表空 → 启动成功、调用返回 `AI_NOT_CONFIGURED`；场景未命中 → DEFAULT；修改配置后旧实例不再被取用。
 - **依赖**：AI-00 · **预估**：1.5–2 人日
 - **完成情况（2026-12-13）**：`ProviderCatalog`（Caffeine 懒加载快照 + 广播失效）、`SceneRouteCatalog`、`SceneRoutePolicy`（场景 → DEFAULT → 默认提供商三级回落）、`SpringAiChatGateway` + `ChatClientFactory` / `OpenAiChatClientFactory`。刷新走框架 CacheSync 广播（`type=ai` / `subType=config`）。分层归位：业务代码从 `infrastructure/external/adapter` 迁到 `application/service`，`ProviderRegistry` / `SceneRouter` 收敛为 `domain/service` 的 `ProviderCatalog` / `SceneRouteCatalog` / `SceneRoutePolicy` + `external/adapter/chat`；入参校验走 `@CheckForm` + `Form`，文案键集中在 `youyu-ai-api` 的 `AiI18nKey`。一个偏离原描述的细节：**启动不预热**，首次调用才回源 DB。
+  **2026-12-14 简化**：`ChatClientFactory` / `OpenAiChatClientFactory` / `SpringAiChatGateway` / `ChatGateway` / `ChatRequest` / `ChatResult` / `StreamChunk` 合并为 `AiChatClientRegistry`（建客户端 + 缓存 + ping 三件事一处做完）；中间几层只是在翻译 Spring AI 已有的类型。`AiI18nKey` 与润色 / 生成 DTO 定在 `youyu-ai-api`（同日一度迁到 impl 后回迁，api / sdk 模块保留作契约骨架）。
 
 #### [x] AI-02 Mock ChatModel（仅测试作用域）
 - **目标**：单测不花钱、不依赖网络、能注入故障；不进入生产装配。
@@ -307,10 +308,11 @@ GET    /usage?from=&to=                  用量与成本汇总（未做，属 AI
 - **依赖**：AI-16（需真实长会话调阈值） · **预估**：1.5–2 人日
 
 #### [ ] AI-08 商品描述润色接入（预览 / 应用 / 保存）
-> **2026-12-13 调整**：从「文案生成闭环 / RAG 语料生产」改为「把现有 `POST /internal/ai/polish` 接进商品编辑页」。政策资料库（AI-11）不再依赖商品文案语料。
+> **2026-12-13 调整**：从「文案生成闭环 / RAG 语料生产」改为「把润色接进商品编辑页」。政策资料库（AI-11）不再依赖商品文案语料。
+> **2026-12-14 调整**：不再经商品服务转发，直接 H5 → 网关 → `POST /api/ai/text/polish`。
 
 - **目标**：运营在商品编辑页触发润色，结果先预览、再应用、最后保存；AI 产出不自动落库。
-- **改动**：复用 `AiFeignClient#polishText`（现有接口，无需新 AI 能力）；商品编辑页加「AI 润色」按钮 → 预览抽屉（可编辑 / 重生成）→「应用」写回表单 →「保存」才落库；失败保留原文并给可重试提示。
+- **改动**：前端直调 `/api/ai/text/polish`（无需新 AI 能力，也不需要商品服务加接口）；商品编辑页加「AI 润色」按钮 → 预览抽屉（可编辑 / 重生成）→「应用」写回表单 →「保存」才落库；失败保留原文并给可重试提示。
 - **验收**：全链路可走通；未点保存前商品描述不变；失败时原文不被覆盖。
 - **依赖**：AI-07（现有 polish 能力已在线） · **预估**：1 人日（主要是前端）
 

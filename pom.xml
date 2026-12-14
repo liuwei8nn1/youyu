@@ -74,6 +74,9 @@
 		<!-- Spring AI 2.0.x：支持 Boot 4.0/4.1；2.1 需要 Boot 4.2，故不升
 		     通义千问走 OpenAI 兼容端点，不再依赖 spring-ai-alibaba -->
 		<spring-ai.version>2.0.3</spring-ai.version>
+		<!-- Spring AI Alibaba：只有 Graph/Agent 编排用，2.0.3.0 与 spring-ai 2.0.3 严格对齐
+		     （2.1.x 要求 Boot 4.2 + Spring AI 2.1，本项目不升） -->
+		<spring-ai-alibaba.version>2.0.3.0</spring-ai-alibaba.version>
 		<!-- okhttp-jvm 5.3.2（OTel 导出器传递）要求 okio 3.16+，否则 Okio.socket 缺失 -->
 		<okio.version>3.16.4</okio.version>
 		<!-- AI Service Versions -->
@@ -406,6 +409,13 @@
 				<version>${spring-ai.version}</version>
 				<type>pom</type>
 				<scope>import</scope>
+			</dependency>
+			<!-- Spring AI Alibaba Graph（编排/检查点/中断恢复）。只引 graph-core，
+			     不引 starter 与 dashscope：模型仍走 OpenAI 兼容端点，避免重复的 ChatModel Bean -->
+			<dependency>
+				<groupId>com.alibaba.cloud.ai</groupId>
+				<artifactId>spring-ai-alibaba-graph-core</artifactId>
+				<version>${spring-ai-alibaba.version}</version>
 			</dependency>
 		</dependencies>
 	</dependencyManagement>

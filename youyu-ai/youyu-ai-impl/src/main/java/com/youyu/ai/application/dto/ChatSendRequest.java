@@ -4,7 +4,6 @@ import com.youyu.ai.api.constant.AiI18nKey;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
-import com.youyu.common.validator.ValidateException;
 import lombok.Data;
 
 import java.io.Serial;
@@ -36,15 +35,9 @@ public class ChatSendRequest implements Form {
 
     @Override
     public void validate() {
-        if (conversationId == null) {
-            throw new ValidateException(I18N.msg(AiI18nKey.AI_CONVERSATION_ID_REQUIRED));
-        }
-        if (text == null || text.isBlank()) {
-            throw new ValidateException(I18N.msg(AiI18nKey.AI_MESSAGE_TEXT_REQUIRED));
-        }
-        if (text.length() > TEXT_MAX_LENGTH) {
-            throw new ValidateException(I18N.msg(AiI18nKey.AI_MESSAGE_TEXT_TOO_LONG,
-                    new Object[] { String.valueOf(TEXT_MAX_LENGTH) }));
-        }
+        I18N.assertTrue(conversationId != null, AiI18nKey.AI_CONVERSATION_ID_REQUIRED);
+        I18N.assertTrue(text != null && !text.isBlank(), AiI18nKey.AI_MESSAGE_TEXT_REQUIRED);
+        I18N.assertTrue(text == null || text.length() <= TEXT_MAX_LENGTH,
+                AiI18nKey.AI_MESSAGE_TEXT_TOO_LONG, TEXT_MAX_LENGTH);
     }
 }

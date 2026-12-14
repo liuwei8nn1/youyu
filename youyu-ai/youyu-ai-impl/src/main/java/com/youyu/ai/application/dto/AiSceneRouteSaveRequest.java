@@ -5,7 +5,6 @@ import com.youyu.ai.domain.model.AiScene;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
-import com.youyu.common.validator.ValidateException;
 import lombok.Data;
 
 import java.io.Serial;
@@ -50,21 +49,13 @@ public class AiSceneRouteSaveRequest implements Form, Serializable {
 
     @Override
     public void validate() {
-        if (id == null && (sceneCode == null || AiScene.of(sceneCode) == null)) {
-            throw new ValidateException(I18N.msg(AiI18nKey.AI_ROUTE_SCENE_INVALID));
-        }
-        if (providerCode == null || providerCode.isBlank()) {
-            throw new ValidateException(I18N.msg(AiI18nKey.AI_ROUTE_PROVIDER_REQUIRED));
-        }
-        if (temperature != null && (temperature < 0 || temperature > 1)) {
-            throw new ValidateException(I18N.msg(AiI18nKey.AI_ROUTE_TEMPERATURE_INVALID));
-        }
-        if (maxTokens != null && (maxTokens < MAX_TOKENS_MIN || maxTokens > MAX_TOKENS_MAX)) {
-            throw new ValidateException(I18N.msg(AiI18nKey.AI_ROUTE_MAX_TOKENS_INVALID,
-                    new Object[] { String.valueOf(MAX_TOKENS_MIN), String.valueOf(MAX_TOKENS_MAX) }));
-        }
-        if (dailyQuota != null && dailyQuota < 0) {
-            throw new ValidateException(I18N.msg(AiI18nKey.AI_ROUTE_QUOTA_INVALID));
-        }
+        I18N.assertTrue(id != null || (sceneCode != null && AiScene.of(sceneCode) != null),
+                AiI18nKey.AI_ROUTE_SCENE_INVALID);
+        I18N.assertTrue(providerCode != null && !providerCode.isBlank(), AiI18nKey.AI_ROUTE_PROVIDER_REQUIRED);
+        I18N.assertTrue(temperature == null || (temperature >= 0 && temperature <= 1),
+                AiI18nKey.AI_ROUTE_TEMPERATURE_INVALID);
+        I18N.assertTrue(maxTokens == null || (maxTokens >= MAX_TOKENS_MIN && maxTokens <= MAX_TOKENS_MAX),
+                AiI18nKey.AI_ROUTE_MAX_TOKENS_INVALID, MAX_TOKENS_MIN, MAX_TOKENS_MAX);
+        I18N.assertTrue(dailyQuota == null || dailyQuota >= 0, AiI18nKey.AI_ROUTE_QUOTA_INVALID);
     }
 }

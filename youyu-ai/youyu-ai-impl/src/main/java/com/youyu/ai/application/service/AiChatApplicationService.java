@@ -1,26 +1,30 @@
 package com.youyu.ai.application.service;
 
-import com.youyu.ai.api.constant.AiI18nKey;
+import com.alibaba.cloud.ai.graph.OverAllState;
+import com.alibaba.cloud.ai.graph.RunnableConfig;
+import com.alibaba.cloud.ai.graph.checkpoint.BaseCheckpointSaver;
 import com.youyu.ai.application.dto.ChatSendRequest;
 import com.youyu.ai.application.dto.ConversationCreateRequest;
+import com.youyu.ai.api.constant.AiI18nKey;
 import com.youyu.ai.domain.model.AiCallRecord;
 import com.youyu.ai.domain.model.AiProviderConfig;
 import com.youyu.ai.domain.model.AiScene;
 import com.youyu.ai.domain.model.AiSceneRoute;
 import com.youyu.ai.domain.model.CallSettlement;
 import com.youyu.ai.domain.model.ChatMessage;
-import com.youyu.ai.domain.model.ChatRequest;
 import com.youyu.ai.domain.model.ChatStreamEvent;
 import com.youyu.ai.domain.model.ChatTarget;
 import com.youyu.ai.domain.model.Conversation;
-import com.youyu.ai.domain.model.StreamChunk;
 import com.youyu.ai.domain.repository.AiCallRecordRepository;
-import com.youyu.ai.domain.repository.ChatGateway;
 import com.youyu.ai.domain.repository.ChatMessageRepository;
 import com.youyu.ai.domain.repository.ConversationRepository;
 import com.youyu.ai.domain.service.ProviderCatalog;
 import com.youyu.ai.domain.service.SceneRouteCatalog;
 import com.youyu.ai.domain.service.SceneRoutePolicy;
+import com.youyu.ai.infrastructure.external.adapter.graph.AiStreamAbortedException;
+import com.youyu.ai.infrastructure.external.adapter.graph.ConversationGraphFactory;
+import com.youyu.ai.infrastructure.external.adapter.graph.GraphKeys;
+import com.youyu.ai.infrastructure.external.adapter.graph.StreamSinkRegistry;
 import com.youyu.common.exception.DomainException;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.util.JacksonJsonUtil;
@@ -28,12 +32,22 @@ import com.youyu.framework.context.web.util.TraceIdGenerator;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
+import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.UserMessage;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.StringUtils;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
 
@@ -43,8 +57,9 @@ import java.util.function.Consumer;
  * 会话与订单都按登录态归属：{@code userId} 一律由 Controller 从 UserContextHolder 取得后传入，
  * 本服务不读 ThreadLocal（SSE 异步线程里上下文会丢），也绝不信任客户端入参里的 userId。
  * <p>
- * 发消息走流式：开流前插 RUNNING 账本 → 边转发边累加 token → 结束结算 SUCCESS / PARTIAL / FAIL。
- * 重试只在首 token 之前有意义，吐过字再重试会让用户看到两段回答。
+ * 执行交给会话图（{@link ConversationGraphFactory}）：本类只负责"读历史 → 建 state → 发起运行 →
+ * 读回结果 → 落两本账"。模型调用、降级重试、上下文窗口都在图节点里；
+ * 将来加工具、加人机交互中断，改图不改这里。
  */
 @Slf4j
 @Service
@@ -55,14 +70,6 @@ public class AiChatApplicationService {
 
     /** 会话标题长度上限 */
     private static final int TITLE_MAX_LENGTH = 200;
-
-    /**
-     * 拼进上下文的最近消息条数（不含当前这条）。
-     * <p>
-     * 阶段 A 只做「最近 N 条」的基础版本，保证多轮真的成立（问完 A 再问「还有别的颜色吗」能接上）；
-     * 阶段 D 再换成「摘要 + 滑窗 + 阈值控制」，那时这里会被 AI-21 的病态长会话策略替代。
-     */
-    private static final int CONTEXT_MESSAGE_LIMIT = 10;
 
     /** 调用账本里的调用类型 */
     private static final String CALL_TYPE_CHAT = "chat";
@@ -91,10 +98,19 @@ public class AiChatApplicationService {
     private SceneRouteCatalog sceneRouteCatalog;
 
     @Resource
-    private ChatGateway chatGateway;
+    private ConversationGraphFactory conversationGraphFactory;
+
+    @Resource
+    private StreamSinkRegistry streamSinkRegistry;
+
+    @Resource
+    private ObjectProvider<BaseCheckpointSaver> checkpointSaver;
 
     @Value("${youyu.ai.conversation.turn-limit:" + DEFAULT_TURN_LIMIT + "}")
     private int turnLimit;
+
+    @Value("${youyu.ai.conversation.context-messages:10}")
+    private int contextMessages;
 
     @Value("${youyu.ai.call-log.content-enabled:false}")
     private boolean logContent;
@@ -126,6 +142,8 @@ public class AiChatApplicationService {
     /**
      * 删除会话：会话软删 + 消息物理删 + 抹掉账本里的对话正文，同一事务。
      * 账本其余元数据（时间、用户、场景、模型、token、成本、耗时、状态、错误码、trace）保留，供统计。
+     * <p>
+     * 检查点释放是外部 IO 且不随本事务回滚，放到提交后再做：回滚的删除不该留下已释放的现场。
      */
     @Transactional(rollbackFor = Exception.class)
     public void deleteConversation(Long userId, Long conversationId) {
@@ -134,6 +152,19 @@ public class AiChatApplicationService {
         conversationRepository.softDelete(conversationId, userId);
         chatMessageRepository.deleteByConversation(conversationId);
         callRecordRepository.clearContent(requestIds);
+        // 一个会话的检查点按运行（请求）拆开存，会话删了这些运行也不会再被恢复，逐个释放
+        Runnable releases = () -> requestIds.forEach(this::releaseCheckpoint);
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    releases.run();
+                }
+            });
+        } else {
+            // 无事务上下文（单测直调）：同步执行，保证断言可跟随
+            releases.run();
+        }
     }
 
     private Conversation requireOwned(Long userId, Long conversationId) {
@@ -146,7 +177,8 @@ public class AiChatApplicationService {
     /**
      * 发送一条消息并以流式事件回调推进。事件类型见 {@link ChatStreamEvent}。
      * <p>
-     * 该方法在虚拟线程里执行（SSE 请求线程），阻塞式遍历模型输出；每收到片段立即回调 onEvent。
+     * 该方法在虚拟线程里执行（SSE 请求线程），图运行是阻塞的（{@code invoke}）；
+     * 片段到达时由图节点回调 onEvent。
      *
      * @param userId  登录用户 ID（Controller 线程取好传入）
      * @param request 消息入参（含可选 productId）
@@ -164,8 +196,8 @@ public class AiChatApplicationService {
         Long productId = request.getProductId();
         String userText = request.getText();
 
-        // 历史上下文要在落库当前消息之前取，避免把「本条提问」重复拼两次
-        List<ChatMessage> history = chatMessageRepository.listRecent(conversation.getId(), CONTEXT_MESSAGE_LIMIT);
+        // 先读历史再落库本条：反过来本轮提问会在历史里出现两次
+        List<Message> history = historyOf(conversation.getId());
 
         // 用户消息立即落库：聊天记录是业务数据，存原文，不受「调用日志正文」开关影响
         chatMessageRepository.save(ChatMessage.userMessage(conversation.getId(), userId, userText, productId));
@@ -173,146 +205,177 @@ public class AiChatApplicationService {
         // 解析场景路由与提供商（未配置属于配置错误，没有真正发起调用，不记账）
         ChatTarget target = resolveTarget();
         AiProviderConfig primary = providerCatalog.require(target.providerCode());
-        String prompt = buildPrompt(history, userText, productId);
+        String systemPrompt = systemPrompt(productId);
+        String model = StringUtils.hasText(target.model()) ? target.model() : primary.getModel();
 
         // 开流前插入 RUNNING 账本（正文受调用日志开关控制）
         persist(() -> callRecordRepository.save(AiCallRecord.running(requestId, userId,
                 AiScene.PRODUCT_QA.getCode(), primary.getProviderCode(), CALL_TYPE_CHAT,
-                modelOf(target, primary), contentOf(prompt), traceId)));
+                model, contentOf(systemPrompt + "\n用户：" + userText), traceId)));
 
-        StringBuilder answer = new StringBuilder();
-        final int[] promptTokens = { 0 };
-        final int[] completionTokens = { 0 };
-        final boolean[] firstTokenSeen = { false };
-        final AiProviderConfig[] used = { primary };
+        AnswerTracker tracker = new AnswerTracker(onEvent);
+        streamSinkRegistry.register(requestId, tracker);
+        RunnableConfig runConfig = RunnableConfig.builder().threadId(GraphKeys.threadId(requestId)).build();
 
         try {
-            // 首 token 之前可用 fallback；吐字之后不能重试，否则用户看到两段回答
-            try {
-                streamFrom(primary, target, prompt, firstTokenSeen, answer, promptTokens, completionTokens, onEvent);
-            } catch (RuntimeException firstAttempt) {
-                if (firstTokenSeen[0]) {
-                    throw firstAttempt;
-                }
-                AiProviderConfig fallback = fallbackOf(target, primary);
-                if (fallback == null) {
-                    throw firstAttempt;
-                }
-                log.warn("AI 助理主提供商失败，首 token 前切降级: primary={} fallback={}",
-                        primary.getProviderCode(), fallback.getProviderCode());
-                used[0] = fallback;
-                streamFrom(fallback, target, prompt, firstTokenSeen, answer, promptTokens, completionTokens, onEvent);
-            }
+            Optional<OverAllState> finalState = conversationGraphFactory.graph()
+                    .invoke(inputOf(requestId, target, primary, systemPrompt, model, history, userText), runConfig);
 
             long costTime = System.currentTimeMillis() - startTime;
-            String fullAnswer = answer.toString();
+            String fullAnswer = tracker.answer.toString();
+            AiProviderConfig used = usedProviderOf(finalState, primary);
+            int promptTokens = intOf(finalState, GraphKeys.PROMPT_TOKENS);
+            int completionTokens = intOf(finalState, GraphKeys.COMPLETION_TOKENS);
 
-            settle(requestId, AiCallRecord.STATUS_SUCCESS, used[0], promptTokens[0], completionTokens[0],
+            settle(requestId, AiCallRecord.STATUS_SUCCESS, used, promptTokens, completionTokens,
                     costTime, null, fullAnswer);
-            saveAssistantMessage(conversation, userId, productId, fullAnswer, promptTokens[0],
-                    completionTokens[0], costTime, requestId);
+            saveAssistantMessage(conversation, userId, productId, fullAnswer, promptTokens,
+                    completionTokens, costTime, requestId);
+            // 本次运行已正常结束，没有可恢复的断点，尽早释放检查点
+            releaseCheckpoint(requestId);
 
             // 来源事件（首版无检索，固定空数组；阶段 B 由 RAG 填充）
             onEvent.accept(ChatStreamEvent.sources(NO_SOURCES));
             onEvent.accept(ChatStreamEvent.done(fullAnswer));
         } catch (RuntimeException e) {
             long costTime = System.currentTimeMillis() - startTime;
-            String partialAnswer = answer.toString();
+            String partialAnswer = tracker.answer.toString();
             String errorCode = errorCodeOf(e);
+            AiProviderConfig used = primary;
+            int promptTokens = 0;
+            int completionTokens = 0;
+            if (e instanceof AiStreamAbortedException aborted) {
+                // 节点把真实用量与真实提供商（可能已降级）带出来，账本的成本口径才对得上
+                used = providerOrDefault(aborted.getUsedProviderCode(), primary);
+                promptTokens = aborted.getPromptTokens();
+                completionTokens = aborted.getCompletionTokens();
+            }
 
-            if (firstTokenSeen[0]) {
+            if (tracker.firstToken) {
                 // 已经吐字：用户看到了半截，按 PARTIAL 结算并保留半截回答，历史里对得上
-                settle(requestId, AiCallRecord.STATUS_PARTIAL, used[0], promptTokens[0], completionTokens[0],
+                settle(requestId, AiCallRecord.STATUS_PARTIAL, used, promptTokens, completionTokens,
                         costTime, errorCode, partialAnswer);
-                saveAssistantMessage(conversation, userId, productId, partialAnswer, promptTokens[0],
-                        completionTokens[0], costTime, requestId);
+                saveAssistantMessage(conversation, userId, productId, partialAnswer, promptTokens,
+                        completionTokens, costTime, requestId);
             } else {
-                settle(requestId, AiCallRecord.STATUS_FAIL, used[0], promptTokens[0], completionTokens[0],
+                settle(requestId, AiCallRecord.STATUS_FAIL, used, promptTokens, completionTokens,
                         costTime, errorCode, null);
             }
+            // 失败的运行保留检查点：将来接入"从断点重试"时它是唯一的现场
             // error 事件由接口层统一发出（首 token 前/后客户端都只认 event: error），这里只抛异常
             throw e;
+        } finally {
+            streamSinkRegistry.unregister(requestId);
         }
-    }
-
-    /** 从某个提供商拉流，把片段转成 delta 事件；首 token 标记与 usage 累加在闭包里完成 */
-    private void streamFrom(AiProviderConfig config, ChatTarget target, String prompt,
-                            boolean[] firstTokenSeen, StringBuilder answer, int[] promptTokens,
-                            int[] completionTokens, Consumer<ChatStreamEvent> onEvent) {
-        ChatRequest chatRequest = new ChatRequest(modelOf(target, config), target.temperature(),
-                target.maxTokens(), prompt);
-        chatGateway.chatStream(config, chatRequest, chunk -> {
-            if (chunk.hasText()) {
-                firstTokenSeen[0] = true;
-                answer.append(chunk.text());
-                onEvent.accept(ChatStreamEvent.delta(chunk.text()));
-            }
-            accumulate(chunk, promptTokens, completionTokens);
-        });
     }
 
     /**
-     * 首版上下文：系统提示 + 可选商品锚点 + 最近 {@value #CONTEXT_MESSAGE_LIMIT} 条历史 + 本条提问。
+     * 图的入参 state：一次运行的全部输入，节点只读它。
      * <p>
-     * 阶段 B/C/D 在此叠加检索片段、工具结果、摘要与滑窗。
+     * 历史是 {@link Message} 列表而不是拼好的字符串——后端不再"把聊天记录粘成一段文本"，
+     * 剪裁、角色顺序、将来的工具结果都由消息结构承载。
      */
-    private String buildPrompt(List<ChatMessage> history, String userText, Long productId) {
-        StringBuilder prompt = new StringBuilder();
-        prompt.append("你是商城的 AI 助理，只回答与本商城商品、平台规则、用户本人订单相关的问题。\n");
-        prompt.append("不报实时价格、不承诺发货时间、不使用绝对化用语；没有依据就说没查到，不要编造。\n\n");
-        if (productId != null) {
-            prompt.append("当前用户询问的商品 ID：").append(productId)
-                    .append("（只能基于该商品回答，不要切换到别的商品）\n\n");
+    private Map<String, Object> inputOf(String requestId, ChatTarget target, AiProviderConfig primary,
+                                        String systemPrompt, String model, List<Message> history, String userText) {
+        Map<String, Object> input = new HashMap<>();
+        input.put(GraphKeys.INPUT, userText);
+        input.put(GraphKeys.HISTORY, history);
+        input.put(GraphKeys.SYSTEM, systemPrompt);
+        input.put(GraphKeys.REQUEST_ID, requestId);
+        input.put(GraphKeys.PRIMARY_PROVIDER, primary.getProviderCode());
+        if (StringUtils.hasText(target.fallbackCode())) {
+            input.put(GraphKeys.FALLBACK_PROVIDER, target.fallbackCode());
         }
-        if (!history.isEmpty()) {
-            prompt.append("以下是本次会话的最近对话，仅在需要时参考：\n");
-            for (ChatMessage message : history) {
-                if (!StringUtils.hasText(message.getContent())) {
-                    continue;
-                }
-                prompt.append(ChatMessage.ROLE_USER.equals(message.getRole()) ? "用户：" : "助理：")
-                        .append(message.getContent()).append('\n');
-            }
-            prompt.append('\n');
+        input.put(GraphKeys.MODEL, model);
+        if (target.temperature() != null) {
+            input.put(GraphKeys.TEMPERATURE, target.temperature());
         }
-        prompt.append("用户：").append(userText).append("\n\n助理：");
-        return prompt.toString();
+        if (target.maxTokens() != null) {
+            input.put(GraphKeys.MAX_TOKENS, target.maxTokens());
+        }
+        return input;
     }
 
-    /** 场景指定了模型就用场景的，否则用提供商默认模型 */
-    private String modelOf(ChatTarget target, AiProviderConfig config) {
-        return StringUtils.hasText(target.model()) ? target.model() : config.getModel();
+    /** 从库里的聊天记录还原上下文窗口（只取最近 N 条，按 id 升序） */
+    private List<Message> historyOf(Long conversationId) {
+        List<ChatMessage> rows = chatMessageRepository.listRecent(conversationId, contextMessages);
+        List<Message> history = new ArrayList<>(rows.size());
+        for (ChatMessage row : rows) {
+            if (!StringUtils.hasText(row.getContent())) {
+                continue;
+            }
+            history.add(ChatMessage.ROLE_USER.equals(row.getRole())
+                    ? new UserMessage(row.getContent())
+                    : new AssistantMessage(row.getContent()));
+        }
+        // 窗口按条数截断可能从一轮中间开始，丢掉开头的助手消息，保证上下文以用户提问起头
+        int from = 0;
+        while (from < history.size() && !(history.get(from) instanceof UserMessage)) {
+            from++;
+        }
+        return from == 0 ? history : new ArrayList<>(history.subList(from, history.size()));
+    }
+
+    private void releaseCheckpoint(String requestId) {
+        BaseCheckpointSaver saver = checkpointSaver.getIfAvailable();
+        if (saver == null) {
+            return;
+        }
+        try {
+            saver.release(RunnableConfig.builder().threadId(GraphKeys.threadId(requestId)).build());
+        } catch (Exception e) {
+            // 释放失败只影响存储占用，不影响业务结果
+            log.warn("释放 AI 会话检查点失败: requestId={}", requestId, e);
+        }
+    }
+
+    /** 按编码取提供商配置；取不到（如降级提供商已被下线）回落到调用前的默认值 */
+    private AiProviderConfig providerOrDefault(String code, AiProviderConfig fallback) {
+        if (!StringUtils.hasText(code) || code.equals(fallback.getProviderCode())) {
+            return fallback;
+        }
+        try {
+            return providerCatalog.require(code);
+        } catch (RuntimeException e) {
+            return fallback;
+        }
+    }
+
+    private AiProviderConfig usedProviderOf(Optional<OverAllState> state, AiProviderConfig fallback) {
+        return state.flatMap(s -> s.value(GraphKeys.USED_PROVIDER))
+                .map(Object::toString)
+                .map(code -> providerOrDefault(code, fallback))
+                .orElse(fallback);
+    }
+
+    private int intOf(Optional<OverAllState> state, String key) {
+        return state.flatMap(s -> s.value(key))
+                .filter(Number.class::isInstance)
+                .map(v -> ((Number) v).intValue())
+                .orElse(0);
+    }
+
+    /**
+     * 本轮的系统提示：只放「怎么回答」的规则与商品锚点。
+     * <p>
+     * 会话历史不拼进这里——它作为 user/assistant 消息在图 state 里；
+     * 阶段 B/C/D 的检索片段、工具结果、摘要同样走消息列表，不往这段字符串里堆。
+     */
+    private String systemPrompt(Long productId) {
+        StringBuilder prompt = new StringBuilder();
+        prompt.append("你是商城的 AI 助理，只回答与本商城商品、平台规则、用户本人订单相关的问题。\n");
+        prompt.append("不报实时价格、不承诺发货时间、不使用绝对化用语；没有依据就说没查到，不要编造。");
+        if (productId != null) {
+            prompt.append("\n当前用户询问的商品 ID：").append(productId)
+                    .append("（只能基于该商品回答，不要切换到别的商品）");
+        }
+        return prompt.toString();
     }
 
     private ChatTarget resolveTarget() {
         AiSceneRoute sceneRoute = sceneRouteCatalog.find(AiScene.PRODUCT_QA.getCode());
         AiSceneRoute defaultRoute = sceneRouteCatalog.find(AiScene.DEFAULT.getCode());
         return SceneRoutePolicy.resolve(AiScene.PRODUCT_QA, sceneRoute, defaultRoute);
-    }
-
-    private AiProviderConfig fallbackOf(ChatTarget target, AiProviderConfig primary) {
-        if (!StringUtils.hasText(target.fallbackCode())
-                || target.fallbackCode().equals(primary.getProviderCode())) {
-            return null;
-        }
-        try {
-            return providerCatalog.require(target.fallbackCode());
-        } catch (RuntimeException e) {
-            log.warn("降级提供商不可用: {}", target.fallbackCode());
-            return null;
-        }
-    }
-
-    private void accumulate(StreamChunk chunk, int[] promptTokens, int[] completionTokens) {
-        if (chunk.promptTokens() != null && chunk.promptTokens() > 0) {
-            promptTokens[0] = chunk.promptTokens();
-        }
-        if (chunk.completionTokens() != null && chunk.completionTokens() > 0) {
-            completionTokens[0] = chunk.completionTokens();
-        } else if (chunk.hasText()) {
-            // 厂商末块没回 usage 时按片段累加兜底（粗粒度，不估算单个汉字 token）
-            completionTokens[0] += 1;
-        }
     }
 
     /** 助手消息落库 + 会话轮数递增 */
@@ -344,6 +407,12 @@ public class AiChatApplicationService {
 
     /** 业务异常用错误码，技术异常用异常类名；账本里只留可分类的短标识 */
     private String errorCodeOf(RuntimeException e) {
+        if (e instanceof AiStreamAbortedException aborted) {
+            // 记底层原因（超时/断连的类型），而不是异常壳的类名
+            return aborted.getCause() != null
+                    ? aborted.getCause().getClass().getSimpleName()
+                    : "STREAM_ABORTED";
+        }
         return e instanceof DomainException domain ? domain.getCode() : e.getClass().getSimpleName();
     }
 
@@ -372,5 +441,31 @@ public class AiChatApplicationService {
 
     public int turnLimit() {
         return turnLimit;
+    }
+
+    /**
+     * 边转发边记录：涨的是"用户已经看到的回答"。
+     * <p>
+     * 结算失败时用它拿半截内容，与库里的助手消息保持一致；
+     * 不能从图 state 里取，异常路径上 state 不保证可读。
+     */
+    private static final class AnswerTracker implements Consumer<ChatStreamEvent> {
+
+        private final Consumer<ChatStreamEvent> delegate;
+        private final StringBuilder answer = new StringBuilder();
+        private boolean firstToken;
+
+        private AnswerTracker(Consumer<ChatStreamEvent> delegate) {
+            this.delegate = delegate;
+        }
+
+        @Override
+        public void accept(ChatStreamEvent event) {
+            if (ChatStreamEvent.TYPE_DELTA.equals(event.type()) && StringUtils.hasText(event.text())) {
+                firstToken = true;
+                answer.append(event.text());
+            }
+            delegate.accept(event);
+        }
     }
 }

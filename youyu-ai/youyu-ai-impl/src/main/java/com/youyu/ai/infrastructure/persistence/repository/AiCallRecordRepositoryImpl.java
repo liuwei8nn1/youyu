@@ -48,6 +48,12 @@ public class AiCallRecordRepositoryImpl
     }
 
     @Override
+    public List<String> listStaleRunningRequestIds(long olderThanMs) {
+        return aiCallRecordMapper.listStaleRunningRequestIds(AiCallRecord.STATUS_RUNNING,
+                olderThanMs / MS_PER_SECOND);
+    }
+
+    @Override
     public int clearContent(List<String> requestIds) {
         if (requestIds == null || requestIds.isEmpty()) {
             return 0;

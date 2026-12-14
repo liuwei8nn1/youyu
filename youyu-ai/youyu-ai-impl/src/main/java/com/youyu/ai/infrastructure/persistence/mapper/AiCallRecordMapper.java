@@ -4,7 +4,10 @@ import com.youyu.ai.infrastructure.persistence.entity.AiCallRecordDO;
 import com.youyu.framework.datasource.mybatis.BaseDao;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
+
+import java.util.List;
 
 /**
  * AI 调用记录 Mapper。
@@ -65,6 +68,20 @@ public interface AiCallRecordMapper extends BaseDao<AiCallRecordDO> {
                          @Param("terminalStatus") int terminalStatus,
                          @Param("errorCode") String errorCode,
                          @Param("olderThanSeconds") long olderThanSeconds);
+
+    /**
+     * 列出孤儿记录的 request_id（阈值口径与 {@link #failStaleRunning} 一致）。
+     * 收尾账本前先取，供调用方连带释放对应的图执行检查点。
+     */
+    @Select("""
+            SELECT request_id FROM """ + AiCallRecordDO.TABLE + """
+            WHERE status = #{runningStatus}
+              AND create_time < DATE_SUB(NOW(), INTERVAL #{olderThanSeconds} SECOND)
+              AND request_id IS NOT NULL
+              AND request_id <> ''
+            """)
+    List<String> listStaleRunningRequestIds(@Param("runningStatus") int runningStatus,
+                                            @Param("olderThanSeconds") long olderThanSeconds);
 
     /** 抹掉指定调用的对话正文（删会话时用），统计所需的元数据保留 */
     @Update("""

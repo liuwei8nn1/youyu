@@ -67,6 +67,14 @@ const sqlFiles = files.filter((f) => {
 const problems = [];
 let tableCount = 0;
 
+/**
+ * 第三方库托管的表：表名与 DDL 细节（外键、TIMESTAMP 等）由依赖库硬编码，本项目不可控，
+ * 不适用 yy_ 前缀 / 禁外键等规范。豁免清单只收「改名就跑不起来」的表，业务表禁止借用。
+ * 目前：SAA（spring-ai-alibaba-graph-core）MysqlSaver 按 `GRAPH_THREAD` / `GRAPH_CHECKPOINT`
+ * 字面量建表与查询，其自带 DDL 含外键级联与 TIMESTAMP。
+ */
+const THIRD_PARTY_TABLES = new Set(['GRAPH_THREAD', 'GRAPH_CHECKPOINT']);
+
 for (const file of sqlFiles) {
   const text = stripLineComments(await readFile(file, 'utf8'));
   for (const block of blocks(text)) {
@@ -74,6 +82,7 @@ for (const file of sqlFiles) {
     if (!nameMatch) continue;
     tableCount += 1;
     const table = nameMatch[1];
+    if (THIRD_PARTY_TABLES.has(table)) continue;
     const where = `${rel(file)} [${table}]`;
 
     if (!/^yy_/.test(table)) problems.push(`${where} 表名缺少 yy_ 前缀`);

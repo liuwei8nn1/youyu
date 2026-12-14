@@ -4,7 +4,6 @@ import com.youyu.ai.api.constant.AiI18nKey;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
-import com.youyu.common.validator.ValidateException;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -55,23 +54,13 @@ public class AiPolishRequest implements Form {
 
     @Override
     public void validate() {
-        if (originalText == null || originalText.isBlank()) {
-            throw new ValidateException(I18N.msg(AiI18nKey.AI_ORIGINAL_TEXT_REQUIRED));
-        }
-        if (originalText.length() > TEXT_MAX_LENGTH) {
-            throw new ValidateException(I18N.msg(AiI18nKey.AI_ORIGINAL_TEXT_TOO_LONG,
-                    new Object[] { String.valueOf(TEXT_MAX_LENGTH) }));
-        }
-        if (style != null && !STYLES.contains(style)) {
-            throw new ValidateException(I18N.msg(AiI18nKey.AI_STYLE_INVALID));
-        }
-        if (targetLanguage != null && targetLanguage.length() > TARGET_LANGUAGE_MAX_LENGTH) {
-            throw new ValidateException(I18N.msg(AiI18nKey.AI_TARGET_LANGUAGE_TOO_LONG,
-                    new Object[] { String.valueOf(TARGET_LANGUAGE_MAX_LENGTH) }));
-        }
-        if (maxLength != null && (maxLength < MAX_LENGTH_MIN || maxLength > MAX_LENGTH_MAX)) {
-            throw new ValidateException(I18N.msg(AiI18nKey.AI_MAX_LENGTH_INVALID,
-                    new Object[] { String.valueOf(MAX_LENGTH_MIN), String.valueOf(MAX_LENGTH_MAX) }));
-        }
+        I18N.assertTrue(originalText != null && !originalText.isBlank(), AiI18nKey.AI_ORIGINAL_TEXT_REQUIRED);
+        I18N.assertTrue(originalText.length() <= TEXT_MAX_LENGTH, AiI18nKey.AI_ORIGINAL_TEXT_TOO_LONG,
+                TEXT_MAX_LENGTH);
+        I18N.assertTrue(style == null || STYLES.contains(style), AiI18nKey.AI_STYLE_INVALID);
+        I18N.assertTrue(targetLanguage == null || targetLanguage.length() <= TARGET_LANGUAGE_MAX_LENGTH,
+                AiI18nKey.AI_TARGET_LANGUAGE_TOO_LONG, TARGET_LANGUAGE_MAX_LENGTH);
+        I18N.assertTrue(maxLength == null || (maxLength >= MAX_LENGTH_MIN && maxLength <= MAX_LENGTH_MAX),
+                AiI18nKey.AI_MAX_LENGTH_INVALID, MAX_LENGTH_MIN, MAX_LENGTH_MAX);
     }
 }

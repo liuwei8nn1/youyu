@@ -4,7 +4,6 @@ import com.youyu.ai.api.constant.AiI18nKey;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
-import com.youyu.common.validator.ValidateException;
 import lombok.Data;
 
 import java.io.Serial;
@@ -60,21 +59,12 @@ public class AiProviderUpdateRequest implements Form, Serializable {
 
     @Override
     public void validate() {
-        if (id == null) {
-            throw new ValidateException(I18N.msg(AiI18nKey.AI_PROVIDER_NOT_FOUND));
-        }
-        if (displayName == null || displayName.isBlank()) {
-            throw new ValidateException(I18N.msg(AiI18nKey.AI_PROVIDER_NAME_REQUIRED));
-        }
-        if (baseUrl == null || baseUrl.isBlank()) {
-            throw new ValidateException(I18N.msg(AiI18nKey.AI_PROVIDER_BASE_URL_REQUIRED));
-        }
-        if (!baseUrl.startsWith("http://") && !baseUrl.startsWith("https://")) {
-            throw new ValidateException(I18N.msg(AiI18nKey.AI_PROVIDER_BASE_URL_INVALID));
-        }
-        if (model == null || model.isBlank()) {
-            throw new ValidateException(I18N.msg(AiI18nKey.AI_PROVIDER_MODEL_REQUIRED));
-        }
+        I18N.assertTrue(id != null, AiI18nKey.AI_PROVIDER_NOT_FOUND);
+        I18N.assertTrue(displayName != null && !displayName.isBlank(), AiI18nKey.AI_PROVIDER_NAME_REQUIRED);
+        I18N.assertTrue(baseUrl != null && !baseUrl.isBlank(), AiI18nKey.AI_PROVIDER_BASE_URL_REQUIRED);
+        I18N.assertTrue(baseUrl != null && (baseUrl.startsWith("http://") || baseUrl.startsWith("https://")),
+                AiI18nKey.AI_PROVIDER_BASE_URL_INVALID);
+        I18N.assertTrue(model != null && !model.isBlank(), AiI18nKey.AI_PROVIDER_MODEL_REQUIRED);
         AiProviderLimits.checkNumeric(timeoutMs, maxRetries, inputPricePer1k, outputPricePer1k);
     }
 }

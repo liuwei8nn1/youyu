@@ -100,6 +100,24 @@ return Result.success(service.doIt());
 三种参数异常（`IllegalArgumentException` / `AssertException` / `ValidateException`）在 `GlobalExceptionHandler`
 里归一化为同一个处理器：400 + 透传 message，为空时补「参数无效」。
 
+**校验写法统一用 `I18N.assertTrue` 单行断言**，不写 `if + throw new ValidateException(...)` 样板 ——
+`I18N.assertTrue` 本身抛的就是带国际化文案的 `IllegalArgumentException`，三个参数重载正好对应
+「无条件 / 带 key / 带 key + 占位参数」：
+
+```java
+// ❌ 三行说一件事
+if (providerCode == null || providerCode.isBlank()) {
+    throw new ValidateException(I18N.msg(AiI18nKey.AI_PROVIDER_CODE_REQUIRED));
+}
+
+// ✅ 一行一条规则，validate() / domain 守卫通用
+I18N.assertTrue(providerCode != null && !providerCode.isBlank(), AiI18nKey.AI_PROVIDER_CODE_REQUIRED);
+I18N.assertTrue(maxTokens == null || (maxTokens >= MIN && maxTokens <= MAX),
+        AiI18nKey.AI_MAX_TOKENS_INVALID, MIN, MAX);
+```
+
+注意条件是「通过」的谓词（正向断言），不是抛错条件；`null` 允许缺省的字段写成 `xx == null || 合法`。
+
 ⚠️ 断言里不要调 `I18N.msg()` 取文案：它依赖 `MessageSource`，MQ 消费者 / 定时任务 / 单测里可能未初始化，会抛 `IllegalStateException` 把参数错误变成 500。
 
 **文案本身怎么写**（key 命名、常量类、中英文两份）见 [国际化规范](./国际化规范.md) —— 这里只管抛什么异常，不管文案内容。

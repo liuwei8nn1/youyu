@@ -149,3 +149,34 @@ CREATE TABLE IF NOT EXISTS `yy_ai_message` (
     PRIMARY KEY (`id`),
     KEY `idx_conversation_id` (`conversation_id`, `id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='AI 会话消息';
+
+-- ========================================
+-- SAA Graph 执行检查点（不可改名：Spring AI Alibaba 的 MysqlSaver 把表名硬编码成 GRAPH_THREAD / GRAPH_CHECKPOINT）
+-- 用途：会话图每次运行的执行现场。将来「人机交互中断 → 人工确认 → 恢复执行」靠它，
+--      不是聊天历史（历史仍归 yy_ai_message）。服务端启动时也会 CREATE_IF_NOT_EXISTS 自建，
+--      这里入库只是为了环境初始化不依赖首次调用。
+-- thread_name 是我们的 business threadId（ai-chat:{requestId}），graph 内部另生成 thread_id。
+-- ========================================
+
+CREATE TABLE IF NOT EXISTS `GRAPH_THREAD` (
+    `thread_id` VARCHAR(36) PRIMARY KEY,
+    `thread_name` VARCHAR(255),
+    `is_released` BOOLEAN DEFAULT FALSE NOT NULL,
+    `active_thread_name` VARCHAR(255) GENERATED ALWAYS AS (
+        CASE WHEN `is_released` = FALSE THEN `thread_name` ELSE NULL END
+    ) STORED
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='SAA 图执行线程';
+
+CREATE TABLE IF NOT EXISTS `GRAPH_CHECKPOINT` (
+    `checkpoint_seq` BIGINT NOT NULL AUTO_INCREMENT UNIQUE,
+    `checkpoint_id` VARCHAR(36) PRIMARY KEY,
+    `thread_id` VARCHAR(36) NOT NULL,
+    `node_id` VARCHAR(255),
+    `next_node_id` VARCHAR(255),
+    `state_data` JSON NOT NULL,
+    `saved_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT `GRAPH_FK_THREAD`
+        FOREIGN KEY (`thread_id`)
+        REFERENCES `GRAPH_THREAD`(`thread_id`)
+        ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='SAA 图执行检查点';

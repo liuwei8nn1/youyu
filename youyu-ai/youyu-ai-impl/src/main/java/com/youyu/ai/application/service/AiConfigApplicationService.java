@@ -10,9 +10,9 @@ import com.youyu.ai.domain.model.AiScene;
 import com.youyu.ai.domain.model.AiSceneRoute;
 import com.youyu.ai.domain.repository.AiProviderConfigRepository;
 import com.youyu.ai.domain.repository.AiSceneRouteRepository;
-import com.youyu.ai.domain.repository.ChatGateway;
 import com.youyu.ai.domain.service.ProviderCatalog;
 import com.youyu.ai.domain.service.SceneRouteCatalog;
+import com.youyu.ai.infrastructure.external.adapter.chat.AiChatClientRegistry;
 import com.youyu.ai.interfaces.converter.AiConfigConverter;
 import com.youyu.ai.interfaces.vo.AiProviderVO;
 import com.youyu.ai.interfaces.vo.AiSceneRouteVO;
@@ -61,7 +61,7 @@ public class AiConfigApplicationService {
     private AiSceneRouteRepository sceneRouteRepository;
 
     @Resource
-    private ChatGateway chatGateway;
+    private AiChatClientRegistry chatClientRegistry;
 
     @Resource
     private ProviderCatalog providerCatalog;
@@ -198,7 +198,7 @@ public class AiConfigApplicationService {
         String health;
         String failReason = null;
         try {
-            chatGateway.ping(config);
+            chatClientRegistry.ping(config);
             log.info("AI 提供商连通性测试成功: code={}", config.getProviderCode());
             health = AiProviderConfig.HealthStatus.OK;
         } catch (RuntimeException e) {

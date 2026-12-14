@@ -18,18 +18,20 @@ YouYu AI Service 是一个独立的 AI 能力微服务，提供文本润色、�
 
 ```
 youyu-ai/
-├── youyu-ai-api/          # 接口定义层（Feign Client + DTO）
-├── youyu-ai-impl/         # 业务实现层（DDD 四层架构）
-├── youyu-ai-bootstrap/    # 启动模块（配置 + 入口）
-└── youyu-ai-sdk/          # 客户端 SDK（自动配置 + 缓存）
+├── youyu-ai-impl/         # 业务实现（DDD 四层，含对外 REST 接口）
+└── youyu-ai-bootstrap/    # 启动模块（配置 + 入口）
 ```
+
+**没有 `*-api` / `*-sdk`**：AI 能力由前端经网关直接调用（`/api/ai/**` + LOGIN），不存在服务间契约，
+留一套 Feign Client + SDK 只会多一条没人走的调用链。2026-12-14 已删。
 
 详细目录树与分层说明见 [模块结构.md](./模块结构.md)。
 
 ## 三、技术栈
 
 - **Spring Boot 4.1.3**
-- **Spring AI 2.0.3**（统一 OpenAI 兼容协议；**不使用** spring-ai-alibaba，通义千问走 DashScope compatible-mode）
+- **Spring AI 2.0.3**（统一 OpenAI 兼容协议；通义千问走 DashScope compatible-mode）
+- **Spring AI Alibaba graph-core 2.0.3.0**（只引图运行时做会话编排，不引 starter / dashscope，不引入第二套 ChatModel）
 - **Spring Cloud 2025.1.5 · Spring Cloud Alibaba 2025.1.0.0**
 - **Java 25**
 - **MyBatis Plus 3.5.18.1**
@@ -52,14 +54,25 @@ youyu-ai/
 
 ## 五、核心功能
 
-### 1. 文本润色 `POST /internal/ai/polish`
+按「有没有会话」分成两条独立用例线，不要混着写：
+
+| 用例线 | 场景 | 入口 | 有没有历史/上下文 | 是否需要工具 |
+| --- | --- | --- | --- | --- |
+| 一次性文本 | 润色、生成 | `/text/polish`、`/text/generate` | 没有，一次一问一答 | 不需要 |
+| 会话 | C 端流式问答 | `/conversation/chat/stream` | 有，最近 N 条消息以 `Message` 列表进图 state | 未来加（图节点 + 条件边）；现在没有 |
+
+一次性文本是 `ChatClient.prompt().user(...).call()`，纯函数式；会话跑在 Spring AI Alibaba 的 `StateGraph`（`START → assistant → END`）上，
+图节点里调 `ChatClient.stream()`，上下文在 state 而不在 prompt 字符串里。
+两条线都只走 `AiChatClientRegistry` 拿 ChatClient（同一家厂商同一配置版本复用同一个客户端）。
+
+### 1. 文本润色 `POST /ai/text/polish`
 
 - 支持多种风格（professional / casual / marketing / concise）
 - 支持多语言、长度限制
 
 **请求：**
 ```http
-POST /internal/ai/polish
+POST /api/ai/text/polish
 Content-Type: application/json
 
 {
@@ -84,14 +97,14 @@ Content-Type: application/json
 }
 ```
 
-### 2. 文本生成 `POST /internal/ai/generate`
+### 2. 文本生成 `POST /ai/text/generate`
 
 - 支持自定义提示词、主题指定
 - 支持长度（short/medium/long）和创造性程度控制
 
 **请求：**
 ```http
-POST /internal/ai/generate
+POST /api/ai/text/generate
 Content-Type: application/json
 
 {
@@ -130,7 +143,9 @@ Content-Type: application/json
 | 润色侧 `targetLanguage` | 可选，≤ 32 字符 |
 | 润色侧 `maxLength` | 可选，1–20000 |
 
-> 上面两个路径是**服务间契约**（`/internal/ai/**`，网关不路由）。业务方通过 `AiFeignClient` 调用。
+> 上面两个路径经网关 `/api/ai/**`（LOGIN，`StripPrefix=2`），Controller 挂在 `/text` 上；这里写的是**前端视角**的完整路径。
+> 一次性文本**不建会话、不带历史**：一次请求一个提示词，除业务参数外不拼任何上下文，也就不需要 agent。
+> 写入权限不由 AI 服务把关：润色结果只是文本，写回商品由商品保存接口自己鉴权（所以这两个端点不挂 `@Permission`）。
 
 ### 3. 配置管理（管理端）
 
@@ -166,7 +181,13 @@ Content-Type: application/json
 | POST | `/ai/conversation/delete?id=` | 删除会话（消息 + 摘要 + 账本正文；账单元数据保留） |
 | POST | `/ai/conversation/chat/stream` | 发送消息，**SSE** 流式返回 |
 
-- **上下文**：首版为「系统提示 + 可选商品锚点 + 本条消息」；`productId` 按消息携带，同一会话不同消息可指向不同商品。
+- **上下文**：发消息前读 `yy_ai_message` 最近 `youyu.ai.conversation.context-messages`（默认 10）条，
+  转成 `UserMessage` / `AssistantMessage` 放进图 state；`AssistantNode` 按「system（含可选商品锚点）→ 历史 → 本轮提问」排好交给模型。
+  先读历史再落库本轮提问，所以这条不会在 prompt 里出现两次；窗口按整轮边界裁剪，不会以孤立的助手回答开头。
+  `productId` 按消息携带，同一会话不同消息可指向不同商品。
+- **执行**：`ConversationGraphFactory` 编译的 `START → assistant → END` 图，一次运行一个 `threadId`
+  （`ai-chat:{requestId}`）；运行现场由 `MysqlSaver` 写 `GRAPH_THREAD` / `GRAPH_CHECKPOINT`，成功后软释放。
+  中断/恢复（人机交互）将来只动图的编译参数与 state，不动 SSE 协议与消息表。
 - **SSE 事件**：`delta`（增量文本）/ `sources`（引用来源，阶段 A 空数组）/ `done`（完整回答）/ `error`（用户可见提示）。
 - **账本两段写**：开流前 `RUNNING` → `SUCCESS`；首 token 后中断 `PARTIAL`（并保留半截回答）；首 token 前失败 `FAIL`。降级成功时账本回填实际 `provider_code` / `model` 与对应单价。
 - **正文口径**：聊天消息存原文；账本正文默认不存（`youyu.ai.call-log.content-enabled=false`）。删会话会抹掉账本里这些调用的正文。
@@ -174,39 +195,14 @@ Content-Type: application/json
 
 完整接口与配置速查见 [快速参考](./快速参考.md)；代码组织见 [模块结构](./模块结构.md)。
 
-## 六、在其他服务中使用（SDK 集成）
+## 六、调用方怎么接
 
-### 1. 添加依赖
+**前端（管理端 / 商城 H5）**：直接打网关 `POST /api/ai/text/polish`，带登录态与网关签名头（`YY-UserId` / `YY-Digest` 等由前端请求拦截器统一加），不经任何后端服务转发。
 
-```xml
-<dependency>
-    <groupId>com.youyu</groupId>
-    <artifactId>youyu-ai-sdk</artifactId>
-</dependency>
-```
+**后端服务**：当前仓库内没有服务需要调 AI。真要调，HTTP 打网关（或直连 9010 并补身份头 + `YY-Digest`）就行，
+**不要再为它建 api / sdk 模块**——就一个 POST，一个 `RestClient` 足够。
 
-### 2. 注入客户端并调用
-
-```java
-@Service
-@RequiredArgsConstructor
-public class ProductApplicationService {
-
-    private final AiServiceClient aiServiceClient;
-
-    public String polishProductDescription(String description) {
-        AiPolishRequest request = AiPolishRequest.builder()
-            .originalText(description)
-            .style("marketing")
-            .build();
-
-        AiPolishResponse response = aiServiceClient.polishText(request);
-        return response.getPolishedText();
-    }
-}
-```
-
-实际业务接入示例见 [商品服务的 AI 集成示例](../商品服务/AI集成示例.md)。
+接入示例见 [商品服务的 AI 集成示例](../商品服务/AI集成示例.md)（前端直调版本）。
 
 ## 七、技术亮点
 
@@ -221,14 +217,13 @@ VALUES
   ('dashscope', '通义千问', 'https://dashscope.aliyuncs.com/compatible-mode/v1', 'qwen-plus', '<密文>', 1, 1, 30000, 2, 1);
 ```
 
-`api_key_cipher` 是 `@EncryptedField` 加密后的密文，不是明文（正常走管理端页面写入，明文只在那一次请求里出现；SQL 兜底时可用 `FieldCryptoService#encrypt(plainKey, "ai.provider.api_key", false)` 生成）；主密钥 `youyu.crypto.master-key` 走环境变量。写入后管理端会调一次 `CacheSyncPublisher.publishCacheClean("ai", "config", "ai:config")` 让所有实例重载（不重启），不依赖 Nacos 刷新，也没有自建轮询兜底——CacheSync 底层是 Redis Stream + 消费者组 + ACK/重试，丢消息不会静默丢配置。运行时由 `ProviderCatalog` 按 `provider_code` 取配置、`SpringAiChatGateway` 按 `config_version` 缓存客户端，默认 provider 只认 `is_default=1` 的那一个。
+`api_key_cipher` 是 `@EncryptedField` 加密后的密文，不是明文（正常走管理端页面写入，明文只在那一次请求里出现；SQL 兜底时可用 `FieldCryptoService#encrypt(plainKey, "ai.provider.api_key", false)` 生成）；主密钥 `youyu.crypto.master-key` 走环境变量。写入后管理端会调一次 `CacheSyncPublisher.publishCacheClean("ai", "config", "ai:config")` 让所有实例重载（不重启），不依赖 Nacos 刷新，也没有自建轮询兜底——CacheSync 底层是 Redis Stream + 消费者组 + ACK/重试，丢消息不会静默丢配置。运行时由 `ProviderCatalog` 按 `provider_code` 取配置、`AiChatClientRegistry` 按 `provider_code + config_version` 缓存 `ChatClient`（Caffeine，最多 32 个、空闲 30 分钟过期），默认 provider 只认 `is_default=1` 的那一个。
 
-### 2. 智能缓存机制
+### 2. 客户端与配置缓存
 
-SDK 内置基于 Caffeine 的本地缓存：
-- 缓存键包含：原文 + 风格 + 语言 + 长度
-- 10 分钟过期，最大 1000 条记录
-- 显著降低 API 调用成本
+- **ChatClient**：`AiChatClientRegistry` 按 `provider_code + config_version` 缓存，配一次用到底；改配置（版本号 +1）或点「测试」后自动重建
+- **配置快照**：`ProviderCatalog` / `SceneRouteCatalog` 用 Caffeine 懒加载，CacheSync 广播后失效
+- **不缓存回答**：同一个问题问两次就是两次计费，AI 输出没有确定性缓存的价值（润色结果也不该被复用）
 
 ### 3. 完善的降级策略
 
@@ -247,7 +242,7 @@ AI 服务不可用时返回友好错误信息，不影响主业务流程，并�
 - 成本按 provider 配置的单价计算，落 `cost_micros`（整数微元，1 微元 = 1e-6 元），单价单位是「分 / 千 token」
 - 数据库两张表支撑监控：`yy_ai_call_record`（每次调用明细，含 `request_id` / 场景 / 模型 / token / 成本 / 状态 / 耗时 / `trace_id`）、`yy_ai_usage_stats`（按 `user_id + scene_code + stat_date` 聚合）
 - 聚合口径：重算「今天 + 昨天」，先删后插，天然幂等（跨零点的记录可能落在前一天，所以顺带重算昨天）
-- 触发方式：`interfaces/task/AiUsageStatsTask` 的 `@Scheduled`（默认启动 60s 后首跑，之后每 5 分钟一次；`youyu.ai.usage.rebuild-initial-delay-ms` / `rebuild-interval-ms` 可调），只负责调 `AiUsageStatsApplicationService#rebuildRecent()`，核心逻辑在应用层。触发属「协议」层，所以不放在 `/internal` 服务间契约里；上生产把 bootstrap 的 `@EnableScheduling` 去掉，用 xxl-job handler 调同一个应用服务方法即可
+- 触发方式：`interfaces/task/AiUsageStatsTask` 的 `@Scheduled`（默认启动 60s 后首跑，之后每 5 分钟一次；`youyu.ai.usage.rebuild-initial-delay-ms` / `rebuild-interval-ms` 可调），只负责调 `AiUsageStatsApplicationService#rebuildRecent()`，核心逻辑在应用层。触发属「协议」层，所以不挂在 Controller 上；上生产把 bootstrap 的 `@EnableScheduling` 去掉，用 xxl-job handler 调同一个应用服务方法即可
 - 记账失败只打 error 日志，绝不影响用户的这次调用；调用正文默认不落库，可用 `youyu.ai.call-log.content-enabled` 打开并按长度截断
 
 ## 八、注意事项

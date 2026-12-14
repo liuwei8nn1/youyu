@@ -1,0 +1,85 @@
+package com.youyu.ai.infrastructure.external.adapter.chat;
+
+import com.youyu.ai.domain.model.AiProviderConfig;
+import com.youyu.ai.support.MockChatModel;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.prompt.ChatOptions;
+
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+
+/**
+ * 客户端注册表：参数确实下发、usage 正确透出、客户端按 config_version 缓存。
+ */
+class AiChatClientRegistryTest {
+
+    @Test
+    @DisplayName("参数下发与 usage 透出")
+    void passesOptionsAndReturnsUsage() {
+        MockChatModel model = new MockChatModel("生成结果", 120, 80);
+        AiChatClientRegistry registry = registry(model, new AtomicInteger());
+
+        ChatResponse response = registry.clientOf(config(1L)).prompt()
+                .user("写一段介绍")
+                .options(ChatOptions.builder().model("override-model").temperature(0.2).maxTokens(256))
+                .call()
+                .chatResponse();
+
+        assertNotNull(response);
+        assertEquals("生成结果", response.getResult().getOutput().getText());
+        assertEquals(120, response.getMetadata().getUsage().getPromptTokens());
+        assertEquals(80, response.getMetadata().getUsage().getCompletionTokens());
+
+        ChatOptions options = model.getLastPrompt().getOptions();
+        assertEquals("override-model", options.getModel());
+        assertEquals(0.2, options.getTemperature());
+        assertEquals(256, options.getMaxTokens());
+    }
+
+    @Test
+    @DisplayName("配置版本不变复用客户端，版本变化才重建")
+    void rebuildsOnlyWhenVersionChanges() {
+        AtomicInteger builds = new AtomicInteger();
+        AiChatClientRegistry registry = registry(new MockChatModel("ok"), builds);
+
+        registry.clientOf(config(1L));
+        registry.clientOf(config(1L));
+        assertEquals(1, builds.get(), "版本未变化时不应重建客户端");
+
+        registry.clientOf(config(2L));
+        assertEquals(2, builds.get(), "config_version 变化后必须重建");
+    }
+
+    @Test
+    @DisplayName("连通性探测只发 ping、只回 1 个 token")
+    void pingSendsMinimalPrompt() {
+        MockChatModel model = new MockChatModel("pong", 3, 1);
+        AiChatClientRegistry registry = registry(model, new AtomicInteger());
+
+        registry.ping(config(1L));
+
+        assertEquals("ping", model.getLastPrompt().getInstructions().get(0).getText());
+        assertEquals(1, model.getLastPrompt().getOptions().getMaxTokens());
+    }
+
+    /** 用匿名子类覆写构建入口，绕开真实 OpenAI 客户端 */
+    private AiChatClientRegistry registry(MockChatModel model, AtomicInteger builds) {
+        return new AiChatClientRegistry() {
+            @Override
+            protected ChatClient createClient(AiProviderConfig config) {
+                builds.incrementAndGet();
+                return ChatClient.create(model);
+            }
+        };
+    }
+
+    private AiProviderConfig config(long version) {
+        return AiProviderConfig.restore("mock", "Mock", "https://example.com/v1", "base-model",
+                "sk-1234567890", true, true, 30_000, 2, 150, 600, version);
+    }
+}

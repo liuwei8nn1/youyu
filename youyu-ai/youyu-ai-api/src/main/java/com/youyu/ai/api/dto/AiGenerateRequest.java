@@ -4,7 +4,6 @@ import com.youyu.ai.api.constant.AiI18nKey;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
-import com.youyu.common.validator.ValidateException;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -58,26 +57,14 @@ public class AiGenerateRequest implements Form {
 
     @Override
     public void validate() {
-        if (prompt == null || prompt.isBlank()) {
-            throw new ValidateException(I18N.msg(AiI18nKey.AI_PROMPT_REQUIRED));
-        }
-        if (prompt.length() > PROMPT_MAX_LENGTH) {
-            throw new ValidateException(I18N.msg(AiI18nKey.AI_PROMPT_TOO_LONG,
-                    new Object[] { String.valueOf(PROMPT_MAX_LENGTH) }));
-        }
-        if (length != null && !LENGTHS.contains(length)) {
-            throw new ValidateException(I18N.msg(AiI18nKey.AI_LENGTH_INVALID));
-        }
-        if (topic != null && topic.length() > TOPIC_MAX_LENGTH) {
-            throw new ValidateException(I18N.msg(AiI18nKey.AI_TOPIC_TOO_LONG,
-                    new Object[] { String.valueOf(TOPIC_MAX_LENGTH) }));
-        }
-        if (temperature != null && (temperature < 0 || temperature > 1)) {
-            throw new ValidateException(I18N.msg(AiI18nKey.AI_TEMPERATURE_INVALID));
-        }
-        if (maxTokens != null && (maxTokens < MAX_TOKENS_MIN || maxTokens > MAX_TOKENS_MAX)) {
-            throw new ValidateException(I18N.msg(AiI18nKey.AI_MAX_TOKENS_INVALID,
-                    new Object[] { String.valueOf(MAX_TOKENS_MIN), String.valueOf(MAX_TOKENS_MAX) }));
-        }
+        I18N.assertTrue(prompt != null && !prompt.isBlank(), AiI18nKey.AI_PROMPT_REQUIRED);
+        I18N.assertTrue(prompt.length() <= PROMPT_MAX_LENGTH, AiI18nKey.AI_PROMPT_TOO_LONG, PROMPT_MAX_LENGTH);
+        I18N.assertTrue(length == null || LENGTHS.contains(length), AiI18nKey.AI_LENGTH_INVALID);
+        I18N.assertTrue(topic == null || topic.length() <= TOPIC_MAX_LENGTH,
+                AiI18nKey.AI_TOPIC_TOO_LONG, TOPIC_MAX_LENGTH);
+        I18N.assertTrue(temperature == null || (temperature >= 0 && temperature <= 1),
+                AiI18nKey.AI_TEMPERATURE_INVALID);
+        I18N.assertTrue(maxTokens == null || (maxTokens >= MAX_TOKENS_MIN && maxTokens <= MAX_TOKENS_MAX),
+                AiI18nKey.AI_MAX_TOKENS_INVALID, MAX_TOKENS_MIN, MAX_TOKENS_MAX);
     }
 }

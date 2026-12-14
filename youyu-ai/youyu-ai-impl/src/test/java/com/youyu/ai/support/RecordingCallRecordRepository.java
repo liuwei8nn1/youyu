@@ -31,6 +31,11 @@ public class RecordingCallRecordRepository implements AiCallRecordRepository {
     }
 
     @Override
+    public List<String> listStaleRunningRequestIds(long olderThanMs) {
+        return List.of();
+    }
+
+    @Override
     public int clearContent(List<String> requestIds) {
         return requestIds == null ? 0 : requestIds.size();
     }
