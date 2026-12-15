@@ -30,10 +30,11 @@ class ApiErrorMetricsTest {
         SimpleMeterRegistry registry = new SimpleMeterRegistry();
         ApiErrorMetrics metrics = new ApiErrorMetrics(providerOf(registry));
 
-        metrics.recordMasked(Fault.BUSINESS, "409001", "/product/{id}/stock");
-        metrics.recordMasked(Fault.BUSINESS, "409001", "/product/{id}/stock");
-        metrics.recordMasked(Fault.BUSINESS, "400", "/order");
+        metrics.recordMasked(Fault.BUSINESS, "409001", "/product/{id}/stock", "test.rejected");
+        metrics.recordMasked(Fault.BUSINESS, "409001", "/product/{id}/stock", "test.rejected");
+        metrics.recordMasked(Fault.BUSINESS, "400", "/order", "test.rejected");
 
+        assertEquals(3.0, registry.get(ApiErrorMetrics.BUSINESS_REASON_METRIC).tag("key", "test.rejected").counter().count());
         assertEquals(2.0, registry.get(ApiErrorMetrics.ERROR_METRIC)
                 .tags("fault", "business", "uri", "/product/{id}/stock").counter().count());
         assertEquals(1.0, registry.get(ApiErrorMetrics.ERROR_METRIC)
@@ -46,7 +47,7 @@ class ApiErrorMetricsTest {
         SimpleMeterRegistry registry = new SimpleMeterRegistry();
         ApiErrorMetrics metrics = new ApiErrorMetrics(providerOf(registry));
 
-        metrics.recordMasked(Fault.BUSINESS, "400", null);
+        metrics.recordMasked(Fault.BUSINESS, "400", null, "test.rejected");
 
         assertEquals(1.0, registry.get(ApiErrorMetrics.ERROR_METRIC)
                 .tags("fault", "business", "uri", ApiErrorMetrics.UNMAPPED_URI).counter().count());
@@ -58,12 +59,12 @@ class ApiErrorMetricsTest {
         SimpleMeterRegistry registry = new SimpleMeterRegistry();
         ApiErrorMetrics metrics = new ApiErrorMetrics(providerOf(registry));
 
-        metrics.recordMasked(Fault.BUSINESS, "401003", "/auth/token");
-        metrics.recordMasked(Fault.BUSINESS, "401003", "/auth/token");
-        metrics.recordMasked(Fault.BUSINESS, "403002", "/auth/role");
-        metrics.recordMasked(Fault.BUSINESS, "400", "/product");
-        metrics.recordMasked(Fault.BUSINESS, "400001", "/product");
-        metrics.recordMasked(Fault.BUSINESS, "500", "/product");
+        metrics.recordMasked(Fault.BUSINESS, "401003", "/auth/token", "test.rejected");
+        metrics.recordMasked(Fault.BUSINESS, "401003", "/auth/token", "test.rejected");
+        metrics.recordMasked(Fault.BUSINESS, "403002", "/auth/role", "test.rejected");
+        metrics.recordMasked(Fault.BUSINESS, "400", "/product", "test.rejected");
+        metrics.recordMasked(Fault.BUSINESS, "400001", "/product", "test.rejected");
+        metrics.recordMasked(Fault.BUSINESS, "500", "/product", "test.rejected");
 
         assertEquals(2.0, registry.get(ApiErrorMetrics.BUSINESS_ERROR_METRIC).tag("code", "401003").counter().count());
         assertEquals(1.0, registry.get(ApiErrorMetrics.BUSINESS_ERROR_METRIC).tag("code", "403002").counter().count());
@@ -76,7 +77,7 @@ class ApiErrorMetricsTest {
         SimpleMeterRegistry registry = new SimpleMeterRegistry();
         ApiErrorMetrics metrics = new ApiErrorMetrics(providerOf(registry));
 
-        metrics.recordMasked(Fault.CLIENT, "400", "/order");
+        metrics.recordMasked(Fault.CLIENT, "400", "/order", "test.rejected");
 
         // CLIENT 已提升为真实 4xx，由 http_server_requests 记；这里不应再有一条重复曲线
         assertEquals(0, registry.find(ApiErrorMetrics.ERROR_METRIC)
@@ -88,8 +89,8 @@ class ApiErrorMetricsTest {
     void degradesWithoutRegistry() {
         ApiErrorMetrics metrics = new ApiErrorMetrics(providerOf(null));
 
-        assertDoesNotThrow(() -> metrics.recordMasked(Fault.BUSINESS, "409001", "/order"));
-        assertDoesNotThrow(() -> metrics.recordMasked(null, null, null));
+        assertDoesNotThrow(() -> metrics.recordMasked(Fault.BUSINESS, "409001", "/order", "test.rejected"));
+        assertDoesNotThrow(() -> metrics.recordMasked(null, null, null, "test.rejected"));
         assertDoesNotThrow(() -> metrics.recordMissingI18nKey("base.key"));
     }
 }

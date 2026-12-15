@@ -1,6 +1,7 @@
 package com.youyu.order.infrastructure.messaging;
 
 import com.alibaba.fastjson2.JSON;
+import com.youyu.framework.mq.core.SendRequest;
 import com.youyu.framework.mq.core.YouYuMqTemplate;
 import com.youyu.seckill.api.dto.SeckillStockRollbackMessage;
 import lombok.extern.slf4j.Slf4j;
@@ -20,7 +21,7 @@ public class SeckillStockRollbackMessageProducer {
 
     /**
      * 框架层提供的 MQ 模板
-     * 自动处理消息发送失败时的补偿逻辑
+     * 事务内预写，提交后发送，失败由补偿任务重试
      */
     @Resource
     private YouYuMqTemplate youYuMqTemplate;
@@ -52,8 +53,8 @@ public class SeckillStockRollbackMessageProducer {
         );
 
         String messageBody = JSON.toJSONString(rollbackMessage);
-        youYuMqTemplate.send(STOCK_ROLLBACK_TOPIC, ROLLBACK_TAG, messageBody);
+        youYuMqTemplate.sendStrict(SendRequest.of(STOCK_ROLLBACK_TOPIC, ROLLBACK_TAG, messageBody));
 
-        log.info("秒杀库存回滚消息发送成功，orderId: {}, activityId: {}", orderId, activityId);
+        log.info("秒杀库存回滚消息已预写，orderId: {}, activityId: {}", orderId, activityId);
     }
 }

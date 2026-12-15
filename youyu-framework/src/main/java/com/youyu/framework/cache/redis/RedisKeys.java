@@ -141,10 +141,10 @@ public interface RedisKeys {
 
 	/**
 	 * MQ 幂等拦截 Key
-	 * yy:mq:idempotent:{backend}:{topic}:{messageId}
+	 * yy:mq:idempotent:{backend}:{group}:{topic}:{messageId}
 	 */
-	static String calcMqIdempotentKey(String backend, String topic, String messageId) {
-		return MQ_PREFIX + SEPARATOR + "idempotent" + SEPARATOR + backend + SEPARATOR + topic
+	static String calcMqIdempotentKey(String backend, String group, String topic, String messageId) {
+		return MQ_PREFIX + SEPARATOR + "idempotent" + SEPARATOR + backend + SEPARATOR + group + SEPARATOR + topic
 				+ SEPARATOR + messageId;
 	}
 

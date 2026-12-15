@@ -78,7 +78,7 @@ public @interface MqConsumer {
     long retryMaxIntervalMs() default 60_000;
 
     /**
-     * 是否开启幂等检查（true=redis SETNX 防重复消费）。
+     * 是否开启幂等检查（true=Redis 占位和完成标记防重复消费）。
      * 默认开启，业务已保证幂等可以关掉省 Redis 调用。
      * <p>
      * 注意：此开关<b>只对单条消费生效</b>。批量消费（{@link #batchSize()} &gt; 0）不做框架幂等，

@@ -100,9 +100,10 @@ public class YouYuMqAutoConfiguration {
     public DelayMessageDispatcher delayMessageDispatcher(StringRedisTemplate redisTemplate,
                                                          ObjectProvider<DistributedLock> lockProvider,
                                                          ObjectProvider<MqProducerAdapter> producerProvider,
-                                                         YouYuMqProperties properties) {
+                                                         YouYuMqProperties properties,
+                                                         MqBacklogMetrics metrics) {
         return new DelayMessageDispatcher(redisTemplate, lockProvider.getIfAvailable(),
-                properties, producerProvider);
+                properties, producerProvider, metrics);
     }
 
     @Bean
@@ -117,17 +118,18 @@ public class YouYuMqAutoConfiguration {
 
     @Bean
     public RetryEnhancer retryEnhancer(ObjectProvider<DelayMessageDispatcher> dispatcherProvider,
-                                        YouYuMqProperties properties,
+                                        MqBacklogMetrics metrics,
                                         ObjectProvider<DeadLetterService> dlqProvider,
                                         ObjectProvider<ConsumeFailHandler> failHandlerProvider) {
-        return new RetryEnhancer(dispatcherProvider, properties, dlqProvider, failHandlerProvider);
+        return new RetryEnhancer(dispatcherProvider, metrics, dlqProvider, failHandlerProvider);
     }
 
     @Bean
     @ConditionalOnBean(StringRedisTemplate.class)
     public IdempotentInterceptor idempotentInterceptor(StringRedisTemplate redisTemplate,
-                                                        YouYuMqProperties properties) {
-        return new IdempotentInterceptor(redisTemplate, properties);
+                                                        YouYuMqProperties properties, Environment environment) {
+        return new IdempotentInterceptor(redisTemplate, properties,
+                environment.getProperty("spring.application.name", "youyu"));
     }
 
     // ==================== 生产者 Template ====================
@@ -154,11 +156,10 @@ public class YouYuMqAutoConfiguration {
                                                 YouYuMqProperties properties,
                                                 RetryEnhancer retryEnhancer,
                                                 ObjectProvider<IdempotentInterceptor> idempotentProvider,
-                                                ObjectProvider<ConsumeFailHandler> failHandlerProvider,
                                                 ObjectProvider<MeterRegistry> meterRegistryProvider) {
         MqConsumerAdapter adapter = requireAdapter(adapterProvider, properties, "消费者");
         return new MqConsumerScanner(adapter, retryEnhancer, idempotentProvider.getIfAvailable(),
-                failHandlerProvider, meterRegistryProvider.getIfAvailable());
+                meterRegistryProvider.getIfAvailable());
     }
 
     /**

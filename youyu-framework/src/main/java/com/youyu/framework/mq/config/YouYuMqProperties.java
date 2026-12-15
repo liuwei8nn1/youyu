@@ -62,7 +62,7 @@ public class YouYuMqProperties {
     /** 死信表（yy_mq_dead_letter）配置 */
     @Data
     public static class Dlq {
-        /** 死信表写入开关（false 时重试耗尽的消息只打日志不落表） */
+        /** 死信表写入开关（关闭后 RETRY_AND_DLQ 无法保存死信，交由底层重投） */
         private boolean enabled = true;
         /** 死信表表名 */
         private String tableName = "yy_mq_dead_letter";
@@ -70,12 +70,14 @@ public class YouYuMqProperties {
         private int maxStackTraceLength = 4096;
     }
 
-    /** 消费端幂等（Redis SETNX）配置 */
+    /** 消费端幂等（Redis Lua）配置 */
     @Data
     public static class Idempotent {
         /** 幂等检查开关 */
         private boolean enabled = true;
-        /** 幂等 key 过期秒数 */
+        /** 消费进程中断时，等待占位过期再允许重投。应高于单条正常处理耗时。 */
+        private int processingTtlSeconds = 120;
+        /** 已完成消息的去重秒数 */
         private int ttlSeconds = 3600;
     }
 }

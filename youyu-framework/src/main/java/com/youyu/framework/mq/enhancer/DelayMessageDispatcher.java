@@ -6,6 +6,7 @@ import com.youyu.framework.mq.adapter.MqProducerAdapter;
 import com.youyu.framework.mq.config.YouYuMqProperties;
 import com.youyu.framework.mq.core.MqBackend;
 import com.youyu.framework.mq.core.YouYuMqMessage;
+import com.youyu.framework.mq.metrics.MqBacklogMetrics;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
@@ -18,10 +19,10 @@ import org.springframework.data.redis.core.ScanOptions;
 import org.springframework.data.redis.core.SessionCallback;
 import org.springframework.data.redis.core.StringRedisTemplate;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
 
@@ -34,7 +35,7 @@ import java.util.function.BiConsumer;
  * <p>
  * 多 topic / 多 backend 各自独立 ZSet，一个调度器实例统一轮询所有活跃 topic。
  * <p>
- * Redis IO 全部走 Pipeline，dispatch / processExpired / processOneExpired 每处单次 IO。
+ * 批量读写使用 Pipeline。
  * <p>
  * activeKeys 同时维护：
  * - 内存 ConcurrentHashMap.newKeySet()（零成本判断是否活跃，dispatch 时命中跳过 Redis SET SADD）
@@ -46,7 +47,7 @@ public class DelayMessageDispatcher implements DisposableBean {
 
     /** 内部特殊 headers：标记这是一条重试消息 */
     public static final String HEADER_IS_RETRY = "__mq_is_retry";
-    /** 内部特殊 headers：原始 topic */
+    /** 内部特殊 headers：重试次数 */
     public static final String HEADER_RETRY_COUNT = "__mq_retry_count";
     /** 内部特殊 headers：原始 messageId */
     public static final String HEADER_ORIGINAL_MESSAGE_ID = "__mq_original_msg_id";
@@ -55,6 +56,7 @@ public class DelayMessageDispatcher implements DisposableBean {
     private final DistributedLock distributedLock;
     private final YouYuMqProperties properties;
     private final MqBackend backend;
+    private final MqBacklogMetrics metrics;
     private final ObjectProvider<MqProducerAdapter> producerAdapterProvider;
 
     /** Redis SET 持久化活跃 ZSet key 的集合 key */
@@ -72,23 +74,18 @@ public class DelayMessageDispatcher implements DisposableBean {
     public DelayMessageDispatcher(StringRedisTemplate stringRedisTemplate,
                                    DistributedLock distributedLock,
                                    YouYuMqProperties properties,
-                                   ObjectProvider<MqProducerAdapter> producerAdapterProvider) {
+                                   ObjectProvider<MqProducerAdapter> producerAdapterProvider,
+                                   MqBacklogMetrics metrics) {
+        this.metrics = metrics;
         this.stringRedisTemplate = stringRedisTemplate;
         this.distributedLock = distributedLock;
         this.properties = properties;
         this.backend = properties.getBackend();
         this.producerAdapterProvider = producerAdapterProvider;
         this.activeKeysSetKey = RedisKeys.MQ_PREFIX + ":active_keys:" + backend.name().toLowerCase();
-        // 轮询线程延后到 @PostConstruct 恢复完 activeKeys + deliverer 再启动，
-        // 否则恢复前的窗口里，到期消息会命中「无 deliverer 批量清理」分支被误删。
     }
 
-    /**
-     * 启动时从 Redis 恢复 activeKeys + delivererRegistry（服务重启后残留的 ZSet 消息不能丢）。
-     * <p>
-     * 只恢复 activeKeys 不够——delivererRegistry 也必须恢复。
-     * 否则重启后 processExpiredBatch 取 deliverer 为 null → 走"无 deliverer 批量清理"分支 → 旧消息全丢。
-     */
+    /** 恢复队列和投递器后启动轮询。 */
     @PostConstruct
     public void recoverActiveKeys() {
         // 1. 从持久化 SET 恢复
@@ -170,7 +167,7 @@ public class DelayMessageDispatcher implements DisposableBean {
     /**
      * 投递一条延时消息（Hash + ZSet 全走 Pipeline，一次 IO）
      */
-    public void dispatch(MqBackend backend, String topic, Map<String, String> messageDetails, long delayMillis) {
+    public void dispatch(String topic, Map<String, String> messageDetails, long delayMillis) {
         String messageId = UUID.randomUUID().toString().replace("-", "");
         String zsetKey = RedisKeys.calcMqDelayedKey(backend.name().toLowerCase(), topic);
         String hashKey = RedisKeys.calcMqDelayedMessageKey(backend.name().toLowerCase(), topic, messageId);
@@ -180,7 +177,6 @@ public class DelayMessageDispatcher implements DisposableBean {
         detailsCopy.put("__message_id__", messageId);
 
         // Hash 过期时间 = ZSet score + bufferSeconds（永远在 ZSet member 之后才过期）
-        // 这样 ZSet member 只要还在，Hash 就一定在；Hash 过期了说明 ZSet member 也早就该清了
         long bufferSec = Math.max(properties.getDelay().getTtlBufferSeconds(), 60); // 最小 60s
         Instant hashExpireAt = Instant.ofEpochMilli(expireAt + bufferSec * 1000L);
 
@@ -195,25 +191,21 @@ public class DelayMessageDispatcher implements DisposableBean {
             }
         });
 
+        delivererRegistry.computeIfAbsent(zsetKey, ignored -> buildAutoDeliverer(topic));
         ensureActiveKey(zsetKey);
-        // 首次 dispatch 时自动注册 deliverer（到期后用 producerAdapter 投回原 topic）
-        // putIfAbsent：后续同一 zsetKey 不会重复注册
-        delivererRegistry.putIfAbsent(zsetKey, buildAutoDeliverer(topic));
         log.debug("延时消息已入队，topic={}, messageId={}, delay={}ms", topic, messageId, delayMillis);
     }
 
     /**
      * 构造自动 deliverer：到期后把 details 里的 payload + headers + key 用 MqProducerAdapter 投回原 topic。
      * <p>
-     * 这样延时消息（sendDelay）和框架重试（RetryEnhancer ZSet）到期后都能正确投递出去，
-     * 而不是被 processExpiredBatch 里的"无 deliverer"分支静默清理。
+     * 这样延时消息（sendDelay）和框架重试（RetryEnhancer ZSet）到期后都能正确投递出去。
      */
     private BiConsumer<Map<String, String>, String> buildAutoDeliverer(String topic) {
         return (details, _k) -> {
             MqProducerAdapter adapter = producerAdapterProvider.getIfAvailable();
             if (adapter == null) {
-                log.error("无 MqProducerAdapter，延时消息到期无法投递：topic={}, details={}", topic, details);
-                return;
+                throw new IllegalStateException("未装配延时消息生产者，topic=" + topic);
             }
             String payload = details.get("payload");
             String messageId = details.getOrDefault("__message_id__", UUID.randomUUID().toString());
@@ -259,7 +251,13 @@ public class DelayMessageDispatcher implements DisposableBean {
                     Thread.currentThread().interrupt();
                     break;
                 } catch (Exception e) {
+                    metrics.delayedDeliveryFailed("poll");
                     log.error("延时消息调度器异常", e);
+                    try {
+                        Thread.sleep(properties.getDelay().getPollTimeoutMs());
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                    }
                 }
             }
             log.info("延时消息调度器已停止");
@@ -274,13 +272,14 @@ public class DelayMessageDispatcher implements DisposableBean {
     private boolean processExpired() {
         if (activeKeys.isEmpty()) return false;
 
+        List<String> keys = List.copyOf(activeKeys);
         long now = System.currentTimeMillis();
         int batchSize = properties.getDelay().getBatchSize();
 
         List<Object> rawResults = stringRedisTemplate.executePipelined(new SessionCallback() {
             @Override
             public Object execute(RedisOperations ops) {
-                for (String zsetKey : activeKeys) {
+                for (String zsetKey : keys) {
                     ops.opsForZSet().rangeByScore(zsetKey, 0, now, 0, batchSize);
                 }
                 return null;
@@ -289,7 +288,7 @@ public class DelayMessageDispatcher implements DisposableBean {
 
         boolean anyProcessed = false;
         int i = 0;
-        for (String zsetKey : activeKeys) {
+        for (String zsetKey : keys) {
             if (i >= rawResults.size()) break;
             Set<String> expired = (Set<String>) rawResults.get(i);
             i++;
@@ -326,21 +325,8 @@ public class DelayMessageDispatcher implements DisposableBean {
         }
     }
 
-    /**
-     * 批量处理一个 ZSet 的到期消息（可靠性优先）
-     * <pre>
-     * Pipeline 1: 批量 HGETALL 取详情（⚠️ 不 ZREM！等投递成功再删）
-     * Java:       遍历投递
-     *   成功 → 收集到 toDelete（Hash）+ toZRem（ZSet member）
-     *   失败 → 收集到 toKeep（续 Hash TTL，保留 ZSet，下次 Poll 重试）
-     *   Hash 空 → 收集到 toZRem（Hash 没了，说明已过期，ZSet member 清垃圾）
-     * Pipeline 2: ZREM(成功) + DEL(成功 Hash) + EXPIRE(失败 Hash 续 TTL) + ZADD(失败重新入队)
-     * </pre>
-     * 失败的消息不会丢：ZSet 还在、Hash 还在（续了 TTL），下次 Poll 还能看到。
-     * N=500 时：500 条 5ms 内搞定（2 次 Pipeline + 纯 Java 遍历）。
-     */
-    @SuppressWarnings("unchecked")
-    private void processExpiredBatch(String zsetKey, Set<String> expired) {
+    /** 仅删除成功投递的内容。失败时延长内容有效期并推迟下一次投递，避免坏消息阻塞后续批次。 */
+    void processExpiredBatch(String zsetKey, Set<String> expired) {
         String topic = parseTopic(zsetKey);
         if (topic == null) return;
         String bk = backend.name().toLowerCase();
@@ -363,34 +349,36 @@ public class DelayMessageDispatcher implements DisposableBean {
         });
 
         BiConsumer<Map<String, String>, String> deliverer = delivererRegistry.get(zsetKey);
-        if (deliverer == null) {
-            // 无注册 deliverer，直接全部清理（ZSet member 批量删除 + Hash 批量删除）
-            log.warn("ZSet key 无注册 deliverer，批量清理 {} 条到期消息: {}", messageIds.size(), zsetKey);
-            stringRedisTemplate.opsForZSet().remove(zsetKey, messageIds.toArray());
-            batchDelete(hashKeys);
-            return;
-        }
-
-        // 三条路：成功(删 Hash+ZRem member) / 失败(全留，下一轮 Poll 自动重试) / Hash空(删 ZSet member，跳过)
+        Map<String, String> retries = new HashMap<>();
         List<String> toZRem = new ArrayList<>();
         List<String> toDelHash = new ArrayList<>();
-        int retryCount = 0;
 
         for (int j = 0; j < messageIds.size(); j++) {
             String msgId = messageIds.get(j);
             String hashKey = hashKeys.get(j);
-            Map<Object, Object> entries = (j < results.size() && results.get(j) instanceof Map)
-                    ? (Map<Object, Object>) results.get(j) : null;
-
-            if (entries == null || entries.isEmpty()) {
-                // Hash 已不存在 → ZSet member 是垃圾，清掉
-                toZRem.add(msgId);
+            if (j >= results.size() || !(results.get(j) instanceof Map<?, ?> entries)) {
+                metrics.delayedDeliveryFailed("read");
+                retries.put(msgId, hashKey);
+                continue;
+            }
+            if (entries.isEmpty()) {
+                // 多实例可能在加锁前读到同一批 ID。仅实际移除残留索引者记一次失败。
+                if (Long.valueOf(1).equals(stringRedisTemplate.opsForZSet().remove(zsetKey, msgId))) {
+                    metrics.delayedDeliveryFailed("expired");
+                    log.error("延时消息内容已过期，topic={}, messageId={}", topic, msgId);
+                }
+                continue;
+            }
+            if (deliverer == null) {
+                metrics.delayedDeliveryFailed("no_deliverer");
+                log.error("延时消息缺少投递器，保留重试，topic={}, messageId={}", topic, msgId);
+                retries.put(msgId, hashKey);
                 continue;
             }
 
             // 转 Map<String, String>
             Map<String, String> details = new HashMap<>();
-            for (Map.Entry<Object, Object> e : entries.entrySet()) {
+            for (var e : entries.entrySet()) {
                 if (e.getKey() instanceof String k && e.getValue() instanceof String v) {
                     details.put(k, v);
                 }
@@ -402,21 +390,23 @@ public class DelayMessageDispatcher implements DisposableBean {
                 toZRem.add(msgId);
                 toDelHash.add(hashKey);
             } catch (Exception ex) {
-                // 投递失败 → ZSet member 不动、Hash 不动（下一轮 Poll 还能看到）
-                retryCount++;
+                metrics.delayedDeliveryFailed("send");
+                retries.put(msgId, hashKey);
                 log.error("投递到期消息失败，topic={}, messageId={}, 保留等待下次 Poll 重试", topic, msgId, ex);
             }
         }
 
-        // Pipeline 2: ZREM(成功+空Hash) + DEL(成功Hash) — 只剩这两类了，不再续 TTL
-        if (toZRem.isEmpty() && toDelHash.isEmpty()) {
-            if (retryCount > 0) log.warn("{} 条到期消息投递失败，全部保留等待下次 Poll 重试：topic={}", retryCount, topic);
-            return;
-        }
-
+        if (toZRem.isEmpty() && retries.isEmpty()) return;
+        long backoff = Math.max(1000L, properties.getDelay().getPollTimeoutMs());
+        long nextAttempt = System.currentTimeMillis() + backoff;
+        Duration ttl = Duration.ofMillis(backoff).plusSeconds(Math.max(60, properties.getDelay().getTtlBufferSeconds()));
         stringRedisTemplate.executePipelined(new SessionCallback() {
             @Override
             public Object execute(RedisOperations ops) {
+                retries.forEach((id, hashKey) -> {
+                    ops.expire(hashKey, ttl);
+                    ops.opsForZSet().add(zsetKey, id, nextAttempt);
+                });
                 if (!toZRem.isEmpty()) {
                     ops.opsForZSet().remove(zsetKey, toZRem.toArray());
                 }
@@ -430,22 +420,6 @@ public class DelayMessageDispatcher implements DisposableBean {
                 return null;
             }
         });
-
-        if (retryCount > 0) {
-            log.warn("{} 条到期消息投递失败，保留等待下次 Poll 重试：topic={}", retryCount, topic);
-        }
-    }
-
-    /** 批量 DEL（多 key 拼成一次 DEL 命令，一次 RTT） */
-    private void batchDelete(List<String> keys) {
-        if (keys == null || keys.isEmpty()) return;
-        // 分批：单条 DEL 多参数过多（几千个）会让 Redis 命令行解析变慢，分 200 个一批
-        int batch = 200;
-        for (int from = 0; from < keys.size(); from += batch) {
-            int to = Math.min(from + batch, keys.size());
-            List<String> sub = keys.subList(from, to);
-            stringRedisTemplate.delete(sub);
-        }
     }
 
     @Override
@@ -455,11 +429,6 @@ public class DelayMessageDispatcher implements DisposableBean {
         if (dispatcherThread != null) {
             dispatcherThread.interrupt();
         }
-        // 清理 activeKeys 持久化 SET（内存由 JVM 销毁自动释放）
-        try {
-            stringRedisTemplate.delete(activeKeysSetKey);
-        } catch (Exception e) {
-            log.warn("清理 activeKeys SET 异常（不影响下次启动 recover）", e);
-        }
+        // 活跃集合由同一 backend 的实例共享，停机时保留以便恢复。
     }
 }

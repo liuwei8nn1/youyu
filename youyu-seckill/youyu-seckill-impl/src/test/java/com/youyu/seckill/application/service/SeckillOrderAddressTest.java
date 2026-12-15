@@ -2,6 +2,7 @@ package com.youyu.seckill.application.service;
 
 import com.alibaba.fastjson2.JSON;
 import com.youyu.common.exception.BusinessFaultException;
+import com.youyu.common.exception.RateLimitException;
 import com.youyu.common.i18n.I18N;
 import com.youyu.order.api.dto.SeckillOrderMessage;
 import com.youyu.seckill.application.dto.SeckillOrderRequest;
@@ -64,6 +65,27 @@ class SeckillOrderAddressTest {
         activity.setId(7L);
         when(stockDomainService.checkUserFrequencyLimit(1L, 5L)).thenReturn(true);
         when(stockDomainService.getCachedActivity(5L)).thenReturn(activity);
+    }
+
+    @Test
+    void frequencyLimitStopsBeforeReadingActivity() {
+        when(stockDomainService.checkUserFrequencyLimit(1L, 5L)).thenReturn(false);
+        var ex = assertThrows(RateLimitException.class, () -> service.createSeckillOrder(1L, request()));
+        assertEquals(SeckillI18nKey.SECKILL_FREQUENCY_LIMIT, ex.msgKey());
+        verify(stockDomainService, never()).getCachedActivity(any());
+        verifyNoInteractions(messageProducer);
+    }
+
+    @Test
+    void idGenerationFailureDoesNotDeductStockOrSend() {
+        activeActivity();
+        var address = new AddressDTO(10L, 1L, "顾客", "13800138000", "浙江省", "杭州市", "西湖区",
+                "原地址", "310000", false);
+        when(userRepository.findAddress(1L, 10L)).thenReturn(Optional.of(address));
+        when(messageProducer.generateOrderId()).thenThrow(new IllegalStateException("clock rollback"));
+        assertThrows(IllegalStateException.class, () -> service.createSeckillOrder(1L, request()));
+        verify(stockDomainService, never()).deductStockAndRecordPurchase(any(), any(), any(), any(), anyLong());
+        verify(messageProducer, never()).send(any());
     }
 
     @Test

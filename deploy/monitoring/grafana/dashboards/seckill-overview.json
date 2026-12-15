@@ -54,7 +54,7 @@
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "editorMode": "code",
-          "expr": "sum(seckill_activity_active{application=~\"$application\"})",
+          "expr": "max(seckill_activity_active{application=~\"$application\"})",
           "instant": true,
           "legendFormat": "进行中",
           "range": false,
@@ -105,7 +105,7 @@
     },
     {
       "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "description": "sum(seckill_stock_remaining)：Redis 中所有进行中活动的剩余配额合计",
+      "description": "按商品和活动去重后汇总 Redis 剩余配额",
       "fieldConfig": {
         "defaults": {
           "color": { "mode": "fixed", "fixedColor": "green" },
@@ -131,7 +131,7 @@
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "editorMode": "code",
-          "expr": "sum(seckill_stock_remaining{application=~\"$application\"})",
+          "expr": "sum(max by (productId, activityId) (seckill_stock_remaining{application=~\"$application\"}))",
           "instant": true,
           "legendFormat": "剩余配额",
           "range": false,
@@ -222,7 +222,7 @@
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "editorMode": "code",
-          "expr": "sum(yy_mq_compensation_pending{application=~\"$application\"})",
+          "expr": "sum(max by (application) (yy_mq_compensation_pending{application=~\"$application\"}))",
           "instant": true,
           "legendFormat": "待补偿",
           "range": false,
@@ -234,7 +234,7 @@
     },
     {
       "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "description": "yy_mq_dead_letter：死信表当前行数，正常应长期为 0",
+      "description": "yy_mq_dead_letter_pending：死信表待处理记录数，按服务去重",
       "fieldConfig": {
         "defaults": {
           "color": { "mode": "thresholds" },
@@ -266,14 +266,14 @@
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "editorMode": "code",
-          "expr": "sum(yy_mq_dead_letter{application=~\"$application\"})",
+          "expr": "sum(max by (application) (yy_mq_dead_letter_pending{application=~\"$application\"}))",
           "instant": true,
           "legendFormat": "死信",
           "range": false,
           "refId": "A"
         }
       ],
-      "title": "死信累计",
+      "title": "待处理死信",
       "type": "stat"
     },
     {
@@ -579,7 +579,7 @@
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "editorMode": "code",
-          "expr": "seckill_stock_remaining{application=~\"$application\"}",
+          "expr": "max by (productId, activityId) (seckill_stock_remaining{application=~\"$application\"})",
           "format": "table",
           "instant": true,
           "range": false,
@@ -610,7 +610,7 @@
     },
     {
       "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "description": "消费 P95 耗时（左轴，ms，histogram_quantile 跨实例聚合）+ 补偿积压与死信累计（右轴，个）",
+      "description": "消费 P95 耗时（左轴，ms，histogram_quantile 跨实例聚合）+ 补偿积压与待处理死信（右轴，个）",
       "fieldConfig": {
         "defaults": {
           "color": { "mode": "palette-classic" },
@@ -676,7 +676,7 @@
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "editorMode": "code",
-          "expr": "sum(yy_mq_compensation_pending{application=~\"$application\"})",
+          "expr": "sum(max by (application) (yy_mq_compensation_pending{application=~\"$application\"}))",
           "legendFormat": "补偿积压",
           "range": true,
           "refId": "B"
@@ -684,8 +684,8 @@
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "editorMode": "code",
-          "expr": "sum(yy_mq_dead_letter{application=~\"$application\"})",
-          "legendFormat": "死信累计",
+          "expr": "sum(max by (application) (yy_mq_dead_letter_pending{application=~\"$application\"}))",
+          "legendFormat": "待处理死信",
           "range": true,
           "refId": "C"
         }

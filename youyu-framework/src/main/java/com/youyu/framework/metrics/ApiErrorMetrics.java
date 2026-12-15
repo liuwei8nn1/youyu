@@ -47,6 +47,7 @@ public class ApiErrorMetrics {
     private static final Logger log = LoggerFactory.getLogger(ApiErrorMetrics.class);
 
     public static final String ERROR_METRIC = "youyu.api.errors";
+    public static final String BUSINESS_REASON_METRIC = "youyu.api.business.reasons";
     public static final String BUSINESS_ERROR_METRIC = "youyu.api.business.errors";
     public static final String I18N_MISSING_METRIC = "youyu.i18n.missing";
 
@@ -94,9 +95,10 @@ public class ApiErrorMetrics {
      * @param fault 责任归属，作为 {@code fault} 标签（目前只有 {@code BUSINESS} 会走到这里）
      * @param code  响应体业务码；通用兜底码（400 / 400001 / 500）不进业务码维度，
      *              否则 TopN 会被垃圾值占满
+     * @param msgKey 业务原因的文案 key，不带译文和动态参数
      * @param uri   控制器模板，见 {@link #UNMAPPED_URI}
      */
-    public void recordMasked(Fault fault, String code, String uri) {
+    public void recordMasked(Fault fault, String code, String uri, @Nullable String msgKey) {
         if (registry == null || fault != Fault.BUSINESS) {
             // 只有 BUSINESS 的 HTTP 状态是 200，其他 fault 都有真实状态码，
             // 再记一份就是同一个错误两条曲线。这里硬性拦住，调用方写错也不会污染面板。
@@ -107,6 +109,9 @@ public class ApiErrorMetrics {
                 .tag("uri", sanitizeUri(uri))
                 .register(registry)
                 .increment();
+        if (msgKey != null && I18N_KEY_PATTERN.matcher(msgKey).matches()) {
+            registry.counter(BUSINESS_REASON_METRIC, "key", msgKey).increment();
+        }
         if (isTrackableCode(code)) {
             businessCounters.computeIfAbsent(code,
                     c -> Counter.builder(BUSINESS_ERROR_METRIC).tag("code", c).register(registry)).increment();

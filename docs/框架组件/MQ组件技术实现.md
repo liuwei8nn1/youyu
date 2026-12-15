@@ -35,7 +35,7 @@
 │  DelayMessageDispatcher（Redis ZSet 延时调度）                  │
 │  RetryEnhancer（消费失败指数退避重试）                          │
 │  DeadLetterService（死信表写入）                               │
-│  IdempotentInterceptor（SETNX 幂等）                            │
+│  IdempotentInterceptor（Lua 幂等）                            │
 │  MessageConverter（JSON 序列化）                               │
 └─────────────────────────┬───────────────────────────────────┘
                           │
@@ -98,10 +98,10 @@ public record SendRequest(
 | 底层 | tag 处理方式 | 代码位置 |
 |------|-------------|----------|
 | **RocketMQ** | `consumer.subscribe(topic, tagExpression)` broker 原生过滤 | RocketMqConsumerAdapter |
-| **Redis Stream** | producer 把 tag 写进 record 的 `__tag__` 字段；consumer `processOne()` 里比对 `expectedTag` | RedisStreamProducerAdapter + RedisStreamConsumerAdapter |
+| **Redis Stream** | producer 把 tag 写进 record 的 `__tag__` 字段；消费者按实际标签路由 | RedisStreamProducerAdapter + RedisStreamConsumerAdapter |
 | **LogOnly** | 只打日志 | LogOnlyConsumerAdapter |
 
-Redis Stream 没有 broker 端 tag 过滤能力，所以走应用层——**收到一条不属于自己 tag 的消息，直接 XACK 跳过**（不进业务 Handler）。
+新消息和 Pending 重投共用订阅表。在 topic 和应用消费组内优先匹配实际 tag，然后匹配空标签订阅。未匹配的消息留在 Pending。批量订阅按处理器分组并按 batchSize 分批。
 
 ### 2.4 key 的底层差异
 
@@ -211,10 +211,10 @@ XREADGROUP GROUP {group} {consumerName}
 
 #### Pending 认领
 
-虚拟线程 `PendingScanner` 每 30s 扫所有已注册的 topic+tag+group：
+虚拟线程 `PendingScanner` 每 30s 按 topic 和消费组扫描一页。满 1000 条时下次从最后一条之后继续，扫到末尾后从头开始。
 
 ```java
-// 1. XPENDING 列出该 group 全部未 ACK 的消息（带 idle 时间）
+// 1. XPENDING 列出该 group 一页未 ACK 的消息（带 idle 时间）
 XPENDING yy:mq:stream:{topic} {group} - + 1000
 
 // 2. 应用层过滤出 idle 超过 60s 的消息
@@ -225,7 +225,7 @@ XPENDING yy:mq:stream:{topic} {group} - + 1000
 // 3. 拿到非空 ids 才认领
 XCLAIM yy:mq:stream:{topic} {group} "pending-scanner" 60000 <id1> <id2> ...
 
-// 4. 认领到的 record → processOne() 再次交给业务 Handler
+// 4. 认领到的 record → routeRecords() 再次交给业务 Handler
 //    不吞异常：Handler 再抛 → 再挂 Pending → 下一轮认领
 ```
 
@@ -245,7 +245,7 @@ XCLAIM yy:mq:stream:{topic} {group} "pending-scanner" 60000 <id1> <id2> ...
 
 ```
 ZADD yy:mq:delayed:{backend}:{topic}  {score=now + delayMillis}  {member=messageId}
-HSETALL yy:mq:delayed_message:{backend}:{messageId}
+HSETALL yy:mq:delayed:{backend}:{topic}:msg:{messageId}
     payload           → "{...}"
     __message_id__    → "uuid"
     __tag__           → "cancel"
@@ -254,7 +254,7 @@ HSETALL yy:mq:delayed_message:{backend}:{messageId}
     ...其他 headers
 
 // Hash 过期时间 = score + 5 天缓冲
-EXPIREAT yy:mq:delayed_message:{...}  {score + 5天}
+EXPIREAT yy:mq:delayed:{backend}:{topic}:msg:{messageId}  {score + 5天}
 
 // 活跃 topic 集合（服务重启恢复用）
 SADD yy:mq:active_keys:{backend}  yy:mq:delayed:{backend}:{topic}
@@ -264,41 +264,15 @@ SADD yy:mq:active_keys:{backend}  yy:mq:delayed:{backend}:{topic}
 
 Hash 过期时间 = ZSet score + `ttlBufferSeconds`（默认 5 天）。
 
-**为什么要加缓冲？** 保证 Hash 永远在 ZSet member 之后才过期：
-
-- ZSet member 过期 → ZSETBYSCORE 不会再扫到 → buildAutoDeliverer 不会调
-- Hash 过期 → 消息体没了，但 ZSet 也不扫这个 messageId，**不会导致空指针**
-
-所以就算业务服务挂了 5 天才起来，ZSet member 也早就过期了、Hash 也过期了、两条链同时清理——**不会产生无效投递**。
+ZSet 成员到期后仍存在。若 Hash 已过期，移除残留索引的实例记录错误并增加 `yy_mq_delayed_delivery_fail_total{reason="expired"}`，此时已无法还原消息体。
 
 ### 5.4 到期轮询
 
-```java
-// 虚拟线程 DelayDispatcher，每 pollTimeoutMs（默认 300ms）跑一次
-ZRANGEBYSCORE yy:mq:delayed:{backend}:{topic} 0  {now}  WITHSCORES  LIMIT 0 500
-
-// 到期消息取出后
-HGETALL yy:mq:delayed_message:{backend}:{messageId}  // 取 details
-// 调 buildAutoDeliverer(details, topic)
-// 内部读 __tag__ / __key__ → adapter.doSend(message, tag, key) 重新投原 topic
-// ZREM + DEL（Pipeline）
-```
+轮询使用同一份队列快照发送并解析 Pipeline 请求。读取到期消息后，投递器按原 topic、tag 和 key 发送，成功后删除索引和内容。缺少投递器、缺少生产者或发送失败时保留消息，按至少一秒退避并延长 Hash 有效期。
 
 ### 5.5 重启恢复
 
-应用启动时 `DelayMessageDispatcher.start()`：
-
-```
-1. SMEMBERS yy:mq:active_keys:{backend}        // 拿所有有延时消息的 topic ZSet key
-2. 遍历每个 ZSet key：
-   a. ZCARD 检查是否还有 member
-   b. 有 → 自动 buildAutoDeliverer(topic) 注册到 delivererRegistry
-3. delivererRegistry.putIfAbsent 保证幂等（同一个 zsetKey 不会注册两次）
-```
-
-**为什么 ZSet member 扫不完？** ZSet 的 member 是 **带 score 的**，score 是到期时间戳。Redis ZSet 自带过期语义，member 到点后要么被我们的 Poll 取走、要么等 TTL（ZSet 本身没有 per-member TTL，但 ZSet 整体不会自动删 member）。
-
-⚠️ **重要**：如果服务挂了 N 天（N > ttlBufferSeconds）才起来，Hash 过期了 → ZSet member 还在但投不出去 → `ZRANGEBYSCORE` 取到 → `HGETALL` 空 → buildAutoDeliverer 里 payload=null → adapter.doSend 时 payload 是空串。**这是极端降级路径**，日志会 WARN 但不会 crash。
+`recoverActiveKeys()` 合并活跃集合和 SCAN 找到的 ZSet，按前缀还原 topic 并注册投递器，再启动轮询。运行时先注册投递器再公开新队列。共享活跃集合在单实例关闭时保留。
 
 ### 5.6 buildAutoDeliverer 的 tag/key 恢复
 
@@ -330,7 +304,7 @@ retryCount >= maxRetryAttempts ?  ──yes──▶ 走 failStrategy 非重试�
     details.putAll(headers)      // headers 里有 __tag__ + __key__ + TraceId
     details.put("__is_retry__", "true")
     ↓
-ackSourceMessage(adapter, message)    // ⚠️ 先 dispatch 再 ACK（关键顺序）
+ctx.ack()    // ⚠️ 先 dispatch 再 ACK（关键顺序）
     ↓
 buildAutoDeliverer 到期后重新投原 topic
     ↓
@@ -340,8 +314,8 @@ buildAutoDeliverer 到期后重新投原 topic
 ### 6.2 关键顺序：先 dispatch 再 ACK
 
 ```java
-dispatcher.dispatch(backend, message.topic(), details, delayMs);  // ZSet 入队成功
-ackSourceMessage(adapter, message);                                // 原消息 ACK
+dispatcher.dispatch(message.topic(), details, delayMs);  // ZSet 入队成功
+ctx.ack();                                // 原消息 ACK
 ```
 
 为什么这个顺序？如果 ZSet 入队失败（Redis 挂了），消息还留在底层队列里——下次 Poll 会重新消费，不会丢。如果 ZSet 入队成功但 ACK 失败，**最坏情况是同一条消息会被消费两次**（重试路径 + 底层自身重试路径）——消费端幂等兜底。
@@ -352,8 +326,8 @@ ackSourceMessage(adapter, message);                                // 原消息 
 
 | failStrategy | 框架重试耗尽后 | 底层行为 |
 |-------------|---------------|---------|
-| RETRY_AND_DLQ | 写死信表 + ACK | RocketMQ：不再重试；Redis Stream：不再重试 |
-| RETRY_AND_HANDLE | 交给 ConsumeFailHandler + ACK | 同上 |
+| RETRY_AND_DLQ | 死信写入成功后 ACK，缺少服务或写入失败时保留原消息 | RocketMQ：不再重试；Redis Stream：不再重试 |
+| RETRY_AND_HANDLE | 由 ConsumeFailHandler 控制确认 | 同上 |
 | RETRY_AND_REJECT | 抛异常 | RocketMQ：RECONSUME_LATER 走自己的重试（最多 16 次）；Redis Stream：留 Pending 等认领 |
 | FAIL_HANDLE | 不重试，直接 ConsumeFailHandler | 同上 |
 
@@ -453,24 +427,17 @@ youYuMqTemplate.send(request);
 
 ## 九、幂等检查（IdempotentInterceptor）
 
-消费端默认开启。Redis SETNX + TTL：
+单条消费默认使用 `yy:mq:idempotent:{backend}:{application}_{group}:{topic}:{messageId}`。Redis Lua 脚本原子检查并写入本次占位标识。只有持有者能完成或释放本次占位。
 
-```java
-String key = "yy:mq:idempotent:{backend}:{messageId}";
-Boolean first = stringRedisTemplate.opsForValue()
-    .setIfAbsent(key, "1", Duration.ofSeconds(ttlSeconds));
-if (Boolean.TRUE.equals(first)) {
-    // 首次消费 → 进业务 Handler
-} else {
-    // 命中幂等 → 直接 ACK 跳过
-}
-```
+- 已完成的消息可直接确认。仍在处理的消息等待底层重投。
+- 业务成功、重试可靠入队或死信保存成功后写入完成标记，再用原始上下文确认。Redis Stream 确认使用 recordId。
+- 移交失败时释放占位。进程异常退出后占位会超时，长耗时处理器应相应调整超时。
 
 ### 9.1 谁保证幂等？
 
 **两级**：
 
-1. **框架层**：IdempotentInterceptor 按 messageId 防重复（覆盖"补偿重发"、"RetryEnhancer 到期投递"、"Pending 认领"这些路径）
+1. **框架层**：IdempotentInterceptor 对同组、同 topic、同 messageId 的重复投递去重。补偿和框架重试可能生成新的 messageId
 2. **业务层**：Handler 内部自己的幂等（比如按订单号唯一约束、状态机判断）
 
 框架层幂等解决了"同一条消息被框架重复投递"的问题；业务层幂等解决了"不同消息业务上撞"的问题。
@@ -561,6 +528,7 @@ MessageCompensationService（MybatisMessageCompensationRepository + MessageCompe
 | `youyu.mq.dlq.table-name` | `yy_mq_dead_letter` | |
 | `youyu.mq.dlq.max-stack-trace-length` | `4096` | 死信堆栈截断长度（字符数） |
 | `youyu.mq.idempotent.enabled` | `true` | 幂等检查开关 |
+| `youyu.mq.idempotent.processing-ttl-seconds` | `120` | 单条消费处理中占位超时 |
 | `youyu.mq.idempotent.ttl-seconds` | `3600` | 幂等 key 过期时间 |
 | `youyu.mq.compensation.enabled` | `true` | 补偿总开关 |
 | `youyu.mq.compensation.strict-grace-seconds` | `5` | 严格模式预写记录宽限期（宽限期内补偿扫描器不接管，见 MQ消息补偿.md「三.4」） |

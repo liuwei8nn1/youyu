@@ -27,6 +27,24 @@ class MybatisMessageCompensationRepositoryTest {
 	private final MybatisMessageCompensationRepository repository =
 			new MybatisMessageCompensationRepository(mapper);
 
+	@Test
+	void saveCopiesGeneratedIdForAfterCommitClaim() {
+		var record = new MessageCompensationRecord();
+		when(mapper.insert(any(MessageCompensationDO.class))).thenAnswer(call -> {
+			call.getArgument(0, MessageCompensationDO.class).setId(42L);
+			return 1;
+		});
+		repository.save(record);
+		assertEquals(42L, record.getId());
+	}
+
+	@Test
+	void saveRejectsMissingRowOrGeneratedId() {
+		when(mapper.insert(any(MessageCompensationDO.class))).thenReturn(0, 1);
+		assertThrows(IllegalStateException.class, () -> repository.save(new MessageCompensationRecord()));
+		assertThrows(IllegalStateException.class, () -> repository.save(new MessageCompensationRecord()));
+	}
+
 	// ==================== 乐观抢占 ====================
 
 	/** 场景：影响行数为 1 → 抢占成功，且 UPDATE 必须带状态条件 */

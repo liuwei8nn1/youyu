@@ -7,11 +7,9 @@ import com.youyu.framework.mq.core.annotation.MqConsumer;
 import com.youyu.framework.mq.core.annotation.MqHandler;
 import com.youyu.framework.mq.core.context.MqMessageContext;
 import com.youyu.framework.mq.core.context.MqTraceSupport;
-import com.youyu.framework.mq.core.enums.ConsumeFailStrategy;
-import com.youyu.framework.mq.core.handler.ConsumeFailHandler;
-import com.youyu.framework.mq.enhancer.DeadLetterService;
 import com.youyu.framework.mq.enhancer.MessageConverter;
 import com.youyu.framework.mq.enhancer.IdempotentInterceptor;
+import com.youyu.framework.mq.enhancer.IdempotentInterceptor.Claim;
 import com.youyu.framework.mq.enhancer.RetryEnhancer;
 import com.youyu.framework.mq.enhancer.RetryPolicy;
 import io.micrometer.core.instrument.Counter;
@@ -20,7 +18,6 @@ import io.micrometer.core.instrument.Timer;
 import jakarta.annotation.Nullable;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeansException;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationContextAware;
@@ -28,6 +25,7 @@ import org.springframework.context.EmbeddedValueResolverAware;
 import org.springframework.util.ReflectionUtils;
 import org.springframework.util.StringValueResolver;
 
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Type;
 import java.time.Duration;
@@ -51,7 +49,6 @@ public class MqConsumerScanner implements SmartInitializingSingleton, Applicatio
     private final MqConsumerAdapter adapter;
     private final RetryEnhancer retryEnhancer;
     @Nullable private final IdempotentInterceptor idempotentInterceptor;
-    private final ObjectProvider<ConsumeFailHandler> failHandlerProvider;
     /**
      * 可选的指标注册中心：未装配 Actuator 时为 null，指标静默降级为不采集。
      * 指标口径：{@code mq.consume.duration}（耗时，topic/group 标签，带固定 SLO 直方图桶供 P95 聚合）
@@ -65,12 +62,10 @@ public class MqConsumerScanner implements SmartInitializingSingleton, Applicatio
     public MqConsumerScanner(MqConsumerAdapter adapter,
                               RetryEnhancer retryEnhancer,
                               @Nullable IdempotentInterceptor idempotentInterceptor,
-                              ObjectProvider<ConsumeFailHandler> failHandlerProvider,
                               @Nullable MeterRegistry meterRegistry) {
         this.adapter = adapter;
         this.retryEnhancer = retryEnhancer;
         this.idempotentInterceptor = idempotentInterceptor;
-        this.failHandlerProvider = failHandlerProvider;
         this.meterRegistry = meterRegistry;
     }
 
@@ -190,36 +185,44 @@ public class MqConsumerScanner implements SmartInitializingSingleton, Applicatio
             @Override
             public void onMessage(YouYuMqMessage message, MqMessageContext ctx) {
                 MqTraceSupport.restoreTraceId(message);
-                // 用 Sample 在 finally 里 stop，而不是 Timer.record(Runnable) 包一层：
-                // 包一层必须把消费逻辑抽成方法并解包反射异常，会让下面 catch 里的
-                // e.getCause() 多剥一层（业务异常自带 cause 时传给重试/死信的就成了内层异常）。
                 Timer.Sample sample = finalConsumeTimer != null ? Timer.start(meterRegistry) : null;
                 try {
-                    if (idempotentInterceptor != null && ann.idempotent()
-                            && !idempotentInterceptor.tryConsume(message)) {
-                        ctx.ack();
+                    Claim claim = idempotentInterceptor != null && ann.idempotent()
+                            ? idempotentInterceptor.claim(message, group) : Claim.BYPASS;
+                    if (!claim.completed() && !process(message, ctx, claim)) {
                         return;
                     }
-                    Object payload = extractSinglePayload(message, payloadType);
-                    handlerMethod.invoke(bean, payload);
+                    // ACK 失败只交给底层重投，不能再次入重试队列。Redis Stream 需要原始 recordId。
                     ctx.ack();
-                } catch (Exception e) {
-                    if (finalConsumeFailCounter != null) {
-                        finalConsumeFailCounter.increment();
-                    }
-                    Throwable cause = e.getCause() != null ? e.getCause() : e;
-                    // ⚠️ 直接传原始 ctx，不要重新包装：
-                    // 原始 ctx 内部持有底层 ACK 所需的标识（Redis Stream 的 recordId），
-                    // 重新包装后丢失 recordId，RetryEnhancer 死信分支 context.ack() 会把
-                    // 业务 messageId 当 recordId 用，导致 "Invalid id format"，原消息 ACK 失败。
-                    retryEnhancer.handleConsumeFailure(message, (Exception) cause,
-                            ctx, ann.failStrategy(), retryPolicy, adapter);
                 } finally {
                     if (sample != null) {
                         sample.stop(finalConsumeTimer);
                     }
                     MqTraceSupport.clearTraceId();
                 }
+            }
+
+            private boolean process(YouYuMqMessage message, MqMessageContext ctx, Claim claim) {
+                boolean completed = false;
+                try {
+                    handlerMethod.invoke(bean, extractSinglePayload(message, payloadType));
+                    completed = true;
+                } catch (Exception e) {
+                    if (finalConsumeFailCounter != null) {
+                        finalConsumeFailCounter.increment();
+                    }
+                    if (e instanceof InvocationTargetException && e.getCause() instanceof Error error) {
+                        throw error;
+                    }
+                    Exception failure = e instanceof InvocationTargetException && e.getCause() instanceof Exception cause
+                            ? cause : e;
+                    completed = retryEnhancer.handleConsumeFailure(message, group, failure, ctx, ann.failStrategy(), retryPolicy);
+                } finally {
+                    if (idempotentInterceptor != null) {
+                        idempotentInterceptor.finish(claim, completed);
+                    }
+                }
+                return completed;
             }
 
             // 批量处理（batchSize > 0 时 adapter 会调此方法）
@@ -245,7 +248,7 @@ public class MqConsumerScanner implements SmartInitializingSingleton, Applicatio
                             finalConsumeFailCounter.increment();
                         }
                         // ⚠️ 批量重试语义 = 整批粒度：失败整批交给底层原生重试，不走框架 ZSet 重试/死信。
-                        //  - Redis Stream：此处抛异常 → processBatch 上抛 → 整批不 ACK 留在 Pending → Pending 扫描器整批重投
+                        //  - Redis Stream：此处抛异常 → 当前批次处理失败 → 整批不 ACK 留在 Pending → Pending 扫描器整批重投
                         //  - RocketMQ：此处抛异常 → consumeBatch 捕获后返回 RECONSUME_LATER → 整批重发
                         // 为什么不用框架 ZSet 重试：框架重试是单条粒度（单 topic / 单 payload），
                         // 批量是整批语义，强行"取第一条重试"会让其余消息悬挂，且与 RocketMQ 原生整批重发语义冲突。

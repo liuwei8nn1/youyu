@@ -38,7 +38,9 @@ public class MybatisDeadLetterRepository implements DeadLetterRepository {
 
     @Override
     public void save(DeadLetterRecord record) {
-        mapper.insert(toDO(record));
+        if (mapper.insert(toDO(record)) != 1) {
+            throw new IllegalStateException("死信记录写入失败，messageId=" + record.getMessageId());
+        }
     }
 
     @Override

@@ -60,7 +60,7 @@ Windows PowerShell 设置环境变量用 `$env:PROM_CONFIG="prometheus.docker.ym
 | `seckill_stock_remaining{productId,activityId}` | 秒杀 Gauge，10s 读 Redis | 是（已埋） |
 | `seckill_activity_active` | 秒杀 Gauge | 是（已埋） |
 | `order_create_total` / `order_pay_total` / `order_timeout_total` | 订单埋点 | 是（已埋） |
-| `yy_mq_compensation_pending` / `yy_mq_dead_letter` | 框架 MQ 表行数 Gauge，15s 刷新 | 是（已埋） |
+| `yy_mq_compensation_pending` / `yy_mq_dead_letter` / `yy_mq_dead_letter_pending` | 框架 MQ 表行数 Gauge，15s 刷新 | 是（已埋） |
 
 指标名注意两点：
 
@@ -71,15 +71,15 @@ Windows PowerShell 设置环境变量用 `$env:PROM_CONFIG="prometheus.docker.ym
 
 | 面板 | PromQL |
 |------|--------|
-| 进行中活动 | `seckill_activity_active` |
+| 进行中活动 | `max(seckill_activity_active)` |
 | 抢购入口 QPS | `sum(rate(http_server_requests_seconds_count{uri=~"/seckill.*"}[1m]))` |
-| 剩余配额合计 | `sum(seckill_stock_remaining)` |
+| 剩余配额合计 | `sum(max by (productId, activityId) (seckill_stock_remaining))` |
 | 秒杀下单 P95 | `histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{uri=~"/seckill.*"}[5m])))` |
 | 扣减结果分布 | `sum by (result) (rate(seckill_stock_deduct_total[1m]))` |
 | 订单漏斗 | `sum(rate(order_create_total[1m]))`、`sum(rate(order_pay_total[1m]))` |
-| 剩余配额下钻 | `seckill_stock_remaining`（表格：活动 ID / 商品 ID / 剩余配额） |
+| 剩余配额下钻 | `max by (productId, activityId) (seckill_stock_remaining)`（表格：活动 ID / 商品 ID / 剩余配额） |
 | MQ 消费 P95 | `histogram_quantile(0.95, sum by (le) (rate(mq_consume_duration_seconds_bucket[5m]))) * 1000` |
-| 补偿积压 / 死信 | `sum(yy_mq_compensation_pending)`、`sum(yy_mq_dead_letter)` |
+| 补偿积压 / 待处理死信 | `sum(max by (application) (yy_mq_compensation_pending))`、`sum(max by (application) (yy_mq_dead_letter_pending))` |
 | Sentinel 拦截速率 | `sum by (resource, type) (rate(youyu_sentinel_block_total[1m]))` |
 | 网关在途请求 | `sum(gateway_inflight_requests)`（按实例看用 `gateway_inflight_requests{application="gateway-service"}`） |
 
@@ -127,11 +127,7 @@ framework 的 `SentinelMetricsAutoConfiguration` 通过 Sentinel 自带的 `Metr
 注意两点：Micrometer 不导出零值 Counter，**没发生过拦截时这条 series 根本不存在**，面板为空不代表接入失败；
 启动阶段 CPU 抖动会触发少量 `type="system"` 的拦截，属正常的系统规则保护。
 
-限流响应现在统一是**真实 HTTP 429**：网关 `WebUtil.writeTooManyRequests`、framework 的 `IpRateLimitFilter`、
-`RedisRateLimiter`（抛 `ErrorMessageException`，由 `GlobalExceptionHandler` 还原 429）以及 `@SentinelResource` 的 blockHandler
-（**抛** `DomainException(429)`，由 `GlobalExceptionHandler` 设 429）都走同一条规则。所以 `http_server_requests{status="429"}` 可以用来看"被限流了多少"。
-
-刻意**不带 `Retry-After`**：QPS 限流拿不到窗口剩余时间，写个固定值等于承诺不了的事（1 秒后重试很可能仍被限）。确实知道等待时长的场景（验证码 60s 冷却）把秒数放进 body 的 `ext`，由前端做倒计时。
+秒杀接口限流、用户频控和活动热点限流均返回 HTTP 429。业务服务抛出 `RateLimitException` 后由 `GlobalExceptionHandler` 统一处理。总量查看 `http_server_requests{status="429"}`。
 
 但**按规则类型细分仍然只能看 `youyu_sentinel_block_total{type}`**：`status="429"` 只告诉你被挡住了，不区分 flow / param_flow / degrade / system，
 而且 `authority` 规则返回的是 403 不是 429，在状态码里完全看不到。
@@ -143,6 +139,7 @@ framework 的 `SentinelMetricsAutoConfiguration` 通过 Sentinel 自带的 `Metr
 | 指标 | 标签 | 用途 |
 |------|------|------|
 | `youyu_api_errors_total` | `fault`：`business`；`uri`：控制器模板 | 业务拒绝走 200 + 业务码，只能靠这个看；`uri` 用于下钻到具体接口（参数错误已是真实 400，看 `http_server_requests`） |
+| `youyu_api_business_reasons_total` | `key` 为异常携带的 i18n key | 含通用业务码的原因排名，与业务拒绝总数不可相加 |
 | `youyu_api_business_errors_total` | `code`：`BusinessFaultException` 的业务码 | `fault="business"` 的下钻（哪个规则失败最多），业务码由代码常量控制，**不要和总量相加** |
 
 401 / 403 / 404 / 405 / 415 / 429 / 5xx 都有真实 HTTP 状态码，一律看 `http_server_requests`，不再单独记一份——否则同一个错误在盘中会有三条曲线。也不要再为它们新增 `type`。
@@ -211,7 +208,8 @@ framework 的 `SentinelMetricsAutoConfiguration` 通过 Sentinel 自带的 `Metr
 | 网关 | 按状态码的 QPS（200/401/429）、4xx/5xx/认证异常、P50/P95/P99、`gateway_inflight_requests`、Sentinel 拦截、access token 过期基线/无效 token |
 | 服务资源 | JVM 堆/GC/线程、Hikari 连接池、Redis 命令耗时、MQ 发送/消费 P95、补偿/死信积压、执行器线程/排队/完成速率（`executor_*`）、各服务 4xx/5xx 下钻 |
 | 业务 | 秒杀剩余配额/扣减结果/活动数、订单创建/支付/超时漏斗；与秒杀大盘互相跳转，不重复画 |
-| 业务拒绝 | `youyu_api_errors_total` 业务拒绝（fault 总量 / uri 接口下钻）、`youyu_api_business_errors_total` 业务码 TOP5 |
+| 业务拒绝 | `youyu_api_errors_total` 业务拒绝（fault 总量 / application、uri 接口下钻）、`youyu_api_business_errors_total` 业务码 TOP5、拒绝原因和 i18n 缺失 TOP5 |
+| 失败排查 | 按服务查看 MQ 发送、消费、延迟投递、死信保存和积压刷新失败。支付失败见订单漏斗。各指标含义见[指标字典](../规范/指标埋点规范.md) |
 | 告警 | 5xx 率、P99、MQ 积压、线程池队列、堆内存、Redis/MQ 不可用、网关在途数阈值的建议值（告警在 Grafana Alerting 里配，仓库不维护 Prometheus rules） |
 
 - 变量：`$application`（服务名标签）、`$instance`、`$route`（网关 uri）；顶部链接可跳转到秒杀专题大盘。

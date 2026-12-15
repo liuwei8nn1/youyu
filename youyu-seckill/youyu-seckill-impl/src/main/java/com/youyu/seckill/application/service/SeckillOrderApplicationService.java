@@ -21,6 +21,7 @@ import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import com.youyu.common.exception.BusinessFaultException;
+import com.youyu.common.exception.RateLimitException;
 
 /**
  * 秒杀订单应用服务（应用层）
@@ -81,7 +82,7 @@ public class SeckillOrderApplicationService {
 
         // 1. 用户级别限流
         if (!stockDomainService.checkUserFrequencyLimit(userId, productId)) {
-            return Result.error(I18N.msg(SeckillI18nKey.SECKILL_FREQUENCY_LIMIT));
+            throw RateLimitException.of(SeckillI18nKey.SECKILL_FREQUENCY_LIMIT);
         }
 
         // 2. 获取活动并校验时间
@@ -101,17 +102,14 @@ public class SeckillOrderApplicationService {
                     .orElseThrow(() -> BusinessFaultException.of(SeckillI18nKey.SECKILL_ADDRESS_NOT_FOUND));
             var shippingAddress = ShippingAddressConverter.INSTANCE.toSnapshot(address);
 
-            // 4. 原子扣减库存（库存/限购 Key 的 TTL 取「活动结束 + 24h」，避免跨天活动限购重置）
+            // 先生成 ID，避免时钟回拨等失败时已经占用库存和限购额度。
+            String orderId = messageProducer.generateOrderId();
             stockDomainService.deductStockAndRecordPurchase(
                     productId, userId, quantity, activity.getLimitPerUser(), activity.getKeyTtlSeconds());
 
-            // 5. 生成订单ID + 发送 MQ
-            String orderId = messageProducer.generateOrderId();
             try {
                 messageProducer.send(new SeckillOrderMessage(orderId, userId, activity.getMerchantId(),
                         productId, quantity, amount, activity.getId(), shippingAddress));
-                log.info("秒杀订单消息发送成功，orderId: {}", orderId);
-                return Result.success(SeckillOrderResponse.of(orderId, I18N.msg(SeckillI18nKey.SECKILL_QUEUED)));
             } catch (Exception e) {
                 log.error("秒杀订单消息发送失败，回滚库存，orderId: {}", orderId, e);
                 try {
@@ -126,11 +124,11 @@ public class SeckillOrderApplicationService {
                 // 发送失败但回滚成功：对外是服务端故障（5xx），不是「业务规则不满足」，别用 200 掩盖
                 throw new IllegalStateException("秒杀订单消息发送失败: orderId=" + orderId, e);
             }
+            log.info("秒杀订单消息发送成功，orderId: {}", orderId);
+            return Result.success(SeckillOrderResponse.of(orderId, I18N.msg(SeckillI18nKey.SECKILL_QUEUED)));
         } catch (BlockException e) {
             log.warn("秒杀活动热点参数限流触发，activityId: {}, userId: {}", activity.getId(), userId);
-            // 「抢不到」是业务结果：HTTP 200 + 通用业务码。限流次数看
-            // youyu_sentinel_block_total{resource="...", type="param_flow"}，不靠 HTTP 429
-            return Result.error(I18N.msg(SeckillI18nKey.SECKILL_SYSTEM_BUSY));
+            throw RateLimitException.of(SeckillI18nKey.SECKILL_SYSTEM_BUSY);
         }
     }
 }

@@ -15,6 +15,8 @@ import com.youyu.order.infrastructure.messaging.NormalStockRollbackMessageProduc
 import com.youyu.order.infrastructure.messaging.OrderTimeoutMessageProducer;
 import com.youyu.order.infrastructure.messaging.SeckillStockRollbackMessageProducer;
 import com.youyu.order.infrastructure.metrics.OrderMetrics;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import com.youyu.order.interfaces.vo.PayResultVO;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -238,6 +240,32 @@ class OrderPaymentTimeoutTest {
     @Nested
     @DisplayName("超时")
     class Timeout {
+
+        @Test
+        void timeoutCountsOnlyCommittedTransition() {
+            givenOrderForTimeout(order(Order.STATUS_PENDING, Order.ORDER_TYPE_NORMAL, null, plusMinutes(30)));
+            when(orderRepository.markTimeoutIfPending(ORDER_ID)).thenReturn(true, true, false);
+            runTimeoutTransaction(false);
+            verifyNoInteractions(orderMetrics);
+            runTimeoutTransaction(true);
+            runTimeoutTransaction(true);
+            verify(orderMetrics).onOrderTimeout(Order.ORDER_TYPE_NORMAL);
+        }
+
+        private void runTimeoutTransaction(boolean commit) {
+            TransactionSynchronizationManager.initSynchronization();
+            TransactionSynchronizationManager.setActualTransactionActive(true);
+            try {
+                service.handleOrderTimeout(timeoutMessage(Order.ORDER_TYPE_NORMAL, null));
+                var hooks = TransactionSynchronizationManager.getSynchronizations();
+                if (commit) hooks.forEach(TransactionSynchronization::afterCommit);
+                hooks.forEach(hook -> hook.afterCompletion(commit ? TransactionSynchronization.STATUS_COMMITTED
+                        : TransactionSynchronization.STATUS_ROLLED_BACK));
+            } finally {
+                TransactionSynchronizationManager.clear();
+            }
+        }
+
 
         @Test
         @DisplayName("非待支付订单收到超时消息：直接跳过，不回补库存")

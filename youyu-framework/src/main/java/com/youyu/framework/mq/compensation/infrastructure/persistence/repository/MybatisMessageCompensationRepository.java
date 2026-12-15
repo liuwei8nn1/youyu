@@ -46,7 +46,12 @@ public class MybatisMessageCompensationRepository implements MessageCompensation
 
     @Override
     public void save(MessageCompensationRecord record) {
-        mapper.insert(toDO(record));
+        MessageCompensationDO row = toDO(record);
+        if (mapper.insert(row) != 1 || row.getId() == null) {
+            throw new IllegalStateException("MQ 补偿记录写入失败或未返回主键，messageId=" + record.getMessageId());
+        }
+        // 提交回调使用数据库生成的主键抢占和删除本次预写记录。
+        record.setId(row.getId());
     }
 
     /**

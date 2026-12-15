@@ -156,7 +156,7 @@ public class DefaultYouYuMqTemplate implements YouYuMqTemplate {
                 details.putAll(enrichedHeaders); // headers 里已经包含 tag / key / TraceId
                 try {
                     timedSend(request.topic(), () ->
-                            dispatcher.dispatch(adapter.backend(), request.topic(), details, request.delayMillis()));
+                            dispatcher.dispatch(request.topic(), details, request.delayMillis()));
                     return;
                 } catch (Exception e) {
                     // Redis 不可用等也要走补偿，否则延时消息会直接丢
@@ -190,9 +190,8 @@ public class DefaultYouYuMqTemplate implements YouYuMqTemplate {
     @Override
     public CompletableFuture<Void> sendAsync(SendRequest request) {
         return CompletableFuture.runAsync(() -> send(request))
-                .exceptionally(ex -> {
-                    log.error("MQ异步发送失败，topic={}", request.topic(), ex);
-                    return null;
+                .whenComplete((ignored, ex) -> {
+                    if (ex != null) log.error("MQ异步发送失败，topic={}", request.topic(), ex);
                 });
     }
 
@@ -215,28 +214,34 @@ public class DefaultYouYuMqTemplate implements YouYuMqTemplate {
             sendAction.run();
             return;
         }
-        Timer.Sample sample = Timer.start(meterRegistry);
+        long start = System.nanoTime();
+        boolean success = false;
         try {
             sendAction.run();
-            sample.stop(sendOkTimers.computeIfAbsent(topic, t -> Timer.builder("mq.send.duration")
-                    .description("MQ 消息发送耗时")
-                    .tag("topic", t)
-                    .tag("result", "ok")
-                    .serviceLevelObjectives(sendSlo())
-                    .register(meterRegistry)));
-        } catch (Exception e) {
-            sample.stop(sendFailTimers.computeIfAbsent(topic, t -> Timer.builder("mq.send.duration")
-                    .description("MQ 消息发送耗时")
-                    .tag("topic", t)
-                    .tag("result", "fail")
-                    .serviceLevelObjectives(sendSlo())
-                    .register(meterRegistry)));
+            success = true;
+        } finally {
+            long elapsed = System.nanoTime() - start;
+            try {
+                recordSend(topic, success, elapsed);
+            } catch (RuntimeException e) {
+                log.warn("MQ 发送指标记录失败，topic={}", topic, e);
+            }
+        }
+    }
+
+    private void recordSend(String topic, boolean success, long elapsed) {
+        var timers = success ? sendOkTimers : sendFailTimers;
+        timers.computeIfAbsent(topic, t -> Timer.builder("mq.send.duration")
+                .description("MQ 消息发送耗时")
+                .tag("topic", t)
+                .tag("result", success ? "ok" : "fail")
+                .serviceLevelObjectives(sendSlo())
+                .register(meterRegistry)).record(Duration.ofNanos(elapsed));
+        if (!success) {
             sendFailCounters.computeIfAbsent(topic, t -> Counter.builder("mq.send.fail")
-                            .description("MQ 消息发送失败次数（含落补偿表的消息）")
-                            .tag("topic", t)
-                            .register(meterRegistry))
-                    .increment();
-            throw e;
+                    .description("MQ 消息发送失败次数（含落补偿表的消息）")
+                    .tag("topic", t)
+                    .register(meterRegistry)).increment();
         }
     }
 
@@ -286,7 +291,12 @@ public class DefaultYouYuMqTemplate implements YouYuMqTemplate {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-                compensationService.deliverStrict(record);
+                try {
+                    compensationService.deliverStrict(record);
+                } catch (RuntimeException e) {
+                    // 预写已提交，保留给补偿任务，继续运行同一事务的其他提交回调。
+                    log.error("MQ 提交后投递未完成，等待补偿，messageId={}", messageId, e);
+                }
             }
         });
         log.debug("严格模式预写记录已落表，待事务提交后发送：messageId={}, topic={}, tag={}",

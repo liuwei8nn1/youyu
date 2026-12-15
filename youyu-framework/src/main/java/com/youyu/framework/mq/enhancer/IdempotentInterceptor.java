@@ -2,55 +2,80 @@ package com.youyu.framework.mq.enhancer;
 
 import com.youyu.framework.cache.redis.RedisKeys;
 import com.youyu.framework.mq.config.YouYuMqProperties;
-import com.youyu.framework.mq.core.MqBackend;
 import com.youyu.framework.mq.core.YouYuMqMessage;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
 
-import java.util.concurrent.TimeUnit;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
 
-/**
- * 幂等拦截器 —— Redis SETNX
- * <p>
- * Key 格式：yy:mq:idempotent:{backend}:{topic}:{messageId}
- * TTL 由配置决定，默认 1 小时。
- */
+/** 单条消息按应用、消费组去重。处理中只占位，业务成功或可靠移交后才标记完成。 */
+@Slf4j
 public class IdempotentInterceptor {
+    private static final DefaultRedisScript<Long> CLAIM = new DefaultRedisScript<>("""
+            local value = redis.call('GET', KEYS[1])
+            if value == 'done' then return 0 end
+            if value then return -1 end
+            redis.call('SET', KEYS[1], ARGV[1], 'EX', ARGV[2])
+            return 1
+            """, Long.class);
+    // 只允许本次持有者修改占位，防止超时回调覆盖新一轮消费。
+    private static final DefaultRedisScript<Long> FINISH = new DefaultRedisScript<>("""
+            if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
+            if ARGV[2] == 'release' then return redis.call('DEL', KEYS[1]) end
+            redis.call('SET', KEYS[1], 'done', 'EX', ARGV[2])
+            return 1
+            """, Long.class);
 
-    private static final Logger log = LoggerFactory.getLogger(IdempotentInterceptor.class);
-
-    private final StringRedisTemplate stringRedisTemplate;
+    private final StringRedisTemplate redis;
     private final YouYuMqProperties properties;
-    private final MqBackend backend;
+    private final String application;
 
-    public IdempotentInterceptor(StringRedisTemplate stringRedisTemplate,
-                                 YouYuMqProperties properties) {
-        this.stringRedisTemplate = stringRedisTemplate;
+    public IdempotentInterceptor(StringRedisTemplate redis, YouYuMqProperties properties, String application) {
+        this.redis = redis;
         this.properties = properties;
-        this.backend = properties.getBackend();
+        this.application = application;
     }
 
-    /**
-     * 检查并标记该消息是否已消费过
-     * @return true=可以继续消费（首次），false=已消费（幂等命中，应跳过）
-     */
-    public boolean tryConsume(YouYuMqMessage message) {
-        String key = RedisKeys.calcMqIdempotentKey(backend.name().toLowerCase(),
-                message.topic(), message.messageId());
+    public record Claim(String key, String owner, boolean completed) {
+        public static final Claim BYPASS = new Claim(null, null, false);
+    }
+
+    public Claim claim(YouYuMqMessage message, String group) {
+        if (!properties.getIdempotent().isEnabled()) {
+            return Claim.BYPASS;
+        }
+        String key = RedisKeys.calcMqIdempotentKey(properties.getBackend().name().toLowerCase(Locale.ROOT),
+                application + "_" + group, message.topic(), message.messageId());
+        String owner = UUID.randomUUID().toString();
+        Long result;
         try {
-            Boolean ok = stringRedisTemplate.opsForValue()
-                    .setIfAbsent(key, "1", properties.getIdempotent().getTtlSeconds(), TimeUnit.SECONDS);
-            if (Boolean.TRUE.equals(ok)) {
-                return true;
+            result = redis.execute(CLAIM, List.of(key), owner, String.valueOf(properties.getIdempotent().getProcessingTtlSeconds()));
+        } catch (RuntimeException e) {
+            // Redis 故障时保留业务幂等兜底。
+            log.warn("MQ 幂等检查不可用，降级放行，key={}", key, e);
+            return Claim.BYPASS;
+        }
+        if (result == null || result < 0) {
+            throw new IllegalStateException("消息仍在处理中，等待底层重投，key=" + key);
+        }
+        return new Claim(key, owner, result == 0);
+    }
+
+    public void finish(Claim claim, boolean completed) {
+        if (claim == Claim.BYPASS || claim.completed()) {
+            return;
+        }
+        try {
+            String action = completed ? String.valueOf(properties.getIdempotent().getTtlSeconds()) : "release";
+            Long updated = redis.execute(FINISH, List.of(claim.key()), claim.owner(), action);
+            if (!Long.valueOf(1).equals(updated)) {
+                log.warn("MQ 幂等占位已过期，key={}", claim.key());
             }
-            log.debug("幂等拦截命中，跳过消息：topic={}, msgId={}", message.topic(), message.messageId());
-            return false;
-        } catch (Exception e) {
-            // Redis 不可用：降级放行（进业务 Handler），不能因为幂等检查挂掉就阻塞整个消费链路。
-            // 代价是极端情况下可能重复消费，由业务层自己做幂等兜底。
-            log.warn("幂等检查 Redis 不可用，降级放行消息：topic={}, msgId={}", message.topic(), message.messageId(), e);
-            return true;
+        } catch (RuntimeException e) {
+            log.warn("MQ 幂等状态更新失败，等待占位过期，key={}", claim.key(), e);
         }
     }
 }

@@ -34,14 +34,14 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * 每个 topic 独立 Stream key（{@code yy:mq:stream:{topic}}），避免热点 topic 刷屏导致冷门 topic 饥饿。
  * <p>
  * tag 处理：Redis Stream 原生没有 tag 概念，adapter 把 tag 写进 Stream record 的 {@code __tag__} 字段，
- * 消费端收到后应用层过滤（下面 {@link #processOne} 里的 {@code expectedTag} 判断）。
+ * 消费端收到后应用层过滤（按消费组和实际标签路由）。
  * 空 tag = 订阅该 topic 下所有 tag（跳过 tag 过滤）。
  * <p>
  * 关键设计：
  * <ul>
  *   <li><b>Poll 主消费</b>：XREADGROUP block 1s，有消息立即处理</li>
  *   <li><b>Pending 认领</b>：每 30s 扫所有已启动的 topic+group，认领超过 60s 的消息</li>
- *   <li><b>异常传播</b>：processOne 不吞异常；RETRY_AND_REJECT 策略抛异常 → 消息留在 Pending → 下次 Poll 重投</li>
+ *   <li><b>异常传播</b>：RETRY_AND_REJECT 策略抛异常 → 消息留在 Pending → 下次 Poll 重投</li>
  * </ul>
  */
 @Slf4j
@@ -58,9 +58,11 @@ public class RedisStreamConsumerAdapter implements MqConsumerAdapter {
     private final String applicationName;
     private final AtomicBoolean running = new AtomicBoolean(true);
     private final List<Thread> consumerThreads = new ArrayList<>();
-    /** 启动时注册的全部 topic+tag+group（用于 Pending 扫描） */
-    private final List<String> registeredGroups = new ArrayList<>();
-    private final Map<String, MqMessageListener> listeners = new ConcurrentHashMap<>();
+    record StreamGroup(String topic, String group) {}
+    private record Subscription(MqMessageListener listener, int batchSize) {}
+    private final Map<StreamGroup, Map<String, Subscription>> subscriptions = new ConcurrentHashMap<>();
+    /** 每组每轮一页，避免长时间未确认的记录挡住后续消息。仅扫描线程访问。 */
+    private final Map<StreamGroup, String> pendingCursors = new HashMap<>();
     /** Pending 扫描线程 */
     private Thread pendingScanner;
 
@@ -74,23 +76,18 @@ public class RedisStreamConsumerAdapter implements MqConsumerAdapter {
                       int concurrency, MessageModel model, int batchSize) {
         String streamKey = RedisStreamProducerAdapter.streamKeyFor(topic);
         String fullGroup = applicationName + "_" + group;
-        // key 拼上 tag：同一个 topic+group 可以注册不同 tag 的 consumer
-        String subscriptionKey = topic + "|" + (tag != null ? tag : "") + "|" + fullGroup;
-
-        listeners.put(subscriptionKey, listener);
-        if (!registeredGroups.contains(subscriptionKey)) {
-            registeredGroups.add(subscriptionKey);
-        }
+        StreamGroup route = new StreamGroup(topic, fullGroup);
+        subscriptions.computeIfAbsent(route, ignored -> new ConcurrentHashMap<>())
+                .put(tag == null ? "" : tag, new Subscription(listener, batchSize));
 
         ensureGroup(streamKey, fullGroup);
 
         // 启动 XREADGROUP 消费线程（每个 concurrency 一个虚拟线程）
-        String expectedTag = tag != null ? tag : "";
         for (int i = 0; i < concurrency; i++) {
-            String consumerName = fullGroup + "_" + i;
+            String consumerName = fullGroup + "_" + consumerThreads.size();
             Thread t = Thread.ofVirtual()
                     .name("mq-redis-consumer-" + topic + "-" + i)
-                    .unstarted(() -> pollMessages(streamKey, fullGroup, consumerName, topic, expectedTag, batchSize));
+                    .unstarted(() -> pollMessages(streamKey, route, consumerName, batchSize));
             t.start();
             consumerThreads.add(t);
         }
@@ -132,8 +129,8 @@ public class RedisStreamConsumerAdapter implements MqConsumerAdapter {
     /**
      * 主消费循环：XREADGROUP block 1s
      */
-    private void pollMessages(String streamKey, String group, String consumerName,
-                               String expectedTopic, String expectedTag, int batchSize) {
+    private void pollMessages(String streamKey, StreamGroup route, String consumerName, int batchSize) {
+        String group = route.group();
         while (running.get() && !Thread.currentThread().isInterrupted()) {
             try {
                 List<MapRecord<String, Object, Object>> records = stringRedisTemplate.opsForStream().read(
@@ -149,14 +146,7 @@ public class RedisStreamConsumerAdapter implements MqConsumerAdapter {
 
                 if (records == null || records.isEmpty()) continue;
 
-                if (batchSize > 0) {
-                    // 批量消费：过滤后整批交给 onBatch（重试粒度=整批）
-                    processBatch(records, group, expectedTopic, expectedTag);
-                } else {
-                    for (MapRecord<String, Object, Object> record : records) {
-                        processOne(record, group, expectedTopic, expectedTag);
-                    }
-                }
+                routeRecords(route, records);
             } catch (Exception e) {
                 if (!running.get() || Thread.currentThread().isInterrupted()) {
                     Thread.currentThread().interrupt();
@@ -176,22 +166,6 @@ public class RedisStreamConsumerAdapter implements MqConsumerAdapter {
                 }
             }
         }
-    }
-
-    /**
-     * 判断 record 是否属于当前 consumer（topic + tag 都匹配）。
-     * Redis Stream 的 stream key 按 topic 分，同 topic 下靠 record 的 {@code __tag__} 字段区分 tag，
-     * 所以消费端要应用层过滤：不匹配的 record 直接 XACK 跳过（不是自己的消息）。
-     */
-    private boolean matches(MapRecord<String, Object, Object> record, String expectedTopic, String expectedTag) {
-        Map<Object, Object> values = record.getValue();
-        String actualTopic = (String) values.get(RedisStreamProducerAdapter.FIELD_TOPIC);
-        if (!expectedTopic.equals(actualTopic)) return false;
-        if (!expectedTag.isEmpty()) {
-            String actualTag = (String) values.get(RedisStreamProducerAdapter.FIELD_TAG);
-	        return expectedTag.equals(actualTag == null ? "" : actualTag);
-        }
-        return true;
     }
 
     /**
@@ -219,80 +193,52 @@ public class RedisStreamConsumerAdapter implements MqConsumerAdapter {
         return new YouYuMqMessage.StringPayload(msgId, actualTopic, headers, payload);
     }
 
-    /**
-     * 处理一条 record —— 不吞异常，让 RetryEnhancer 决定重试/DLQ/拒绝。
-     * 异常 = 不 XACK → 消息留在 Pending → 下次 Poll 会重新消费。
-     */
-    private void processOne(MapRecord<String, Object, Object> record, String group,
-                             String expectedTopic, String expectedTag) {
-        if (!matches(record, expectedTopic, expectedTag)) {
-            // 不是自己订阅的 topic/tag，ACK 跳过
-            stringRedisTemplate.opsForStream()
-                    .acknowledge(RedisStreamProducerAdapter.streamKeyFor(expectedTopic), group, record.getId());
-            return;
-        }
-
-        YouYuMqMessage message = buildMessage(record);
-
-        MqMessageListener listener = listeners.get(expectedTopic + "|" + expectedTag + "|" + group);
-        if (listener == null) return;
-
-        MqContextImpl ctx = new MqContextImpl(
-                RedisStreamProducerAdapter.streamKeyFor(expectedTopic), record.getId(), group);
-        // ⚠️ 不 try-catch：让 RETRY_AND_REJECT 的异常正常传播，消息留在 Pending
-        listener.onMessage(message, ctx);
-    }
-
-    /**
-     * 批量处理 —— 过滤出属于本 consumer 的 record，整批交给 onBatch。
-     * <p>
-     * 重试粒度 = 整批：业务 Handler 一次性处理整批，成功整批 ACK，失败整批重试
-     * （Redis Stream 虽支持逐条 XACK，但为了和 RocketMQ 整批语义一致、并符合批量消费的天然语义，统一整批）。
-     */
-    private void processBatch(List<MapRecord<String, Object, Object>> records, String group,
-                              String expectedTopic, String expectedTag) {
-        String streamKey = RedisStreamProducerAdapter.streamKeyFor(expectedTopic);
-        List<YouYuMqMessage> messages = new ArrayList<>();
-        List<MqContextImpl> ctxs = new ArrayList<>();
-        for (MapRecord<String, Object, Object> record : records) {
-            if (!matches(record, expectedTopic, expectedTag)) {
-                // 不匹配的（别的 tag），ACK 跳过
-                stringRedisTemplate.opsForStream().acknowledge(streamKey, group, record.getId());
+    /** XREADGROUP 和 XCLAIM 共用同一订阅表。精确标签优先，空标签兜底。 */
+    private void routeRecords(StreamGroup route, List<MapRecord<String, Object, Object>> records) {
+        var byTag = subscriptions.get(route);
+        String stream = RedisStreamProducerAdapter.streamKeyFor(route.topic());
+        Map<Subscription, List<MapRecord<String, Object, Object>>> batches = new HashMap<>();
+        for (var record : records) {
+            var fields = record.getValue();
+            String tag = (String) fields.getOrDefault(RedisStreamProducerAdapter.FIELD_TAG, "");
+            Subscription subscription = byTag.getOrDefault(tag, byTag.get(""));
+            if (subscription == null || !route.topic().equals(fields.get(RedisStreamProducerAdapter.FIELD_TOPIC))) {
+                log.warn("未匹配 Redis Stream 订阅，保留 Pending，topic={}, group={}, recordId={}",
+                        route.topic(), route.group(), record.getId());
                 continue;
             }
-            messages.add(buildMessage(record));
-            ctxs.add(new MqContextImpl(streamKey, record.getId(), group));
+            batches.computeIfAbsent(subscription, ignored -> new ArrayList<>()).add(record);
         }
-        if (messages.isEmpty()) return;
-
-        MqMessageListener listener = listeners.get(expectedTopic + "|" + expectedTag + "|" + group);
-        if (listener == null) {
-            // 没有 listener（不应发生），保守整批 ack 避免消息悬挂
-            for (MqContextImpl ctx : ctxs) ctx.ack();
-            return;
-        }
-        listener.onBatch(messages, new RedisStreamBatchContext(ctxs));
+        batches.forEach((subscription, batch) -> {
+            int size = Math.max(1, subscription.batchSize());
+            for (int i = 0; i < batch.size(); i += size) {
+                var chunk = batch.subList(i, Math.min(i + size, batch.size()));
+                try {
+                    var listener = subscription.listener();
+                    if (subscription.batchSize() > 0) {
+                        var contexts = chunk.stream().map(r -> new MqContextImpl(stream, r.getId(), route.group())).toList();
+                        listener.onBatch(chunk.stream().map(this::buildMessage).toList(), new RedisStreamBatchContext(contexts));
+                    } else {
+                        var record = chunk.getFirst();
+                        listener.onMessage(buildMessage(record), new MqContextImpl(stream, record.getId(), route.group()));
+                    }
+                } catch (Exception e) {
+                    // 当前批次不确认，继续处理后续消息，避免首条失败拖住整页 Pending。
+                    log.warn("Redis Stream 消费失败，等待认领，topic={}, group={}, recordId={}",
+                            route.topic(), route.group(), chunk.getFirst().getId(), e);
+                }
+            }
+        });
     }
 
-    /**
-     * Pending 扫描：每 30s 遍历所有已启动的 subscription（topic+tag+group），认领超时消息。
-     */
+    /** 每个 topic + group 只扫描一次。 */
     private void scanPendingLoop() {
         while (running.get() && !Thread.currentThread().isInterrupted()) {
             try {
                 Thread.sleep(PENDING_SCAN_INTERVAL_MS);
                 if (!running.get()) break;
 
-                synchronized (registeredGroups) {
-                    for (String key : registeredGroups) {
-                        // key 格式：topic|tag|fullGroup
-                        String[] parts = key.split("\\|", 3);
-                        String topic = parts[0];
-                        String group = parts[2];
-                        String streamKey = RedisStreamProducerAdapter.streamKeyFor(topic);
-                        claimPendingMessages(streamKey, group);
-                    }
-                }
+                subscriptions.keySet().forEach(this::claimPendingMessages);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 break;
@@ -302,12 +248,19 @@ public class RedisStreamConsumerAdapter implements MqConsumerAdapter {
         }
     }
 
-    private void claimPendingMessages(String streamKey, String group) {
+    void claimPendingMessages(StreamGroup route) {
+        String streamKey = RedisStreamProducerAdapter.streamKeyFor(route.topic());
+        String group = route.group();
         try {
-            // 列出该 group 的 Pending 消息（未 ACK），手动过滤出 idle 超过 minIdleTime 的
+            String lastId = pendingCursors.remove(route);
+            Range<String> range = lastId == null ? Range.unbounded()
+                    : Range.rightUnbounded(Range.Bound.exclusive(lastId));
             PendingMessages pendingMessages = stringRedisTemplate.opsForStream()
-                    .pending(streamKey, group, Range.unbounded(), PENDING_SCAN_BATCH_SIZE);
+                    .pending(streamKey, group, range, PENDING_SCAN_BATCH_SIZE);
             if (pendingMessages == null || pendingMessages.isEmpty()) return;
+            if (pendingMessages.size() == PENDING_SCAN_BATCH_SIZE) {
+                pendingCursors.put(route, pendingMessages.get(pendingMessages.size() - 1).getId().getValue());
+            }
 
             Duration minIdle = Duration.ofMillis(PENDING_CLAIM_TIMEOUT_MS);
             List<RecordId> expiredIds = new ArrayList<>();
@@ -327,16 +280,7 @@ public class RedisStreamConsumerAdapter implements MqConsumerAdapter {
                             expiredIds.toArray(new RecordId[0]));
             if (claimed == null || claimed.isEmpty()) return;
 
-            for (MapRecord<String, Object, Object> record : claimed) {
-                String topic = (String) record.getValue().get(RedisStreamProducerAdapter.FIELD_TOPIC);
-                if (topic != null && listeners.containsKey(topic + "||" + group)) {
-                    // 空 tag 的 listener（最广匹配），直接用
-                    log.info("Pending 认领重投：streamKey={}, group={}, recordId={}", streamKey, group, record.getId());
-                    processOne(record, group, topic, "");
-                } else {
-                    stringRedisTemplate.opsForStream().acknowledge(streamKey, group, record.getId());
-                }
-            }
+            routeRecords(route, claimed);
         } catch (Exception e) {
             log.warn("Pending 认领异常：streamKey={}, group={}", streamKey, group, e);
         }
@@ -347,7 +291,6 @@ public class RedisStreamConsumerAdapter implements MqConsumerAdapter {
     @Override
     public void ack(String topic, String group, String messageId) {
         if (group == null) {
-            // RetryEnhancer.dispatchRetry 调 ackSourceMessage 时拿不到 group
             return;
         }
         String streamKey = RedisStreamProducerAdapter.streamKeyFor(topic);
@@ -412,7 +355,7 @@ public class RedisStreamConsumerAdapter implements MqConsumerAdapter {
     /**
      * Redis Stream 批量 Context：每条消息能独立 XACK（Redis Stream 支持逐条 ack）。
      * <p>
-     * 批量消费的重试粒度仍是「整批」（失败整批重试，见 {@link #processBatch}）；
+     * 批量消费的重试粒度仍是「整批」（失败整批重试）；
      * 这里的逐条 ack 只是"整批成功时把每条都 XACK"的底层手段。
      */
     private class RedisStreamBatchContext implements MqMessageListener.BatchContext {

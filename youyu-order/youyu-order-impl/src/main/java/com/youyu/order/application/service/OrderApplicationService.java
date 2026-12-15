@@ -202,23 +202,23 @@ public class OrderApplicationService {
         }
 
         // 订单漏斗计数放在事务提交后：重复消费（幂等命中）不计数，事务回滚也不计数
-        registerOrderCreatedMetric();
+        afterCommitMetric(orderMetrics::onOrderCreated);
 
         log.info("秒杀订单创建成功，orderId: {}, orderNo: {}", order.getId(), order.getOrderNo());
         return order;
     }
 
-    /** 新建订单的事务提交后再计数：幂等命中与回滚都不进漏斗 */
-    private void registerOrderCreatedMetric() {
+    /** 订单事务提交后再计数：幂等命中与回滚都不进漏斗 */
+    private void afterCommitMetric(Runnable record) {
         if (TransactionSynchronizationManager.isActualTransactionActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void afterCommit() {
-                    orderMetrics.onOrderCreated();
+                    record.run();
                 }
             });
         } else {
-            orderMetrics.onOrderCreated();
+            record.run();
         }
     }
 
@@ -234,6 +234,7 @@ public class OrderApplicationService {
      *
      * @param cmd 秒杀建单命令（承载 orderId / userId / productId / quantity / activityId）
      */
+    @Transactional(rollbackFor = Exception.class)
     public void rollbackSeckillStockIfOrderAbsent(SeckillOrderCreateCmd cmd) {
         if (orderRepository.findByIdIgnoreScope(cmd.orderId()).isPresent()) {
             log.info("订单已落库，不回滚秒杀库存，orderId: {}", cmd.orderId());
@@ -328,7 +329,7 @@ public class OrderApplicationService {
         }
 
         // 超时关单完成打点（订单漏斗末环：仅真正取消的订单计数，已支付/已取消的跳过不计）
-        orderMetrics.onOrderTimeout(timeoutMessage.getOrderType());
+        afterCommitMetric(() -> orderMetrics.onOrderTimeout(timeoutMessage.getOrderType()));
 
         log.info("订单超时处理完成，orderId: {}, orderType: {}",
             timeoutMessage.getOrderId(), timeoutMessage.getOrderType());
@@ -346,7 +347,7 @@ public class OrderApplicationService {
         log.info("发送商品库存回补消息，orderId: {}, orderNo: {}, productId: {}, quantity: {}",
             orderId, orderNo, productId, quantity);
         normalStockRollbackMessageProducer.sendNormalStockRollbackMessage(orderId, orderNo, productId, quantity);
-        log.info("商品库存回补消息发送成功，orderId: {}, productId: {}", orderId, productId);
+        log.info("商品库存回补消息已预写，orderId: {}, productId: {}", orderId, productId);
     }
 
     /**
@@ -362,7 +363,7 @@ public class OrderApplicationService {
             timeoutMessage.getQuantity(),
             timeoutMessage.getActivityId()
         );
-        log.info("秒杀订单库存回滚消息发送成功，orderId: {}, activityId: {}",
+        log.info("秒杀订单库存回滚消息已预写，orderId: {}, activityId: {}",
                 timeoutMessage.getOrderId(), timeoutMessage.getActivityId());
     }
 

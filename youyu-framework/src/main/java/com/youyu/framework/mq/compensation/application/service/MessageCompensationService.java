@@ -7,6 +7,8 @@ import com.youyu.framework.mq.compensation.domain.repository.MessageCompensation
 import com.youyu.framework.mq.core.SendRequest;
 import com.youyu.framework.mq.core.YouYuMqTemplate;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.util.List;
@@ -247,7 +249,9 @@ public class MessageCompensationService {
      * 抢占后崩溃 → status=1 由 processing-timeout 回收。两个窗口都已关闭，
      * 这正是严格模式相对"提交后发送"的核心收益。
      */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void deliverStrict(MessageCompensationRecord record) {
+        // 挂起 afterCommit 线程仍绑定的业务事务资源。与补偿扫描一致，各次写库独立提交，发送时不持有行锁。
         String messageId = record.getMessageId();
         try {
             if (!compensationRepository.markAsProcessing(record.getId(), MessageCompensationRecord.STATUS_PENDING)) {

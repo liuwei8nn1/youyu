@@ -96,6 +96,8 @@ class GlobalExceptionHandlerTest {
                 .andExpect(jsonPath("$.message").value("库存不足"));
 
         assertEquals(1.0, maskedCount("business"));
+        assertEquals(1.0, registry.get(ApiErrorMetrics.BUSINESS_REASON_METRIC)
+                .tag("key", "test.stock.short").counter().count());
         // 兜底码 400001 不进业务码维度，否则 TopN 会被垃圾值占满
         assertEquals(0, registry.find(ApiErrorMetrics.BUSINESS_ERROR_METRIC).tag("code", "400001").counters().size());
     }

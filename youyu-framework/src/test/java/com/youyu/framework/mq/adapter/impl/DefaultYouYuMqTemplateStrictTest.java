@@ -2,7 +2,12 @@ package com.youyu.framework.mq.adapter.impl;
 
 import com.youyu.framework.mq.compensation.application.service.MessageCompensationService;
 import com.youyu.framework.mq.compensation.domain.model.MessageCompensationRecord;
+import com.youyu.framework.mq.compensation.domain.repository.MessageCompensationRepository;
+import com.youyu.framework.mq.adapter.MqProducerAdapter;
 import com.youyu.framework.mq.core.SendRequest;
+import com.youyu.framework.mq.core.exception.MqSendException;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import com.youyu.framework.mq.enhancer.MessageConverter;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -11,6 +16,10 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.List;
+import java.util.concurrent.CompletionException;
+
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.mockito.Mockito.doThrow;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -55,6 +64,27 @@ class DefaultYouYuMqTemplateStrictTest {
 
         return new DefaultYouYuMqTemplate(mock(com.youyu.framework.mq.adapter.MqProducerAdapter.class),
                 converter, delayProvider, repoProvider, serviceProvider, "youyu-order", 3, null);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void metricsFailureCannotCauseCompensationOrMaskAsyncFailure() {
+        MqProducerAdapter adapter = mock(MqProducerAdapter.class);
+        MessageConverter converter = mock(MessageConverter.class);
+        when(converter.toJson(any())).thenReturn(PAYLOAD_JSON);
+        MeterRegistry registry = new SimpleMeterRegistry();
+        registry.config().onMeterAdded(meter -> { throw new IllegalStateException("metrics"); });
+        ObjectProvider<MessageCompensationRepository> repository = mock(ObjectProvider.class);
+        var template = new DefaultYouYuMqTemplate(adapter, converter, mock(ObjectProvider.class),
+                repository, mock(ObjectProvider.class), "orders", 3, registry);
+        var request = SendRequest.of("orders", "created", "body");
+        template.send(request);
+        org.mockito.Mockito.verifyNoInteractions(repository);
+        var original = new IllegalStateException("broker");
+        doThrow(original).when(adapter).doSend(any(), any(), any());
+        var failure = assertThrows(CompletionException.class, () -> template.sendAsync(request).join());
+        assertTrue(failure.getCause() instanceof MqSendException);
+        assertSame(original, failure.getCause().getCause());
     }
 
     /** 开启 Spring 事务同步（模拟 @Transactional 内：synchronization + actualTransactionActive 同时生效） */

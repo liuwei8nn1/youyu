@@ -1172,6 +1172,22 @@
                 "value": "right"
               }
             ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "E"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "custom.axisPlacement",
+                "value": "right"
+              }
+            ]
           }
         ]
       },
@@ -1235,9 +1251,20 @@
           },
           "editorMode": "code",
           "expr": "sum(max by (application) (yy_mq_dead_letter{application=~\"$application\",instance=~\"$instance\"}))",
-          "legendFormat": "死信累计",
+          "legendFormat": "死信总量",
           "range": true,
           "refId": "D"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum(max by (application) (yy_mq_dead_letter_pending{application=~\"$application\",instance=~\"$instance\"}))",
+          "legendFormat": "待处理死信",
+          "range": true,
+          "refId": "E"
         }
       ],
       "title": "MQ 链路健康度",
@@ -1656,7 +1683,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "订单创建、支付成功、超时取消速率",
+      "description": "订单创建、支付成功、支付失败和超时取消速率",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1740,6 +1767,17 @@
           "legendFormat": "超时取消",
           "range": true,
           "refId": "C"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum(rate(order_pay_total{result=\"fail\",application=~\"$application\",instance=~\"$instance\"}[5m]))",
+          "legendFormat": "支付失败",
+          "range": true,
+          "refId": "D"
         }
       ],
       "title": "订单漏斗",
@@ -1919,8 +1957,8 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "topk(5, sum by (uri) (rate(youyu_api_errors_total{application=~\"$application\",instance=~\"$instance\"}[5m])))",
-          "legendFormat": "{{uri}}",
+          "expr": "topk(5, sum by (application, uri) (rate(youyu_api_errors_total{application=~\"$application\",instance=~\"$instance\"}[5m])))",
+          "legendFormat": "{{application}} {{uri}}",
           "range": true,
           "refId": "B"
         }
@@ -2016,12 +2054,393 @@
       "type": "timeseries"
     },
     {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "业务拒绝原因 TOP5，按服务统计每秒发生次数，取最近 5 分钟速率。",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            }
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 81
+      },
+      "id": 24,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "topk(5, sum by (application, key) (rate(youyu_api_business_reasons_total{application=~\"$application\",instance=~\"$instance\"}[5m])))",
+          "legendFormat": "{{application}} / {{key}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "业务拒绝原因 TOP5",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "i18n 文案缺失 TOP5，按服务统计每秒发生次数，取最近 5 分钟速率。",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            }
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 81
+      },
+      "id": 25,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "topk(5, sum by (application, key) (rate(youyu_i18n_missing_total{application=~\"$application\",instance=~\"$instance\"}[5m])))",
+          "legendFormat": "{{application}} / {{key}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "i18n 文案缺失 TOP5",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "MQ 发送与消费失败，按服务统计每秒发生次数，取最近 5 分钟速率。",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            }
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 89
+      },
+      "id": 26,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum by (application, topic) (rate(mq_send_fail_total{application=~\"$application\",instance=~\"$instance\"}[5m]))",
+          "legendFormat": "发送 {{application}} / {{topic}}",
+          "range": true,
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum by (application, topic, group) (rate(mq_consume_fail_total{application=~\"$application\",instance=~\"$instance\"}[5m]))",
+          "legendFormat": "消费 {{application}} / {{topic}} / {{group}}",
+          "range": true,
+          "refId": "B"
+        }
+      ],
+      "title": "MQ 发送与消费失败",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "MQ 延迟投递、死信与采集失败，按服务统计每秒发生次数，取最近 5 分钟速率。",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            }
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 89
+      },
+      "id": 27,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum by (application) (rate(yy_mq_dead_letter_save_fail_total{application=~\"$application\",instance=~\"$instance\"}[5m]))",
+          "legendFormat": "死信保存 {{application}}",
+          "range": true,
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum by (application, reason) (rate(yy_mq_delayed_delivery_fail_total{application=~\"$application\",instance=~\"$instance\"}[5m]))",
+          "legendFormat": "延迟投递 {{application}} / {{reason}}",
+          "range": true,
+          "refId": "B"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum by (application, source) (rate(yy_mq_metrics_refresh_fail_total{application=~\"$application\",instance=~\"$instance\"}[5m]))",
+          "legendFormat": "刷新 {{application}} / {{source}}",
+          "range": true,
+          "refId": "C"
+        }
+      ],
+      "title": "MQ 延迟投递、死信与采集失败",
+      "type": "timeseries"
+    },
+    {
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 81
+        "y": 97
       },
       "id": 104,
       "panels": [],
@@ -2033,11 +2452,11 @@
         "h": 6,
         "w": 24,
         "x": 0,
-        "y": 82
+        "y": 98
       },
       "id": 20,
       "options": {
-        "content": "## 建议告警\n\n| 指标 | 阈值 | 说明 |\n|------|------|------|\n| `入口 5xx 错误率`（网关） | > 1% 持续 5m | 用户可感知的接口异常；跨服务 sum 会重复计数 |\n| `入口 P99`（网关 `http_server_requests`） | > 1s 持续 5m | 慢请求 |\n| `gateway_inflight_requests` | > 500 持续 2m | 网关堆积 |\n| `yy_mq_compensation_pending` | > 100 持续 5m | 补偿积压 |\n| `yy_mq_dead_letter` | > 0 | 出现死信 |\n| `executor_queued_tasks` | 持续 > 100 且上升 | 执行器排队（动态线程池启用后改看 `thread_pool_queue_size`） |\n| `JVM 堆使用率` | > 85% 持续 5m | 内存压力 |\n| `up{job=\"youyu\"} == 0` | 持续 1m | 实例不可达 |\n| `Redis / MQ 连接失败` | 出现即告警 | 依赖故障 |\n\n> 参数错误 / 领域拒绝是 HTTP 200，不进 5xx 率，看 `youyu_api_errors_total`。\n> 秒杀专题的库存、扣减、订单转化看「YouYu · 秒杀监控大盘」。",
+        "content": "## 建议告警\n\n| 指标 | 阈值 | 说明 |\n|------|------|------|\n| `入口 5xx 错误率`（网关） | > 1% 持续 5m | 用户可感知的接口异常；跨服务 sum 会重复计数 |\n| `入口 P99`（网关 `http_server_requests`） | > 1s 持续 5m | 慢请求 |\n| `gateway_inflight_requests` | > 500 持续 2m | 网关堆积 |\n| `yy_mq_compensation_pending` | > 100 持续 5m | 补偿积压 |\n| `yy_mq_dead_letter` | > 0 | 出现死信 |\n| `executor_queued_tasks` | 持续 > 100 且上升 | 执行器排队（动态线程池启用后改看 `thread_pool_queue_size`） |\n| `JVM 堆使用率` | > 85% 持续 5m | 内存压力 |\n| `up{job=\"youyu\"} == 0` | 持续 1m | 实例不可达 |\n| `Redis / MQ 连接失败` | 出现即告警 | 依赖故障 |\n\n> 参数错误看 HTTP 400，业务拒绝返回 HTTP 200，查看 `youyu_api_errors_total`。\n> 秒杀专题的库存、扣减、订单转化看「YouYu · 秒杀监控大盘」。",
         "mode": "markdown"
       },
       "title": "告警阈值说明",

@@ -50,8 +50,9 @@ youyu:
       table-name: yy_mq_dead_letter
       max-stack-trace-length: 4096   # 死信堆栈截断长度（字符）
     idempotent:
-      enabled: true            # 消费端幂等检查（Redis SETNX）
-      ttl-seconds: 3600        # 幂等 key 过期时间
+      enabled: true            # 消费端幂等检查（Redis Lua）
+      processing-ttl-seconds: 120  # 应高于单条正常消费耗时
+      ttl-seconds: 3600        # 已完成消息的去重时间
 ```
 
 其他配置（**不属于 `youyu.mq.*` 前缀**）：
@@ -90,7 +91,7 @@ public class OrderService {
 | `sendDelay(topic, payload, delayMillis)` | 延时发送（毫秒） | 超时通知、定时任务 |
 | `sendDelay(topic, tag, payload, delayMillis)` | 延时 + tag | 同上 |
 | `send(SendRequest request)` | 完整参数 | 复杂场景（自定义 headers、tag+key+delay 全齐） |
-| `sendAsync(SendRequest request)` | 异步发送 | 不想阻塞主流程 |
+| `sendAsync(SendRequest request)` | 异步发送，发送和补偿均失败时 Future 异常完成 | 不想阻塞主流程 |
 
 ### 3. SendRequest 完整构造
 
@@ -184,7 +185,7 @@ public class OrderConsumer {
 | `retryInitialIntervalMs` | `1000` | 首次重试延时（ms） |
 | `retryMultiplier` | `2` | 指数倍数 |
 | `retryMaxIntervalMs` | `60000` | 单次最大延时（ms），封顶防膨胀 |
-| `idempotent` | `true` | Redis SETNX 幂等检查（**仅单条消费生效**，批量消费忽略） |
+| `idempotent` | `true` | Redis Lua 幂等检查（**仅单条消费生效**，批量消费忽略） |
 | `concurrency` | `2` | 消费线程并发 |
 | `batchSize` | `0` | `> 0` 启用批量模式，Handler 参数必须是 `List<T>`；批量语义见第 6 节（整批、不启用框架幂等/重试） |
 
@@ -260,7 +261,7 @@ public class PointBatchConsumer {
 
 > ⚠️ **批量消费的业务 Handler 必须幂等**：整批重发时，本批中已经处理成功的部分会重复执行。
 >
-> `@MqConsumer.idempotent`（框架 SETNX 幂等）**只对单条消费生效，批量消费会忽略它**：框架无法在「整批原子成功」前正确标记单条幂等，处理前逐条 SETNX 反而会在整批重发时误丢消息。
+> `@MqConsumer.idempotent`（框架 Lua 幂等）**只对单条消费生效，批量消费会忽略它**：框架无法在「整批原子成功」前正确标记单条幂等，处理前逐条 SETNX 反而会在整批重发时误丢消息。
 
 #### 怎么选：批量 vs 单条
 
@@ -303,7 +304,7 @@ mq.send(SendRequest.delayed("order_timeout", "cancel", orderId, 30 * 60 * 1000L)
 ### 底层数据结构
 
 - **ZSet key**：`yy:mq:delayed:{backend}:{topic}`，score = 到期时间戳
-- **消息 Hash**：`yy:mq:delayed_message:{backend}:{messageId}`，存 payload + 所有 headers
+- **消息 Hash**：`yy:mq:delayed:{backend}:{topic}:msg:{messageId}`，存 payload + 所有 headers
 - **活跃 topic Set**：`yy:mq:active_keys:{backend}`，服务重启后恢复用
 
 服务重启后，ZSet + Hash 都有 TTL（默认 5 天缓冲），到期消息不会丢。详见 [MQ组件技术实现.md](./MQ组件技术实现.md)。
@@ -438,9 +439,9 @@ public class MqDeadLetterController extends AbstractDeadLetterController {
 
 ## 八、幂等检查
 
-消费端默认开启（`@MqConsumer.idempotent=true`），框架用 **Redis SETNX** 保证同一条 messageId 只被业务 Handler 处理一次。
+消费端默认开启（`@MqConsumer.idempotent=true`），框架用 Redis Lua 区分处理中和已完成。处理失败且未可靠移交时释放占位并等待重投。业务仍须按业务主键幂等。
 
-- Key：`yy:mq:idempotent:{backend}:{messageId}`
+- Key：`yy:mq:idempotent:{backend}:{application}_{group}:{topic}:{messageId}`
 - TTL：默认 1h（`youyu.mq.idempotent.ttl-seconds`）
 - 命中：直接 `ctx.ack()` 跳过，不进业务 Handler
 - 业务自己在 Handler 内部还有二级幂等（比如按订单号唯一约束）则可以关掉省一次 Redis 调用
