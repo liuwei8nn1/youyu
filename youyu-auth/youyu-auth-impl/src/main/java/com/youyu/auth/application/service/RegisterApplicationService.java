@@ -4,6 +4,7 @@ import com.youyu.auth.api.dto.RegisterRequest;
 import com.youyu.auth.api.dto.RegisterResponse;
 import com.youyu.auth.api.constant.AuthI18nKey;
 import com.youyu.common.context.UserType;
+import com.youyu.common.util.StringUtil;
 import com.youyu.auth.domain.model.UserIdentity;
 import com.youyu.auth.domain.repository.UserIdentityRepository;
 import com.youyu.auth.infrastructure.external.adapter.UserServiceAdapter;
@@ -42,6 +43,14 @@ public class RegisterApplicationService {
         // 参数校验由 @CheckForm + RegisterRequest.validate() 完成。
         if (userIdentityRepository.existsByUsername(request.getUsername(), userType)) {
             throw ClientFaultException.of(AuthI18nKey.AUTH_USERNAME_EXISTS,  request.getUsername());
+        }
+        // 手机号 / 邮箱的唯一约束在 user-service 的顾客表上，撞库抛 SQL 异常、出口就是 500。
+        // 注册前先问一句，把「数据冲突」降级成用户能自己改的错误，别让前端看到「服务器内部错误」。
+        if (userServiceAdapter.isPhoneTaken(request.getPhone(), userType)) {
+            throw ClientFaultException.of(AuthI18nKey.AUTH_PHONE_EXISTS);
+        }
+        if (StringUtil.notBlank(request.getEmail()) && userServiceAdapter.isEmailTaken(request.getEmail(), userType)) {
+            throw ClientFaultException.of(AuthI18nKey.AUTH_EMAIL_EXISTS);
         }
 
         // 3. 使用BCrypt加密密码

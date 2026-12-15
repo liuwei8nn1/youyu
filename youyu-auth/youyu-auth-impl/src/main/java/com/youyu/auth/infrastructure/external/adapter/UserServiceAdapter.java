@@ -100,6 +100,44 @@ public class UserServiceAdapter {
     }
 
     /**
+     * 手机号是否已被占用
+     * <p>
+     * 注册前置校验用：手机号唯一约束在 user-service 的顾客表上，撞库抛的是 SQL 异常，
+     * 到出口就变成 500。提前问一句，用户看到的是「手机号已注册」而不是「服务器内部错误」。
+     * 并发下仍可能同时通过（两边都新建），那时才由唯一键兜底，属于极少见的接受范围。
+     *
+     * @param phone    手机号
+     * @param userType 用户类型
+     * @return true 表示已被占用
+     */
+    public boolean isPhoneTaken(String phone, Integer userType) {
+        try {
+            Result<Boolean> result = userFeignClient.checkPhone(phone, userType);
+            return result != null && result.isSuccess() && Boolean.TRUE.equals(result.getData());
+        } catch (Exception e) {
+            log.error("调用 user-service 检查手机号异常，phone: {}", phone, e);
+            throw new IllegalStateException("调用 user-service 检查手机号失败", e);
+        }
+    }
+
+    /**
+     * 邮箱是否已被占用（口径同 {@link #isPhoneTaken}）
+     *
+     * @param email    邮箱
+     * @param userType 用户类型
+     * @return true 表示已被占用
+     */
+    public boolean isEmailTaken(String email, Integer userType) {
+        try {
+            Result<Boolean> result = userFeignClient.checkEmail(email, userType);
+            return result != null && result.isSuccess() && Boolean.TRUE.equals(result.getData());
+        } catch (Exception e) {
+            log.error("调用 user-service 检查邮箱异常，email: {}", email, e);
+            throw new IllegalStateException("调用 user-service 检查邮箱失败", e);
+        }
+    }
+
+    /**
      * 创建用户（供注册使用，一次性完成用户资料创建和默认角色分配）
      * <p>
      * 远端拒绝与远端不可达要分开报：两者都落 500，但日志里必须能看出是「契约/数据问题」还是「依赖挂了」。

@@ -160,6 +160,10 @@ public class AuthI18nKey extends BaseI18nKey {
     // ==================== 用户身份 ====================
     /** 用户名已存在 */
     public static final String AUTH_USERNAME_EXISTS = "auth.username.exists";
+    /** 手机号已注册 */
+    public static final String AUTH_PHONE_EXISTS = "auth.phone.exists";
+    /** 邮箱已注册 */
+    public static final String AUTH_EMAIL_EXISTS = "auth.email.exists";
     /** 用户名不能为空 */
     public static final String AUTH_IDENTITY_USERNAME_REQUIRED = "auth.identity.username.required";
     /** 用户名长度必须在 {0}-{1} 之间 */

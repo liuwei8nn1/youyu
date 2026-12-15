@@ -132,7 +132,7 @@ public class I18N {
 
         // 获取国际化消息，如果找不到则返回code本身
         try {
-            return messageSource.getMessage(code, args, locale);
+            return messageSource.getMessage(code, normalizeArgs(args), locale);
         } catch (Exception e) {
             // 如果找不到对应的消息，返回code本身
             return code;
@@ -194,10 +194,38 @@ public class I18N {
             return defaultMessage;
         }
         try {
-            return messageSource.getMessage(code, args, defaultMessage, locale);
+            return messageSource.getMessage(code, args == null ? null : normalizeArgs(args), defaultMessage, locale);
         } catch (Exception e) {
             return defaultMessage;
         }
+    }
+
+    /**
+     * 把数值参数转成字符串，避免 {@code MessageFormat} 按语言加千分位
+     * <p>
+     * 文案里只写 {@code {0}} 时，Spring 仍会用 {@code MessageFormat} 格式化参数，
+     * 而它对 {@link Number} 会套 {@code NumberFormat}：productId 999999 会被写成
+     * 「999,999」，金额 1299.5 在德语区还会变成「1.299,5」。占位符里放的多是 id、数量这类
+     * 标识性数值，加分组符号既难看也没意义，所以统一先 toString 一次，让 {@code {0}} 原样输出。
+     * <p>
+     * <b>约束</b>：文案中不要再写带类型的占位符（{@code {0,number,#}}、{@code {0,date}}）——
+     * 参数已经变成字符串，{@code MessageFormat} 会按类型强转失败。当前全仓库没有这种写法，
+     * 新增文案保持 {@code {0}} 即可；确实需要格式化日期/金额时，在调用方先格式化成字符串。
+     */
+    private static Object[] normalizeArgs(Object[] args) {
+        if (args == null || args.length == 0) {
+            return args;
+        }
+        Object[] normalized = args;
+        for (int i = 0; i < args.length; i++) {
+            if (args[i] instanceof Number number) {
+                if (normalized == args) {
+                    normalized = args.clone();
+                }
+                normalized[i] = number.toString();
+            }
+        }
+        return normalized;
     }
 
 }
