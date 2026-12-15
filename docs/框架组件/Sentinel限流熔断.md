@@ -302,7 +302,8 @@ public class OrderService {
             return orderRepository.save(request);
         } catch (BlockException e) {
             // 429 必须抛异常让全局处理器设状态；直接 return 会退化成 HTTP 200
-            throw new DomainException(Result.TOO_MANY_REQUESTS, "操作太频繁,请稍后重试");
+            // 也可直接 `throw e` 交给 GlobalExceptionHandler 统一转 429（方法需 throws BlockException）
+            throw RateLimitException.of(BaseI18nKey.SENTINEL_FLOW_CONTROL);
         } finally {
             if (entry != null) {
                 entry.exit();

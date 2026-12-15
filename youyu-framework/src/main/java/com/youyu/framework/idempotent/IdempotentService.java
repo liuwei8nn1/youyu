@@ -79,13 +79,13 @@ public class IdempotentService {
 	 * 消费 token（一次性）。
 	 * <p>
 	 * 校验 token 是否存在且归属当前用户、且未命中最小消费间隔，命中则原子删除并放行；
-	 * 否则说明 token 已被消费（重复提交）、非法、或脚本秒提交，抛出 {@link IdempotentException} 拦截。
+	 * 否则说明 token 已被消费（重复提交）、非法、或脚本秒提交，抛出 {@link BusinessFaultException}（业务码 409001）拦截。
 	 *
 	 * @param userId      当前登录用户 ID
 	 * @param scene       幂等场景标识
 	 * @param token       调用方携带的 token
 	 * @param minInterval 最小消费间隔（秒），由 {@code @Idempotent} 注解按场景传入；0 表示不启用
-	 * @throws IdempotentException 重复提交、token 非法或脚本秒提交
+	 * @throws BusinessFaultException 重复提交、token 非法或脚本秒提交（业务码 409001）
 	 */
 	public void consumeToken(long userId, String scene, String token, long minInterval) {
 		AssertBusiness.assertTrueWithCode(token != null && !token.isBlank(),

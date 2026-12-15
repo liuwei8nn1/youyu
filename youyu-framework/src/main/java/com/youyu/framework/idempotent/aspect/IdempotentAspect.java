@@ -20,7 +20,7 @@ import org.springframework.expression.spel.support.StandardEvaluationContext;
  * 流程：
  * 1. 解析 {@link Idempotent} 注解，从参数中通过 SpEL 提取 token；
  * 2. 取当前登录用户，调用 {@link IdempotentService#consumeToken} 一次性消费 token；
- * 3. 消费成功（首次提交）放行执行目标方法；失败（重复提交）抛 {@code IdempotentException}。
+ * 3. 消费成功（首次提交）放行执行目标方法；失败（重复提交）抛 {@code BusinessFaultException}（业务码 409001）。
  * <p>
  * 切面优先级高于事务切面，保证重复请求在开启事务之前就被拒绝，避免重复写库。
  * 注意：只对 Spring 代理调用生效，同类内部 {@code this.method()} 自调用不会进入切面。
@@ -44,7 +44,7 @@ public class IdempotentAspect {
 		long userId = UserContextHolder.requireUserId();
 
 		String token = extractToken(joinPoint, idempotent);
-		// 一次性消费：重复提交或 token 非法时抛 IdempotentException；minInterval 为场景级参数，从注解传入
+		// 一次性消费：重复提交或 token 非法时抛 BusinessFaultException（业务码 409001）；minInterval 为场景级参数，从注解传入
 		idempotentService.consumeToken(userId, idempotent.scene(), token, idempotent.minInterval());
 
 		return joinPoint.proceed();

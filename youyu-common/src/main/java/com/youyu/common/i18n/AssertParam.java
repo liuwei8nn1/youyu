@@ -3,7 +3,6 @@ package com.youyu.common.i18n;
 import com.youyu.common.constant.BaseI18nKey;
 import com.youyu.common.exception.ClientFaultException;
 import org.jspecify.annotations.Nullable;
-import com.youyu.common.i18n.AssertParam;
 
 /**
  * 入参断言：校验「调用方给的参数是否合法」，失败抛 {@link ClientFaultException}。

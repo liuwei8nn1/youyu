@@ -69,13 +69,13 @@ try {
 return Result.success(service.doIt());
 ```
 
-**业务错误直接 throw**：参数不合法抛 `IllegalArgumentException`，业务规则不允许抛 `DomainException`。不要 `return Result.error(...)` —— 它默认 code 是 `400001`（HTTP 200），不会进统一 warn 日志和 `youyu_api_errors_total`，排查时看不见。
+**业务错误直接 throw**：参数不合法走 `AssertParam`（`ClientFaultException` → 400），业务规则不允许走 `AssertBusiness`（`BusinessFaultException` → 200 + 业务码）。不要 `return Result.error(...)` —— 它默认 code 是 `400001`（HTTP 200），不会进统一 warn 日志和 `youyu_api_errors_total{fault="business"}`，排查时看不见；裸 `IllegalArgumentException` 是编程错误，落 500。
 
 **只有三种情况该 catch**：
 
 1. 外部不可控 IO（HTTP / 文件 / 第三方 SDK），需要降级或转换异常类型
 2. 失败后必须做补偿或清理（释放锁、回滚本地状态）
-3. 边界处把技术异常翻译成业务语义（`NumberFormatException` → `IllegalArgumentException("用户ID格式错误")`）
+3. 边界处把技术异常翻译成业务语义（解析 `NumberFormatException` 后抛 `ClientFaultException.of(key)`，而不是让它落 500）
 
 **四条禁止**：
 
