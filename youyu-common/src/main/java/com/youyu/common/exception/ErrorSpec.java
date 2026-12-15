@@ -26,7 +26,7 @@ public record ErrorSpec(Fault fault, String code, String msgKey, Object[] args, 
     }
 
     public static ErrorSpec business(String msgKey, Object... args) {
-        return of(Fault.BUSINESS, Result.BAD_REQUEST, msgKey, args);
+        return of(Fault.BUSINESS, Result.BUSINESS_ERROR, msgKey, args);
     }
 
     /** 附加前端需要的结构化数据；同一个 spec 只应设置一次 */

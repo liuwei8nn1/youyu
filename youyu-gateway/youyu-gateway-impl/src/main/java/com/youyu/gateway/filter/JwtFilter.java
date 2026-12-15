@@ -243,8 +243,8 @@ public class JwtFilter implements GlobalFilter, Ordered {
 		response.setStatusCode(status);
 		response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
 
-		// 使用 I18N 获取国际化消息
-		final String message = I18N.resolve(messageCode);
+		// 使用 I18N 获取国际化消息（WebFlux 无 LocaleContextHolder，显式传 Accept-Language 解析出的 Locale）
+		final String message = I18N.resolve(messageCode, exchange.getLocaleContext().getLocale());
 		final Result<Void> result = Result.error(code, message);
 
 		try {

@@ -114,8 +114,17 @@ public class SeckillOrderApplicationService {
                 return Result.success(SeckillOrderResponse.of(orderId, I18N.msg(SeckillI18nKey.SECKILL_QUEUED)));
             } catch (Exception e) {
                 log.error("秒杀订单消息发送失败，回滚库存，orderId: {}", orderId, e);
-                stockDomainService.rollbackStockAndPurchase(productId, userId, quantity);
-                return Result.error(I18N.msg(SeckillI18nKey.SECKILL_SYSTEM_BUSY));
+                try {
+                    stockDomainService.rollbackStockAndPurchase(productId, userId, quantity);
+                } catch (Exception rollbackEx) {
+                    // 发送失败 + 回滚失败 = 库存/限购已扣但订单不会创建，属于库存不一致，必须 error 并可单独告警
+                    log.error("秒杀订单消息发送失败且库存回滚失败，productId: {}, userId: {}, quantity: {}, orderId: {}",
+                            productId, userId, quantity, orderId, rollbackEx);
+                    rollbackEx.addSuppressed(e);
+                    throw new IllegalStateException("秒杀订单消息发送失败且库存回滚失败: orderId=" + orderId, rollbackEx);
+                }
+                // 发送失败但回滚成功：对外是服务端故障（5xx），不是「业务规则不满足」，别用 200 掩盖
+                throw new IllegalStateException("秒杀订单消息发送失败: orderId=" + orderId, e);
             }
         } catch (BlockException e) {
             log.warn("秒杀活动热点参数限流触发，activityId: {}, userId: {}", activity.getId(), userId);

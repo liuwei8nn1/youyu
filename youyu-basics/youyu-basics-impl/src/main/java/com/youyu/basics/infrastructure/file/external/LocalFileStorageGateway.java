@@ -13,6 +13,7 @@ import org.springframework.util.StringUtils;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -108,7 +109,8 @@ public class LocalFileStorageGateway implements FileStorageGateway {
         try {
             size = Files.size(tmp);
         } catch (IOException e) {
-            throw BusinessFaultException.of(BasicsI18nKey.FILE_UPLOAD_READ_FAILED,  e.getMessage());
+            log.error("读取本地临时文件大小失败: fileId={}, path={}", fileId, tmp, e);
+            throw new UncheckedIOException("读取本地临时文件大小失败: fileId=" + fileId, e);
         }
         if (size <= 0) {
             throw BusinessFaultException.of(BasicsI18nKey.FILE_CONTENT_EMPTY);
@@ -131,7 +133,8 @@ public class LocalFileStorageGateway implements FileStorageGateway {
             }
         } catch (IOException e) {
             deleteQuietly(tmp);
-            throw BusinessFaultException.of(BasicsI18nKey.FILE_PUBLISH_FAILED,  e.getMessage());
+            log.error("发布本地文件失败: fileId={}, target={}", fileId, target, e);
+            throw new UncheckedIOException("发布本地文件失败: fileId=" + fileId, e);
         }
         return size;
     }
@@ -201,7 +204,8 @@ public class LocalFileStorageGateway implements FileStorageGateway {
         try (InputStream in = Files.newInputStream(path)) {
             return in.readNBytes(FileTypeDetector.HEAD_BYTES);
         } catch (IOException e) {
-            throw BusinessFaultException.of(BasicsI18nKey.FILE_HEAD_READ_FAILED,  e.getMessage());
+            log.error("读取本地文件头失败: path={}", path, e);
+            throw new UncheckedIOException("读取本地文件头失败: path=" + path, e);
         }
     }
 

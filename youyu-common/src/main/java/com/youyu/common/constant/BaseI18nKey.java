@@ -119,6 +119,10 @@ public class BaseI18nKey {
     public static final String RANGE_START_BEFORE_END = "range.start.before.end";
     /** 自定义区间必须同时提供起止时间 */
     public static final String RANGE_CUSTOM_REQUIRES_BOUNDS = "range.custom.requires.bounds";
+    /** 语义型区间不应同时携带起止时间 */
+    public static final String RANGE_ABSOLUTE_CONFLICTS_WITH_TYPE = "range.absolute.conflicts.with.type";
+    /** 查询跨度超过上限 */
+    public static final String RANGE_SPAN_EXCEEDED = "range.span.exceeded";
 
     // ==================== 文件导出 ====================
     /** 导出行数超限 */

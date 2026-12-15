@@ -16,7 +16,9 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import jakarta.annotation.Resource;
 import com.youyu.common.exception.ClientFaultException;
+import com.youyu.common.exception.YouyuException;
 import com.youyu.common.i18n.AssertParam;
+import com.youyu.common.i18n.I18N;
 
 /**
  * 员工批量导入
@@ -65,7 +67,11 @@ public class EmployeeImportService {
                 employeeApplicationService.createEmployee(row);
                 successCount++;
             } catch (RuntimeException e) {
-                failures.add(new RowFailure(rowNo, row != null ? row.getUsername() : null, rootMessage(e)));
+                YouyuException youyu = findYouyuException(e);
+                if (youyu == null) {
+                    log.error("员工导入第 {} 行失败", rowNo, e);
+                }
+                failures.add(new RowFailure(rowNo, row != null ? row.getUsername() : null, failureReason(youyu)));
             }
         }
 
@@ -91,14 +97,35 @@ public class EmployeeImportService {
     }
 
     /**
-     * 取最内层异常信息：Feign / 事务包装层的 message 往往是「xxx failed」这种废话
+     * 失败原因文案。
+     * <p>
+     * 业务 / 参数异常（{@link YouyuException}）只带 i18n key，这里翻译成当前 Locale 文案回显；
+     * 技术异常不把原文 / 堆栈回给前端，统一给「导入失败」通用文案，技术细节已进日志。
      */
-    private String rootMessage(Throwable e) {
-        Throwable current = e;
-        while (current.getCause() != null && current.getCause() != current) {
-            current = current.getCause();
+    private String failureReason(YouyuException youyu) {
+        if (youyu == null) {
+            return I18N.msg(UserI18nKey.EMPLOYEE_IMPORT_ROW_FAILED);
         }
-        String message = current.getMessage();
-        return message == null || message.isBlank() ? current.getClass().getSimpleName() : message;
+        Object[] args = youyu.args();
+        return I18N.msg(youyu.msgKey(), args != null ? args : new Object[0]);
+    }
+
+    /**
+     * 沿 cause 链找最内层的 {@link YouyuException}：Feign / 事务代理常会把业务异常再包一层，
+     * 直接 {@code instanceof} 会把「用户名已存在」误判成技术故障。找不到返回 null。
+     */
+    private YouyuException findYouyuException(Throwable e) {
+        Throwable current = e;
+        while (current != null) {
+            if (current instanceof YouyuException youyu) {
+                return youyu;
+            }
+            Throwable cause = current.getCause();
+            if (cause == current) {
+                break;
+            }
+            current = cause;
+        }
+        return null;
     }
 }

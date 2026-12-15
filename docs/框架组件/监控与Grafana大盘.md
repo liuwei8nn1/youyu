@@ -211,7 +211,7 @@ framework 的 `SentinelMetricsAutoConfiguration` 通过 Sentinel 自带的 `Metr
 | 网关 | 按状态码的 QPS（200/401/429）、4xx/5xx/认证异常、P50/P95/P99、`gateway_inflight_requests`、Sentinel 拦截、access token 过期基线/无效 token |
 | 服务资源 | JVM 堆/GC/线程、Hikari 连接池、Redis 命令耗时、MQ 发送/消费 P95、补偿/死信积压、执行器线程/排队/完成速率（`executor_*`）、各服务 4xx/5xx 下钻 |
 | 业务 | 秒杀剩余配额/扣减结果/活动数、订单创建/支付/超时漏斗；与秒杀大盘互相跳转，不重复画 |
-| 业务错误 | `youyu_api_errors_total` 参数/领域（HTTP 200 掩盖的两类）、`youyu_api_business_errors_total` 业务码 TOP5 |
+| 业务拒绝 | `youyu_api_errors_total` 业务拒绝（fault 总量 / uri 接口下钻）、`youyu_api_business_errors_total` 业务码 TOP5 |
 | 告警 | 5xx 率、P99、MQ 积压、线程池队列、堆内存、Redis/MQ 不可用、网关在途数阈值的建议值（告警在 Grafana Alerting 里配，仓库不维护 Prometheus rules） |
 
 - 变量：`$application`（服务名标签）、`$instance`、`$route`（网关 uri）；顶部链接可跳转到秒杀专题大盘。

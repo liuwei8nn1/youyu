@@ -105,7 +105,7 @@ public class UserRateLimitFilter implements GlobalFilter, Ordered {
         } catch (BlockException e) {
             // 被限流,返回 429 Too Many Requests
             log.warn("用户限流触发: userId={}, path={}",userId, exchange.getRequest().getPath(), e);
-            return WebUtil.writeTooManyRequests(exchange.getResponse(), userId);
+            return WebUtil.writeTooManyRequests(exchange, userId);
         } finally {
             // 退出 Entry,释放资源
             if (entry != null) {

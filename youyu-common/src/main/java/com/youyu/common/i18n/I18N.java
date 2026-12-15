@@ -5,6 +5,7 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.MessageSource;
@@ -63,13 +64,32 @@ public class I18N {
 	 * </ul>
 	 */
 	public static String resolve(String msgKey, Object... args) {
+		return resolveInternal(msgKey, localeSupplier.get(), args);
+	}
+
+	/**
+	 * 出口专用解析，显式指定 Locale。
+	 * <p>
+	 * 供 WebFlux（网关）这类不自动填充 {@link LocaleContextHolder} 的环境使用：请求的
+	 * {@code Accept-Language} 由 {@code ServerWebExchange#getLocaleContext()} 解析，
+	 * 调用方把 Locale 直接传进来，不再依赖线程局部变量（反应式链在 Redis / IO 后可能已换线程）。
+	 *
+	 * @param msgKey 文案 key
+	 * @param locale 目标语言；为 null 时按 MessageSource 的默认 Locale 处理
+	 */
+	public static String resolve(String msgKey, Locale locale) {
+		return resolveInternal(msgKey, locale, new Object[0]);
+	}
+
+	/** 出口解析的公共实现：哨兵判定 + 缺失上报，与「有参 / 无参」两个入口共用 */
+	private static String resolveInternal(String msgKey, @Nullable Locale locale, Object... args) {
 		if (msgKey == null || msgKey.isBlank()) {
 			return "";
 		}
 		if (messageSource == null) {
 			return msgKey;
 		}
-		String text = msgOrDefault(msgKey, args, MISSING_TEXT);
+		String text = msgOrDefault(msgKey, args, MISSING_TEXT, locale);
 		// useCodeAsDefaultMessage=true 时未命中会原样返回 code，与哨兵一起覆盖「有参 / 无参」两条路径
 		if (MISSING_TEXT.equals(text) || msgKey.equals(text)) {
 			log.warn("国际化文案缺失: {}", msgKey);
@@ -165,11 +185,14 @@ public class I18N {
      * @return 国际化后的消息文本
      */
     public static String msgOrDefault(String code, Object[] args, String defaultMessage) {
+        return msgOrDefault(code, args, defaultMessage, localeSupplier.get());
+    }
+
+    /** 带 Locale 的默认值解析：供 {@link #resolve(String, Locale)} 与常规入口共用 */
+    private static String msgOrDefault(String code, Object[] args, String defaultMessage, @Nullable Locale locale) {
         if (messageSource == null) {
             return defaultMessage;
         }
-
-        Locale locale = localeSupplier.get();
         try {
             return messageSource.getMessage(code, args, defaultMessage, locale);
         } catch (Exception e) {

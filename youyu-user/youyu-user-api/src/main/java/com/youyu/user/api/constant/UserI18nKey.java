@@ -56,6 +56,8 @@ public class UserI18nKey extends BaseI18nKey {
     public static final String EMPLOYEE_IMPORT_TOO_MANY = "employee.import.too.many";
     /** 导入数据存在空行 */
     public static final String EMPLOYEE_IMPORT_BLANK_ROW = "employee.import.blank.row";
+    /** 导入失败（系统原因，技术细节不进返回体） */
+    public static final String EMPLOYEE_IMPORT_ROW_FAILED = "employee.import.row.failed";
 
     // ==================== 商户 ====================
     /** 商户编码已存在 */

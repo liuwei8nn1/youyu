@@ -75,7 +75,7 @@ public class TimeRangeQuery {
 	 *
 	 * @param now 计算基准时刻
 	 * @return 左闭右开的时间区间
-	 * @throws IllegalArgumentException 参数组合非法或跨度超限时抛出
+	 * @throws com.youyu.common.exception.ClientFaultException 参数组合非法或跨度超限时抛出
 	 */
 	public InstantRange resolve(Instant now) {
 		Objects.requireNonNull(now, "计算基准时刻不能为空");
@@ -90,19 +90,16 @@ public class TimeRangeQuery {
 		}
 
 		// 语义型与绝对型互斥：传了具体时刻却选了语义型，说明调用方预期与实际不符，直接拒绝而不是静默忽略
-		if (startTime != null || endTime != null) {
-			throw new IllegalArgumentException(
-					"range=" + type.name() + " 时不应再传 startTime / endTime，自定义区间请使用 range=CUSTOM");
-		}
+		AssertParam.assertTrue(startTime == null && endTime == null,
+				BaseI18nKey.RANGE_ABSOLUTE_CONFLICTS_WITH_TYPE, type.name());
 
 		return InstantRange.of(now.minus(type.getDuration()), now);
 	}
 
 	private static void assertWithinMaxSpan(InstantRange range) {
-		if (range.duration().compareTo(MAX_SPAN) > 0) {
-			throw new IllegalArgumentException(
-					"查询跨度不能超过 " + MAX_SPAN.toDays() + " 天，当前为 " + range.duration().toDays() + " 天");
-		}
+		Duration span = range.duration();
+		AssertParam.assertTrue(span.compareTo(MAX_SPAN) <= 0,
+				BaseI18nKey.RANGE_SPAN_EXCEEDED, MAX_SPAN.toDays(), span.toDays());
 	}
 
 }

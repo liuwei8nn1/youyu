@@ -359,8 +359,13 @@ public class ProductApplicationService {
         // 订单只能变成死单。历史已取消/已完成订单不受影响（有商品名与单价快照）
         Result<Long> countResult = orderFeignClient.countUnfinishedByProduct(productId);
         if (countResult == null || !countResult.isSuccess()) {
-            // 订单服务异常时 fail closed：宁可删不掉，也不能删出一个被未完成订单引用的商品
-            throw BusinessFaultException.of(ProductI18nKey.PRODUCT_ORDER_SERVICE_UNAVAILABLE);
+            // 订单服务异常时 fail closed：宁可删不掉，也不能删出一个被未完成订单引用的商品。
+            // 但这是依赖故障（5xx），不是「用户操作不对」——用业务拒绝（200）会把订单服务挂掉藏起来
+            log.error("查询未完成订单失败，无法确认商品可删，productId: {}, code: {}, message: {}",
+                    productId,
+                    countResult != null ? countResult.getCode() : null,
+                    countResult != null ? countResult.getMessage() : null);
+            throw new IllegalStateException("查询未完成订单失败: productId=" + productId);
         }
         if (countResult.getData() != null && countResult.getData() > 0) {
             throw BusinessFaultException.of(ProductI18nKey.PRODUCT_HAS_UNFINISHED_ORDERS,  countResult.getData());

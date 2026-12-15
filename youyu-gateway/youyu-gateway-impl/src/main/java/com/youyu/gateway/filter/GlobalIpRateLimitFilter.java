@@ -82,7 +82,7 @@ public class GlobalIpRateLimitFilter implements GlobalFilter, Ordered {
         } catch (BlockException e) {
             // 4. 被限流,返回 429 Too Many Requests
             log.warn("IP 限流触发: ip={}, path={}, BlockException类型={}", clientIp, exchange.getRequest().getPath(), e.getClass().getSimpleName());
-            return WebUtil.writeTooManyRequests(exchange.getResponse(), clientIp);
+            return WebUtil.writeTooManyRequests(exchange, clientIp);
         } finally {
             // 5. 退出 Entry,释放资源
             if (entry != null) {

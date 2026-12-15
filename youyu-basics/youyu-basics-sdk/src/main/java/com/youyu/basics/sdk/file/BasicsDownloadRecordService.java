@@ -5,7 +5,6 @@ import com.youyu.basics.api.file.dto.DownloadRecordMarkFailRequest;
 import com.youyu.basics.api.file.dto.DownloadRecordRequest;
 import com.youyu.common.model.Result;
 import com.youyu.common.util.StringUtil;
-import com.youyu.common.i18n.AssertParam;
 import com.youyu.framework.export.async.DownloadRecordService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -33,7 +32,15 @@ public class BasicsDownloadRecordService implements DownloadRecordService {
         DownloadRecordRequest request = DownloadRecordRequest.of(userId, filename,
                 StringUtil.isBlank(type) ? DEFAULT_TYPE : type, subType, remark);
         Result<String> result = client.create(request);
-        AssertParam.assertTrue(result.isSuccess());
+        // 请求是 SDK 组装的有效请求：非成功结果属于远端/契约故障（依赖挂了或状态不允许），
+        // 不是「调用方传参错误」——用 AssertParam 会把它伪造成 400，还会污染参数错误面板
+        if (result == null || !result.isSuccess()) {
+            log.error("下载记录创建失败，userId: {}, filename: {}, code: {}, message: {}",
+                    userId, filename,
+                    result != null ? result.getCode() : null,
+                    result != null ? result.getMessage() : null);
+            throw new IllegalStateException("下载记录创建失败: userId=" + userId + ", filename=" + filename);
+        }
         return result.getData();
     }
 
@@ -41,6 +48,12 @@ public class BasicsDownloadRecordService implements DownloadRecordService {
     public void markFail(String id, String reason) {
         DownloadRecordMarkFailRequest request = DownloadRecordMarkFailRequest.of(id, reason);
         Result<Boolean> result = client.markFail(request);
-        AssertParam.assertTrue(result.isSuccess());
+        if (result == null || !result.isSuccess()) {
+            log.error("下载记录失败回写失败，id: {}, reason: {}, code: {}, message: {}",
+                    id, reason,
+                    result != null ? result.getCode() : null,
+                    result != null ? result.getMessage() : null);
+            throw new IllegalStateException("下载记录失败回写失败: id=" + id);
+        }
     }
 }

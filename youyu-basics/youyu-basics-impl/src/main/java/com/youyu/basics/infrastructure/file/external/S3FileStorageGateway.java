@@ -34,6 +34,7 @@ import software.amazon.awssdk.services.s3.presigner.model.PresignedPutObjectRequ
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.net.URI;
 import java.time.Duration;
 import com.youyu.common.exception.BusinessFaultException;
@@ -163,7 +164,10 @@ public class S3FileStorageGateway implements FileStorageGateway, AutoCloseable {
             deleteQuietly(tmpKey);
         } catch (S3Exception e) {
             deleteQuietly(tmpKey);
-            throw BusinessFaultException.of(BasicsI18nKey.FILE_PUBLISH_FAILED,  describe(e));
+            // 发布（tmp → 正式区）失败是存储系统故障（5xx），不是「文件业务规则不满足」；
+            // 供应商错误详情只进日志，别经 {0} 透到响应体
+            log.error("S3 发布文件失败: fileId={}, storagePath={}, error={}", fileId, storagePath, describe(e), e);
+            throw new IllegalStateException("S3 发布文件失败: fileId=" + fileId + ", storagePath=" + storagePath, e);
         }
         return size;
     }
@@ -189,7 +193,8 @@ public class S3FileStorageGateway implements FileStorageGateway, AutoCloseable {
         try (InputStream in = content) {
             client.putObject(request, RequestBody.fromInputStream(in, contentLength));
         } catch (S3Exception e) {
-            throw BusinessFaultException.of(BasicsI18nKey.FILE_STORE_FAILED,  describe(e));
+            log.error("S3 存储文件失败: storagePath={}, error={}", storagePath, describe(e), e);
+            throw new IllegalStateException("S3 存储文件失败: storagePath=" + storagePath, e);
         }
         return new StoredFile(storagePath);
     }
@@ -260,7 +265,9 @@ public class S3FileStorageGateway implements FileStorageGateway, AutoCloseable {
             if (e.statusCode() == 404) {
                 throw BusinessFaultException.of(BasicsI18nKey.FILE_UPLOAD_NOT_FOUND);
             }
-            throw BusinessFaultException.of(BasicsI18nKey.FILE_UPLOAD_READ_FAILED,  describe(e));
+            // 非 404 是存储系统故障：走 5xx，供应商详情只进日志
+            log.error("S3 读取文件元数据失败: key={}, error={}", key, describe(e), e);
+            throw new IllegalStateException("S3 读取文件元数据失败: key=" + key, e);
         }
     }
 
@@ -274,7 +281,11 @@ public class S3FileStorageGateway implements FileStorageGateway, AutoCloseable {
         try (ResponseInputStream<GetObjectResponse> in = client.getObject(request)) {
             return in.readNBytes(FileTypeDetector.HEAD_BYTES);
         } catch (IOException | S3Exception e) {
-            throw BusinessFaultException.of(BasicsI18nKey.FILE_HEAD_READ_FAILED,  e.getMessage());
+            log.error("S3 读取文件头失败: key={}", key, e);
+            if (e instanceof IOException io) {
+                throw new UncheckedIOException("S3 读取文件头失败: key=" + key, io);
+            }
+            throw new IllegalStateException("S3 读取文件头失败: key=" + key, e);
         }
     }
 

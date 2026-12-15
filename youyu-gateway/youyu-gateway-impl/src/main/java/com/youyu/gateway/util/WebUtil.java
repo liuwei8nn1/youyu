@@ -10,6 +10,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.http.server.reactive.ServerHttpResponse;
+import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
 import java.net.InetSocketAddress;
@@ -32,11 +33,13 @@ public abstract class WebUtil {
 	 * 一个兑现不了的承诺（1 秒后重试很可能仍被限流）。确实知道等待时长的场景（如验证码 60s 冷却）
 	 * 应把秒数放进 body 的 {@code ext}，由前端做倒计时。
 	 */
-	public static Mono<Void> writeTooManyRequests(ServerHttpResponse response, Object ext){
+	public static Mono<Void> writeTooManyRequests(ServerWebExchange exchange, Object ext){
+		ServerHttpResponse response = exchange.getResponse();
 		response.setStatusCode(HttpStatus.TOO_MANY_REQUESTS);
 		response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
 
-		Result<Object> error = Result.error(Result.TOO_MANY_REQUESTS, I18N.resolve(BaseI18nKey.SENTINEL_FLOW_CONTROL)).setExt(ext);
+		Result<Object> error = Result.error(Result.TOO_MANY_REQUESTS,
+				I18N.resolve(BaseI18nKey.SENTINEL_FLOW_CONTROL, exchange.getLocaleContext().getLocale())).setExt(ext);
 		String body = JsonUtil.toJson(error);
 
 		DataBuffer buffer = response.bufferFactory().wrap(body.getBytes());

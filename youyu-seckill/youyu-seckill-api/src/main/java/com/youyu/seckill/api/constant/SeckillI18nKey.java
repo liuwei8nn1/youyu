@@ -48,8 +48,6 @@ public class SeckillI18nKey extends BaseI18nKey {
     public static final String SECKILL_LIMIT_POSITIVE = "seckill.limit.positive";
     /** 秒杀价格必须大于0 */
     public static final String SECKILL_PRICE_POSITIVE = "seckill.price.positive";
-    /** 秒杀活动价格未配置 */
-    public static final String SECKILL_PRICE_NOT_CONFIGURED = "seckill.price.not.configured";
 
     // ==================== 秒杀执行 ====================
     /** 购买数量必须大于0 */

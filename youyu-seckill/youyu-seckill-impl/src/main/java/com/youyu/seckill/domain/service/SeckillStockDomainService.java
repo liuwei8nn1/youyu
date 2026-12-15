@@ -23,7 +23,6 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import jakarta.annotation.Resource;
 import com.youyu.common.exception.BusinessFaultException;
-import com.youyu.common.exception.ClientFaultException;
 
 /**
  * 秒杀库存领域服务（领域层）
@@ -468,7 +467,9 @@ public class SeckillStockDomainService implements CacheCleanHandler {
             SeckillActivity activity = activityRepository.findByProductIdIgnoreScope(productId);
             if (activity == null) {
                 log.warn("秒杀活动不存在，productId: {}", productId);
-                throw ClientFaultException.of(SeckillI18nKey.SECKILL_ACTIVITY_NOT_FOUND);
+                // 下单时查不到活动是「业务结果」（活动下线 / 从未开售），不是调用方传参错误：
+                // 用 ClientFaultException 会把它算成 400，污染参数错误面板
+                throw BusinessFaultException.of(SeckillI18nKey.SECKILL_ACTIVITY_NOT_FOUND);
             }
             // 缓存到 Redis；库存 Key 只在缺失时补建，快照过期回源不能把已售库存覆盖回配置库存
             // get 的加载回调返回后会自动写入本地缓存，不能在回调内对同一 Key 再次 put

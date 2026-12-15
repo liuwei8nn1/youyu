@@ -1827,7 +1827,7 @@
       },
       "id": 105,
       "panels": [],
-      "title": "⑤ 业务错误（参数 / 领域 / 业务码）",
+      "title": "⑤ 业务拒绝（HTTP 200 掩盖 / 业务码）",
       "type": "row"
     },
     {
@@ -1835,7 +1835,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "validation（参数错误）+ domain（领域拒绝）。这两类响应是 HTTP 200，只能靠该指标看；401/403/404/429/5xx 请看状态码",
+      "description": "fault=business 的业务拒绝（HTTP 200 + 业务码），fault 看总量、uri 看具体接口；参数错误已是真实 400，请看 http_server_requests；401/403/404/429/5xx 请看状态码",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1908,13 +1908,24 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum by (type) (rate(youyu_api_errors_total{application=~\"$application\",instance=~\"$instance\"}[5m]))",
-          "legendFormat": "{{type}}",
+          "expr": "sum by (fault) (rate(youyu_api_errors_total{application=~\"$application\",instance=~\"$instance\"}[5m]))",
+          "legendFormat": "{{fault}}",
           "range": true,
           "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "topk(5, sum by (uri) (rate(youyu_api_errors_total{application=~\"$application\",instance=~\"$instance\"}[5m])))",
+          "legendFormat": "{{uri}}",
+          "range": true,
+          "refId": "B"
         }
       ],
-      "title": "业务错误（HTTP 200 掩盖的两类）",
+      "title": "业务拒绝（HTTP 200 掩盖，fault / uri）",
       "type": "timeseries"
     },
     {
@@ -1922,7 +1933,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "仅 DomainException 的业务码，业务码由代码常量控制，避免用 message/用户输入做 tag",
+      "description": "BusinessFaultException 的显式业务码，由代码常量控制，避免用 message / 用户输入做 tag；通用码 400 / 400001 / 500 不进维度",
       "fieldConfig": {
         "defaults": {
           "color": {

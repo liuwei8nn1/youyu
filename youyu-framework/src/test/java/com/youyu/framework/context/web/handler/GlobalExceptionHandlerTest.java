@@ -92,12 +92,12 @@ class GlobalExceptionHandlerTest {
     void businessFaultStaysHttp200() throws Exception {
         mockMvc.perform(get("/probe/business"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value(Result.BAD_REQUEST))
+                .andExpect(jsonPath("$.code").value(Result.BUSINESS_ERROR))
                 .andExpect(jsonPath("$.message").value("库存不足"));
 
         assertEquals(1.0, maskedCount("business"));
-        // 兜底码 400 不进业务码维度，否则 TopN 会被垃圾值占满
-        assertEquals(0, registry.find(ApiErrorMetrics.BUSINESS_ERROR_METRIC).tag("code", "400").counters().size());
+        // 兜底码 400001 不进业务码维度，否则 TopN 会被垃圾值占满
+        assertEquals(0, registry.find(ApiErrorMetrics.BUSINESS_ERROR_METRIC).tag("code", "400001").counters().size());
     }
 
     @Test

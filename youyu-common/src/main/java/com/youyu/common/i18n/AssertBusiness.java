@@ -16,7 +16,7 @@ import com.youyu.common.exception.BusinessFaultException;
  * 断言条件一律是<b>「通过」的谓词</b>：成立 = 校验通过继续走，不成立才抛。
  * 取不到就抛的场景（{@code Optional.orElseThrow}）直接 {@code orElseThrow(BusinessFaultException::of)}。
  * <p>
- * <b>需要明确的业务码时用 {@code XxxWithCode} 系列。</b>{@code assertTrue(cond, key)} 固定 code=400，
+ * <b>需要明确的业务码时用 {@code XxxWithCode} 系列。</b>{@code assertTrue(cond, key)} 固定 code=400001，
  * 只覆盖「规则没满足」这一种语义；409001（乐观锁冲突）这类有标准语义的码必须显式给，
  * 否则进不了 {@code youyu_api_business_errors_total{code}} 的下钻：
  * <pre>{@code

@@ -206,12 +206,17 @@ public class SeckillActivity implements Serializable {
 
     /**
      * 获取校验后的秒杀价格（保证不为空）
+     * <p>
+     * 可售活动落库时必有价格，走到这里仍为空说明是服务端数据异常（脏数据 / 序列化丢失），
+     * 不是买家传错参数，按技术异常处理（HTTP 500），message 只进日志、不国际化。
      *
      * @return 秒杀价格
-     * @throws IllegalArgumentException 如果价格为 null
+     * @throws IllegalStateException 如果价格为 null
      */
     public BigDecimal getValidatedSeckillPrice() {
-        AssertParam.assertNotNull(seckillPrice, SeckillI18nKey.SECKILL_PRICE_NOT_CONFIGURED,  productId);
+        if (seckillPrice == null) {
+            throw new IllegalStateException("秒杀活动未配置价格，activityId=" + id + ", productId=" + productId);
+        }
         return seckillPrice;
     }
 

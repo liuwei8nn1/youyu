@@ -20,6 +20,7 @@ import reactor.core.publisher.Mono;
 
 import java.net.ConnectException;
 import java.nio.channels.UnresolvedAddressException;
+import java.util.Locale;
 import java.util.concurrent.TimeoutException;
 
 /**
@@ -65,10 +66,12 @@ public class GatewayGlobalExceptionHandler implements ErrorWebExceptionHandler {
 		response.setStatusCode(status);
 		response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
 
-		// code 与 HTTP 状态保持一致，排障时不用再对着日志反推；message 走固定文案，不透传异常细节
+		// code 与 HTTP 状态保持一致，排障时不用再对着日志反推；message 走固定文案，不透传异常细节。
+		// WebFlux 不会自动填充 LocaleContextHolder，这里显式把 Accept-Language 解析出的 Locale 传进去
+		Locale locale = exchange.getLocaleContext().getLocale();
 		String message = status.is4xxClientError()
-				? I18N.resolve(messageKeyOf4xx(status.value()))
-				: I18N.resolve(BaseI18nKey.COMMON_SERVER_ERROR);
+				? I18N.resolve(messageKeyOf4xx(status.value()), locale)
+				: I18N.resolve(BaseI18nKey.COMMON_SERVER_ERROR, locale);
 		String errorMessage = JsonUtil.toJson(Result.error(String.valueOf(status.value()), message));
 
 		DataBufferFactory bufferFactory = response.bufferFactory();

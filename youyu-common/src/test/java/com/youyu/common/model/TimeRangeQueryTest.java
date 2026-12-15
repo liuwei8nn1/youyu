@@ -4,7 +4,6 @@ import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -130,13 +129,8 @@ public class TimeRangeQueryTest {
 		query.setStartTime(Instant.parse("2020-01-01T00:00:00Z"));
 		query.setEndTime(Instant.parse("2026-11-15T00:00:00Z"));
 
-		try {
-			query.resolve(NOW);
-			fail("超过最大跨度应当被拒绝");
-		}
-		catch (IllegalArgumentException expected) {
-			assertTrue(expected.getMessage().contains("366"));
-		}
+		ClientFaultException expected = assertThrows(ClientFaultException.class, () -> query.resolve(NOW));
+		assertEquals(BaseI18nKey.RANGE_SPAN_EXCEEDED, expected.msgKey());
 	}
 
 	@Test
@@ -156,13 +150,8 @@ public class TimeRangeQueryTest {
 		query.setStartTime(Instant.parse("2026-11-01T00:00:00Z"));
 		query.setEndTime(Instant.parse("2026-11-15T00:00:00Z"));
 
-		try {
-			query.resolve(NOW);
-			fail("语义型与绝对型不应同时出现");
-		}
-		catch (IllegalArgumentException expected) {
-			assertTrue(expected.getMessage().contains("CUSTOM"));
-		}
+		ClientFaultException expected = assertThrows(ClientFaultException.class, () -> query.resolve(NOW));
+		assertEquals(BaseI18nKey.RANGE_ABSOLUTE_CONFLICTS_WITH_TYPE, expected.msgKey());
 	}
 
 	// ========== 区间语义：左闭右开 ==========
