@@ -13,7 +13,7 @@
 #    docker compose down -v                # 停止并清空数据卷（会重置库）
 #
 #  说明：
-#  - MySQL 首次启动按 01~10 顺序执行各服务 init SQL，库名 youyu_db
+#  - MySQL 首次启动按 00a/00b（框架 MQ 表）→ 01~10（各服务 init SQL）顺序执行，库名 youyu_db
 #  - RocketMQ 在 dev 默认不启用（youyu.mq.backend=redis_stream），
 #    仅在需要真实 Broker 或 prod 联调时使用
 #  - 端口冲突时改冒号左侧宿主机端口，并同步改 application-dev.yml
@@ -37,6 +37,9 @@ services:
       - "3306:3306"
     volumes:
       - youyu-mysql-data:/var/lib/mysql
+      # 00：框架共用的 MQ 表（补偿 + 死信），所有服务都要，必须先于业务库建
+      - ./youyu-framework/sql/mq-compensation-table.sql:/docker-entrypoint-initdb.d/00a-mq-compensation.sql:ro
+      - ./youyu-framework/sql/mq-dead-letter-table.sql:/docker-entrypoint-initdb.d/00b-mq-dead-letter.sql:ro
       - ./youyu-auth/sql/init-auth.sql:/docker-entrypoint-initdb.d/01-auth.sql:ro
       - ./youyu-user/sql/init-user.sql:/docker-entrypoint-initdb.d/02-user.sql:ro
       - ./youyu-product/sql/init-product.sql:/docker-entrypoint-initdb.d/03-product.sql:ro

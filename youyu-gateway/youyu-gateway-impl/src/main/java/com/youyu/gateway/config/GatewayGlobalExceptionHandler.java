@@ -71,7 +71,7 @@ public class GatewayGlobalExceptionHandler implements ErrorWebExceptionHandler {
 		Locale locale = exchange.getLocaleContext().getLocale();
 		String message = status.is4xxClientError()
 				? I18N.resolve(messageKeyOf4xx(status.value()), locale)
-				: I18N.resolve(BaseI18nKey.COMMON_SERVER_ERROR, locale);
+				: I18N.resolve(messageKeyOf5xx(status.value()), locale);
 		String errorMessage = JsonUtil.toJson(Result.error(String.valueOf(status.value()), message));
 
 		DataBufferFactory bufferFactory = response.bufferFactory();
@@ -127,6 +127,19 @@ public class GatewayGlobalExceptionHandler implements ErrorWebExceptionHandler {
 			case 415 -> BaseI18nKey.COMMON_MEDIA_TYPE_NOT_SUPPORTED;
 			case 429 -> BaseI18nKey.REQUEST_TOO_FAST;
 			default -> BaseI18nKey.COMMON_INVALID_PARAM;
+		};
+	}
+
+	/**
+	 * 5xx 文案按状态分层：503 / 504 是「依赖暂时不行，重试可能成功」，
+	 * 一律回「服务器内部错误」会让用户以为网关有 bug，也丢掉了「等会儿再试」这个唯一有用信息；
+	 * 其余 5xx 才是真正需要人查的内部故障。
+	 */
+	private static String messageKeyOf5xx(int status) {
+		return switch (status) {
+			case 503 -> BaseI18nKey.COMMON_SERVICE_UNAVAILABLE;
+			case 504 -> BaseI18nKey.COMMON_GATEWAY_TIMEOUT;
+			default -> BaseI18nKey.COMMON_SERVER_ERROR;
 		};
 	}
 }

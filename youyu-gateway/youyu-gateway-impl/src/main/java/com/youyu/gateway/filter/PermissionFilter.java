@@ -90,12 +90,12 @@ public class PermissionFilter extends AbstractGatewayFilterFactory<PermissionFil
 			// 从 attributes 中获取用户信息（由 JwtAndTraceIdFilter 设置）
 			Object userInfoObj = exchange.getAttributes().get(JWT_USERINFO);
 			
-			if (userInfoObj == null || !(userInfoObj instanceof UserInfo)) {
-				// 未登录
+			if (!(userInfoObj instanceof UserInfo userInfo) || userInfo.isEmpty()) {
+				// 未登录有两种形态：属性根本没放（null），或 JwtFilter 为「无 Token」显式放了
+				// UserInfo.EMPTY。后者若继续往下走，hasPermission 必然 false，用户拿到的是
+				// 「403 权限不足」——前端按 403 不跳登录，表现为「登录了但没权限」，所以这里统一 401。
 				return writeUnauthorizedResponse(exchange, BaseI18nKey.AUTH_TOKEN_REQUIRED);
 			}
-
-			UserInfo userInfo = (UserInfo) userInfoObj;
 
 			// 「必须先改密」只对员工硬拦截：初始密码由管理员设定（等同已泄露），
 			// 改密前不能放开任何业务接口。顾客密码由本人设置，硬拦会连商品浏览/下单一起

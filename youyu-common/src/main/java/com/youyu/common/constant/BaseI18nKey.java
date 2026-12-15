@@ -23,6 +23,12 @@ public class BaseI18nKey {
     /** 服务器内部错误 */
     public static final String COMMON_SERVER_ERROR = "common.server.error";
 
+    /** 服务暂不可用（下游实例不可达，网关 503） */
+    public static final String COMMON_SERVICE_UNAVAILABLE = "common.service.unavailable";
+
+    /** 请求超时（下游响应超时，网关 504） */
+    public static final String COMMON_GATEWAY_TIMEOUT = "common.gateway.timeout";
+
     /** 请求方法不支持（如用 GET 访问只接受 POST 的端点） */
     public static final String COMMON_METHOD_NOT_ALLOWED = "common.method.not.allowed";
 

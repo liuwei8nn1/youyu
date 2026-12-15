@@ -158,16 +158,21 @@ public class ProductApplicationService {
         // 只读一次商品：before_stock 与库存充足判断都基于它，多读一次会让流水失真
         Product product = getProduct(productId);
 
-        // 先占位再扣。这里必须是普通 INSERT + 捕获唯一键冲突，不能用
-        // ON DUPLICATE KEY UPDATE 的返回行数判断：Connector/J 默认带 CLIENT_FOUND_ROWS，
-        // 重复行会被算成 1 行而不是 0 行，会把「已扣过」误判成「首次扣减」
-        if (!stockFlowRepository.saveIfAbsent(
-                buildStockFlow(product, -quantity, StockFlow.FLOW_OUT, orderNo, "订单扣减"))) {
-            log.info("订单库存已扣过，跳过重复扣减，productId: {}, orderNo: {}", productId, orderNo);
+        // 库存流水是租户表，而内部接口跑在跨商户作用域里（调用方只给了 productId，
+        // 没有商户身份）。落库前必须显式声明「代表商品所属商户写入」，
+        // 否则自动填充拿不到归属直接拒绝插入——表现就是所有下单都 500。
+        return MerchantContextHolder.callAsMerchant(product.getMerchantId(), () -> {
+            // 先占位再扣。这里必须是普通 INSERT + 捕获唯一键冲突，不能用
+            // ON DUPLICATE KEY UPDATE 的返回行数判断：Connector/J 默认带 CLIENT_FOUND_ROWS，
+            // 重复行会被算成 1 行而不是 0 行，会把「已扣过」误判成「首次扣减」
+            if (!stockFlowRepository.saveIfAbsent(
+                    buildStockFlow(product, -quantity, StockFlow.FLOW_OUT, orderNo, "订单扣减"))) {
+                log.info("订单库存已扣过，跳过重复扣减，productId: {}, orderNo: {}", productId, orderNo);
+                return true;
+            }
+            productDomainService.deductStockFromDatabase(product, quantity);
             return true;
-        }
-        productDomainService.deductStockFromDatabase(product, quantity);
-        return true;
+        });
     }
 
     /**
