@@ -1,7 +1,10 @@
 package com.youyu.common.i18n;
 
+import com.youyu.common.exception.GenericErrorCode;
+
 import com.youyu.common.constant.BaseI18nKey;
 import com.youyu.common.exception.BusinessFaultException;
+import com.youyu.common.exception.ErrorCode;
 
 /**
  * 业务规则断言：校验「业务规则是否满足」，失败抛 {@link BusinessFaultException}。
@@ -18,10 +21,11 @@ import com.youyu.common.exception.BusinessFaultException;
  * <p>
  * <b>需要明确的业务码时用 {@code XxxWithCode} 系列。</b>{@code assertTrue(cond, key)} 固定 code=400001，
  * 只覆盖「规则没满足」这一种语义；409001（乐观锁冲突）这类有标准语义的码必须显式给，
- * 否则进不了 {@code youyu_api_business_errors_total{code}} 的下钻：
+ * 否则进不了 {@code youyu_api_business_errors_total{code}} 的下钻。码从
+ * {@link com.youyu.common.exception.ErrorCode} 里取，不能写字符串：
  * <pre>{@code
- * AssertBusiness.assertTrueWithCode(versionMatches, Result.CONFLICT, BaseI18nKey.COMMON_CONCURRENT_CONFLICT);
- * AssertBusiness.failWithCode(Result.CONFLICT, BaseI18nKey.COMMON_CONCURRENT_CONFLICT);  // 状态已判定，无条件拒绝
+ * AssertBusiness.assertTrueWithCode(versionMatches, GenericErrorCode.CONFLICT, BaseI18nKey.COMMON_CONCURRENT_CONFLICT);
+ * AssertBusiness.failWithCode(GenericErrorCode.CONFLICT, BaseI18nKey.COMMON_CONCURRENT_CONFLICT);  // 状态已判定，无条件拒绝
  * }</pre>
  * <p>
  * 例外：<b>编译器需要「这里一定抛出」的位置保持 {@code throw} 原样</b> —— 例如 catch 块之后还要用
@@ -87,33 +91,33 @@ public final class AssertBusiness {
 
     // ==================== 带业务码 ====================
 
-    /** 条件不成立抛 {@code BusinessFaultException(code, msgKey)}，用于 409001 这类有标准语义的码 */
-    public static void assertTrueWithCode(boolean result, String code, String msgKey) {
+    /** 条件不成立抛 {@code BusinessFaultException.withKey(code, msgKey)}，用于 409001 这类有标准语义的码 */
+    public static void assertTrueWithCode(boolean result, ErrorCode code, String msgKey) {
         if (!result) {
-            throw BusinessFaultException.ofCode(code, msgKey);
+            throw BusinessFaultException.withKey(code, msgKey);
         }
     }
 
-    public static void assertTrueWithCode(boolean result, String code, String msgKey, Object... args) {
+    public static void assertTrueWithCode(boolean result, ErrorCode code, String msgKey, Object... args) {
         if (!result) {
-            throw BusinessFaultException.ofCode(code, msgKey, args);
+            throw BusinessFaultException.withKey(code, msgKey, args);
         }
     }
 
-    public static void assertFalseWithCode(boolean result, String code, String msgKey) {
+    public static void assertFalseWithCode(boolean result, ErrorCode code, String msgKey) {
         assertTrueWithCode(!result, code, msgKey);
     }
 
-    public static void assertFalseWithCode(boolean result, String code, String msgKey, Object... args) {
+    public static void assertFalseWithCode(boolean result, ErrorCode code, String msgKey, Object... args) {
         assertTrueWithCode(!result, code, msgKey, args);
     }
 
     /**
-     * 无条件失败：替代 {@code throw BusinessFaultException.ofCode(code, key)}。
+     * 无条件失败：替代 {@code throw BusinessFaultException.withKey(code, key)}。
      * <p>
      * 业务码必填是刻意的 —— 强制作者想一次「这条失败前端该按什么分支处理」。
      */
-    public static void failWithCode(String code, String msgKey, Object... args) {
-        throw BusinessFaultException.ofCode(code, msgKey, args);
+    public static void failWithCode(ErrorCode code, String msgKey, Object... args) {
+        throw BusinessFaultException.withKey(code, msgKey, args);
     }
 }

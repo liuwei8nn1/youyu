@@ -1,5 +1,7 @@
 package com.youyu.framework.datasource.mybatis;
 
+import com.youyu.common.exception.GenericErrorCode;
+
 import java.io.Serializable;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -249,7 +251,7 @@ public abstract class BaseRepositoryImpl<T extends Bean<K>, D extends BaseDao<T>
 		checkIdRequired(entity);
 		if (baseDao.updateById(entity) == 0) {
 			// 固定业务码 409001：前端据此提示刷新，且不并入 4xx 错误率
-			AssertBusiness.failWithCode(Result.CONFLICT, BaseI18nKey.COMMON_CONCURRENT_CONFLICT);
+			AssertBusiness.failWithCode(GenericErrorCode.CONFLICT, BaseI18nKey.COMMON_CONCURRENT_CONFLICT);
 		}
 	}
 

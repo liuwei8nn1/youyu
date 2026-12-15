@@ -53,7 +53,7 @@ public class LoginLogController {
 
     private void assertPlatformStaff(UserInfo userInfo) {
         if (!userInfo.isPlatformStaff()) {
-            throw new PermissionException(AuthI18nKey.AUTH_LOGIN_LOG_PLATFORM_ONLY);
+            throw PermissionException.of(AuthI18nKey.AUTH_LOGIN_LOG_PLATFORM_ONLY);
         }
     }
 

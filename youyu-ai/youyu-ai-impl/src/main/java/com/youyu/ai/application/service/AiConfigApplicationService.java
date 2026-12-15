@@ -279,12 +279,12 @@ public class AiConfigApplicationService {
 
     private AiProviderConfig requireProvider(Long id) {
         return providerConfigRepository.findById(id)
-                .orElseThrow(() -> BusinessFaultException.ofCode(Result.BUSINESS_ERROR, AiI18nKey.AI_PROVIDER_NOT_FOUND));
+                .orElseThrow(() -> BusinessFaultException.of(AiI18nKey.AI_PROVIDER_NOT_FOUND));
     }
 
     private AiSceneRoute requireRoute(Long id) {
         return sceneRouteRepository.findById(id)
-                .orElseThrow(() -> BusinessFaultException.ofCode(Result.BUSINESS_ERROR, AiI18nKey.AI_ROUTE_NOT_FOUND));
+                .orElseThrow(() -> BusinessFaultException.of(AiI18nKey.AI_ROUTE_NOT_FOUND));
     }
 
     /**

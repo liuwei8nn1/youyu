@@ -104,7 +104,7 @@ public class MerchantOnboardingService {
     @Transactional
     public Map<String, Long> createMerchant(CreateMerchantRequest request) {
         if (!UserContextHolder.getUserInfo().isPlatformStaff()) {
-            throw new PermissionException(UserI18nKey.MERCHANT_ONBOARDING_PLATFORM_ONLY);
+            throw PermissionException.of(UserI18nKey.MERCHANT_ONBOARDING_PLATFORM_ONLY);
         }
         if (merchantRepository.existsByCode(request.getMerchantCode())) {
             throw ClientFaultException.of(UserI18nKey.MERCHANT_CODE_EXISTS,  request.getMerchantCode());

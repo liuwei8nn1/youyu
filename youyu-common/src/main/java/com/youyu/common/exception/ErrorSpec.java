@@ -1,7 +1,5 @@
 package com.youyu.common.exception;
 
-import com.youyu.common.model.Result;
-
 /**
  * 一次失败的结构化描述：责任归属 + 业务码 + 文案 key。
  * <p>
@@ -9,28 +7,59 @@ import com.youyu.common.model.Result;
  * 这样日志里是 key（可 grep、可聚合、可做指标维度），MQ / 定时任务 / 异步线程里抛出的异常
  * 也不会在错误的 {@code Locale} 下被提前翻译。
  * <p>
- * 这是上一版的核心缺陷修正：{@code String msgCode} 同时承担「key」和「已解析文本」两种语义，
- * 于是每一层都要猜（{@code KEY_LIKE} 正则、{@code startsWith("@")}、{@code resolved.equals(key)}），
- * 猜错就静默降级。现在类型上区分开了，不需要再猜。
+ * 构造入口只有两个，都要求先有 {@link ErrorCode}：码不能是随手写的字符串。
+ * <ul>
+ *   <li>{@link #of(ErrorCode, Object...)}：码和文案都来自码表；</li>
+ *   <li>{@link #withKey(ErrorCode, String, Object...)}：码来自码表，文案用调用点的 key
+ *       （同一个码在不同上下文需要不同提示时用）。</li>
+ * </ul>
  *
  * @param fault  责任归属，决定 HTTP 协议
  * @param code   业务码（响应体的 {@code code}），给前端分支用
  * @param msgKey 国际化 key，出口处解析；解析不到返回 key 本身并上报 {@code youyu.i18n.missing}
- * @param args   文案参数，{@code {0}} / {1} 占位符
+ * @param args   文案参数，{@code {0}} / {@code {1}} 占位符
  * @param ext    附加数据（如 429 的 {@code retryAfterSeconds}），可空
+ * @param httpStatus 出口要写的 HTTP 状态，来自 {@link ErrorCode#httpStatus()}（协议级码会覆盖 fault 的默认值）
  */
-public record ErrorSpec(Fault fault, String code, String msgKey, Object[] args, Object ext) {
+public record ErrorSpec(Fault fault, String code, String msgKey, Object[] args, Object ext, int httpStatus) {
 
-    public static ErrorSpec of(Fault fault, String code, String msgKey, Object... args) {
-        return new ErrorSpec(fault, code, msgKey, args, null);
+    private static final java.util.regex.Pattern PURE_DIGITS = java.util.regex.Pattern.compile("\\d+");
+
+    /**
+     * 挡住「把业务码当 key 传」的写法：{@code of("401001", key)} 会静默绑定到
+     * {@code of(String msgKey, Object... args)}，响应体变成 {@code message="401001"}。
+     * 编译期拦不住，就在构造期拦一次，让它以编程错误（500 + 明确信息）暴露。
+     */
+    public ErrorSpec {
+        if (msgKey == null || msgKey.isBlank()) {
+            throw new IllegalArgumentException("msgKey 不能为空：异常只带 i18n key，不带译文");
+        }
+        if (PURE_DIGITS.matcher(msgKey).matches()) {
+            throw new IllegalArgumentException("msgKey 不能是纯数字（" + msgKey + "）：码请走 ErrorCode，别当 key 传");
+        }
     }
 
-    public static ErrorSpec business(String msgKey, Object... args) {
-        return of(Fault.BUSINESS, Result.BUSINESS_ERROR, msgKey, args);
+    /** 码与文案都来自错误码表 */
+    public static ErrorSpec of(ErrorCode errorCode, Object... args) {
+        return new ErrorSpec(errorCode.fault(), errorCode.code(), errorCode.msgKey(), args, null, errorCode.httpStatus());
+    }
+
+    /** 码来自错误码表，文案用调用点的 key（同码不同上下文的过渡写法） */
+    public static ErrorSpec withKey(ErrorCode errorCode, String msgKey, Object... args) {
+        return new ErrorSpec(errorCode.fault(), errorCode.code(), msgKey, args, null, errorCode.httpStatus());
+    }
+
+    /**
+     * 兜底构造：fault / code / key 全部由调用点给。
+     * <p>
+     * 包内可见是刻意的 —— 任何能写 code 字符串的入口都会让码表失效。外部只能走上面两个工厂。
+     */
+    static ErrorSpec of(Fault fault, String code, String msgKey, Object... args) {
+        return new ErrorSpec(fault, code, msgKey, args, null, fault.httpStatus());
     }
 
     /** 附加前端需要的结构化数据；同一个 spec 只应设置一次 */
     public ErrorSpec withExt(Object ext) {
-        return new ErrorSpec(fault, code, msgKey, args, ext);
+        return new ErrorSpec(fault, code, msgKey, args, ext, httpStatus);
     }
 }

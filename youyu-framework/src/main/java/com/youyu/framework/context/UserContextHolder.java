@@ -106,7 +106,7 @@ public class UserContextHolder {
     public static long requireUserId() {
         Long userId = getUserId();
         if (userId == null) {
-            throw new AuthFailException(BaseI18nKey.NOT_LOGGED_IN);
+            throw AuthFailException.of(BaseI18nKey.NOT_LOGGED_IN);
         }
         return userId;
     }
@@ -121,7 +121,7 @@ public class UserContextHolder {
     public static long requireSid() {
         Long sid = getUserInfo().getSid();
         if (sid == null) {
-            throw new AuthFailException(BaseI18nKey.NOT_LOGGED_IN);
+            throw AuthFailException.of(BaseI18nKey.NOT_LOGGED_IN);
         }
         return sid;
     }

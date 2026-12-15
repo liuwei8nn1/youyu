@@ -1,6 +1,8 @@
 package com.youyu.gateway.config;
 
 import com.youyu.common.constant.BaseI18nKey;
+import com.youyu.common.exception.ErrorCode;
+import com.youyu.common.exception.GenericErrorCode;
 import com.youyu.common.model.Result;
 import com.youyu.common.util.JsonUtil;
 import com.youyu.common.i18n.I18N;
@@ -69,10 +71,12 @@ public class GatewayGlobalExceptionHandler implements ErrorWebExceptionHandler {
 		// code 与 HTTP 状态保持一致，排障时不用再对着日志反推；message 走固定文案，不透传异常细节。
 		// WebFlux 不会自动填充 LocaleContextHolder，这里显式把 Accept-Language 解析出的 Locale 传进去
 		Locale locale = exchange.getLocaleContext().getLocale();
-		String message = status.is4xxClientError()
-				? I18N.resolve(messageKeyOf4xx(status.value()), locale)
-				: I18N.resolve(messageKeyOf5xx(status.value()), locale);
-		String errorMessage = JsonUtil.toJson(Result.error(String.valueOf(status.value()), message));
+		ErrorCode code = GenericErrorCode.ofHttpStatus(status.value());
+		String msgKey = code != null ? code.msgKey()
+				: (status.is4xxClientError() ? BaseI18nKey.COMMON_INVALID_PARAM : BaseI18nKey.COMMON_SERVER_ERROR);
+		// 码表里没建模的状态（如 422 / 502）只能把状态原样镜像给调用方，这是唯一的兜底
+		String codeValue = code != null ? code.code() : String.valueOf(status.value());
+		String errorMessage = JsonUtil.toJson(Result.error(codeValue, I18N.resolve(msgKey, locale)));
 
 		DataBufferFactory bufferFactory = response.bufferFactory();
 		return response.writeWith(Mono.just(bufferFactory.wrap(errorMessage.getBytes())));
@@ -120,26 +124,4 @@ public class GatewayGlobalExceptionHandler implements ErrorWebExceptionHandler {
 		return ex != null && "io.netty.handler.timeout.ReadTimeoutException".equals(ex.getClass().getName());
 	}
 
-	private static String messageKeyOf4xx(int status) {
-		return switch (status) {
-			case 404 -> BaseI18nKey.COMMON_NOT_FOUND;
-			case 405 -> BaseI18nKey.COMMON_METHOD_NOT_ALLOWED;
-			case 415 -> BaseI18nKey.COMMON_MEDIA_TYPE_NOT_SUPPORTED;
-			case 429 -> BaseI18nKey.REQUEST_TOO_FAST;
-			default -> BaseI18nKey.COMMON_INVALID_PARAM;
-		};
-	}
-
-	/**
-	 * 5xx 文案按状态分层：503 / 504 是「依赖暂时不行，重试可能成功」，
-	 * 一律回「服务器内部错误」会让用户以为网关有 bug，也丢掉了「等会儿再试」这个唯一有用信息；
-	 * 其余 5xx 才是真正需要人查的内部故障。
-	 */
-	private static String messageKeyOf5xx(int status) {
-		return switch (status) {
-			case 503 -> BaseI18nKey.COMMON_SERVICE_UNAVAILABLE;
-			case 504 -> BaseI18nKey.COMMON_GATEWAY_TIMEOUT;
-			default -> BaseI18nKey.COMMON_SERVER_ERROR;
-		};
-	}
 }

@@ -105,7 +105,7 @@ public abstract class AbstractMqCompensationController {
 
     private void assertPlatformStaff(UserInfo userInfo) {
         if (!userInfo.isPlatformStaff()) {
-            throw new PermissionException(BaseI18nKey.MQ_COMPENSATION_PLATFORM_ONLY);
+            throw PermissionException.of(BaseI18nKey.MQ_COMPENSATION_PLATFORM_ONLY);
         }
     }
 }

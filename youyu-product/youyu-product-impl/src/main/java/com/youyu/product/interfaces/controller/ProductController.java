@@ -92,7 +92,7 @@ public class ProductController {
         // 权限码是第一道闸（platform:product:view 只授平台角色）；这里再确认身份，
         // 权限码被误授时也不会变成跨商户读通道
         if (!UserContextHolder.getUserInfo().isPlatformStaff()) {
-            throw new PermissionException(BaseI18nKey.PLATFORM_STAFF_ONLY);
+            throw PermissionException.of(BaseI18nKey.PLATFORM_STAFF_ONLY);
         }
         return Result.success(productApplicationService.listPlatformPage(q.getPage(), merchantId, request));
     }

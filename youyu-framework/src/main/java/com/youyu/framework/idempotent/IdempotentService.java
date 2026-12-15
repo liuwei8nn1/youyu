@@ -1,5 +1,7 @@
 package com.youyu.framework.idempotent;
 
+import com.youyu.common.exception.GenericErrorCode;
+
 import com.youyu.common.constant.BaseI18nKey;
 import com.youyu.common.exception.BusinessFaultException;
 import com.youyu.common.i18n.AssertBusiness;
@@ -89,16 +91,16 @@ public class IdempotentService {
 	 */
 	public void consumeToken(long userId, String scene, String token, long minInterval) {
 		AssertBusiness.assertTrueWithCode(token != null && !token.isBlank(),
-				Result.CONFLICT, BaseI18nKey.IDEMPOTENT_TOKEN_MISSING);
+				GenericErrorCode.CONFLICT, BaseI18nKey.IDEMPOTENT_TOKEN_MISSING);
 		String key = RedisKeys.calcIdempotentTokenKey(Env.getAppName(), scene, userId, token);
 		Long result = RedisUtil.template().execute(CONSUME_SCRIPT, List.of(key),
 				String.valueOf(userId),
 				String.valueOf(minInterval),
 				String.valueOf(System.currentTimeMillis() / 1000));
 		AssertBusiness.assertTrueWithCode(result != null && result != 0L,
-				Result.CONFLICT, BaseI18nKey.IDEMPOTENT_DUPLICATE_SUBMIT);
+				GenericErrorCode.CONFLICT, BaseI18nKey.IDEMPOTENT_DUPLICATE_SUBMIT);
 		if (result == -1L) {
-			throw BusinessFaultException.ofCode(Result.CONFLICT, BaseI18nKey.IDEMPOTENT_TOO_FAST);
+			throw BusinessFaultException.withKey(GenericErrorCode.CONFLICT, BaseI18nKey.IDEMPOTENT_TOO_FAST);
 		}
 	}
 }

@@ -90,6 +90,34 @@ public class BaseI18nKey {
     /** 权限不足 */
     public static final String AUTH_PERMISSION_DENIED = "auth.permission.denied";
 
+    // ==================== 网关验签（gateway 专用） ====================
+    /** 应用标识无效 */
+    public static final String GATEWAY_SIGN_APP_ID_INVALID = "gateway.sign.appid.invalid";
+
+    /** 请求已过期（时间戳超出允许窗口） */
+    public static final String GATEWAY_SIGN_EXPIRED = "gateway.sign.expired";
+
+    /** 缺少请求体摘要 */
+    public static final String GATEWAY_SIGN_DIGEST_MISSING = "gateway.sign.digest.missing";
+
+    /** 签名校验失败 */
+    public static final String GATEWAY_SIGN_INVALID = "gateway.sign.invalid";
+
+    /** 重复请求（nonce 已被使用） */
+    public static final String GATEWAY_SIGN_DUPLICATE = "gateway.sign.duplicate";
+
+    /** 缺少签名请求头 */
+    public static final String GATEWAY_SIGN_HEADERS_MISSING = "gateway.sign.headers.missing";
+
+    /** nonce 格式不合法 */
+    public static final String GATEWAY_SIGN_NONCE_INVALID = "gateway.sign.nonce.invalid";
+
+    /** 时间戳格式不合法 */
+    public static final String GATEWAY_SIGN_TIMESTAMP_INVALID = "gateway.sign.timestamp.invalid";
+
+    /** 防重放存储不可用 */
+    public static final String GATEWAY_SIGN_NONCE_UNAVAILABLE = "gateway.sign.nonce.unavailable";
+
     /** 设备未登录或已被踢下线 */
     public static final String AUTH_DEVICE_OFFLINE = "auth.device.offline";
 

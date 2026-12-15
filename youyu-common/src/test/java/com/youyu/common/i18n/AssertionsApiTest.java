@@ -1,5 +1,7 @@
 package com.youyu.common.i18n;
 
+import com.youyu.common.exception.GenericErrorCode;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
@@ -83,10 +85,10 @@ public class AssertionsApiTest {
     @Test
     public void assertBusinessWithCodeShouldCarryExplicitCode() {
         BusinessFaultException ex = assertThrows(BusinessFaultException.class,
-                () -> AssertBusiness.assertTrueWithCode(false, "409001", "test.key"));
+                () -> AssertBusiness.assertTrueWithCode(false, GenericErrorCode.CONFLICT, "test.key"));
         assertEquals("409001", ex.code());
         BusinessFaultException failed = assertThrows(BusinessFaultException.class,
-                () -> AssertBusiness.failWithCode("409001", "test.key"));
+                () -> AssertBusiness.failWithCode(GenericErrorCode.CONFLICT, "test.key"));
         assertEquals("409001", failed.code());
     }
 }

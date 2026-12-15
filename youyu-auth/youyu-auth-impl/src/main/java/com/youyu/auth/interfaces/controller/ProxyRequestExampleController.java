@@ -100,7 +100,7 @@ public class ProxyRequestExampleController {
     public Result<String> accessProtectedResource(ProxyRequest proxyRequest) {
         // 验证用户是否登录：未登录是认证失败（401），不能 return Result.error —— 那会变成 HTTP 200 + 业务码
         if (!proxyRequest.isLogin()) {
-            throw new AuthFailException(BaseI18nKey.NOT_LOGGED_IN);
+            throw AuthFailException.of(BaseI18nKey.NOT_LOGGED_IN);
         }
         
         // 根据用户类型进行不同的处理

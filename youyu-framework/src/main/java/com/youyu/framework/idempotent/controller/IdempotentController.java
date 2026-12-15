@@ -1,5 +1,7 @@
 package com.youyu.framework.idempotent.controller;
 
+import com.youyu.common.exception.GenericErrorCode;
+
 import com.youyu.common.constant.BaseI18nKey;
 import com.youyu.common.exception.BusinessFaultException;
 import com.youyu.common.i18n.AssertBusiness;
@@ -43,10 +45,10 @@ public class IdempotentController {
 	@GetMapping("/token")
 	public Result<String> token(@RequestParam("scene") String scene) {
 		AssertBusiness.assertTrueWithCode(scene != null && !scene.isBlank(),
-				Result.CONFLICT, BaseI18nKey.IDEMPOTENT_SCENE_REQUIRED);
+				GenericErrorCode.CONFLICT, BaseI18nKey.IDEMPOTENT_SCENE_REQUIRED);
 		// scene 直接参与 Redis key 拼接，限制长度与字符集，避免超长/特殊字符污染 key
 		if (scene.length() > 64 || !scene.matches("[A-Za-z0-9:_-]+")) {
-			throw BusinessFaultException.ofCode(Result.CONFLICT, BaseI18nKey.IDEMPOTENT_SCENE_INVALID);
+			throw BusinessFaultException.withKey(GenericErrorCode.CONFLICT, BaseI18nKey.IDEMPOTENT_SCENE_INVALID);
 		}
 		long userId = UserContextHolder.requireUserId();
 		String token = idempotentService.issueToken(userId, scene);

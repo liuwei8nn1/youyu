@@ -115,7 +115,7 @@ public class PermissionCheckAspect {
         if (userInfo.isEmpty()) {
             log.warn("用户未登录，拒绝访问: {}.{}", method.getDeclaringClass().getSimpleName(), method.getName());
             // 未认证 → 401 + 401001；403 留给「已认证但无权限」
-            throw new AuthFailException(BaseI18nKey.NOT_LOGGED_IN);
+            throw AuthFailException.of(BaseI18nKey.NOT_LOGGED_IN);
         }
 
         // 4. 解析最终权限码（从 request.getParameter 获取）
@@ -130,7 +130,7 @@ public class PermissionCheckAspect {
             log.warn("权限不足: userId={}, userType={}, permissionCode={}, method={}.{}",
                     userInfo.getUserId(), userInfo.getUserType(), permissionCode,
                     method.getDeclaringClass().getSimpleName(), method.getName());
-            throw new PermissionException(BaseI18nKey.PERMISSION_DENIED);
+            throw PermissionException.of(BaseI18nKey.PERMISSION_DENIED);
 
         } else {
             log.debug("权限检查通过: userId={}, permissionCode={}", userInfo.getUserId(), permissionCode);

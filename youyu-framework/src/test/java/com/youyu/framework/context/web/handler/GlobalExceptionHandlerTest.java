@@ -1,5 +1,7 @@
 package com.youyu.framework.context.web.handler;
 
+import com.youyu.common.exception.GenericErrorCode;
+
 import com.youyu.common.exception.AuthFailException;
 import com.youyu.common.exception.BusinessFaultException;
 import com.youyu.common.exception.ClientFaultException;
@@ -233,12 +235,12 @@ class GlobalExceptionHandlerTest {
 
         @GetMapping("/conflict")
         Result<Void> conflict() {
-            throw BusinessFaultException.ofCode(Result.CONFLICT, "test.stock.short");
+            throw BusinessFaultException.withKey(GenericErrorCode.CONFLICT, "test.stock.short");
         }
 
         @GetMapping("/must-change-password")
         Result<Void> mustChangePassword() {
-            throw BusinessFaultException.ofCode(Result.MUST_CHANGE_PASSWORD, "test.stock.short");
+            throw BusinessFaultException.withKey(GenericErrorCode.MUST_CHANGE_PASSWORD, "test.stock.short");
         }
 
         @GetMapping("/client")
@@ -253,12 +255,12 @@ class GlobalExceptionHandlerTest {
 
         @GetMapping("/auth")
         Result<Void> auth() {
-            throw new AuthFailException("test.stock.short");
+            throw AuthFailException.of("test.stock.short");
         }
 
         @GetMapping("/permission")
         Result<Void> permission() {
-            throw new PermissionException("test.stock.short");
+            throw PermissionException.of("test.stock.short");
         }
 
         @GetMapping("/missing-key")

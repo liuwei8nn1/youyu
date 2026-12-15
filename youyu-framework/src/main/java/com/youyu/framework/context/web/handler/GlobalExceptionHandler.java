@@ -9,10 +9,8 @@ import com.alibaba.csp.sentinel.slots.block.flow.FlowException;
 import com.alibaba.csp.sentinel.slots.block.flow.param.ParamFlowException;
 import com.alibaba.csp.sentinel.slots.system.SystemBlockException;
 import com.youyu.common.constant.BaseI18nKey;
-import com.youyu.common.exception.AuthFailException;
-import com.youyu.common.exception.Fault;
-import com.youyu.common.exception.PermissionException;
-import com.youyu.common.exception.RateLimitException;
+import com.youyu.common.exception.ErrorCode;
+import com.youyu.common.exception.GenericErrorCode;
 import com.youyu.common.exception.YouyuException;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.model.Result;
@@ -50,8 +48,9 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
  *   <li><b>解析文案</b>：异常里只有 i18n key，这里 {@link I18N#resolve} 一次。
  *       业务代码不再 {@code I18N.msg(...)} 后塞进异常 —— 那样文案会在抛出线程的 Locale 下被定型，
  *       MQ / 定时任务线程里永远拿到默认语言，日志里也全是译文、无法聚合。</li>
- *   <li><b>映射协议</b>：由异常类型决定，见 {@link #statusOf}。不再有「按业务码字符串查白名单」，
- *       同一个码不会在 A 服务是 200、B 服务是 400。</li>
+ *   <li><b>映射协议</b>：由 {@link com.youyu.common.exception.Fault} 决定（{@code fault().httpStatus()}），
+ *       不再有「按业务码字符串查白名单」，同一个码不会在 A 服务是 200、B 服务是 400；
+ *       也<b>不再</b>按异常子类二次判断（401/403 已拆成两个 Fault）。</li>
  *   <li><b>记指标</b>：只在 HTTP 状态码表达不了时才记（{@code BUSINESS} + 200），
  *       其余交给 {@code http_server_requests}，避免同一个错误两条曲线。</li>
  * </ol>
@@ -60,7 +59,7 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
  *   <li>{@code CLIENT}（{@code AssertParam} / 表单校验）→ <b>400</b>，与 Spring 自身的绑定类 400 同一口径；</li>
  *   <li>{@code BUSINESS}（{@code AssertBusiness}，库存不足 / 状态不允许 / 并发冲突）→ <b>200 + 业务码</b>，
  *       业务拒绝是正常流量，不进 4xx 面板、不进告警；</li>
- *   <li>{@code AUTH} → 401 / 403，{@code RATE_LIMIT} → 429，未预期异常 → 500。</li>
+ *   <li>{@code UNAUTHORIZED} → 401，{@code FORBIDDEN} → 403，{@code RATE_LIMIT} → 429，未预期异常 → 500。</li>
  * </ul>
  * {@code IllegalArgumentException} 不再是「参数错误」：JDK 里它表示「调用这个方法的那段代码传错了参数」，
  * 是编程错误，落到兜底 500。面向用户的入参校验一律走 {@code AssertParam}。
@@ -103,8 +102,8 @@ public class GlobalExceptionHandler {
             return render(youyu, request, response);
         }
         log.error("校验器内部异常：", ex.getCause() == null ? ex : ex.getCause());
-        setStatus(response, HttpStatus.INTERNAL_SERVER_ERROR.value());
-        return Result.error(Result.ERROR, I18N.resolve(BaseI18nKey.COMMON_SERVER_ERROR));
+        setStatus(response, GenericErrorCode.INTERNAL_ERROR.httpStatus());
+        return error(GenericErrorCode.INTERNAL_ERROR, I18N.resolve(GenericErrorCode.INTERNAL_ERROR.msgKey()));
     }
 
     // ==================== Sentinel ====================
@@ -118,12 +117,10 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(BlockException.class)
     public Result<Object> handleBlockException(BlockException ex, HttpServletResponse response) {
         boolean denied = ex instanceof AuthorityException;
-        String msgKey = blockExceptionKey(ex);
-        setStatus(response, denied ? HttpStatus.FORBIDDEN.value() : HttpStatus.TOO_MANY_REQUESTS.value());
+        ErrorCode code = denied ? GenericErrorCode.FORBIDDEN : GenericErrorCode.TOO_MANY_REQUESTS;
+        setStatus(response, code.httpStatus());
         log.warn("Sentinel 拦截: type={}", ex.getClass().getSimpleName());
-        return denied
-                ? Result.error(Result.PERMISSION_DENIED, I18N.resolve(msgKey))
-                : Result.error(Result.TOO_MANY_REQUESTS, I18N.resolve(msgKey));
+        return error(code, I18N.resolve(blockExceptionKey(ex)));
     }
 
     private static String blockExceptionKey(BlockException ex) {
@@ -156,10 +153,10 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler({MethodArgumentNotValidException.class, BindException.class})
     public Result<Object> handleValidationException(BindException ex, HttpServletResponse response) {
-        setStatus(response, HttpStatus.BAD_REQUEST.value());
+        setStatus(response, GenericErrorCode.PARAM_INVALID.httpStatus());
         String message = joinMessages(ex.getAllErrors().stream().map(ObjectError::getDefaultMessage).toList());
         log.info("参数校验失败: count={}", ex.getErrorCount());
-        return Result.error(Result.BAD_REQUEST, message);
+        return error(GenericErrorCode.PARAM_INVALID, message);
     }
 
     /**
@@ -170,35 +167,35 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(ConstraintViolationException.class)
     public Result<Object> handleConstraintViolation(ConstraintViolationException ex, HttpServletResponse response) {
-        setStatus(response, HttpStatus.BAD_REQUEST.value());
+        setStatus(response, GenericErrorCode.PARAM_INVALID.httpStatus());
         log.info("参数校验失败: count={}", ex.getConstraintViolations().size());
         List<String> messages = ex.getConstraintViolations().stream()
                 .map(ConstraintViolation::getMessage)
                 .toList();
-        return Result.error(Result.BAD_REQUEST, joinMessages(messages));
+        return error(GenericErrorCode.PARAM_INVALID, joinMessages(messages));
     }
 
     @ExceptionHandler(MissingServletRequestParameterException.class)
     public Result<Object> handleMissingParameter(MissingServletRequestParameterException ex, HttpServletResponse response) {
         log.info("缺少必需参数: name={}, type={}", ex.getParameterName(), ex.getParameterType());
-        setStatus(response, HttpStatus.BAD_REQUEST.value());
-        return Result.error(Result.BAD_REQUEST, I18N.resolve(BaseI18nKey.COMMON_INVALID_PARAM));
+        setStatus(response, GenericErrorCode.PARAM_INVALID.httpStatus());
+        return error(GenericErrorCode.PARAM_INVALID, I18N.resolve(GenericErrorCode.PARAM_INVALID.msgKey()));
     }
 
     /** 参数类型不匹配（{@code ?productId=abc} 传给 {@code Long}）：只返回固定文案，原始 message 含目标类型等内部信息 */
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public Result<Object> handleTypeMismatch(MethodArgumentTypeMismatchException ex, HttpServletResponse response) {
         log.info("参数类型不匹配: name={}, type={}", ex.getName(), ex.getRequiredType());
-        setStatus(response, HttpStatus.BAD_REQUEST.value());
-        return Result.error(Result.BAD_REQUEST, I18N.resolve(BaseI18nKey.COMMON_INVALID_PARAM));
+        setStatus(response, GenericErrorCode.PARAM_INVALID.httpStatus());
+        return error(GenericErrorCode.PARAM_INVALID, I18N.resolve(GenericErrorCode.PARAM_INVALID.msgKey()));
     }
 
     /** 请求体无法解析（JSON 语法错误、字段类型对不上） */
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public Result<Object> handleMessageNotReadable(HttpMessageNotReadableException ex, HttpServletResponse response) {
         log.info("请求体解析失败: type={}", ex.getMostSpecificCause().getClass().getSimpleName());
-        setStatus(response, HttpStatus.BAD_REQUEST.value());
-        return Result.error(Result.BAD_REQUEST, I18N.resolve(BaseI18nKey.COMMON_INVALID_PARAM));
+        setStatus(response, GenericErrorCode.PARAM_INVALID.httpStatus());
+        return error(GenericErrorCode.PARAM_INVALID, I18N.resolve(GenericErrorCode.PARAM_INVALID.msgKey()));
     }
 
     // ==================== 其他 4xx ====================
@@ -207,32 +204,35 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public Result<Object> handleMaxUploadSizeExceeded(MaxUploadSizeExceededException ex, HttpServletResponse response) {
         log.warn("上传文件超过大小限制: {}", ex.getMessage());
-        setStatus(response, HttpStatus.PAYLOAD_TOO_LARGE.value());
-        return Result.error(String.valueOf(HttpStatus.PAYLOAD_TOO_LARGE.value()),
-                I18N.resolve(BaseI18nKey.COMMON_UPLOAD_TOO_LARGE));
+        setStatus(response, GenericErrorCode.PAYLOAD_TOO_LARGE.httpStatus());
+        return error(GenericErrorCode.PAYLOAD_TOO_LARGE, I18N.resolve(GenericErrorCode.PAYLOAD_TOO_LARGE.msgKey()));
     }
 
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
     public Result<Object> handleMethodNotSupported(HttpRequestMethodNotSupportedException ex, HttpServletResponse response) {
         log.warn("请求方法不支持: method={}, supported={}", ex.getMethod(), ex.getSupportedHttpMethods());
-        setStatus(response, HttpStatus.METHOD_NOT_ALLOWED.value());
-        return Result.error(String.valueOf(HttpStatus.METHOD_NOT_ALLOWED.value()),
-                I18N.resolve(BaseI18nKey.COMMON_METHOD_NOT_ALLOWED));
+        setStatus(response, GenericErrorCode.METHOD_NOT_ALLOWED.httpStatus());
+        return error(GenericErrorCode.METHOD_NOT_ALLOWED, I18N.resolve(GenericErrorCode.METHOD_NOT_ALLOWED.msgKey()));
     }
 
     @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
     public Result<Object> handleMediaTypeNotSupported(HttpMediaTypeNotSupportedException ex, HttpServletResponse response) {
         log.warn("请求内容类型不支持: contentType={}, supported={}", ex.getContentType(), ex.getSupportedMediaTypes());
-        setStatus(response, HttpStatus.UNSUPPORTED_MEDIA_TYPE.value());
-        return Result.error(String.valueOf(HttpStatus.UNSUPPORTED_MEDIA_TYPE.value()),
-                I18N.resolve(BaseI18nKey.COMMON_MEDIA_TYPE_NOT_SUPPORTED));
+        setStatus(response, GenericErrorCode.UNSUPPORTED_MEDIA_TYPE.httpStatus());
+        return error(GenericErrorCode.UNSUPPORTED_MEDIA_TYPE, I18N.resolve(GenericErrorCode.UNSUPPORTED_MEDIA_TYPE.msgKey()));
     }
 
+    /**
+     * 路由不存在。
+     * <p>
+     * 状态是协议事实（Spring 已经判定 404），码取自码表；这里不复用触发它的异常类型，
+     * 因为 {@link NoHandlerFoundException} 在某些配置下根本不会抛（默认落到静态资源处理）。
+     */
     @ExceptionHandler({NoResourceFoundException.class, NoHandlerFoundException.class})
     public Result<Object> handleNotFound(Exception ex, HttpServletResponse response) {
         log.warn("请求路径不存在: {}", ex.getMessage());
         setStatus(response, HttpStatus.NOT_FOUND.value());
-        return Result.error(String.valueOf(HttpStatus.NOT_FOUND.value()), I18N.resolve(BaseI18nKey.COMMON_NOT_FOUND));
+        return error(GenericErrorCode.NOT_FOUND, I18N.resolve(GenericErrorCode.NOT_FOUND.msgKey()));
     }
 
     /**
@@ -241,6 +241,9 @@ public class GlobalExceptionHandler {
      * <p>
      * 不接会被 {@link #handleGenericException} 吞成 500 —— 兜底的 {@code @ExceptionHandler(Exception.class)}
      * 优先级高于 {@code ResponseStatusExceptionResolver}，这是 Spring MVC 里最容易踩的一脚。
+     * <p>
+     * 文案按状态取：码表里有的状态用它自己的 key（405 → 方法不支持、415 → 媒体类型不支持），
+     * 不再一律回「参数不合法」——那正是「状态和文案打架」的来源。
      */
     @ExceptionHandler(ResponseStatusException.class)
     public Result<Object> handleResponseStatus(ResponseStatusException ex, HttpServletResponse response) {
@@ -252,8 +255,10 @@ public class GlobalExceptionHandler {
             log.error("请求状态异常（5xx）: status={}, reason={}", status, ex.getReason(), ex);
         }
         setStatus(response, status);
-        return Result.error(String.valueOf(status),
-                I18N.resolve(clientError ? BaseI18nKey.COMMON_INVALID_PARAM : BaseI18nKey.COMMON_SERVER_ERROR));
+        ErrorCode code = GenericErrorCode.ofHttpStatus(status);
+        String msgKey = code != null ? code.msgKey()
+                : (clientError ? BaseI18nKey.COMMON_INVALID_PARAM : BaseI18nKey.COMMON_SERVER_ERROR);
+        return Result.error(code != null ? code.code() : String.valueOf(status), I18N.resolve(msgKey));
     }
 
     // ==================== 兜底 ====================
@@ -261,18 +266,23 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(Exception.class)
     public Result<Object> handleGenericException(Exception ex, HttpServletResponse response) {
         log.error("未预期异常：", ex);
-        setStatus(response, HttpStatus.INTERNAL_SERVER_ERROR.value());
+        setStatus(response, GenericErrorCode.INTERNAL_ERROR.httpStatus());
         // 固定文案，不透传 ex.getMessage()：技术异常的 message 常含 SQL / 类名 / 路径等内部细节
-        return Result.error(Result.ERROR, I18N.resolve(BaseI18nKey.COMMON_SERVER_ERROR));
+        return error(GenericErrorCode.INTERNAL_ERROR, I18N.resolve(GenericErrorCode.INTERNAL_ERROR.msgKey()));
     }
 
     // ==================== 内部实现 ====================
+
+    /** 组响应体：码取自码表，文案已解析 */
+    private static Result<Object> error(ErrorCode code, String message) {
+        return Result.error(code.code(), message);
+    }
 
     /**
      * 渲染一次失败：写状态码 → 记指标 → 解析文案 → 组响应体。全仓库只有这一处。
      */
     private Result<Object> render(YouyuException ex, HttpServletRequest request, HttpServletResponse response) {
-        int status = statusOf(ex);
+        int status = ex.httpStatus();
         String route = routeOf(request);
         setStatus(response, status);
         logRejection(ex, status, route);
@@ -287,29 +297,6 @@ public class GlobalExceptionHandler {
             apiErrorMetrics.recordMasked(ex.fault(), ex.code(), route, ex.msgKey());
         }
         return body;
-    }
-
-    /**
-     * 责任归属 → HTTP 状态。按<b>类型</b>判断，不看业务码字符串。
-     * <p>
-     * {@link AuthFailException} 与 {@link PermissionException} 都是 {@code Fault.AUTH}，
-     * 靠具体类型区分 401 / 403。
-     */
-    private static int statusOf(YouyuException ex) {
-        if (ex instanceof AuthFailException) {
-            return HttpStatus.UNAUTHORIZED.value();
-        }
-        if (ex instanceof PermissionException) {
-            return HttpStatus.FORBIDDEN.value();
-        }
-        return switch (ex.fault()) {
-            case CLIENT -> HttpStatus.BAD_REQUEST.value();
-            case AUTH -> HttpStatus.UNAUTHORIZED.value();
-            case RATE_LIMIT -> HttpStatus.TOO_MANY_REQUESTS.value();
-            // 业务拒绝走 200 + 业务码：它是正常流量，不该进 4xx 面板，也不该触发告警
-            case BUSINESS -> HttpStatus.OK.value();
-            case SERVER -> HttpStatus.INTERNAL_SERVER_ERROR.value();
-        };
     }
 
     /**
@@ -333,19 +320,16 @@ public class GlobalExceptionHandler {
                     route, ex.fault(), ex.code(), ex.msgKey(), ex);
             return;
         }
-        if (ex instanceof AuthFailException || ex instanceof PermissionException) {
-            log.warn("认证/权限失败: route={}, code={}, key={}", route, ex.code(), ex.msgKey());
-            return;
+        switch (ex.fault()) {
+            case UNAUTHORIZED, FORBIDDEN -> log.warn("认证/权限失败: route={}, code={}, key={}",
+                    route, ex.code(), ex.msgKey());
+            case RATE_LIMIT -> log.warn("请求被限流: route={}, code={}, key={}",
+                    route, ex.code(), ex.msgKey());
+            case BUSINESS -> log.info("业务拒绝: route={}, code={}, key={}",
+                    route, ex.code(), ex.msgKey());
+            case CLIENT, SERVER -> log.info("参数不合法: route={}, code={}, key={}",
+                    route, ex.code(), ex.msgKey());
         }
-        if (ex.fault() == Fault.RATE_LIMIT) {
-            log.warn("请求被限流: route={}, code={}, key={}", route, ex.code(), ex.msgKey());
-            return;
-        }
-        if (ex.fault() == Fault.BUSINESS) {
-            log.info("业务拒绝: route={}, code={}, key={}", route, ex.code(), ex.msgKey());
-            return;
-        }
-        log.info("参数不合法: route={}, code={}, key={}", route, ex.code(), ex.msgKey());
     }
 
     /** 控制器模板（{@code /order/{id}}），不是真实路径 —— 基数可控，能和 http_server_requests 的 uri 对齐 */

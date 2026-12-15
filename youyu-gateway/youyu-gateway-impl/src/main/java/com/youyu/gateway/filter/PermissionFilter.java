@@ -3,20 +3,13 @@ package com.youyu.gateway.filter;
 import com.youyu.auth.api.model.PermissionLevel;
 import com.youyu.common.util.StringUtil;
 import com.youyu.common.constant.BaseI18nKey;
-import com.youyu.common.i18n.I18N;
+import com.youyu.common.exception.GenericErrorCode;
+import com.youyu.gateway.util.GatewayErrorWriter;
 import com.youyu.common.context.UserInfo;
 import com.youyu.common.context.UserType;
-import com.youyu.common.model.Result;
-import tools.jackson.core.JacksonException;
-import com.youyu.common.util.JacksonJsonUtil;
-import tools.jackson.databind.json.JsonMapper;
 import lombok.Data;
 import org.springframework.cloud.gateway.filter.GatewayFilter;
 import org.springframework.cloud.gateway.filter.factory.AbstractGatewayFilterFactory;
-import org.springframework.core.io.buffer.DataBuffer;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
-import org.springframework.http.server.reactive.ServerHttpResponse;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
@@ -70,7 +63,6 @@ import static com.youyu.common.context.UserInfo.JWT_USERINFO;
 @Component
 public class PermissionFilter extends AbstractGatewayFilterFactory<PermissionFilter.Config> {
 
-	private final JsonMapper objectMapper = JacksonJsonUtil.applyDefaults(JsonMapper.builder()).build();
 
 	public PermissionFilter() {
 		super(Config.class);
@@ -124,7 +116,7 @@ public class PermissionFilter extends AbstractGatewayFilterFactory<PermissionFil
 	 * 写入未授权响应（401）
 	 */
 	private Mono<Void> writeUnauthorizedResponse(ServerWebExchange exchange, String messageCode) {
-		return writeErrorResponse(exchange, HttpStatus.UNAUTHORIZED, Result.UNAUTHORIZED, messageCode);
+		return GatewayErrorWriter.write(exchange, GenericErrorCode.UNAUTHORIZED, messageCode);
 	}
 
 	/**
@@ -153,8 +145,8 @@ public class PermissionFilter extends AbstractGatewayFilterFactory<PermissionFil
 	 * 每次业务请求都进 4xx 错误率。前端按 body 的 403003 跳改密页即可。
 	 */
 	private Mono<Void> writeMustChangePasswordResponse(ServerWebExchange exchange) {
-		return writeErrorResponse(exchange, HttpStatus.OK,
-				Result.MUST_CHANGE_PASSWORD, BaseI18nKey.AUTH_PASSWORD_CHANGE_REQUIRED);
+		return GatewayErrorWriter.write(exchange, GenericErrorCode.MUST_CHANGE_PASSWORD,
+				BaseI18nKey.AUTH_PASSWORD_CHANGE_REQUIRED);
 	}
 
 	/**
@@ -162,30 +154,9 @@ public class PermissionFilter extends AbstractGatewayFilterFactory<PermissionFil
 	 */
 	private Mono<Void> writeForbiddenResponse(ServerWebExchange exchange, String messageCode) {
 		// 权限不足统一用 403002：403001 已定义为「账号被禁 / 设备不在线」（JwtFilter 使用）
-		return writeErrorResponse(exchange, HttpStatus.FORBIDDEN, Result.PERMISSION_DENIED, messageCode);
+		return GatewayErrorWriter.write(exchange, GenericErrorCode.PERMISSION_DENIED, messageCode);
 	}
 
-	/**
-	 * 写入错误响应
-	 */
-	private Mono<Void> writeErrorResponse(ServerWebExchange exchange, HttpStatus status, 
-	                                      String code, String messageCode) {
-		ServerHttpResponse response = exchange.getResponse();
-		response.setStatusCode(status);
-		response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
-
-		// 使用 I18N 获取国际化消息（WebFlux 无 LocaleContextHolder，显式传 Accept-Language 解析出的 Locale）
-		String message = I18N.resolve(messageCode, exchange.getLocaleContext().getLocale());
-		Result<Void> result = Result.error(code, message);
-
-		try {
-			byte[] bytes = objectMapper.writeValueAsBytes(result);
-			DataBuffer buffer = response.bufferFactory().wrap(bytes);
-			return response.writeWith(Mono.just(buffer));
-		} catch (JacksonException e) {
-			return response.setComplete();
-		}
-	}
 
 	@Data
 	public static class Config {

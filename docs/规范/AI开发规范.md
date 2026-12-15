@@ -132,8 +132,8 @@ AssertParam.assertTrue(maxTokens == null || (maxTokens >= MIN && maxTokens <= MA
 AssertBusiness.assertTrue(turnCount < turnLimit, AiI18nKey.AI_CONVERSATION_TURN_LIMIT);
 
 // ✅ 需要指定业务码（409001 冲突）：码必须显式给，否则进不了 business_errors{code} 下钻
-AssertBusiness.assertTrueWithCode(versionMatches, Result.CONFLICT, BaseI18nKey.COMMON_CONCURRENT_CONFLICT);
-AssertBusiness.failWithCode(Result.CONFLICT, BaseI18nKey.COMMON_CONCURRENT_CONFLICT);
+AssertBusiness.assertTrueWithCode(versionMatches, GenericErrorCode.CONFLICT, BaseI18nKey.COMMON_CONCURRENT_CONFLICT);
+AssertBusiness.failWithCode(GenericErrorCode.CONFLICT, BaseI18nKey.COMMON_CONCURRENT_CONFLICT);
 
 // ✅ 限流不是业务拒绝：独立类型，走真实 429，还能带 ext（前端据此起倒计时）
 throw RateLimitException.of(SeckillI18nKey.SECKILL_SYSTEM_BUSY).withExt(Map.of("retryAfterSeconds", 3));
@@ -143,7 +143,7 @@ throw RateLimitException.of(SeckillI18nKey.SECKILL_SYSTEM_BUSY).withExt(Map.of("
 取不到就抛的场景（`Optional orElseThrow`）不走断言：`.orElseThrow(() -> BusinessFaultException.of(XxxI18nKey.XXX))`。
 完整方法面看源码：`AssertParam` 带 `assertFalse` / `assertNotNull`；`AssertBusiness` 是其业务异常版子集，
 另有 `*WithCode` / `failWithCode`（显式业务码）。编译器需要「这里一定抛出」的位置（catch 之后还要用 try 里赋的值、
-方法有返回值）保持 `throw BusinessFaultException.ofCode(...)` 原样。
+方法有返回值）保持 `throw BusinessFaultException.withKey(...)` 原样。
 
 ⚠️ 断言不接受 `Supplier<String>` 这类「本地拼调试文案」的入参：文案必须是 key。无消息版本抛通用参数错误，
 在 MQ 消费者 / 定时任务 / 单测里同样不会炸（`I18N.resolve` 在 `MessageSource` 未初始化时直接返回 key）。

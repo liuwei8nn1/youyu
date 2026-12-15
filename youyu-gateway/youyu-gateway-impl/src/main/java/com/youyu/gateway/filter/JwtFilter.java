@@ -2,16 +2,13 @@ package com.youyu.gateway.filter;
 
 import com.youyu.auth.api.GateWayCheckUser;
 import com.youyu.auth.api.JwtTokenProvider;
-import com.youyu.common.i18n.I18N;
 import com.youyu.common.util.StringUtil;
 import com.youyu.common.constant.BaseI18nKey;
+import com.youyu.common.exception.GenericErrorCode;
+import com.youyu.gateway.util.GatewayErrorWriter;
 import com.youyu.common.context.UserInfo;
 import com.youyu.framework.context.*;
 import com.youyu.framework.context.web.util.TraceIdGenerator;
-import com.youyu.common.model.Result;
-import tools.jackson.core.JacksonException;
-import com.youyu.common.util.JacksonJsonUtil;
-import tools.jackson.databind.json.JsonMapper;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.micrometer.core.instrument.Counter;
@@ -22,12 +19,8 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.cloud.gateway.filter.GlobalFilter;
 import org.springframework.core.Ordered;
-import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.http.server.reactive.ServerHttpRequest;
-import org.springframework.http.server.reactive.ServerHttpResponse;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
@@ -59,7 +52,6 @@ public class JwtFilter implements GlobalFilter, Ordered {
 
 	private final JwtTokenProvider jwtTokenProvider;
 	private final ReactiveStringRedisTemplate redisTemplate;
-	private final JsonMapper objectMapper = JacksonJsonUtil.applyDefaults(JsonMapper.builder()).build();
 	private final Counter expiredTokenCounter;
 	private final Counter invalidTokenCounter;
 
@@ -215,46 +207,23 @@ public class JwtFilter implements GlobalFilter, Ordered {
 	 * 写入未授权响应（401）
 	 */
 	private Mono<Void> writeUnauthorizedResponse(ServerWebExchange exchange, final String messageCode) {
-		return writeErrorResponse(exchange, HttpStatus.UNAUTHORIZED, Result.UNAUTHORIZED, messageCode);
+		return GatewayErrorWriter.write(exchange, GenericErrorCode.UNAUTHORIZED, messageCode);
 	}
 
 	/**
-	 * 写入 access token 过期响应（HTTP 200 + {@link Result#AUTH_ACCESS_TOKEN_EXPIRED}）
+	 * 写入 access token 过期响应（HTTP 200 + {@link GenericErrorCode#ACCESS_TOKEN_EXPIRED}）
 	 * <p>
 	 * 过期属于会话生命周期的一部分，不是接口错误，不能进 4xx 错误率。
 	 */
 	private Mono<Void> writeTokenExpiredResponse(ServerWebExchange exchange, final String messageCode) {
-		return writeErrorResponse(exchange, HttpStatus.OK, Result.AUTH_ACCESS_TOKEN_EXPIRED, messageCode);
+		return GatewayErrorWriter.write(exchange, GenericErrorCode.ACCESS_TOKEN_EXPIRED, messageCode);
 	}
 
 	/**
 	 * 写入禁止访问响应（403）
 	 */
 	private Mono<Void> writeForbiddenResponse(ServerWebExchange exchange, String messageCode) {
-		return writeErrorResponse(exchange, HttpStatus.FORBIDDEN, Result.FORBIDDEN, messageCode);
-	}
-
-	/**
-	 * 写入错误响应
-	 */
-	private Mono<Void> writeErrorResponse(ServerWebExchange exchange, HttpStatus status, 
-	                                      String code, String messageCode) {
-		final ServerHttpResponse response = exchange.getResponse();
-		response.setStatusCode(status);
-		response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
-
-		// 使用 I18N 获取国际化消息（WebFlux 无 LocaleContextHolder，显式传 Accept-Language 解析出的 Locale）
-		final String message = I18N.resolve(messageCode, exchange.getLocaleContext().getLocale());
-		final Result<Void> result = Result.error(code, message);
-
-		try {
-			byte[] bytes = objectMapper.writeValueAsBytes(result);
-			DataBuffer buffer = response.bufferFactory().wrap(bytes);
-			return response.writeWith(Mono.just(buffer));
-		} catch (JacksonException e) {
-			log.error("序列化错误响应失败", e);
-			return response.setComplete();
-		}
+		return GatewayErrorWriter.write(exchange, GenericErrorCode.FORBIDDEN, messageCode);
 	}
 
 	@Override

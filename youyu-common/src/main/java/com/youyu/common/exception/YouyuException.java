@@ -33,6 +33,11 @@ public abstract class YouyuException extends RuntimeException {
         return spec.fault();
     }
 
+    /** 出口要写的 HTTP 状态：由码表声明（默认跟随 {@link #fault()}） */
+    public final int httpStatus() {
+        return spec.httpStatus();
+    }
+
     public final String code() {
         return spec.code();
     }

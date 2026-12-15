@@ -1,15 +1,9 @@
 package com.youyu.gateway.util;
 
 import com.youyu.common.constant.BaseI18nKey;
-import com.youyu.common.model.Result;
+import com.youyu.common.exception.GenericErrorCode;
 import com.youyu.common.util.ClientIpResolver;
-import com.youyu.common.util.JsonUtil;
-import com.youyu.common.i18n.I18N;
-import org.springframework.core.io.buffer.DataBuffer;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.http.server.reactive.ServerHttpRequest;
-import org.springframework.http.server.reactive.ServerHttpResponse;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
@@ -34,16 +28,8 @@ public abstract class WebUtil {
 	 * 应把秒数放进 body 的 {@code ext}，由前端做倒计时。
 	 */
 	public static Mono<Void> writeTooManyRequests(ServerWebExchange exchange, Object ext){
-		ServerHttpResponse response = exchange.getResponse();
-		response.setStatusCode(HttpStatus.TOO_MANY_REQUESTS);
-		response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
-
-		Result<Object> error = Result.error(Result.TOO_MANY_REQUESTS,
-				I18N.resolve(BaseI18nKey.SENTINEL_FLOW_CONTROL, exchange.getLocaleContext().getLocale())).setExt(ext);
-		String body = JsonUtil.toJson(error);
-
-		DataBuffer buffer = response.bufferFactory().wrap(body.getBytes());
-		return response.writeWith(Mono.just(buffer));
+		return GatewayErrorWriter.write(exchange, GenericErrorCode.TOO_MANY_REQUESTS,
+				BaseI18nKey.SENTINEL_FLOW_CONTROL, ext);
 	}
 
 	/**

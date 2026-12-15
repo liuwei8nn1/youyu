@@ -134,7 +134,7 @@ public abstract class AbstractDeadLetterController {
 
     private void assertPlatformStaff(UserInfo userInfo) {
         if (!userInfo.isPlatformStaff()) {
-            throw new PermissionException(BaseI18nKey.DEAD_LETTER_PLATFORM_ONLY);
+            throw PermissionException.of(BaseI18nKey.DEAD_LETTER_PLATFORM_ONLY);
         }
     }
 }

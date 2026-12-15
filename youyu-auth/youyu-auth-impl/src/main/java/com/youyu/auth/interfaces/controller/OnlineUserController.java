@@ -71,7 +71,7 @@ public class OnlineUserController {
 
     private void assertPlatformStaff(UserInfo userInfo) {
         if (!userInfo.isPlatformStaff()) {
-            throw new PermissionException(AuthI18nKey.AUTH_ONLINE_USER_PLATFORM_ONLY);
+            throw PermissionException.of(AuthI18nKey.AUTH_ONLINE_USER_PLATFORM_ONLY);
         }
     }
 }

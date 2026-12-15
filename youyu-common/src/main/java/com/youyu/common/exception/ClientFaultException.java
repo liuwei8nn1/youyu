@@ -1,6 +1,5 @@
 package com.youyu.common.exception;
 
-import com.youyu.common.model.Result;
 
 /**
  * 调用方违约：入参不合法、请求体畸形、契约对不上。
@@ -10,8 +9,8 @@ import com.youyu.common.model.Result;
  * {@code youyu.api.errors{type=validation}} 和 4xx 面板「心算相加」。
  * <p>
  * 用静态工厂而不是重载构造器：{@code (String msgKey, Object... args)} 与
- * {@code (String code, String msgKey, Object... args)} 并存时，调用点的重载解析会受可变参数影响，
- * 极易把 code 当 msgKey 静默传错。工厂方法名把「有没有业务码」写在签名上，读代码时不用数参数。
+ * {@code (ErrorCode, String msgKey, Object... args)} 并存时，调用点的重载解析会受可变参数影响，
+ * 极易把码当 msgKey 静默传错。工厂方法名把「有没有码表」写在签名上，读代码时不用数参数。
  */
 public class ClientFaultException extends YouyuException {
 
@@ -19,13 +18,18 @@ public class ClientFaultException extends YouyuException {
         super(spec);
     }
 
-    /** 入参不合法，body code 固定 400 */
+    /** 入参不合法，body code 固定 400，文案用调用点的 key */
     public static ClientFaultException of(String msgKey, Object... args) {
-        return new ClientFaultException(ErrorSpec.of(Fault.CLIENT, Result.BAD_REQUEST, msgKey, args));
+        return new ClientFaultException(ErrorSpec.withKey(GenericErrorCode.PARAM_INVALID, msgKey, args));
     }
 
-    /** 入参不合法，但需要单独的业务码（前端要按码分支时） */
-    public static ClientFaultException ofCode(String code, String msgKey, Object... args) {
-        return new ClientFaultException(ErrorSpec.of(Fault.CLIENT, code, msgKey, args));
+    /** 入参不合法，码与文案都由码表给 */
+    public static ClientFaultException of(ErrorCode errorCode, Object... args) {
+        return new ClientFaultException(ErrorSpec.of(errorCode, args));
+    }
+
+    /** 入参不合法，码由码表给，文案用调用点的 key */
+    public static ClientFaultException withKey(ErrorCode errorCode, String msgKey, Object... args) {
+        return new ClientFaultException(ErrorSpec.withKey(errorCode, msgKey, args));
     }
 }

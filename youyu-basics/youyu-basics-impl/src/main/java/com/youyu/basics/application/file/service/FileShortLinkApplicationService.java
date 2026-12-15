@@ -1,5 +1,7 @@
 package com.youyu.basics.application.file.service;
 
+import com.youyu.common.exception.GenericErrorCode;
+
 import com.youyu.basics.api.constant.BasicsI18nKey;
 import java.security.SecureRandom;
 import java.util.LinkedHashMap;
@@ -101,7 +103,7 @@ public class FileShortLinkApplicationService {
     public boolean revoke(String code, long userId) {
         FileShortLink link = fileShortLinkRepository.findByCode(code);
         if (link == null) {
-            throw BusinessFaultException.ofCode(NOT_FOUND, BasicsI18nKey.FILE_SHORTLINK_NOT_FOUND);
+            throw BusinessFaultException.withKey(GenericErrorCode.NOT_FOUND, BasicsI18nKey.FILE_SHORTLINK_NOT_FOUND);
         }
         if (!link.isOwnedBy(userId)) {
             throw BusinessFaultException.of(BasicsI18nKey.FILE_SHORTLINK_FORBIDDEN);
@@ -124,7 +126,7 @@ public class FileShortLinkApplicationService {
     public String resolveRedirect(String code) {
         FileShortLink link = fileShortLinkRepository.findByCode(code);
         if (link == null) {
-            throw BusinessFaultException.ofCode(NOT_FOUND, BasicsI18nKey.FILE_SHORTLINK_NOT_FOUND);
+            throw BusinessFaultException.withKey(GenericErrorCode.NOT_FOUND, BasicsI18nKey.FILE_SHORTLINK_NOT_FOUND);
         }
         if (link.isExpired(nowSeconds())) {
             throw BusinessFaultException.of(BasicsI18nKey.FILE_SHORTLINK_EXPIRED);
@@ -132,7 +134,7 @@ public class FileShortLinkApplicationService {
         File file = fileRepository.findById(link.getFileId());
         if (file == null) {
             // 文件被删除后短链必须同步失效，否则会跳到 404
-            throw BusinessFaultException.ofCode(NOT_FOUND, BasicsI18nKey.FILE_SHORTLINK_NOT_FOUND);
+            throw BusinessFaultException.withKey(GenericErrorCode.NOT_FOUND, BasicsI18nKey.FILE_SHORTLINK_NOT_FOUND);
         }
         try {
             fileShortLinkRepository.touch(link.getId());

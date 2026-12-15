@@ -1,5 +1,7 @@
 package com.youyu.auth.application.service;
 
+import com.youyu.common.exception.GenericErrorCode;
+
 import com.youyu.auth.api.model.AuthRedisKey;
 import com.youyu.auth.application.dto.*;
 import com.youyu.auth.api.constant.AuthI18nKey;
@@ -20,7 +22,6 @@ import com.youyu.auth.infrastructure.persistence.redis.AuthRedisService;
 import com.youyu.auth.api.JwtTokenProvider;
 import com.youyu.common.constant.BaseI18nKey;
 import com.youyu.common.exception.AuthFailException;
-import com.youyu.common.model.Result;
 import com.youyu.common.util.CollectionUtil;
 import com.youyu.common.util.StringUtil;
 import com.youyu.framework.cache.redis.RedisUtil;
@@ -423,16 +424,16 @@ public class LoginApplicationService {
             // 前端据此清理本地会话并跳登录页，不能落进 5xx。
             // 这里必须显式 throw：后面的 claims 依赖编译器「一定不会往下走」的判断，
             // 换成 AssertBusiness.failWithCode 会报「变量可能未初始化」。
-            throw BusinessFaultException.ofCode(Result.AUTH_REFRESH_TOKEN_EXPIRED, BaseI18nKey.AUTH_REFRESH_TOKEN_EXPIRED);
+            throw BusinessFaultException.withKey(GenericErrorCode.REFRESH_TOKEN_EXPIRED, BaseI18nKey.AUTH_REFRESH_TOKEN_EXPIRED);
         } catch (JwtException | IllegalArgumentException e) {
             // 签名错误、格式非法等真正的认证失败，保持 401。
             // 注意 JwtTokenProvider#validateToken 会把非过期类 JwtException 统一包成
             // IllegalArgumentException，所以两种类型都要接，只接 JwtException 会漏掉签名错误。
-            throw new AuthFailException(Result.UNAUTHORIZED, BaseI18nKey.AUTH_TOKEN_INVALID);
+            throw AuthFailException.of(BaseI18nKey.AUTH_TOKEN_INVALID);
         }
         // access token 不能拿来刷新，避免长短期凭据混用
         if (!jwtTokenProvider.isRefreshToken(claims)) {
-            throw new AuthFailException(Result.UNAUTHORIZED, BaseI18nKey.AUTH_TOKEN_INVALID);
+            throw AuthFailException.of(BaseI18nKey.AUTH_TOKEN_INVALID);
         }
         UserInfo userInfo = jwtTokenProvider.getUserInfo(claims);
         Long userIdentityId = userInfo.getSid();  // 从 Token 中解析 sid

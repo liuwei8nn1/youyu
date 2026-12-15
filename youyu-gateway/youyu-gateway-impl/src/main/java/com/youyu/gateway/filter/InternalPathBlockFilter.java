@@ -1,21 +1,14 @@
 package com.youyu.gateway.filter;
 
-import tools.jackson.core.JacksonException;
-import com.youyu.common.util.JacksonJsonUtil;
-import tools.jackson.databind.json.JsonMapper;
 import com.youyu.common.constant.BaseI18nKey;
-import com.youyu.common.model.Result;
+import com.youyu.common.exception.GenericErrorCode;
+import com.youyu.gateway.util.GatewayErrorWriter;
 import com.youyu.gateway.predicate.NotInternalRoutePredicateFactory;
-import com.youyu.common.i18n.I18N;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.cloud.gateway.filter.GlobalFilter;
 import org.springframework.cloud.gateway.support.ServerWebExchangeUtils;
 import org.springframework.core.Ordered;
-import org.springframework.core.io.buffer.DataBuffer;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
-import org.springframework.http.server.reactive.ServerHttpResponse;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
@@ -72,7 +65,6 @@ import java.net.URI;
 @Component
 public class InternalPathBlockFilter implements GlobalFilter, Ordered {
 
-    private final JsonMapper objectMapper = JacksonJsonUtil.applyDefaults(JsonMapper.builder()).build();
 
     @Override
     public Mono<Void> filter(final ServerWebExchange exchange, final GatewayFilterChain chain) {
@@ -114,21 +106,9 @@ public class InternalPathBlockFilter implements GlobalFilter, Ordered {
      * 写入 403 响应
      */
     private Mono<Void> writeForbidden(final ServerWebExchange exchange) {
-        final ServerHttpResponse response = exchange.getResponse();
-        response.setStatusCode(HttpStatus.FORBIDDEN);
-        response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
-
         // body code 用数值业务码；此前误把 i18n key 当 code 返回，前端拿不到可分支的码
-        final Result<Void> result = Result.error(Result.PERMISSION_DENIED,
-                I18N.resolve(BaseI18nKey.AUTH_PERMISSION_DENIED, exchange.getLocaleContext().getLocale()));
-        try {
-            final byte[] bytes = objectMapper.writeValueAsBytes(result);
-            final DataBuffer buffer = response.bufferFactory().wrap(bytes);
-            return response.writeWith(Mono.just(buffer));
-        } catch (JacksonException e) {
-            log.error("序列化内部接口拒绝响应失败", e);
-            return response.setComplete();
-        }
+        return GatewayErrorWriter.write(exchange, GenericErrorCode.PERMISSION_DENIED,
+                BaseI18nKey.AUTH_PERMISSION_DENIED);
     }
 
     @Override

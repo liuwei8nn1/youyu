@@ -5,13 +5,13 @@ import com.alibaba.csp.sentinel.EntryType;
 import com.alibaba.csp.sentinel.SphU;
 import com.alibaba.csp.sentinel.slots.block.BlockException;
 import com.youyu.common.constant.BaseI18nKey;
+import com.youyu.common.exception.GenericErrorCode;
 import com.youyu.common.util.JsonUtil;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.model.Result;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.Ordered;
-import org.springframework.http.HttpStatus;
 
 import jakarta.servlet.*;
 import jakarta.servlet.http.HttpServletRequest;
@@ -79,10 +79,10 @@ public class IpRateLimitFilter implements Filter, Ordered {
             // 被限流,返回 429 Too Many Requests（真实状态码，客户端/监控都按标准语义识别）
             log.warn("IP 限流触发: ip={}, path={}", clientIp, httpRequest.getRequestURI());
             
-            httpResponse.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
+            httpResponse.setStatus(GenericErrorCode.TOO_MANY_REQUESTS.httpStatus());
             httpResponse.setContentType("application/json;charset=UTF-8");
 
-            Result<Object> error = Result.error(Result.TOO_MANY_REQUESTS, I18N.msg(BaseI18nKey.SENTINEL_FLOW_CONTROL)).setExt(clientIp);
+            Result<Object> error = Result.error(GenericErrorCode.TOO_MANY_REQUESTS.code(), I18N.msg(BaseI18nKey.SENTINEL_FLOW_CONTROL)).setExt(clientIp);
             String body = JsonUtil.toJson(error);
             httpResponse.getWriter().write(body);
             

@@ -1,5 +1,7 @@
 package com.youyu.user.application.service;
 
+import com.youyu.common.exception.GenericErrorCode;
+
 import com.youyu.auth.api.client.AuthRoleFeignClient;
 import com.youyu.common.constant.BaseI18nKey;
 import com.youyu.common.exception.AuthFailException;
@@ -134,7 +136,7 @@ public class MerchantApplicationService {
                 .orElseThrow(() -> ClientFaultException.of(UserI18nKey.MERCHANT_NOT_FOUND,  merchantId));
 
         if (!merchantRepository.changeStatus(merchantId, status)) {
-            AssertBusiness.failWithCode(Result.CONFLICT, BaseI18nKey.COMMON_CONCURRENT_CONFLICT);
+            AssertBusiness.failWithCode(GenericErrorCode.CONFLICT, BaseI18nKey.COMMON_CONCURRENT_CONFLICT);
         }
         log.info("商户营业状态变更，merchantId: {}, status: {}", merchantId, status);
     }
@@ -203,7 +205,7 @@ public class MerchantApplicationService {
     public Page<MerchantVO> listMerchants(Page<?> page, String keyword, Integer status) {
         UserInfo userInfo = UserContextHolder.getUserInfo();
         if (userInfo.isCustomer()) {
-            throw new PermissionException(UserI18nKey.MERCHANT_LIST_FORBIDDEN);
+            throw PermissionException.of(UserI18nKey.MERCHANT_LIST_FORBIDDEN);
         }
 
         if (userInfo.isMerchantStaff()) {
@@ -232,7 +234,7 @@ public class MerchantApplicationService {
     public MerchantVO getMyMerchant() {
         UserInfo userInfo = UserContextHolder.getUserInfo();
         if (userInfo.isCustomer()) {
-            throw new PermissionException(UserI18nKey.MERCHANT_CUSTOMER_NO_MERCHANT);
+            throw PermissionException.of(UserI18nKey.MERCHANT_CUSTOMER_NO_MERCHANT);
         }
         return MerchantConverter.INSTANCE.toVO(loadForRead(userInfo.getMerchantId()));
     }
@@ -257,7 +259,7 @@ public class MerchantApplicationService {
      */
     private void requirePlatformStaff(String actionKey) {
         if (!UserContextHolder.getUserInfo().isPlatformStaff()) {
-            throw new PermissionException(
+            throw PermissionException.of(
                     UserI18nKey.MERCHANT_PLATFORM_STAFF_ONLY_ACTION,  actionKey);
         }
     }
@@ -272,12 +274,12 @@ public class MerchantApplicationService {
 
         UserInfo userInfo = UserContextHolder.getUserInfo();
         if (userInfo.isCustomer()) {
-            throw new PermissionException(UserI18nKey.MERCHANT_ACCESS_FORBIDDEN);
+            throw PermissionException.of(UserI18nKey.MERCHANT_ACCESS_FORBIDDEN);
         }
         if (userInfo.isMerchantStaff() && !merchantId.equals(userInfo.getMerchantId())) {
             log.warn("商户员工越权访问被拒绝，operatorMerchantId: {}, targetMerchantId: {}",
                     userInfo.getMerchantId(), merchantId);
-            throw new PermissionException(UserI18nKey.MERCHANT_OTHER_DATA_FORBIDDEN);
+            throw PermissionException.of(UserI18nKey.MERCHANT_OTHER_DATA_FORBIDDEN);
         }
         return merchant;
     }
@@ -288,7 +290,7 @@ public class MerchantApplicationService {
     private Merchant loadForWrite(Long merchantId) {
         if (!UserContextHolder.isLogin()) {
             // 未登录是认证失败（401），不是「无权访问某个商户」（403）：前端据此决定是刷新 token 还是弹无权限
-            throw new AuthFailException(UserI18nKey.MERCHANT_LOGIN_REQUIRED);
+            throw AuthFailException.of(UserI18nKey.MERCHANT_LOGIN_REQUIRED);
         }
         return loadForRead(merchantId);
     }

@@ -1,25 +1,21 @@
 package com.youyu.gateway.filter;
 
-import com.youyu.common.model.Result;
 import com.youyu.common.constant.ApiHeaderConstants;
+import com.youyu.common.constant.BaseI18nKey;
+import com.youyu.common.exception.ErrorCode;
+import com.youyu.common.exception.GenericErrorCode;
+import com.youyu.gateway.util.GatewayErrorWriter;
 import com.youyu.common.util.ResponseKeyDeriver;
 import com.youyu.gateway.config.ApiSignProperties;
 import com.youyu.gateway.nonce.NonceResult;
 import com.youyu.gateway.nonce.NonceStore;
-import tools.jackson.core.JacksonException;
-import com.youyu.common.util.JacksonJsonUtil;
-import tools.jackson.databind.json.JsonMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.cloud.gateway.filter.GlobalFilter;
 import org.springframework.core.Ordered;
-import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.http.server.reactive.ServerHttpRequest;
-import org.springframework.http.server.reactive.ServerHttpResponse;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 import org.springframework.web.server.ServerWebExchange;
@@ -117,7 +113,6 @@ public class ApiSignatureFilter implements GlobalFilter, Ordered {
 
     private final ApiSignProperties apiSignProperties;
     private final NonceStore nonceStore;
-    private final JsonMapper objectMapper = JacksonJsonUtil.applyDefaults(JsonMapper.builder()).build();
 
     public ApiSignatureFilter(ApiSignProperties apiSignProperties, NonceStore nonceStore) {
         this.apiSignProperties = apiSignProperties;
@@ -159,7 +154,7 @@ public class ApiSignatureFilter implements GlobalFilter, Ordered {
         ApiSignProperties.Client client = apiSignProperties.getClients().get(appId);
         if (client == null || !StringUtils.hasText(client.getSecret())) {
             log.warn("Unknown AppId: {}", appId);
-            return writeErrorResponse(exchange, HttpStatus.UNAUTHORIZED, "Invalid AppId");
+            return writeErrorResponse(exchange, GenericErrorCode.UNAUTHORIZED, BaseI18nKey.GATEWAY_SIGN_APP_ID_INVALID);
         }
         String secret = client.getSecret();
         // 用该 appId 的 secret 派生响应加密密钥并注入下游：
@@ -173,12 +168,12 @@ public class ApiSignatureFilter implements GlobalFilter, Ordered {
         // 基础参数校验
         if (!StringUtils.hasText(appId) || !StringUtils.hasText(timestamp) || 
             !StringUtils.hasText(nonce) || !StringUtils.hasText(signature)) {
-            return writeErrorResponse(exchange, HttpStatus.BAD_REQUEST, "Missing signature headers");
+            return writeErrorResponse(exchange, GenericErrorCode.PARAM_INVALID, BaseI18nKey.GATEWAY_SIGN_HEADERS_MISSING);
         }
 
         // nonce 只允许安全字符，避免拼进 Redis Key 时被注入；先于时间戳校验，非法 nonce 不必再解析时间戳
         if (!NONCE_PATTERN.matcher(nonce).matches()) {
-            return writeErrorResponse(exchange, HttpStatus.BAD_REQUEST, "Invalid nonce format");
+            return writeErrorResponse(exchange, GenericErrorCode.PARAM_INVALID, BaseI18nKey.GATEWAY_SIGN_NONCE_INVALID);
         }
 
         // 时间戳校验（防重放）
@@ -186,17 +181,17 @@ public class ApiSignatureFilter implements GlobalFilter, Ordered {
             long requestTime = Long.parseLong(timestamp);
             long currentTime = System.currentTimeMillis() / 1000;
             if (Math.abs(currentTime - requestTime) > apiSignProperties.getTimeWindow()) {
-                return writeErrorResponse(exchange, HttpStatus.UNAUTHORIZED, "Request expired");
+                return writeErrorResponse(exchange, GenericErrorCode.UNAUTHORIZED, BaseI18nKey.GATEWAY_SIGN_EXPIRED);
             }
         } catch (NumberFormatException e) {
-            return writeErrorResponse(exchange, HttpStatus.BAD_REQUEST, "Invalid timestamp format");
+            return writeErrorResponse(exchange, GenericErrorCode.PARAM_INVALID, BaseI18nKey.GATEWAY_SIGN_TIMESTAMP_INVALID);
         }
 
         // 强校验模式只对真正带 body 的请求生效；GET / 空 body 不应被误杀。
         // 文件本体上传通道豁免摘要（原因见 UPLOAD_PATHS），其余校验项不受影响。
         if (apiSignProperties.isRequireRequestDigest() && hasRequestBody(request)
                 && !StringUtils.hasText(digest) && !isUploadPath(request)) {
-            return writeErrorResponse(exchange, HttpStatus.UNAUTHORIZED, "Missing body digest");
+            return writeErrorResponse(exchange, GenericErrorCode.UNAUTHORIZED, BaseI18nKey.GATEWAY_SIGN_DIGEST_MISSING);
         }
 
         // 签名校验：请求行 + 查询串 + 摘要头全部纳入，网关不读取请求体
@@ -207,7 +202,7 @@ public class ApiSignatureFilter implements GlobalFilter, Ordered {
         if (!MessageDigest.isEqual(calculatedSign.getBytes(StandardCharsets.UTF_8),
                 signature.getBytes(StandardCharsets.UTF_8))) {
             log.warn("API Signature verification failed for path: {}", request.getURI().getRawPath());
-            return writeErrorResponse(exchange, HttpStatus.UNAUTHORIZED, "Invalid signature");
+            return writeErrorResponse(exchange, GenericErrorCode.UNAUTHORIZED, BaseI18nKey.GATEWAY_SIGN_INVALID);
         }
 
         // 验签通过后再消费 nonce：先验签可以避免未授权请求白白占用 nonce 存储。
@@ -220,12 +215,12 @@ public class ApiSignatureFilter implements GlobalFilter, Ordered {
                     case OK -> chain.filter(withInternalHeaders(exchange, client.getScene(), respKey));
                     case DUPLICATE -> {
                         log.warn("检测到请求重放，nonce 已被使用: appId={}, nonce={}", appId, nonce);
-                        yield writeErrorResponse(exchange, HttpStatus.UNAUTHORIZED, "Duplicate request");
+                        yield writeErrorResponse(exchange, GenericErrorCode.UNAUTHORIZED, BaseI18nKey.GATEWAY_SIGN_DUPLICATE);
                     }
                     case UNAVAILABLE -> {
                         log.error("Nonce 存储不可用，拒绝状态变更请求以避免重放窗口: appId={}, nonce={}", appId, nonce);
-                        yield writeErrorResponse(exchange, HttpStatus.SERVICE_UNAVAILABLE,
-                                "Nonce storage unavailable");
+                        yield writeErrorResponse(exchange, GenericErrorCode.SERVICE_UNAVAILABLE,
+                                BaseI18nKey.GATEWAY_SIGN_NONCE_UNAVAILABLE);
                     }
                 });
     }
@@ -386,22 +381,10 @@ public class ApiSignatureFilter implements GlobalFilter, Ordered {
     }
 
     /**
-     * 写入错误响应
+     * 写入失败响应：状态由码表的 {@code fault()} 派生，码与文案都来自码表
      */
-    private Mono<Void> writeErrorResponse(ServerWebExchange exchange, HttpStatus status, String message) {
-        ServerHttpResponse response = exchange.getResponse();
-        response.setStatusCode(status);
-        response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
-
-        Result<Void> result = Result.error(Result.SIGN_ERROR, message);
-        try {
-            byte[] bytes = objectMapper.writeValueAsBytes(result);
-            DataBuffer buffer = response.bufferFactory().wrap(bytes);
-            return response.writeWith(Mono.just(buffer));
-        } catch (JacksonException e) {
-            log.error("Serialize error response failed", e);
-            return response.setComplete();
-        }
+    private Mono<Void> writeErrorResponse(ServerWebExchange exchange, ErrorCode code, String msgKey) {
+        return GatewayErrorWriter.write(exchange, code, msgKey);
     }
 
     @Override
