@@ -42,6 +42,19 @@ public class YouYuMqProperties {
         private int ttlBufferSeconds = 432000; // 5 天
         /** 延时调度器的分布式锁超时秒数（防止某实例持锁后假死导致到期消息不再投递） */
         private int lockTimeoutSeconds = 10;
+        /**
+         * 投递失败多少次后落死信快照（复用 {@code yy_mq_dead_letter}，source_type=DELIVERY）。
+         * <p>
+         * 投递失败采用指数退避重试（见 {@code deliveryRetry*}），默认 10 次累计约 5 分钟；
+         * 达到阈值后把消息体落库供运维查看 / 重放，重试成功后自动物理删除该快照。0 表示关闭落库。
+         */
+        private int deliveryFailThreshold = 10;
+        /** 投递失败重试初始间隔毫秒数（指数退避） */
+        private long deliveryRetryInitialMs = 1000;
+        /** 投递失败重试间隔倍数 */
+        private int deliveryRetryMultiplier = 2;
+        /** 投递失败重试间隔上限毫秒数 */
+        private long deliveryRetryMaxMs = 60000;
     }
 
     /** 消费重试（框架 RetryEnhancer）配置 */

@@ -268,7 +268,7 @@ ZSet 成员到期后仍存在。若 Hash 已过期，移除残留索引的实例
 
 ### 5.4 到期轮询
 
-轮询使用同一份队列快照发送并解析 Pipeline 请求。读取到期消息后，投递器按原 topic、tag 和 key 发送，成功后删除索引和内容。缺少投递器、缺少生产者或发送失败时保留消息，按至少一秒退避并延长 Hash 有效期。
+轮询使用同一份队列快照发送并解析 Pipeline 请求。读取到期消息后，投递器按原 topic、tag 和 key 发送，成功后删除索引和内容（若之前落过投递失败快照，一并物理删除）。缺少投递器、缺少生产者或发送失败时保留消息并延长 Hash 有效期：`read`/`no_deliverer` 失败固定 1 秒退避；真正的投递失败（`send`）按 `deliveryRetry*` 指数退避，累计失败次数存 Hash，达到 `deliveryFailThreshold` 后把消息体落死信表（source_type=DELIVERY）供运维查看 / 重放，投递成功后再物理删除。
 
 ### 5.5 重启恢复
 
@@ -348,11 +348,11 @@ headers 从 `message.headers()` 复制过来——**Producer 写入时已经包�
 
 ### 7.1 谁写
 
-框架 RetryEnhancer 在 failStrategy 进入 DLQ 分支时写；或者 ConsumeFailHandler 里手动 `ctx.writeToDlq(ex)` 写。
+框架 RetryEnhancer 在 failStrategy 进入 DLQ 分支时写；或者 ConsumeFailHandler 里手动 `ctx.writeToDlq(ex)` 写。另外 DelayMessageDispatcher 在投递失败达到阈值时落 `source_type=DELIVERY` 的投递失败快照，投递成功后物理删除。
 
 ### 7.2 表结构
 
-`youyu-framework/sql/mq-dead-letter-table.sql`，字段：`message_id` / `service_name` / `topic` / `tag` / `message_key` / `consumer_group` / `payload` / `headers_json` / `final_retry_count` / `last_error_message` / `error_stack_trace` / `mq_backend` / `dead_at` / `status`（0=待处理 1=重放成功 2=重放失败 3=已忽略）/ `replayed_at` / `replay_by` / `create_time` / `update_time`。
+`youyu-framework/sql/mq-dead-letter-table.sql`，字段：`message_id` / `service_name` / `topic` / `tag` / `message_key` / `consumer_group` / `payload` / `headers_json` / `final_retry_count` / `last_error_message` / `error_stack_trace` / `mq_backend` / `source_type`（CONSUME=消费重试耗尽 / DELIVERY=投递失败快照）/ `dead_at` / `status`（0=待处理 1=重放成功 2=重放失败 3=已忽略）/ `replayed_at` / `replay_by` / `create_time` / `update_time`。
 
 `service_name` 取消费者服务的 `spring.application.name`，多服务共用一张表时用于隔离；
 `tag` / `message_key` 显式落列（`headers_json` 里也有副本），因为重放必须原样带回去。
@@ -523,6 +523,10 @@ MessageCompensationService（MybatisMessageCompensationRepository + MessageCompe
 | `youyu.mq.delay.ttl-buffer-seconds` | `432000` | Hash TTL = ZSet score + 缓冲秒数（最小 60） |
 | `youyu.mq.delay.poll-timeout-ms` | `300` | ZSet 轮询间隔 |
 | `youyu.mq.delay.batch-size` | `500` | 每轮取多少到期消息 |
+| `youyu.mq.delay.delivery-fail-threshold` | `10` | 投递失败多少次后落死信快照（source_type=DELIVERY，重试成功后物理删除；0=关闭） |
+| `youyu.mq.delay.delivery-retry-initial-ms` | `1000` | 投递失败重试初始间隔 |
+| `youyu.mq.delay.delivery-retry-multiplier` | `2` | 投递失败重试间隔倍数（指数退避） |
+| `youyu.mq.delay.delivery-retry-max-ms` | `60000` | 投递失败重试间隔上限 |
 | `youyu.mq.retry.enabled` | `true` | 框架重试总开关 |
 | `youyu.mq.dlq.enabled` | `true` | 死信表写入开关 |
 | `youyu.mq.dlq.table-name` | `yy_mq_dead_letter` | |

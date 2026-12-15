@@ -28,7 +28,7 @@ public class MybatisDeadLetterRepository implements DeadLetterRepository {
     /** 列表查询不取 payload / headers / 堆栈，避免大字段拖慢分页 */
     private static final String[] LIST_COLUMNS = {
         ID, MESSAGE_ID, SERVICE_NAME, TOPIC, TAG, MESSAGE_KEY, CONSUMER_GROUP,
-        FINAL_RETRY_COUNT, LAST_ERROR_MESSAGE, MQ_BACKEND, DEAD_AT, STATUS,
+        FINAL_RETRY_COUNT, LAST_ERROR_MESSAGE, MQ_BACKEND, SOURCE_TYPE, DEAD_AT, STATUS,
         REPLAYED_AT, REPLAY_BY, CREATE_TIME, UPDATE_TIME
     };
 
@@ -37,10 +37,14 @@ public class MybatisDeadLetterRepository implements DeadLetterRepository {
     }
 
     @Override
-    public void save(DeadLetterRecord record) {
-        if (mapper.insert(toDO(record)) != 1) {
+    public Long save(DeadLetterRecord record) {
+        DeadLetterDO recordDO = toDO(record);
+        if (mapper.insert(recordDO) != 1) {
             throw new IllegalStateException("死信记录写入失败，messageId=" + record.getMessageId());
         }
+        // MyBatis-Plus 会把自增主键回填到 DO；同步回领域模型并返回，供投递失败快照后续物理删除。
+        record.setId(recordDO.getId());
+        return recordDO.getId();
     }
 
     @Override
@@ -79,6 +83,9 @@ public class MybatisDeadLetterRepository implements DeadLetterRepository {
         if (query != null) {
             if (query.getStatus() != null) {
                 wrapper.eq(STATUS, query.getStatus());
+            }
+            if (hasText(query.getSourceType())) {
+                wrapper.eq(SOURCE_TYPE, query.getSourceType().trim());
             }
             if (hasText(query.getTopic())) {
                 wrapper.like(TOPIC, query.getTopic().trim());

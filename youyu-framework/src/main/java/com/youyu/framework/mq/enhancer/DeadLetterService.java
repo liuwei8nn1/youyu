@@ -17,4 +17,23 @@ public interface DeadLetterService {
      * @param finalRetryCount 最终已重试次数
      */
     void save(YouYuMqMessage message, String group, Exception exception, int finalRetryCount);
+
+    /**
+     * 保存一条「投递失败快照」（延时/重试消息到期后发回 topic 失败、尚未耗尽）。
+     * <p>
+     * 与 {@link #save} 的区别：消息还在 Redis 退避重试中，本快照只用于运维可见与人工重放，
+     * 投递成功后由 {@link #delete(Long)} 物理删除；来源类型标记为
+     * {@link com.youyu.framework.mq.enhancer.dlq.DeadLetterRecord#SOURCE_DELIVERY}。
+     *
+     * @return 落库后的记录主键 id（写库失败必须抛异常，不返回 null）
+     */
+    Long saveDeliveryFailure(String messageId, String topic, String tag, String key,
+                             String payload, java.util.Map<String, String> headers, Exception exception);
+
+    /**
+     * 物理删除一条死信记录（仅用于投递失败快照在重试成功后清理）。
+     *
+     * @param id 死信记录主键
+     */
+    void delete(Long id);
 }

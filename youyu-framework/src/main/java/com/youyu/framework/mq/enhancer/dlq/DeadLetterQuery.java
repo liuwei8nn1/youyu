@@ -15,6 +15,9 @@ public class DeadLetterQuery {
     /** 状态：0-待处理 1-重放成功 2-重放失败 3-已忽略（可空） */
     private Integer status;
 
+    /** 来源类型：CONSUME=消费重试耗尽 / DELIVERY=投递失败快照（可空） */
+    private String sourceType;
+
     /** Topic（模糊匹配，可空） */
     private String topic;
 

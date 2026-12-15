@@ -60,6 +60,9 @@ public class DeadLetterDO {
     /** 来源底层：ROCKETMQ / KAFKA / REDIS_STREAM */
     private String mqBackend;
 
+    /** 来源类型：CONSUME=消费重试耗尽 / DELIVERY=投递失败快照 */
+    private String sourceType;
+
     /** 进入 DLQ 时间 */
     private LocalDateTime deadAt;
 
@@ -92,6 +95,7 @@ public class DeadLetterDO {
     public static final String LAST_ERROR_MESSAGE = "last_error_message";
     public static final String ERROR_STACK_TRACE = "error_stack_trace";
     public static final String MQ_BACKEND = "mq_backend";
+    public static final String SOURCE_TYPE = "source_type";
     public static final String DEAD_AT = "dead_at";
     public static final String STATUS = "status";
     public static final String REPLAYED_AT = "replayed_at";

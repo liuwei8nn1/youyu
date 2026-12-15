@@ -101,9 +101,10 @@ public class YouYuMqAutoConfiguration {
                                                          ObjectProvider<DistributedLock> lockProvider,
                                                          ObjectProvider<MqProducerAdapter> producerProvider,
                                                          YouYuMqProperties properties,
-                                                         MqBacklogMetrics metrics) {
+                                                         MqBacklogMetrics metrics,
+                                                         ObjectProvider<DeadLetterService> dlqProvider) {
         return new DelayMessageDispatcher(redisTemplate, lockProvider.getIfAvailable(),
-                properties, producerProvider, metrics);
+                properties, producerProvider, metrics, dlqProvider);
     }
 
     @Bean

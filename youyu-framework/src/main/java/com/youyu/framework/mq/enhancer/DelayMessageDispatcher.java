@@ -51,6 +51,10 @@ public class DelayMessageDispatcher implements DisposableBean {
     public static final String HEADER_RETRY_COUNT = "__mq_retry_count";
     /** 内部特殊 headers：原始 messageId */
     public static final String HEADER_ORIGINAL_MESSAGE_ID = "__mq_original_msg_id";
+    /** Hash 内部字段：投递失败累计次数（用于指数退避与阈值落库） */
+    static final String HEADER_SEND_FAIL_COUNT = "__send_fail_count__";
+    /** Hash 内部字段：投递失败快照已落库的死信记录 id（投递成功后物理删除） */
+    static final String HEADER_DLQ_RECORD_ID = "__dlq_record_id__";
 
     private final StringRedisTemplate stringRedisTemplate;
     private final DistributedLock distributedLock;
@@ -58,6 +62,7 @@ public class DelayMessageDispatcher implements DisposableBean {
     private final MqBackend backend;
     private final MqBacklogMetrics metrics;
     private final ObjectProvider<MqProducerAdapter> producerAdapterProvider;
+    private final ObjectProvider<DeadLetterService> deadLetterServiceProvider;
 
     /** Redis SET 持久化活跃 ZSet key 的集合 key */
     private final String activeKeysSetKey;
@@ -75,13 +80,15 @@ public class DelayMessageDispatcher implements DisposableBean {
                                    DistributedLock distributedLock,
                                    YouYuMqProperties properties,
                                    ObjectProvider<MqProducerAdapter> producerAdapterProvider,
-                                   MqBacklogMetrics metrics) {
+                                   MqBacklogMetrics metrics,
+                                   ObjectProvider<DeadLetterService> deadLetterServiceProvider) {
         this.metrics = metrics;
         this.stringRedisTemplate = stringRedisTemplate;
         this.distributedLock = distributedLock;
         this.properties = properties;
         this.backend = properties.getBackend();
         this.producerAdapterProvider = producerAdapterProvider;
+        this.deadLetterServiceProvider = deadLetterServiceProvider;
         this.activeKeysSetKey = RedisKeys.MQ_PREFIX + ":active_keys:" + backend.name().toLowerCase();
     }
 
@@ -175,6 +182,7 @@ public class DelayMessageDispatcher implements DisposableBean {
 
         Map<String, String> detailsCopy = new HashMap<>(messageDetails);
         detailsCopy.put("__message_id__", messageId);
+        detailsCopy.put(HEADER_SEND_FAIL_COUNT, "0");
 
         // Hash 过期时间 = ZSet score + bufferSeconds（永远在 ZSet member 之后才过期）
         long bufferSec = Math.max(properties.getDelay().getTtlBufferSeconds(), 60); // 最小 60s
@@ -212,13 +220,7 @@ public class DelayMessageDispatcher implements DisposableBean {
             String tag = details.getOrDefault("__tag__", "");
             String key = details.getOrDefault("__key__", "");
             // headers = details - payload - 内部字段（__message_id__ / __tag__ / __key__）
-            Map<String, String> headers = new HashMap<>();
-            for (Map.Entry<String, String> e : details.entrySet()) {
-                if (!e.getKey().equals("payload") && !e.getKey().equals("__message_id__")
-                        && !e.getKey().equals("__tag__") && !e.getKey().equals("__key__")) {
-                    headers.put(e.getKey(), e.getValue());
-                }
-            }
+            Map<String, String> headers = extractBusinessHeaders(details);
             YouYuMqMessage.StringPayload reDeliver = new YouYuMqMessage.StringPayload(messageId, topic, headers, payload != null ? payload : "");
             // ⚠️ 直接调 adapter.doSend，不走 YouYuMqTemplate（避免二次包装）
             adapter.doSend(reDeliver, tag.isEmpty() ? null : tag, key.isEmpty() ? null : key);
@@ -349,7 +351,7 @@ public class DelayMessageDispatcher implements DisposableBean {
         });
 
         BiConsumer<Map<String, String>, String> deliverer = delivererRegistry.get(zsetKey);
-        Map<String, String> retries = new HashMap<>();
+        Map<String, RetryState> retries = new HashMap<>();
         List<String> toZRem = new ArrayList<>();
         List<String> toDelHash = new ArrayList<>();
 
@@ -358,7 +360,7 @@ public class DelayMessageDispatcher implements DisposableBean {
             String hashKey = hashKeys.get(j);
             if (j >= results.size() || !(results.get(j) instanceof Map<?, ?> entries)) {
                 metrics.delayedDeliveryFailed("read");
-                retries.put(msgId, hashKey);
+                retries.put(msgId, RetryState.fixed(hashKey, defaultBackoffMs()));
                 continue;
             }
             if (entries.isEmpty()) {
@@ -372,7 +374,7 @@ public class DelayMessageDispatcher implements DisposableBean {
             if (deliverer == null) {
                 metrics.delayedDeliveryFailed("no_deliverer");
                 log.error("延时消息缺少投递器，保留重试，topic={}, messageId={}", topic, msgId);
-                retries.put(msgId, hashKey);
+                retries.put(msgId, RetryState.fixed(hashKey, defaultBackoffMs()));
                 continue;
             }
 
@@ -386,26 +388,36 @@ public class DelayMessageDispatcher implements DisposableBean {
 
             try {
                 deliverer.accept(details, topic);
-                // 投递成功 → 删 ZSet member + 删 Hash
+                // 投递成功 → 删 ZSet member + 删 Hash + 清理投递失败快照
                 toZRem.add(msgId);
                 toDelHash.add(hashKey);
+                removeDeliverySnapshot(details, topic);
             } catch (Exception ex) {
                 metrics.delayedDeliveryFailed("send");
-                retries.put(msgId, hashKey);
                 log.error("投递到期消息失败，topic={}, messageId={}, 保留等待下次 Poll 重试", topic, msgId, ex);
+                retries.put(msgId, handleSendFailure(hashKey, details, topic, ex));
             }
         }
 
         if (toZRem.isEmpty() && retries.isEmpty()) return;
-        long backoff = Math.max(1000L, properties.getDelay().getPollTimeoutMs());
-        long nextAttempt = System.currentTimeMillis() + backoff;
-        Duration ttl = Duration.ofMillis(backoff).plusSeconds(Math.max(60, properties.getDelay().getTtlBufferSeconds()));
+        long now = System.currentTimeMillis();
+        long bufferSec = Math.max(60, properties.getDelay().getTtlBufferSeconds());
         stringRedisTemplate.executePipelined(new SessionCallback() {
             @Override
             public Object execute(RedisOperations ops) {
-                retries.forEach((id, hashKey) -> {
-                    ops.expire(hashKey, ttl);
+                retries.forEach((id, st) -> {
+                    long nextAttempt = now + st.backoffMs();
+                    Duration ttl = Duration.ofMillis(st.backoffMs()).plusSeconds(bufferSec);
+                    ops.expire(st.hashKey(), ttl);
                     ops.opsForZSet().add(zsetKey, id, nextAttempt);
+                    if (st.failCount() != null) {
+                        Map<String, String> updates = new HashMap<>();
+                        updates.put(HEADER_SEND_FAIL_COUNT, String.valueOf(st.failCount()));
+                        if (st.dlqRecordId() != null) {
+                            updates.put(HEADER_DLQ_RECORD_ID, st.dlqRecordId());
+                        }
+                        ops.opsForHash().putAll(st.hashKey(), updates);
+                    }
                 });
                 if (!toZRem.isEmpty()) {
                     ops.opsForZSet().remove(zsetKey, toZRem.toArray());
@@ -420,6 +432,113 @@ public class DelayMessageDispatcher implements DisposableBean {
                 return null;
             }
         });
+    }
+
+    /** 投递失败消息的续期状态。 */
+    private record RetryState(String hashKey, long backoffMs, Integer failCount, String dlqRecordId) {
+        /** 非投递失败（read / no_deliverer 失败）：固定退避，不计数、不落库 */
+        static RetryState fixed(String hashKey, long backoffMs) {
+            return new RetryState(hashKey, backoffMs, null, null);
+        }
+        /** 投递失败：按失败次数指数退避，达到阈值后可能已落快照 */
+        static RetryState counted(String hashKey, int failCount, long backoffMs, String dlqRecordId) {
+            return new RetryState(hashKey, backoffMs, failCount, dlqRecordId);
+        }
+    }
+
+    /** 投递失败：累加失败次数、按指数退避，达到阈值后落死信快照（幂等，只落一次）。 */
+    private RetryState handleSendFailure(String hashKey, Map<String, String> details, String topic, Exception ex) {
+        int failCount = parseFailCount(details.get(HEADER_SEND_FAIL_COUNT)) + 1;
+        long backoff = computeDeliveryBackoff(failCount);
+        String dlqRecordId = details.get(HEADER_DLQ_RECORD_ID);
+        if (dlqRecordId == null || dlqRecordId.isBlank()) {
+            int threshold = properties.getDelay().getDeliveryFailThreshold();
+            if (threshold > 0 && failCount >= threshold) {
+                dlqRecordId = trySaveDeliverySnapshot(details, topic, ex);
+            }
+        }
+        return RetryState.counted(hashKey, failCount, backoff, dlqRecordId);
+    }
+
+    /** 落一条投递失败快照；失败只记日志并返回 null（下次失败会再试，不阻断退避重试）。 */
+    private String trySaveDeliverySnapshot(Map<String, String> details, String topic, Exception ex) {
+        DeadLetterService dlq = deadLetterServiceProvider == null
+                ? null : deadLetterServiceProvider.getIfAvailable();
+        if (dlq == null) {
+            log.warn("未装配死信服务，投递失败消息不落快照，topic={}", topic);
+            return null;
+        }
+        String messageId = details.getOrDefault("__message_id__", "");
+        try {
+            Long id = dlq.saveDeliveryFailure(
+                    messageId,
+                    topic,
+                    details.get("__tag__"),
+                    details.get("__key__"),
+                    details.getOrDefault("payload", ""),
+                    extractBusinessHeaders(details),
+                    ex);
+            log.warn("投递失败达到阈值，已落死信快照：id={}, messageId={}, topic={}", id, messageId, topic);
+            return id == null ? null : String.valueOf(id);
+        } catch (Exception saveEx) {
+            log.error("投递失败快照落库失败，topic={}, messageId={}", topic, messageId, saveEx);
+            return null;
+        }
+    }
+
+    /** 投递成功：若之前落过投递失败快照，物理删除。删除失败只记日志（业务侧幂等兜底重复投递）。 */
+    private void removeDeliverySnapshot(Map<String, String> details, String topic) {
+        String dlqId = details.get(HEADER_DLQ_RECORD_ID);
+        if (dlqId == null || dlqId.isBlank()) return;
+        if (deadLetterServiceProvider == null) return;
+        DeadLetterService dlq = deadLetterServiceProvider.getIfAvailable();
+        if (dlq == null) return;
+        try {
+            dlq.delete(Long.parseLong(dlqId));
+            log.info("投递成功，已删除投递失败快照：id={}, topic={}", dlqId, topic);
+        } catch (Exception e) {
+            log.warn("删除投递失败快照失败：id={}, topic={}", dlqId, topic, e);
+        }
+    }
+
+    /** 指数退避：delay = min(initial * multiplier^(failCount-1), max) */
+    private long computeDeliveryBackoff(int failCount) {
+        long initial = Math.max(1, properties.getDelay().getDeliveryRetryInitialMs());
+        int multiplier = properties.getDelay().getDeliveryRetryMultiplier();
+        long max = properties.getDelay().getDeliveryRetryMaxMs();
+        long delay = initial;
+        for (int i = 1; i < failCount && delay < max; i++) {
+            delay = Math.min(delay * multiplier, max);
+        }
+        return delay;
+    }
+
+    private int parseFailCount(String value) {
+        if (value == null || value.isBlank()) return 0;
+        try {
+            return Integer.parseInt(value);
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    /** 从 Hash details 提取业务 headers，剔除框架内部字段（与投递时一致）。 */
+    private Map<String, String> extractBusinessHeaders(Map<String, String> details) {
+        Map<String, String> headers = new HashMap<>();
+        for (Map.Entry<String, String> e : details.entrySet()) {
+            String k = e.getKey();
+            if (!k.equals("payload") && !k.equals("__message_id__")
+                    && !k.equals("__tag__") && !k.equals("__key__")
+                    && !k.equals(HEADER_SEND_FAIL_COUNT) && !k.equals(HEADER_DLQ_RECORD_ID)) {
+                headers.put(k, e.getValue());
+            }
+        }
+        return headers;
+    }
+
+    /** read / no_deliverer 失败时的固定退避（保持历史行为）。 */
+    private long defaultBackoffMs() {
+        return Math.max(1000L, properties.getDelay().getPollTimeoutMs());
     }
 
     @Override

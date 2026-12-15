@@ -355,7 +355,7 @@ n = 当前重试次数（从 1 开始）
 
 ## 七、死信表
 
-消费失败重试耗尽（或 RETRY_AND_REJECT 被底层也耗尽）的消息，由 `DeadLetterService` 写入 `yy_mq_dead_letter` 表。
+消费失败重试耗尽（或 RETRY_AND_REJECT 被底层也耗尽）的消息，由 `DeadLetterService` 写入 `yy_mq_dead_letter` 表；投递失败达到阈值后也会落 `source_type=DELIVERY` 的快照（投递成功后物理删除）。
 
 ### 表结构（SQL）
 
@@ -372,10 +372,11 @@ CREATE TABLE IF NOT EXISTS `yy_mq_dead_letter` (
     `consumer_group`      VARCHAR(128)  NOT NULL COMMENT '消费者组',
     `payload`             TEXT          NOT NULL COMMENT '原始消息体',
     `headers_json`        JSON          NULL     COMMENT '原始headers(JSON格式)',
-    `final_retry_count`   TINYINT       NOT NULL COMMENT '耗尽时重试次数',
+    `final_retry_count`   TINYINT       NOT NULL DEFAULT 0 COMMENT '耗尽时重试次数（投递失败快照为0）',
     `last_error_message`  VARCHAR(2000) NULL     COMMENT '最后一次异常信息',
     `error_stack_trace`   TEXT          NULL     COMMENT '异常堆栈（截断）',
     `mq_backend`          VARCHAR(32)   NOT NULL COMMENT '来源底层',
+    `source_type`         VARCHAR(16)   NOT NULL DEFAULT 'CONSUME' COMMENT '来源类型：CONSUME=消费重试耗尽/DELIVERY=投递失败快照',
     `dead_at`             DATETIME(3)   NOT NULL COMMENT '进入DLQ时间',
     `status`              TINYINT       NOT NULL DEFAULT 0 COMMENT '0=待处理 1=重放成功 2=重放失败 3=已忽略',
     `replayed_at`         DATETIME(3)   NULL     COMMENT '重放时间',

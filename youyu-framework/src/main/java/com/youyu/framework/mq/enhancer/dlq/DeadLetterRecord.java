@@ -22,6 +22,11 @@ public class DeadLetterRecord {
     /** 已忽略 */
     public static final int STATUS_IGNORED = 3;
 
+    /** 来源类型：消费重试耗尽 */
+    public static final String SOURCE_CONSUME = "CONSUME";
+    /** 来源类型：投递失败快照（重试成功后物理删除） */
+    public static final String SOURCE_DELIVERY = "DELIVERY";
+
     // ==================== 字段 ====================
 
     private Long id;
@@ -44,6 +49,8 @@ public class DeadLetterRecord {
     private String errorStackTrace;
     /** ROCKETMQ / KAFKA / REDIS_STREAM */
     private String mqBackend;
+    /** 来源类型：CONSUME=消费重试耗尽 / DELIVERY=投递失败快照 */
+    private String sourceType;
     /** 进入 DLQ 时间 */
     private LocalDateTime deadAt;
     /** 0=待处理 1=重放成功 2=重放失败 3=已忽略 */
@@ -65,6 +72,7 @@ public class DeadLetterRecord {
         record.setUpdateTime(now);
         record.setDeadAt(now);
         record.setStatus(STATUS_PENDING);
+        record.setSourceType(SOURCE_CONSUME);
         return record;
     }
 

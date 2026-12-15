@@ -12,8 +12,8 @@ import java.util.Optional;
  */
 public interface DeadLetterRepository {
 
-    /** 插入一条 */
-    void save(DeadLetterRecord record);
+    /** 插入一条，返回回填后的主键 id */
+    Long save(DeadLetterRecord record);
 
     /** 按 ID 查询（限定服务） */
     Optional<DeadLetterRecord> findById(Long id, String serviceName);

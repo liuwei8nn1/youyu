@@ -5,7 +5,9 @@ import com.youyu.framework.mq.config.YouYuMqProperties;
 import com.youyu.framework.mq.metrics.MqBacklogMetrics;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.data.redis.core.HashOperations;
 import org.springframework.data.redis.core.SessionCallback;
+import org.springframework.data.redis.core.SetOperations;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ZSetOperations;
 
@@ -23,7 +25,7 @@ class DelayMessageDispatcherTest {
     private final ZSetOperations<String, String> index = mock(ZSetOperations.class);
     private final String key = RedisKeys.calcMqDelayedKey("log_only", "orders");
     private final DelayMessageDispatcher dispatcher = new DelayMessageDispatcher(redis, null,
-            new YouYuMqProperties(), mock(ObjectProvider.class), metrics);
+            new YouYuMqProperties(), mock(ObjectProvider.class), metrics, mock(ObjectProvider.class));
 
     @Test
     void missingDelivererRenewsPayloadAndDefersRetry() {
@@ -49,5 +51,99 @@ class DelayMessageDispatcherTest {
         dispatcher.processExpiredBatch(key, Set.of("id"));
         dispatcher.processExpiredBatch(key, Set.of("id"));
         verify(metrics).delayedDeliveryFailed("expired");
+    }
+
+    @Test
+    void deliveryFailureAboveThresholdSavesSnapshot() {
+        DeadLetterService dlq = mock(DeadLetterService.class);
+        ObjectProvider<DeadLetterService> dlqProvider = mock(ObjectProvider.class);
+        when(dlqProvider.getIfAvailable()).thenReturn(dlq);
+        when(dlq.saveDeliveryFailure(any(), any(), any(), any(), any(), any(), any())).thenReturn(123L);
+
+        YouYuMqProperties props = new YouYuMqProperties();
+        props.getDelay().setDeliveryFailThreshold(3);
+
+        when(redis.opsForZSet()).thenReturn(index);
+        when(redis.opsForSet()).thenReturn(mock(SetOperations.class));
+        when(redis.opsForHash()).thenReturn(mock(HashOperations.class));
+
+        DelayMessageDispatcher d = new DelayMessageDispatcher(redis, null, props,
+                mock(ObjectProvider.class), metrics, dlqProvider);
+        d.registerDeliverer(key, "orders", (details, topic) -> {
+            throw new RuntimeException("send fail");
+        });
+
+        when(redis.executePipelined(any(SessionCallback.class)))
+                .thenReturn(List.of(Map.of(
+                        "payload", "body",
+                        "__message_id__", "m1",
+                        "__send_fail_count__", "2")))
+                .thenAnswer(call -> {
+                    call.getArgument(0, SessionCallback.class).execute(redis);
+                    return List.of();
+                });
+
+        d.processExpiredBatch(key, Set.of("id"));
+
+        verify(dlq).saveDeliveryFailure(eq("m1"), eq("orders"), any(), any(), eq("body"), any(), any());
+    }
+
+    @Test
+    void deliveryFailureBelowThresholdDoesNotSaveSnapshot() {
+        DeadLetterService dlq = mock(DeadLetterService.class);
+        ObjectProvider<DeadLetterService> dlqProvider = mock(ObjectProvider.class);
+        when(dlqProvider.getIfAvailable()).thenReturn(dlq);
+
+        YouYuMqProperties props = new YouYuMqProperties();
+        props.getDelay().setDeliveryFailThreshold(5);
+
+        when(redis.opsForZSet()).thenReturn(index);
+        when(redis.opsForSet()).thenReturn(mock(SetOperations.class));
+        when(redis.opsForHash()).thenReturn(mock(HashOperations.class));
+
+        DelayMessageDispatcher d = new DelayMessageDispatcher(redis, null, props,
+                mock(ObjectProvider.class), metrics, dlqProvider);
+        d.registerDeliverer(key, "orders", (details, topic) -> {
+            throw new RuntimeException("send fail");
+        });
+
+        when(redis.executePipelined(any(SessionCallback.class)))
+                .thenReturn(List.of(Map.of("payload", "body", "__send_fail_count__", "0")))
+                .thenAnswer(call -> {
+                    call.getArgument(0, SessionCallback.class).execute(redis);
+                    return List.of();
+                });
+
+        d.processExpiredBatch(key, Set.of("id"));
+
+        verify(dlq, never()).saveDeliveryFailure(any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void deliverySuccessDeletesSnapshot() {
+        DeadLetterService dlq = mock(DeadLetterService.class);
+        ObjectProvider<DeadLetterService> dlqProvider = mock(ObjectProvider.class);
+        when(dlqProvider.getIfAvailable()).thenReturn(dlq);
+
+        when(redis.opsForZSet()).thenReturn(index);
+        when(redis.opsForSet()).thenReturn(mock(SetOperations.class));
+
+        DelayMessageDispatcher d = new DelayMessageDispatcher(redis, null, new YouYuMqProperties(),
+                mock(ObjectProvider.class), metrics, dlqProvider);
+        d.registerDeliverer(key, "orders", (details, topic) -> { });
+
+        when(redis.executePipelined(any(SessionCallback.class)))
+                .thenReturn(List.of(Map.of(
+                        "payload", "body",
+                        "__message_id__", "m1",
+                        "__dlq_record_id__", "123")))
+                .thenAnswer(call -> {
+                    call.getArgument(0, SessionCallback.class).execute(redis);
+                    return List.of();
+                });
+
+        d.processExpiredBatch(key, Set.of("id"));
+
+        verify(dlq).delete(123L);
     }
 }
