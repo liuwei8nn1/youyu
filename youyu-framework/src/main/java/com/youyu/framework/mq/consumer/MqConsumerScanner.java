@@ -317,7 +317,7 @@ public class MqConsumerScanner implements SmartInitializingSingleton, Applicatio
         return firstRaw;
     }
 
-    /** 单条消息 → 业务对象（自动 JSON 反序列化，失败降级给原始字符串） */
+    /** 单条消息 → 业务对象（自动 JSON 反序列化；失败直接抛异常走失败处理，避免原始串被反射调用覆盖解析根因） */
     private Object extractSinglePayload(YouYuMqMessage message, Class<?> payloadType) {
         if (message instanceof YouYuMqMessage.StringPayload sp) {
             if (payloadType == null || payloadType == String.class) return sp.payload();
@@ -325,7 +325,8 @@ public class MqConsumerScanner implements SmartInitializingSingleton, Applicatio
                 return getConverter().fromJson(sp.payload(), payloadType);
             } catch (Exception e) {
                 log.error("JSON 反序列化失败，topic={}, payloadType={}", message.topic(), payloadType.getSimpleName(), e);
-                return sp.payload();
+                throw new IllegalStateException("MQ 消息反序列化失败: topic=" + message.topic()
+                        + ", payloadType=" + payloadType.getSimpleName(), e);
             }
         }
         if (message instanceof YouYuMqMessage.BytesPayload bp) {
@@ -334,7 +335,8 @@ public class MqConsumerScanner implements SmartInitializingSingleton, Applicatio
                 return getConverter().fromJson(new String(bp.payload()), payloadType);
             } catch (Exception e) {
                 log.error("JSON 反序列化失败，topic={}", message.topic(), e);
-                return bp.payload();
+                throw new IllegalStateException("MQ 消息反序列化失败: topic=" + message.topic()
+                        + ", payloadType=" + payloadType.getSimpleName(), e);
             }
         }
         return null;

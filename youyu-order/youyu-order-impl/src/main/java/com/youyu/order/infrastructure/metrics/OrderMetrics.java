@@ -21,7 +21,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * <ul>
  *   <li>{@code order_create_total} — 秒杀订单建单成功（不能用 {@code order.created}：
  *       Micrometer 会把 {@code _created} 当 OpenMetrics 保留后缀剥掉，最终暴露成 {@code order_total}）；</li>
- *   <li>{@code order_pay_total{result=success|fail}} — 支付结果；</li>
+ *   <li>{@code order_pay_total{result=success|fail,orderType}} — 支付结果；</li>
  *   <li>{@code order_timeout_total{orderType}} — 超时关单（仅真正取消的订单）。</li>
  * </ul>
  */
@@ -34,8 +34,9 @@ public class OrderMetrics {
     /** MeterRegistry 不可用（未装配 Actuator）时为 null，打点静默跳过 */
     private MeterRegistry registry;
     private Counter orderCreated;
-    private Counter paySuccess;
-    private Counter payFail;
+    /** orderType → 支付成功/失败计数（秒杀漏斗只取 orderType=SECKILL） */
+    private final Map<String, Counter> paySuccessCounters = new ConcurrentHashMap<>();
+    private final Map<String, Counter> payFailCounters = new ConcurrentHashMap<>();
     /** orderType → 超时计数（取值来自消息，不可枚举，用变量本身当 key） */
     private final Map<String, Counter> timeoutCounters = new ConcurrentHashMap<>();
 
@@ -53,14 +54,6 @@ public class OrderMetrics {
         orderCreated = Counter.builder("order.create")
                 .description("秒杀订单建单成功数")
                 .register(registry);
-        paySuccess = Counter.builder("order.pay")
-                .description("订单支付结果")
-                .tag("result", "success")
-                .register(registry);
-        payFail = Counter.builder("order.pay")
-                .description("订单支付结果")
-                .tag("result", "fail")
-                .register(registry);
     }
 
     /** 订单漏斗第一环：MQ 建单成功 */
@@ -70,12 +63,19 @@ public class OrderMetrics {
         }
     }
 
-    /** 订单漏斗第二环：支付结果 */
-    public void onPayResult(boolean success) {
-        Counter counter = success ? paySuccess : payFail;
-        if (counter != null) {
-            counter.increment();
+    /** 订单漏斗第二环：支付结果（orderType 区分普通/秒杀订单，秒杀漏斗只取 SECKILL） */
+    public void onPayResult(String orderType, boolean success) {
+        if (registry == null) {
+            return;
         }
+        String type = orderType == null ? "unknown" : orderType;
+        Map<String, Counter> counters = success ? paySuccessCounters : payFailCounters;
+        counters.computeIfAbsent(type, t -> Counter.builder("order.pay")
+                        .description("订单支付结果")
+                        .tag("result", success ? "success" : "fail")
+                        .tag("orderType", t)
+                        .register(registry))
+                .increment();
     }
 
     /** 订单漏斗末环：超时关单（仅真正取消的订单计数） */

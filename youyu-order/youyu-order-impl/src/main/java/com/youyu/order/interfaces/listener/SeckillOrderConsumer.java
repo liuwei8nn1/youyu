@@ -9,7 +9,6 @@ import com.youyu.order.api.dto.SeckillOrderMessage;
 import com.youyu.order.application.service.OrderApplicationService;
 import com.youyu.order.domain.command.SeckillOrderCreateCmd;
 import com.youyu.order.infrastructure.external.converter.ShippingAddressConverter;
-import com.youyu.order.infrastructure.metrics.OrderMetrics;
 import java.util.Objects;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -32,7 +31,7 @@ import jakarta.annotation.Resource;
  * 等于把别人已经抢到的名额还回去，用户拿着排队单号却永远等不到订单。而且异常里既有
  * 瞬时故障（商品服务抖动、扣库存超时——重试大概率成功），也有永久失败
  * （商品已删除——重试无意义），靠 {@code BusinessFaultException} 类型或 message
- * 都识别不干净（跨服务后 code 恒为 400，只能拼字符串）。所以统一<b>上抛给框架</b>：
+ * 都识别不干净（跨服务后 code 恒为 400001，只能拼字符串）。所以统一<b>上抛给框架</b>：
  * 重试 {@code maxRetryAttempts} 次仍失败进死信，由运维用死信重放接口决定「重放」还是
  * 「手动回滚配额」。建单本身是幂等的（{@code findByIdIgnoreScope} 判重），重试/重放都安全。
  */
@@ -43,9 +42,6 @@ public class SeckillOrderConsumer {
 
     @Resource
     private OrderApplicationService orderApplicationService;
-    /** 订单漏斗指标（建单成功计数） */
-    @Resource
-    private OrderMetrics orderMetrics;
 
     @MqHandler(topic = "seckill-order-topic", tag = "create-order")
     public void handle(String message) {
@@ -80,9 +76,6 @@ public class SeckillOrderConsumer {
             .build();
 
         orderApplicationService.createSeckillOrder(cmd);
-
-        // MQ 建单成功打点（订单漏斗第一环）
-        orderMetrics.onOrderCreated();
 
         log.info("秒杀订单创建成功，orderId: {}", seckillMessage.getOrderId());
     }

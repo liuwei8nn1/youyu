@@ -108,7 +108,10 @@ public class RocketMqConsumerAdapter implements MqConsumerAdapter {
             log.info("RocketMQ 消费者启动：topic={}, tag={}, group={}, concurrency={}, model={}, batchSize={}",
                     topic, tagExpression, fullGroup, concurrency, model, batchSize);
         } catch (Exception e) {
+            // 订阅启动失败向上抛：消费者没起来，服务继续跑会「注册成功但实际不消费」，
+            // 消费失败计数也不会增长，比启动失败更难发现。
             log.error("RocketMQ 消费者启动失败：topic={}, tag={}, group={}", topic, tag, fullGroup, e);
+            throw new IllegalStateException("RocketMQ 消费者启动失败：topic=" + topic + ", group=" + fullGroup, e);
         }
     }
 

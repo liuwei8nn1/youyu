@@ -1223,7 +1223,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum(yy_mq_compensation_pending{application=~\"$application\",instance=~\"$instance\"})",
+          "expr": "sum(max by (application) (yy_mq_compensation_pending{application=~\"$application\",instance=~\"$instance\"}))",
           "legendFormat": "补偿积压",
           "range": true,
           "refId": "C"
@@ -1234,7 +1234,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum(yy_mq_dead_letter{application=~\"$application\",instance=~\"$instance\"})",
+          "expr": "sum(max by (application) (yy_mq_dead_letter{application=~\"$application\",instance=~\"$instance\"}))",
           "legendFormat": "死信累计",
           "range": true,
           "refId": "D"
@@ -1631,7 +1631,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum(seckill_activity_active{application=~\"$application\",instance=~\"$instance\"})",
+          "expr": "max(seckill_activity_active{application=~\"$application\",instance=~\"$instance\"})",
           "legendFormat": "进行中活动",
           "range": true,
           "refId": "A"
@@ -1642,7 +1642,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum(seckill_stock_remaining{application=~\"$application\",instance=~\"$instance\"})",
+          "expr": "sum(max by (productId, activityId) (seckill_stock_remaining{application=~\"$application\",instance=~\"$instance\"}))",
           "legendFormat": "剩余配额",
           "range": true,
           "refId": "B"

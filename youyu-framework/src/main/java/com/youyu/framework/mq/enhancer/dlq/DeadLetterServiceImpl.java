@@ -42,30 +42,26 @@ public class DeadLetterServiceImpl implements DeadLetterService {
 
     @Override
     public void save(YouYuMqMessage message, Exception exception, int finalRetryCount) {
-        try {
-            DeadLetterRecord record = DeadLetterRecord.create();
-            record.setMessageId(message.messageId());
-            record.setServiceName(serviceName);
-            record.setTopic(message.topic());
-            record.setTag(extractHeader(message, DefaultYouYuMqTemplate.HEADER_TAG));
-            record.setMessageKey(extractHeader(message, DefaultYouYuMqTemplate.HEADER_KEY));
-            record.setConsumerGroup(extractConsumerGroup(message));
-            record.setPayload(extractPayload(message));
-            record.setHeadersJson(serializeHeaders(message.headers()));
-            record.setFinalRetryCount(finalRetryCount);
-            record.setLastErrorMessage(truncate(exception == null ? "未知异常" : exception.getMessage(), 1500));
-            record.setErrorStackTrace(truncate(extractStackTrace(exception),
-                    properties.getDlq().getMaxStackTraceLength()));
-            record.setMqBackend(properties.getBackend().name());
+        DeadLetterRecord record = DeadLetterRecord.create();
+        record.setMessageId(message.messageId());
+        record.setServiceName(serviceName);
+        record.setTopic(message.topic());
+        record.setTag(extractHeader(message, DefaultYouYuMqTemplate.HEADER_TAG));
+        record.setMessageKey(extractHeader(message, DefaultYouYuMqTemplate.HEADER_KEY));
+        record.setConsumerGroup(extractConsumerGroup(message));
+        record.setPayload(extractPayload(message));
+        record.setHeadersJson(serializeHeaders(message.headers()));
+        record.setFinalRetryCount(finalRetryCount);
+        record.setLastErrorMessage(truncate(exception == null ? "未知异常" : exception.getMessage(), 1500));
+        record.setErrorStackTrace(truncate(extractStackTrace(exception),
+                properties.getDlq().getMaxStackTraceLength()));
+        record.setMqBackend(properties.getBackend().name());
 
-            deadLetterRepository.save(record);
-            log.info("[DLQ] 已记录死信: messageId={}, topic={}, retryCount={}",
-                    message.messageId(), message.topic(), finalRetryCount);
-        } catch (Exception dbEx) {
-            // 保存失败只打日志，不能影响重试链最终返回
-            log.error("[DLQ] 保存死信记录失败: messageId={}, topic={}, reason={}",
-                    message.messageId(), message.topic(), dbEx.getMessage(), dbEx);
-        }
+        // 写库失败必须向上抛：RetryEnhancer 据此不 ACK 原消息，交给底层原生重试，
+        // 否则会出现「死信没落库 + 原消息已被 ACK」的双丢。
+        deadLetterRepository.save(record);
+        log.info("[DLQ] 已记录死信: messageId={}, topic={}, retryCount={}",
+                message.messageId(), message.topic(), finalRetryCount);
     }
 
     // ==================== 内部工具 ====================

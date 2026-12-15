@@ -32,6 +32,8 @@ import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import com.youyu.common.exception.BusinessFaultException;
 
 @Slf4j
@@ -199,8 +201,25 @@ public class OrderApplicationService {
             throw e;
         }
 
+        // 订单漏斗计数放在事务提交后：重复消费（幂等命中）不计数，事务回滚也不计数
+        registerOrderCreatedMetric();
+
         log.info("秒杀订单创建成功，orderId: {}, orderNo: {}", order.getId(), order.getOrderNo());
         return order;
+    }
+
+    /** 新建订单的事务提交后再计数：幂等命中与回滚都不进漏斗 */
+    private void registerOrderCreatedMetric() {
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    orderMetrics.onOrderCreated();
+                }
+            });
+        } else {
+            orderMetrics.onOrderCreated();
+        }
     }
 
     /**
@@ -407,8 +426,8 @@ public class OrderApplicationService {
         }
 
         PayResult result = paymentGateway.pay(order);
-        orderMetrics.onPayResult(result.success());
         if (!result.success()) {
+            orderMetrics.onPayResult(order.getOrderType(), false);
             // 模拟失败：不改状态、不写支付字段，等超时自动取消
             return buildPayResultVO(order, false, result.failureReason());
         }
@@ -425,6 +444,10 @@ public class OrderApplicationService {
             }
             throw BusinessFaultException.of(OrderI18nKey.ORDER_PAY_EXPIRED);
         }
+
+        // 订单状态确实从待支付变成已支付后，才计一次支付成功；
+        // 渠道返回成功但条件更新失败（并发关单/已支付）不算成功。
+        orderMetrics.onPayResult(order.getOrderType(), true);
 
         PayResultVO vo = new PayResultVO();
         vo.setSuccess(true);

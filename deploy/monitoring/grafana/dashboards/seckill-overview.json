@@ -474,7 +474,7 @@
     },
     {
       "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "description": "order_create_total → order_pay_total{result=success} → order_timeout_total：建单、支付、超时取消的速率对比",
+      "description": "order_create_total → order_pay_total{result=success,orderType=\"SECKILL\"} → order_timeout_total{orderType=\"SECKILL\"}：秒杀订单建单、支付、超时取消的速率对比",
       "fieldConfig": {
         "defaults": {
           "color": { "mode": "palette-classic" },
@@ -523,7 +523,7 @@
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "editorMode": "code",
-          "expr": "sum(rate(order_pay_total{result=\"success\",application=~\"$application\"}[5m]))",
+          "expr": "sum(rate(order_pay_total{result=\"success\",orderType=\"SECKILL\",application=~\"$application\"}[5m]))",
           "legendFormat": "支付成功",
           "range": true,
           "refId": "B"
@@ -531,7 +531,7 @@
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "editorMode": "code",
-          "expr": "sum(rate(order_timeout_total{application=~\"$application\"}[5m]))",
+          "expr": "sum(rate(order_timeout_total{orderType=\"SECKILL\",application=~\"$application\"}[5m]))",
           "legendFormat": "超时取消（回滚库存）",
           "range": true,
           "refId": "C"

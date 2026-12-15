@@ -79,7 +79,8 @@ public class DelayMessageDispatcher implements DisposableBean {
         this.backend = properties.getBackend();
         this.producerAdapterProvider = producerAdapterProvider;
         this.activeKeysSetKey = RedisKeys.MQ_PREFIX + ":active_keys:" + backend.name().toLowerCase();
-        startDispatcher();
+        // 轮询线程延后到 @PostConstruct 恢复完 activeKeys + deliverer 再启动，
+        // 否则恢复前的窗口里，到期消息会命中「无 deliverer 批量清理」分支被误删。
     }
 
     /**
@@ -120,6 +121,9 @@ public class DelayMessageDispatcher implements DisposableBean {
 
         log.info("DelayMessageDispatcher 启动恢复：backend={}, activeKeys={}, deliverers={}",
                 backend, activeKeys.size(), delivererRegistry.size());
+
+        // 恢复 + 投递器注册完成后才启动轮询，避免轮询在 deliverer 就绪前误清到期消息
+        startDispatcher();
     }
 
     /**

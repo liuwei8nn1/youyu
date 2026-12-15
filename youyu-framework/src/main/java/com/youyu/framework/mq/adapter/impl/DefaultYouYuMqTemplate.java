@@ -21,6 +21,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -221,12 +222,14 @@ public class DefaultYouYuMqTemplate implements YouYuMqTemplate {
                     .description("MQ 消息发送耗时")
                     .tag("topic", t)
                     .tag("result", "ok")
+                    .serviceLevelObjectives(sendSlo())
                     .register(meterRegistry)));
         } catch (Exception e) {
             sample.stop(sendFailTimers.computeIfAbsent(topic, t -> Timer.builder("mq.send.duration")
                     .description("MQ 消息发送耗时")
                     .tag("topic", t)
                     .tag("result", "fail")
+                    .serviceLevelObjectives(sendSlo())
                     .register(meterRegistry)));
             sendFailCounters.computeIfAbsent(topic, t -> Counter.builder("mq.send.fail")
                             .description("MQ 消息发送失败次数（含落补偿表的消息）")
@@ -235,6 +238,18 @@ public class DefaultYouYuMqTemplate implements YouYuMqTemplate {
                     .increment();
             throw e;
         }
+    }
+
+    /** 发送耗时 SLO 桶：与消费侧完全一致，保证跨服务/实例 sum by (le) 后可算 P95 */
+    private static Duration[] sendSlo() {
+        return new Duration[]{
+                Duration.ofMillis(10),
+                Duration.ofMillis(25),
+                Duration.ofMillis(50),
+                Duration.ofMillis(100),
+                Duration.ofMillis(200),
+                Duration.ofMillis(500),
+                Duration.ofSeconds(1)};
     }
 
     // ==================== 严格模式（事务内预写，提交后发送） ====================

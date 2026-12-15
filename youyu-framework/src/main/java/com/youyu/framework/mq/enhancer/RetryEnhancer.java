@@ -79,7 +79,8 @@ public class RetryEnhancer {
         if (policy.canRetry(retryCount)) {
             dispatchRetry(message, retryCount, policy, adapter);
         } else {
-            // 写死信表
+            // 写死信表：save 失败会向上抛异常，跳过下面的 ACK，
+            // 让底层（RocketMQ RECONSUME_LATER / Redis Stream）原生重试，消息不丢。
             DeadLetterService dlq = deadLetterServiceProvider.getIfAvailable();
             if (dlq != null) {
                 dlq.save(message, exception, retryCount);

@@ -69,8 +69,12 @@ public class UserRepositoryImpl implements UserRepository {
         // 1. 调用 Feign Client (超时时间由 yml 中的 connectTimeout/readTimeout 控制)
         Result<AddressDTO> result = userFeignClient.getAddress(userId, addressId);
 
-        // 2. 检查结果
-        if (result == null || !result.isSuccess() || result.getData() == null) {
+        // 2. 检查结果：返回 null 是依赖故障（降级/异常），不能当成「地址不存在」
+        if (result == null) {
+            log.error("用户地址服务返回空结果，userId: {}", userId);
+            throw new IllegalStateException("用户地址服务返回空结果，userId=" + userId);
+        }
+        if (!result.isSuccess() || result.getData() == null) {
             log.warn("未找到用户选定的收货地址，userId: {}", userId);
             return Optional.empty();
         }
@@ -97,15 +101,14 @@ public class UserRepositoryImpl implements UserRepository {
      * @return 降级后的结果（此处选择返回空，让上层业务感知并提示用户）
      */
     public Optional<ShippingAddress> fallback(Long userId, Long addressId, Throwable e) {
-        // 区分是 Sentinel 主动限流/熔断，还是底层发生的真实异常（如 SocketTimeout）
+        // 区分 Sentinel 主动限流/熔断和底层真实异常：两者都是依赖故障，
+        // 抛技术异常走 5xx，不能返回空让上层误判成「地址不存在」。
         if (e instanceof com.alibaba.csp.sentinel.slots.block.BlockException) {
             log.warn("查询用户地址被 Sentinel 限流/熔断，userId: {}", userId);
-        } else {
-            log.error("查询用户地址发生异常（可能是超时或网络故障），触发降级，userId: {}, error: {}", userId, e.getMessage());
+            throw new IllegalStateException("用户地址服务被限流或熔断，userId=" + userId, e);
         }
-
-        // 业务决策：返回空 Optional，避免订单创建流程直接崩溃
-        return Optional.empty();
+        log.error("查询用户地址发生异常（超时或网络故障），userId: {}", userId, e);
+        throw new IllegalStateException("查询用户地址失败，userId=" + userId, e);
     }
 
 }

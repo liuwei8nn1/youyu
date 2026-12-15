@@ -158,7 +158,7 @@ public class GlobalExceptionHandler {
     public Result<Object> handleValidationException(BindException ex, HttpServletResponse response) {
         setStatus(response, HttpStatus.BAD_REQUEST.value());
         String message = joinMessages(ex.getAllErrors().stream().map(ObjectError::getDefaultMessage).toList());
-        log.warn("参数校验失败: {}", message);
+        log.info("参数校验失败: {}", message);
         return Result.error(Result.BAD_REQUEST, message);
     }
 
@@ -172,7 +172,7 @@ public class GlobalExceptionHandler {
     public Result<Object> handleConstraintViolation(ConstraintViolationException ex, HttpServletResponse response) {
         setStatus(response, HttpStatus.BAD_REQUEST.value());
         // 原始 message 带参数路径（create.username: 不能为空），排障要看；响应里只放文案
-        log.warn("参数校验失败: {}", ex.getMessage());
+        log.info("参数校验失败: {}", ex.getMessage());
         List<String> messages = ex.getConstraintViolations().stream()
                 .map(ConstraintViolation::getMessage)
                 .toList();
@@ -181,7 +181,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(MissingServletRequestParameterException.class)
     public Result<Object> handleMissingParameter(MissingServletRequestParameterException ex, HttpServletResponse response) {
-        log.warn("缺少必需参数: name={}, type={}", ex.getParameterName(), ex.getParameterType());
+        log.info("缺少必需参数: name={}, type={}", ex.getParameterName(), ex.getParameterType());
         setStatus(response, HttpStatus.BAD_REQUEST.value());
         return Result.error(Result.BAD_REQUEST, I18N.resolve(BaseI18nKey.COMMON_INVALID_PARAM));
     }
@@ -189,7 +189,7 @@ public class GlobalExceptionHandler {
     /** 参数类型不匹配（{@code ?productId=abc} 传给 {@code Long}）：只返回固定文案，原始 message 含目标类型等内部信息 */
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public Result<Object> handleTypeMismatch(MethodArgumentTypeMismatchException ex, HttpServletResponse response) {
-        log.warn("参数类型不匹配: name={}, value={}", ex.getName(), ex.getValue());
+        log.info("参数类型不匹配: name={}, value={}", ex.getName(), ex.getValue());
         setStatus(response, HttpStatus.BAD_REQUEST.value());
         return Result.error(Result.BAD_REQUEST, I18N.resolve(BaseI18nKey.COMMON_INVALID_PARAM));
     }
@@ -197,7 +197,7 @@ public class GlobalExceptionHandler {
     /** 请求体无法解析（JSON 语法错误、字段类型对不上） */
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public Result<Object> handleMessageNotReadable(HttpMessageNotReadableException ex, HttpServletResponse response) {
-        log.warn("请求体解析失败: {}", ex.getMessage());
+        log.info("请求体解析失败: {}", ex.getMessage());
         setStatus(response, HttpStatus.BAD_REQUEST.value());
         return Result.error(Result.BAD_REQUEST, I18N.resolve(BaseI18nKey.COMMON_INVALID_PARAM));
     }
@@ -247,7 +247,11 @@ public class GlobalExceptionHandler {
     public Result<Object> handleResponseStatus(ResponseStatusException ex, HttpServletResponse response) {
         int status = ex.getStatusCode().value();
         boolean clientError = status < HttpStatus.INTERNAL_SERVER_ERROR.value();
-        log.warn("请求状态异常: status={}, reason={}", status, ex.getReason());
+        if (clientError) {
+            log.warn("请求状态异常: status={}, reason={}", status, ex.getReason());
+        } else {
+            log.error("请求状态异常（5xx）: status={}, reason={}", status, ex.getReason(), ex);
+        }
         setStatus(response, status);
         return Result.error(String.valueOf(status),
                 I18N.resolve(clientError ? BaseI18nKey.COMMON_INVALID_PARAM : BaseI18nKey.COMMON_SERVER_ERROR));
