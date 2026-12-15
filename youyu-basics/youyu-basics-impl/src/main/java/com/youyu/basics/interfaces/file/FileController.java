@@ -6,6 +6,7 @@ import com.youyu.basics.api.constant.BasicsI18nKey;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Objects;
@@ -37,8 +38,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import jakarta.annotation.Resource;
-import com.youyu.common.exception.BusinessFaultException;
-import com.youyu.common.i18n.AssertBusiness;
+import com.youyu.common.i18n.AssertParam;
 
 /**
  * 文件上传/下载 REST 接口。
@@ -87,11 +87,13 @@ public class FileController {
     @Permission(Permission.LOGIN)
     public Result<Void> put(@RequestParam("t") String token, HttpServletRequest request) {
         long contentLength = request.getContentLengthLong();
+        long userId = UserContextHolder.requireUserId();
         try {
-            fileApplicationService.putToSlot(token, UserContextHolder.requireUserId(),
-                    request.getInputStream(), contentLength);
+            fileApplicationService.putToSlot(token, userId, request.getInputStream(), contentLength);
         } catch (IOException e) {
-            throw BusinessFaultException.of(BasicsI18nKey.FILE_UPLOAD_CONTENT_RECEIVE_FAILED,  e.getMessage());
+            // 收流失败是 IO 故障（客户端中断 / 磁盘），不是「业务规则不满足」：
+            // 走 UncheckedIOException 落 500，别把服务端故障伪装成 200 的业务拒绝
+            throw new UncheckedIOException("接收上传内容失败: userId=" + userId, e);
         }
         return Result.success();
     }
@@ -257,11 +259,11 @@ public class FileController {
     }
 
     /**
-     * 解析必填 fileId：非法格式直接拒绝，不把 {@code NumberFormatException} 抛给全局异常处理。
+     * 解析必填 fileId：非法格式是<b>调用方传参错误</b>（400），不是业务规则拒绝。
      */
     private static Long parseFileId(String fileId) {
         Long parsed = parseFileIdOrNull(fileId);
-        AssertBusiness.assertNotNull(parsed, BasicsI18nKey.FILE_ID_INVALID);
+        AssertParam.assertNotNull(parsed, BasicsI18nKey.FILE_ID_INVALID);
         return parsed;
     }
 

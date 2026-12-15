@@ -2,6 +2,7 @@ package com.youyu.user.application.service;
 
 import com.youyu.auth.api.client.AuthRoleFeignClient;
 import com.youyu.common.constant.BaseI18nKey;
+import com.youyu.common.exception.AuthFailException;
 import com.youyu.common.exception.PermissionException;
 import com.youyu.common.i18n.AssertBusiness;
 import com.youyu.common.model.Result;
@@ -286,7 +287,8 @@ public class MerchantApplicationService {
      */
     private Merchant loadForWrite(Long merchantId) {
         if (!UserContextHolder.isLogin()) {
-            throw new PermissionException(UserI18nKey.MERCHANT_LOGIN_REQUIRED);
+            // 未登录是认证失败（401），不是「无权访问某个商户」（403）：前端据此决定是刷新 token 还是弹无权限
+            throw new AuthFailException(UserI18nKey.MERCHANT_LOGIN_REQUIRED);
         }
         return loadForRead(merchantId);
     }

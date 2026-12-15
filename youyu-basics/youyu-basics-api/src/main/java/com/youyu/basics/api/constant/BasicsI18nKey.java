@@ -113,6 +113,8 @@ public class BasicsI18nKey extends BaseI18nKey {
     public static final String FILE_SHORTLINK_TTL_EXCEEDED = "file.shortlink.ttl.exceeded";
 
     // ==================== 下载记录 ====================
+    /** 下载记录不存在 */
+    public static final String DOWNLOAD_RECORD_NOT_FOUND = "download.record.not.found";
     /** 下载记录已成功，不允许重复回写 */
     public static final String DOWNLOAD_RECORD_ALREADY_SUCCESS = "download.record.already.success";
     /** 下载记录状态不允许标记成功 */

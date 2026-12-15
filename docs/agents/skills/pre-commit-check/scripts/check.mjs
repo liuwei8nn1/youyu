@@ -3,35 +3,75 @@
  * pre-commit-check：提交前统一检查（零依赖，Node 18+）
  *
  * 用法：
- *   node docs/agents/skills/pre-commit-check/scripts/check.mjs [--skip-build] [--skip-frontend]
+ *   node docs/agents/skills/pre-commit-check/scripts/check.mjs [选项]
+ *
+ *   --skip-build        跳过后端编译
+ *   --skip-frontend     跳过前端 type-check
+ *   --incremental       编译不 clean（增量，改少量类时最快；怀疑产物陈旧时别用）
+ *   -j, --jobs <n>      Maven 并行线程数，默认 min(4, CPU/2)
+ *
+ * 三个静态校验（表单注解 / i18n / 建表）并行跑，全部通过后才进入编译；
+ * 编译默认 `mvn -T <n> clean install -DskipTests`。
  *
  * 退出码：0 全部通过；1 有步骤失败；2 用法错误
  */
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const args = new Set(process.argv.slice(2));
-const SKIP_BUILD = args.has('--skip-build');
-const SKIP_FRONTEND = args.has('--skip-frontend');
+const argv = process.argv.slice(2);
+const flags = new Set(argv.filter((a) => a.startsWith('-')));
+const SKIP_BUILD = flags.has('--skip-build');
+const SKIP_FRONTEND = flags.has('--skip-frontend');
+const INCREMENTAL = flags.has('--incremental');
+const jobsIndex = argv.findIndex((a) => a === '-j' || a === '--jobs');
+const CPU = os.availableParallelism?.() ?? os.cpus().length;
+const JOBS = jobsIndex > -1 ? Number(argv[jobsIndex + 1]) : Math.max(1, Math.min(4, Math.floor(CPU / 2)));
+if (!Number.isInteger(JOBS) || JOBS < 1) {
+  console.error('✗ --jobs 需要一个正整数');
+  process.exit(2);
+}
+
 const ROOT = process.cwd();
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
+const SKILLS_DIR = path.resolve(SCRIPT_DIR, '..', '..');
 
+/** 实时输出型命令：编译 / 前端，输出直接透传 */
 function run(name, command, commandArgs, cwd = ROOT, useShell = true) {
   console.log(`\n▶ ${name}`);
   console.log(`  $ ${command} ${commandArgs.join(' ')}`);
-  const result = spawnSync(command, commandArgs, { cwd, stdio: 'inherit', shell: useShell });
-  if (result.status !== 0) {
-    console.error(`✗ ${name} 失败`);
-    return false;
-  }
-  console.log(`✓ ${name}`);
-  return true;
+  return new Promise((resolve) => {
+    const child = spawn(command, commandArgs, { cwd, stdio: 'inherit', shell: useShell });
+    child.on('error', (err) => {
+      console.error(`✗ ${name} 启动失败：${err.message}`);
+      resolve(false);
+    });
+    child.on('close', (code) => {
+      if (code !== 0) {
+        console.error(`✗ ${name} 失败`);
+        resolve(false);
+      } else {
+        console.log(`✓ ${name}`);
+        resolve(true);
+      }
+    });
+  });
 }
 
-const failed = [];
+/** 采集型命令：静态校验，先收输出，全部结束后按固定顺序打印，避免并发刷屏交错 */
+function capture(name, command, commandArgs, cwd = ROOT) {
+  return new Promise((resolve) => {
+    const chunks = [];
+    const child = spawn(command, commandArgs, { cwd });
+    child.stdout.on('data', (d) => chunks.push(d));
+    child.stderr.on('data', (d) => chunks.push(d));
+    child.on('error', (err) => resolve({ name, ok: false, output: String(err) }));
+    child.on('close', (code) => resolve({ name, ok: code === 0, output: Buffer.concat(chunks).toString() }));
+  });
+}
 
 /**
  * 表单校验自检（静态扫源码，不启动 Spring）：
@@ -45,7 +85,6 @@ const failed = [];
  * 校验器已经把「带任意 @Rule 注解的字段」自动纳入校验，@Check 只用来覆盖 required / key。
  */
 async function formAnnotationCheck() {
-  console.log('\n▶ form-annotation-check');
   const SKIP_DIRS = new Set(['node_modules', 'target', '.git', 'dist', '.idea']);
   const RULES = [
     'NotEmpty', 'Size', 'Range', 'Email', 'Phone', 'RealName',
@@ -170,51 +209,54 @@ async function formAnnotationCheck() {
     }
   }
 
-  if (problems.length === 0) {
-    console.log(`✓ form-annotation-check（${formCount} 个 Form 实现，${formTypes.size} 个参数类型）`);
-    return true;
+  if (problems.length > 0) {
+    return {
+      ok: false,
+      output: `${problems.map((p) => `✗ ${p}`).join('\n')}\nform-annotation-check 失败：${problems.length} 处`,
+    };
   }
-  for (const p of problems) console.error(`✗ ${p}`);
-  console.error(`\nform-annotation-check 失败：${problems.length} 处`);
-  return false;
+  return {
+    ok: true,
+    output: `✓ form-annotation-check（${formCount} 个 Form 实现，${formTypes.size} 个参数类型）`,
+  };
 }
 
-if (!(await formAnnotationCheck())) {
-  failed.push('form-annotation-check');
-}
+const failed = [];
 
-if (
-  !run(
-    'i18n-check',
-    process.execPath,
-    [path.join(SCRIPT_DIR, '..', '..', 'i18n-check', 'scripts', 'check.mjs')],
-    ROOT,
-    false,
-  )
-) {
-  failed.push('i18n-check');
-}
+// 三个静态校验互不依赖，并行跑；输出等全部结束再按顺序打，失败判定不受打印顺序影响
+const staticJobs = [
+  formAnnotationCheck().catch((err) => ({ ok: false, output: `form-annotation-check 异常：${err.message}` })),
+  capture('i18n-check', process.execPath, [path.join(SKILLS_DIR, 'i18n-check', 'scripts', 'check.mjs')]),
+  capture('db-init-check', process.execPath, [path.join(SKILLS_DIR, 'db-init-check', 'scripts', 'check.mjs')]),
+];
 
-if (
-  !run(
-    'db-init-check',
-    process.execPath,
-    [path.join(SCRIPT_DIR, '..', '..', 'db-init-check', 'scripts', 'check.mjs')],
-    ROOT,
-    false,
-  )
-) {
-  failed.push('db-init-check');
+const staticStarted = Date.now();
+const staticResults = await Promise.all(staticJobs);
+const formResult = staticResults[0];
+const named = [
+  { name: 'form-annotation-check', ...formResult },
+  ...staticResults.slice(1),
+];
+for (const r of named) {
+  console.log(`\n▶ ${r.name}`);
+  if (r.output.trim()) console.log(r.output.trimEnd());
+  if (!r.ok) failed.push(r.name);
 }
+console.log(`\n（静态校验合计 ${((Date.now() - staticStarted) / 1000).toFixed(1)}s）`);
 
 if (!SKIP_BUILD) {
-  if (!run('后端全量编译', 'mvn', ['clean', 'install', '-DskipTests'])) failed.push('mvn');
+  const mvnArgs = ['-T', String(JOBS), '-B'];
+  if (!INCREMENTAL) mvnArgs.push('clean');
+  mvnArgs.push('install', '-DskipTests');
+  if (!(await run(`后端编译（并行 ${JOBS}${INCREMENTAL ? '，增量' : ''}）`, 'mvn', mvnArgs))) {
+    failed.push('mvn');
+  }
 }
 
 if (!SKIP_FRONTEND) {
   const frontend = path.join(ROOT, 'youyu-web', 'youyu-admin');
   if (existsSync(frontend)) {
-    if (!run('前端 type-check', 'npm', ['run', 'type-check'], frontend)) failed.push('frontend');
+    if (!(await run('前端 type-check', 'npm', ['run', 'type-check'], frontend))) failed.push('frontend');
   } else {
     console.log('\n- 跳过前端：找不到 youyu-web/youyu-admin');
   }

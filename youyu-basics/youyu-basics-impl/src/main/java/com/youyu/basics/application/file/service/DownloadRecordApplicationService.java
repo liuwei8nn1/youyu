@@ -1,9 +1,8 @@
 package com.youyu.basics.application.file.service;
 
-import java.util.HashMap;
-import java.util.List;
-import java.util.Objects;
+import java.util.*;
 
+import com.youyu.basics.api.constant.BasicsI18nKey;
 import com.youyu.basics.api.file.dto.*;
 import com.youyu.basics.application.file.converter.DownloadRecordConverter;
 import com.youyu.basics.application.file.converter.DownloadRecordQueryConverter;
@@ -12,8 +11,8 @@ import com.youyu.basics.domain.file.model.DownloadRecord;
 import com.youyu.basics.domain.file.model.File;
 import com.youyu.basics.domain.file.repository.DownloadRecordRepository;
 import com.youyu.basics.domain.file.repository.FileRepository;
+import com.youyu.common.exception.BusinessFaultException;
 import com.youyu.common.model.Result;
-import com.youyu.common.util.CollectionUtil;
 import com.youyu.common.util.StringUtil;
 import com.youyu.framework.datasource.mybatis.Page;
 import jakarta.annotation.Resource;
@@ -53,7 +52,7 @@ public class DownloadRecordApplicationService {
         DownloadRecord record = downloadRecordRepository.findById(request.getId());
         if (record == null) {
             log.warn("[download-record] 记录不存在，跳过成功回写: id={}", request.getId());
-            return Result.error("记录不存在");
+            throw BusinessFaultException.of(BasicsI18nKey.DOWNLOAD_RECORD_NOT_FOUND, request.getId());
         }
         record.markSuccess(request.getFileId(), request.getSize());
         downloadRecordRepository.updateById(record);
@@ -66,7 +65,7 @@ public class DownloadRecordApplicationService {
         DownloadRecord record = downloadRecordRepository.findById(request.getId());
         if (record == null) {
             log.warn("[download-record] 记录不存在，跳过失败回写: id={}", request.getId());
-            return Result.error("记录不存在");
+            throw BusinessFaultException.of(BasicsI18nKey.DOWNLOAD_RECORD_NOT_FOUND, request.getId());
         }
         record.markFail(request.getReason());
         downloadRecordRepository.updateById(record);

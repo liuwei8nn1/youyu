@@ -134,6 +134,8 @@ public class UserI18nKey extends BaseI18nKey {
     public static final String USER_PHONE_INVALID = "user.phone.invalid";
     /** 邮箱格式不正确 */
     public static final String USER_EMAIL_INVALID = "user.email.invalid";
+    /** 用户资料不存在 */
+    public static final String USER_PROFILE_NOT_FOUND = "user.profile.not.found";
 
     // ==================== 头像 ====================
     /** 不支持的默认头像 */

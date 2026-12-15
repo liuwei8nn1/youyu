@@ -7,8 +7,7 @@ import com.youyu.common.context.UserInfo;
 import org.apache.commons.lang3.tuple.Pair;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
-import com.youyu.common.exception.BusinessFaultException;
-import com.youyu.common.i18n.AssertBusiness;
+import com.youyu.common.exception.AuthFailException;
 
 /**
  * 用户上下文持有者
@@ -95,28 +94,35 @@ public class UserContextHolder {
     }
 
     /**
-     * 取当前用户ID，未登录抛 {@link com.youyu.common.exception.BusinessFaultException}
+     * 取当前用户ID，未登录抛 {@link AuthFailException}
      * <p>
      * 「操作自己」的端点一律用这个，不要把 userId 作为入参。
+     * <p>
+     * 未登录是<b>认证失败</b>（HTTP 401），不是「业务规则不满足」：用业务拒绝表达会让前端拿到
+     * 200 + 业务码，既不触发重新登录，也让 401 指标里看不到「网关漏放行」这类故障。
      *
-     * @throws com.youyu.common.exception.BusinessFaultException 未登录
+     * @throws AuthFailException 未登录
      */
     public static long requireUserId() {
         Long userId = getUserId();
-        AssertBusiness.assertNotNull(userId, BaseI18nKey.NOT_LOGGED_IN);
+        if (userId == null) {
+            throw new AuthFailException(BaseI18nKey.NOT_LOGGED_IN);
+        }
         return userId;
     }
 
     /**
-     * 取当前用户身份ID（{@code yy_user_identity.id}），未登录抛 {@link com.youyu.common.exception.BusinessFaultException}
+     * 取当前用户身份ID（{@code yy_user_identity.id}），未登录抛 {@link AuthFailException}
      * <p>
      * 与 {@link #requireUserId()} 不同：资料类数据按身份ID存，订单/地址类按 userId 存。
      *
-     * @throws com.youyu.common.exception.BusinessFaultException 未登录
+     * @throws AuthFailException 未登录
      */
     public static long requireSid() {
         Long sid = getUserInfo().getSid();
-        AssertBusiness.assertNotNull(sid, BaseI18nKey.NOT_LOGGED_IN);
+        if (sid == null) {
+            throw new AuthFailException(BaseI18nKey.NOT_LOGGED_IN);
+        }
         return sid;
     }
 

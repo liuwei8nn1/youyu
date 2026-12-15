@@ -3,13 +3,18 @@
  * i18n-check：国际化资源一致性校验（零依赖，Node 18+）
  *
  * 用法：
- *   node docs/agents/skills/i18n-check/scripts/check.mjs [--root <仓库根>]
+ *   node docs/agents/skills/i18n-check/scripts/check.mjs [--root <仓库根>] [--timing]
+ *
+ * 目录遍历与文件读取走有界并发（默认 min(32, CPU×4)），
+ * 解析与比对在内存里同步做，问题按文件路径排序输出，两次运行结果稳定。
  *
  * 退出码：0 通过；1 有问题；2 用法错误
  */
 import { readdir, readFile } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 
+const startedAt = Date.now();
 const args = process.argv.slice(2);
 const rootIndex = args.indexOf('--root');
 if (rootIndex > -1 && !args[rootIndex + 1]) {
@@ -17,28 +22,56 @@ if (rootIndex > -1 && !args[rootIndex + 1]) {
   process.exit(2);
 }
 const ROOT = rootIndex > -1 ? path.resolve(args[rootIndex + 1]) : process.cwd();
+const TIMING = args.includes('--timing');
 const SKIP_DIRS = new Set(['node_modules', 'target', '.git', 'dist', '.idea']);
+const CONCURRENCY = Math.max(
+  4,
+  Math.min(32, (os.availableParallelism?.() ?? os.cpus().length) * 4),
+);
 
 function rel(p) {
   const r = path.relative(ROOT, p);
   return r.startsWith('..') ? p : r.split(path.sep).join('/');
 }
 
-async function walk(dir, files = []) {
-  let entries;
-  try {
-    entries = await readdir(dir, { withFileTypes: true });
-  } catch {
-    return files;
-  }
-  for (const e of entries) {
-    if (e.isDirectory()) {
-      if (SKIP_DIRS.has(e.name)) continue;
-      await walk(path.join(dir, e.name), files);
-    } else {
-      files.push(path.join(dir, e.name));
-    }
-  }
+/**
+ * 有界并发遍历：readdir 并发发起，队列空且无在途任务才结束。
+ * 串行递归在 Windows 上每次 readdir 都有固定开销，仓库越大差距越明显。
+ */
+async function walk(root) {
+  const files = [];
+  const queue = [root];
+  let active = 0;
+
+  await new Promise((resolve) => {
+    const pump = () => {
+      if (queue.length === 0) {
+        if (active === 0) resolve();
+        return;
+      }
+      while (active < CONCURRENCY && queue.length > 0) {
+        const dir = queue.pop();
+        active++;
+        readdir(dir, { withFileTypes: true })
+          .then((entries) => {
+            for (const e of entries) {
+              if (e.isDirectory()) {
+                if (!SKIP_DIRS.has(e.name)) queue.push(path.join(dir, e.name));
+              } else {
+                files.push(path.join(dir, e.name));
+              }
+            }
+          })
+          .catch(() => {})
+          .finally(() => {
+            active--;
+            pump();
+          });
+      }
+    };
+    pump();
+  });
+
   return files;
 }
 
@@ -71,15 +104,21 @@ function baseNameOf(file) {
 
 const files = await walk(ROOT);
 const resourcesMarker = `${path.sep}src${path.sep}main${path.sep}resources${path.sep}`;
-const propFiles = files.filter((f) => f.endsWith('.properties') && f.includes(resourcesMarker));
-const keyConstFiles = files.filter((f) => f.endsWith('I18nKey.java'));
+const propFiles = files
+  .filter((f) => f.endsWith('.properties') && f.includes(resourcesMarker))
+  .sort();
+const keyConstFiles = files.filter((f) => f.endsWith('I18nKey.java')).sort();
 
 const problems = [];
 const allKeys = new Set();
 const groups = new Map();
 
-for (const file of propFiles) {
-  const { map, duplicates } = parseProperties(await readFile(file, 'utf8'));
+// 并发读全部资源文件，再按文件名顺序合并，保证输出与并发度无关
+const propTexts = await Promise.all(propFiles.map((file) => readFile(file, 'utf8')));
+
+for (let i = 0; i < propFiles.length; i++) {
+  const file = propFiles[i];
+  const { map, duplicates } = parseProperties(propTexts[i]);
   for (const k of map.keys()) allKeys.add(k);
   for (const k of duplicates) problems.push(`${rel(file)} 重复 key: ${k}`);
 
@@ -116,11 +155,13 @@ for (const [, locales] of groups) {
   }
 }
 
-for (const file of keyConstFiles) {
-  const text = await readFile(file, 'utf8');
-  const re = /public\s+static\s+final\s+String\s+\w+\s*=\s*"([^"]+)"/g;
+const KEY_RE = /public\s+static\s+final\s+String\s+\w+\s*=\s*"([^"]+)"/g;
+const keyTexts = await Promise.all(keyConstFiles.map((file) => readFile(file, 'utf8')));
+for (let i = 0; i < keyConstFiles.length; i++) {
+  const file = keyConstFiles[i];
+  const re = new RegExp(KEY_RE.source, 'g');
   let m;
-  while ((m = re.exec(text)) !== null) {
+  while ((m = re.exec(keyTexts[i])) !== null) {
     if (!allKeys.has(m[1])) {
       problems.push(`${rel(file)} 引用的 key 在资源文件中不存在: ${m[1]}`);
     }
@@ -128,6 +169,7 @@ for (const file of keyConstFiles) {
 }
 
 console.log(`i18n-check：扫描 ${propFiles.length} 个资源文件、${keyConstFiles.length} 个 I18nKey 常量类`);
+if (TIMING) console.log(`  并发度 ${CONCURRENCY}，耗时 ${Date.now() - startedAt} ms`);
 if (problems.length === 0) {
   console.log('✓ 通过');
   process.exit(0);

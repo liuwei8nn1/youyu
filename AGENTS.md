@@ -90,7 +90,8 @@
 | 🖥️ **改管理后台前端** | `docs/前端文档/管理后台/管理后台说明.md`（`youyu-web/youyu-admin`） |
 | 🔍 **Code Review** | `docs/规范/代码审查.md`（判定口径、变更分级、证据要求、清单） |
 | 📝 **提交代码 / 写提交说明** | `docs/规范/Git提交规范.md`（type/scope、提交粒度、提交前检查） |
-| ✅ **提交前检查（脚本）** | `node docs/agents/skills/pre-commit-check/scripts/check.mjs`（i18n + 建表 + 编译 + 前端 type-check） |
+| ✅ **提交前检查（脚本）** | `node docs/agents/skills/pre-commit-check/scripts/check.mjs`（三个静态校验并行 + `-T` 并行编译 + 前端 type-check；`--incremental` 跳过 clean） |
+| ⚡ **跑测试太慢 / 要并行跑测试** | `node docs/agents/skills/test-runner/scripts/test.mjs`（模块级并行 + `--changed` 只跑改动模块，见 `docs/规范/测试规范.md` §二） |
 | 🐛 **排查问题** | `docs/最佳实践/最佳实践与常见问题.md` |
 | ⚡ **快速查代码片段** | `docs/速查/快速参考手册.md` |
 | 📋 **查看待办** | `docs/待办清单.md` |

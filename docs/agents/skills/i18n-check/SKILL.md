@@ -17,9 +17,15 @@ description: 校验国际化资源一致性：中英文 key 是否对称、文�
 
 ```bash
 node docs/agents/skills/i18n-check/scripts/check.mjs
+
+# 打印并发度与耗时
+node docs/agents/skills/i18n-check/scripts/check.mjs --timing
 ```
 
 在仓库根目录执行；也可以 `--root <仓库根>` 指定路径。退出码 `0` 通过，`1` 有问题。
+
+目录遍历和文件读取是有界并发（默认 `min(32, CPU×4)`），解析在内存里同步做，
+问题按文件路径排序输出 —— 并发度改了也不会让输出顺序抖动。
 
 ## 检查什么
 

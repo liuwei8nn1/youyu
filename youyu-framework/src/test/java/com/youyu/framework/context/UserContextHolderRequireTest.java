@@ -2,7 +2,7 @@ package com.youyu.framework.context;
 
 import com.youyu.common.constant.BaseI18nKey;
 import com.youyu.common.context.UserInfo;
-import com.youyu.common.exception.BusinessFaultException;
+import com.youyu.common.exception.AuthFailException;
 import com.youyu.common.i18n.I18N;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 /**
  * {@link UserContextHolder#requireUserId()} / {@link #requireSid()} 的测试。
  * <p>
- * 守两个点：未登录时抛异常而不是返回 null（返回 null 等于把越权口子重新打开）；
+ * 守两个点：未登录时抛 {@link AuthFailException}（401）而不是返回 null，也不是业务拒绝（200）；
  * {@code userId} 与 {@code sid} 不混用（资料按 sid 存，订单/地址按 userId 存）。
  */
 class UserContextHolderRequireTest {
@@ -59,19 +59,19 @@ class UserContextHolderRequireTest {
     }
 
     @Test
-    @DisplayName("未登录（EMPTY）时 requireUserId 抛 BusinessFaultException，不能返回 null")
+    @DisplayName("未登录（EMPTY）时 requireUserId 抛 AuthFailException（401），不能返回 null")
     void requireUserIdFailsWhenNotLoggedIn() {
         UserContextHolder.clear();
 
-        assertThrows(BusinessFaultException.class, UserContextHolder::requireUserId);
+        assertThrows(AuthFailException.class, UserContextHolder::requireUserId);
     }
 
     @Test
-    @DisplayName("未登录时 requireSid 抛 BusinessFaultException")
+    @DisplayName("未登录时 requireSid 抛 AuthFailException（401）")
     void requireSidFailsWhenNotLoggedIn() {
         UserContextHolder.clear();
 
-        assertThrows(BusinessFaultException.class, UserContextHolder::requireSid);
+        assertThrows(AuthFailException.class, UserContextHolder::requireSid);
     }
 
     @Test
@@ -80,6 +80,6 @@ class UserContextHolderRequireTest {
         UserContextHolder.setUserInfo(UserInfo.builder().userId(1001L).build());
 
         assertEquals(1001L, UserContextHolder.requireUserId());
-        assertThrows(BusinessFaultException.class, UserContextHolder::requireSid);
+        assertThrows(AuthFailException.class, UserContextHolder::requireSid);
     }
 }

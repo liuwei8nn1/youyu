@@ -1,8 +1,10 @@
 package com.youyu.framework.export.advice;
 
 import com.youyu.common.constant.BaseI18nKey;
+import com.youyu.common.exception.ClientFaultException;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
@@ -125,8 +127,8 @@ public class ExportResponseBodyAdvice implements ResponseBodyAdvice<Object> {
                 doSyncExport(context, httpResponse);
             }
         } catch (ExportLimitExceededException e) {
-            // count 上限检查发生在写流之前，响应未提交，可安全返回 JSON 错误体
-            return Result.error(e.getMessage());
+            // count 上限检查发生在写流之前，响应未提交：筛选条件给宽了是调用方问题，按 400 回
+            throw ClientFaultException.of(BaseI18nKey.EXPORT_LIMIT_EXCEEDED, e.getMaxRows());
         } catch (Exception e) {
             log.error("导出失败: method={}, filename={}", returnType.getMethod().getName(), export.filename(), e);
             if (httpResponse != null && httpResponse.isCommitted()) {
@@ -134,7 +136,15 @@ public class ExportResponseBodyAdvice implements ResponseBodyAdvice<Object> {
                 // 记录日志并中止后续写出，让客户端因流截断感知下载失败，避免静默产出损坏文件。
                 return null;
             }
-            return Result.error("导出失败: " + e.getMessage());
+            // 出口统一收口：异常交给 GlobalExceptionHandler，响应是 500 + 固定文案，
+            // 不把 e.getMessage()（可能含路径 / SQL / 类名）当成 200 的 message 透给前端
+            if (e instanceof RuntimeException re) {
+                throw re;
+            }
+            if (e instanceof IOException io) {
+                throw new UncheckedIOException("导出失败: filename=" + export.filename(), io);
+            }
+            throw new IllegalStateException("导出失败: filename=" + export.filename(), e);
         }
         return null;
     }
@@ -172,7 +182,7 @@ public class ExportResponseBodyAdvice implements ResponseBodyAdvice<Object> {
         // count 上限检查：超限直接报错
         long total = provider.count();
         if (total > maxRows) {
-            throw new ExportLimitExceededException(I18N.msg(BaseI18nKey.EXPORT_LIMIT_EXCEEDED, maxRows));
+            throw new ExportLimitExceededException(maxRows);
         }
 
         String fileName = context.filename() + "." + context.format().extension();
@@ -238,13 +248,12 @@ public class ExportResponseBodyAdvice implements ResponseBodyAdvice<Object> {
     private Object handleAsyncExport(ExportContext context, ExportDataProvider<?> provider) {
         DownloadRecordService recordService = recordServiceProvider.getIfAvailable();
         if (recordService == null) {
-            log.warn("未接入下载中心(DownloadRecordService)，异步导出暂不可用，请使用同步导出");
-            return Result.error("异步导出暂不可用（未接入下载中心），请使用同步导出");
+            // 组件没装配属于部署/配置问题，不是「用户操作不对」：抛出去落 500，别用 200 掩盖
+            throw new IllegalStateException("异步导出不可用：未接入下载中心(DownloadRecordService)");
         }
         ExportFileStore fileStore = fileStoreProvider.getIfAvailable();
         if (fileStore == null) {
-            log.warn("未接入文件存储(ExportFileStore)，异步导出暂不可用，请使用同步导出");
-            return Result.error("异步导出暂不可用（未接入文件存储），请使用同步导出");
+            throw new IllegalStateException("异步导出不可用：未接入文件存储(ExportFileStore)");
         }
         // 未登记 provider 时兜底：导出请求下业务走 pageSize=-1 全量查询，
         // controller 返回值即为全量数据快照，包装成静态数据源供后台线程复用写入流程
@@ -478,10 +487,19 @@ public class ExportResponseBodyAdvice implements ResponseBodyAdvice<Object> {
         OutputStream open() throws IOException;
     }
 
-    /** 导出超上限异常：由 advice 转为 Result.error 返回。 */
+    /** 导出超上限异常：由 advice 转成 {@link ClientFaultException}（400 + 上限条数），而不是 200 + 文案。 */
     private static class ExportLimitExceededException extends RuntimeException {
-        ExportLimitExceededException(String message) {
-            super(message);
+
+        /** 上限条数，出口拼进文案的 {@code {0}} */
+        private final int maxRows;
+
+        ExportLimitExceededException(int maxRows) {
+            super("export row limit exceeded: " + maxRows);
+            this.maxRows = maxRows;
+        }
+
+        int getMaxRows() {
+            return maxRows;
         }
     }
 }

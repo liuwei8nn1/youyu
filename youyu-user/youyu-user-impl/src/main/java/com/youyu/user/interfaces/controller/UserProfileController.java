@@ -3,8 +3,10 @@ package com.youyu.user.interfaces.controller;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import com.youyu.auth.api.model.Permission;
+import com.youyu.common.i18n.AssertBusiness;
 import com.youyu.common.model.Result;
 import com.youyu.framework.context.UserContextHolder;
+import com.youyu.user.api.constant.UserI18nKey;
 import com.youyu.user.application.dto.AddAddressRequest;
 import com.youyu.user.application.dto.SaveUserProfileRequest;
 import com.youyu.user.application.dto.UpdateAddressRequest;
@@ -47,7 +49,8 @@ public class UserProfileController {
     @GetMapping
     public Result<UserProfileVO> getUserProfile() {
         UserProfileVO profile = userProfileApplicationService.getUserProfile(UserContextHolder.requireSid());
-        return profile != null ? Result.success(profile) : Result.error("用户资料不存在");
+        AssertBusiness.assertNotNull(profile, UserI18nKey.USER_PROFILE_NOT_FOUND);
+        return Result.success(profile);
     }
 
     /**

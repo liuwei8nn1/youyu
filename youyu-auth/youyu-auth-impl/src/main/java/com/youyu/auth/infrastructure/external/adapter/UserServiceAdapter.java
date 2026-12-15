@@ -1,7 +1,5 @@
 package com.youyu.auth.infrastructure.external.adapter;
 
-import com.youyu.auth.api.constant.AuthI18nKey;
-import com.youyu.common.i18n.I18N;
 import com.youyu.common.model.Result;
 import com.youyu.user.api.client.UserFeignClient;
 import com.youyu.user.api.dto.UserLoginInfo;
@@ -44,7 +42,8 @@ public class UserServiceAdapter {
             }
         } catch (Exception e) {
             log.error("调用 user-service 查询用户异常，username: {}, userType: {}", username, userType, e);
-            throw new RuntimeException(I18N.msg(AuthI18nKey.AUTH_USER_SERVICE_CALL_FAILED, e.getMessage()), e);
+            // 技术异常：不国际化、不在抛出线程拼文案，响应仍是固定的 500 文案
+            throw new IllegalStateException("调用 user-service 查询用户失败: username=" + username + ", userType=" + userType, e);
         }
     }
 
@@ -70,7 +69,7 @@ public class UserServiceAdapter {
             }
         } catch (Exception e) {
             log.error("调用 user-service 查询用户异常，phone: {}, userType: {}", phone, userType, e);
-            throw new RuntimeException(I18N.msg(AuthI18nKey.AUTH_USER_SERVICE_CALL_FAILED, e.getMessage()), e);
+            throw new IllegalStateException("调用 user-service 查询用户失败: phone=" + phone + ", userType=" + userType, e);
         }
     }
 
@@ -96,29 +95,33 @@ public class UserServiceAdapter {
             }
         } catch (Exception e) {
             log.error("调用 user-service 查询用户异常，email: {}, userType: {}", email, userType, e);
-            throw new RuntimeException(I18N.msg(AuthI18nKey.AUTH_USER_SERVICE_CALL_FAILED, e.getMessage()), e);
+            throw new IllegalStateException("调用 user-service 查询用户失败: email=" + email + ", userType=" + userType, e);
         }
     }
 
     /**
      * 创建用户（供注册使用，一次性完成用户资料创建和默认角色分配）
+     * <p>
+     * 远端拒绝与远端不可达要分开报：两者都落 500，但日志里必须能看出是「契约/数据问题」还是「依赖挂了」。
+     * 远端失败<b>不</b>在这里拼用户文案 —— 文案只在出口解析一次，这里拼出来的译文会跟着本线程的 Locale 走。
      */
     public Long createUser(com.youyu.user.api.dto.CreateUserRequest request) {
+        Result<Long> result;
         try {
             log.debug("调用 user-service 创建用户，username: {}", request.getUsername());
-            Result<Long> result = userFeignClient.createUser(request);
-            
-            if (result != null && result.isSuccess() && result.getData() != null) {
-                log.debug("创建用户成功，userId: {}", result.getData());
-                return result.getData();
-            } else {
-                log.warn("创建用户失败，username: {}, message: {}", request.getUsername(),
-                        result != null ? result.getMessage() : "null");
-                throw new RuntimeException(I18N.msg(AuthI18nKey.AUTH_USER_SERVICE_CREATE_FAILED, result != null ? result.getMessage() : "unknown"));
-            }
+            result = userFeignClient.createUser(request);
         } catch (Exception e) {
             log.error("调用 user-service 创建用户异常，username: {}", request.getUsername(), e);
-            throw new RuntimeException(I18N.msg(AuthI18nKey.AUTH_USER_SERVICE_CALL_FAILED, e.getMessage()), e);
+            throw new IllegalStateException("调用 user-service 创建用户失败: username=" + request.getUsername(), e);
         }
+        if (result != null && result.isSuccess() && result.getData() != null) {
+            log.debug("创建用户成功，userId: {}", result.getData());
+            return result.getData();
+        }
+        // 远端已经给出结论（用户名重复 / 校验拒绝 / 内部错误），别被 catch 再包一层：那会把 code 和原因都丢掉
+        log.warn("创建用户失败，username: {}, code: {}, message: {}", request.getUsername(),
+                result != null ? result.getCode() : null, result != null ? result.getMessage() : null);
+        throw new IllegalStateException("user-service 拒绝创建用户: username=" + request.getUsername()
+                + ", code=" + (result != null ? result.getCode() : null));
     }
 }

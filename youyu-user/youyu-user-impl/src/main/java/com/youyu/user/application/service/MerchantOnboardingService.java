@@ -20,6 +20,7 @@ import com.youyu.basics.sdk.operlog.OperLogPublisher;
 import com.youyu.common.context.UserType;
 import com.youyu.common.exception.PermissionException;
 import com.youyu.common.model.Result;
+import com.youyu.common.util.StringUtil;
 import com.youyu.framework.context.UserContextHolder;
 import com.youyu.user.application.dto.CreateMerchantRequest;
 import com.youyu.user.domain.command.CreateDeptCmd;
@@ -169,7 +170,9 @@ public class MerchantOnboardingService {
             clearRolesQuietly(identityId);
             deleteMerchantRolesQuietly(merchantId);
             deleteIdentityQuietly(identityId);
-            throw BusinessFaultException.ofCode(UserI18nKey.MERCHANT_ONBOARDING_FAILED,  e.getMessage(), e);
+            // 原始异常只进日志：往用户文案里塞内部信息，英文 locale 下还会混出半句中文
+            log.error("开通商户失败，已回滚 auth 侧数据，merchantId: {}, employeeId: {}", merchantId, employeeId, e);
+            throw BusinessFaultException.of(UserI18nKey.MERCHANT_ONBOARDING_FAILED, StringUtil.orEmpty(e.getMessage()));
         }
 
         Map<String, Long> result = new LinkedHashMap<>();

@@ -11,6 +11,7 @@ import com.youyu.basics.sdk.operlog.OperLogPublisher;
 import com.youyu.auth.api.dto.EmployeeAccountCreatedMessage;
 import com.youyu.common.model.Result;
 import com.youyu.common.util.PasswordUtil;
+import com.youyu.common.util.StringUtil;
 import com.youyu.framework.context.UserContextHolder;
 import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.framework.export.provider.ExportDataProvider;
@@ -479,10 +480,12 @@ public class EmployeeApplicationService {
         try {
             result = authAccountFeignClient.deleteIdentity(identityId);
         } catch (RuntimeException e) {
-            throw BusinessFaultException.ofCode(UserI18nKey.EMPLOYEE_ACCOUNT_DELETE_FAILED,  e.getMessage(), e);
+            // 原始异常只进日志：文案里塞内部信息，英文 locale 下还会混出半句中文
+            log.error("删除登录账号失败，员工未删除，identityId: {}", identityId, e);
+            throw BusinessFaultException.of(UserI18nKey.EMPLOYEE_ACCOUNT_DELETE_FAILED, StringUtil.orEmpty(e.getMessage()));
         }
         if (!result.isSuccess()) {
-            throw BusinessFaultException.of(UserI18nKey.EMPLOYEE_ACCOUNT_DELETE_FAILED,  result.getMessage());
+            throw BusinessFaultException.of(UserI18nKey.EMPLOYEE_ACCOUNT_DELETE_FAILED, StringUtil.orEmpty(result.getMessage()));
         }
     }
 
