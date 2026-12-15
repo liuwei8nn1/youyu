@@ -1,8 +1,5 @@
 package com.youyu.common.i18n;
 
-import com.youyu.common.exception.GenericErrorCode;
-
-import com.youyu.common.constant.BaseI18nKey;
 import com.youyu.common.exception.BusinessFaultException;
 import com.youyu.common.exception.ErrorCode;
 

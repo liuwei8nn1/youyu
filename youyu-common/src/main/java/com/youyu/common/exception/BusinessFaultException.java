@@ -15,6 +15,9 @@ package com.youyu.common.exception;
  *   <li>{@link #withKey(ErrorCode, String, Object...)} —— 码来自码表，文案用调用点的 key，
  *       用于 409001 / 403003 / 401003 这类「同码不同上下文」。别用同码造第二个枚举值。</li>
  * </ul>
+ * <p>
+ * 只接受 {@code fault == Fault.BUSINESS} 的码；传了其他归属的码（如 {@code UNAUTHORIZED}）
+ * 属于写错异常类，直接抛 {@link IllegalArgumentException}（编程错误 → 500），不会静默产出 401 状态。
  */
 public class BusinessFaultException extends YouyuException {
 
@@ -29,12 +32,12 @@ public class BusinessFaultException extends YouyuException {
 
     /** 业务规则拒绝，码与文案都由码表给 */
     public static BusinessFaultException of(ErrorCode errorCode, Object... args) {
-        return new BusinessFaultException(ErrorSpec.of(errorCode, args));
+        return new BusinessFaultException(ErrorSpec.ofChecked(errorCode, Fault.BUSINESS, args));
     }
 
     /** 业务规则拒绝，码由码表给，文案用调用点的 key（409001 / 403003 / 401003 ...） */
     public static BusinessFaultException withKey(ErrorCode errorCode, String msgKey, Object... args) {
-        return new BusinessFaultException(ErrorSpec.withKey(errorCode, msgKey, args));
+        return new BusinessFaultException(ErrorSpec.withKeyChecked(errorCode, Fault.BUSINESS, msgKey, args));
     }
 
     /** 附加结构化数据（如 429 的 {@code retryAfterSeconds}），前端据 {@code ext} 起倒计时 */

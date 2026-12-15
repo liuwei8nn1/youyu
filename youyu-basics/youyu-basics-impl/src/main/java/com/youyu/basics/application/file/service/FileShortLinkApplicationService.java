@@ -47,9 +47,6 @@ public class FileShortLinkApplicationService {
     /** 短码冲突（唯一索引）时的重试次数 */
     private static final int MAX_CODE_RETRY = 5;
 
-    /** 短链不存在时的业务码：用 404 而不是 {@link com.youyu.common.exception.BusinessFaultException} 默认的 400，语义更准确 */
-    private static final String NOT_FOUND = "404";
-
     private static final SecureRandom RANDOM = new SecureRandom();
 
     @Resource
@@ -103,7 +100,7 @@ public class FileShortLinkApplicationService {
     public boolean revoke(String code, long userId) {
         FileShortLink link = fileShortLinkRepository.findByCode(code);
         if (link == null) {
-            throw BusinessFaultException.withKey(GenericErrorCode.NOT_FOUND, BasicsI18nKey.FILE_SHORTLINK_NOT_FOUND);
+            throw BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, BasicsI18nKey.FILE_SHORTLINK_NOT_FOUND);
         }
         if (!link.isOwnedBy(userId)) {
             throw BusinessFaultException.of(BasicsI18nKey.FILE_SHORTLINK_FORBIDDEN);
@@ -126,7 +123,7 @@ public class FileShortLinkApplicationService {
     public String resolveRedirect(String code) {
         FileShortLink link = fileShortLinkRepository.findByCode(code);
         if (link == null) {
-            throw BusinessFaultException.withKey(GenericErrorCode.NOT_FOUND, BasicsI18nKey.FILE_SHORTLINK_NOT_FOUND);
+            throw BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, BasicsI18nKey.FILE_SHORTLINK_NOT_FOUND);
         }
         if (link.isExpired(nowSeconds())) {
             throw BusinessFaultException.of(BasicsI18nKey.FILE_SHORTLINK_EXPIRED);
@@ -134,7 +131,7 @@ public class FileShortLinkApplicationService {
         File file = fileRepository.findById(link.getFileId());
         if (file == null) {
             // 文件被删除后短链必须同步失效，否则会跳到 404
-            throw BusinessFaultException.withKey(GenericErrorCode.NOT_FOUND, BasicsI18nKey.FILE_SHORTLINK_NOT_FOUND);
+            throw BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, BasicsI18nKey.FILE_SHORTLINK_NOT_FOUND);
         }
         try {
             fileShortLinkRepository.touch(link.getId());

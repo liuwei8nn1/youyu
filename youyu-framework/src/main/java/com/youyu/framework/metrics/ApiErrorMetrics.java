@@ -1,8 +1,8 @@
 package com.youyu.framework.metrics;
 
 import com.youyu.common.exception.Fault;
+import com.youyu.common.exception.GenericErrorCode;
 import com.youyu.common.i18n.I18N;
-import com.youyu.common.model.Result;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.jspecify.annotations.Nullable;
@@ -58,7 +58,7 @@ public class ApiErrorMetrics {
      * 业务码的合法形态：纯数字、1~8 位。
      * <p>
      * 指标维度是<b>无上限的基数风险</b>：一个把 {@code code} 拼成 {@code "库存不足-商品" + id} 的地方
-     * 就能在一小时内造出上万个 series，把 Prometheus 内存打满。码值本该来自代码常量（{@code Result.*}），
+     * 就能在一小时内造出上万个 series，把 Prometheus 内存打满。码值本该来自码表（{@code ErrorCode}），
      * 这里做运行期兜底：不合法就不建 series，只打一条 warn（同一码只打一次）。
      */
     private static final Pattern CODE_PATTERN = Pattern.compile("[0-9]{1,8}");
@@ -145,9 +145,10 @@ public class ApiErrorMetrics {
             }
             return false;
         }
-        return !Result.BAD_REQUEST.equals(code)
-                && !Result.BUSINESS_ERROR.equals(code)
-                && !Result.ERROR.equals(code);
+        // 兜底码归码表管：P2 删 Result 码常量时这里不用跟着改
+        return !GenericErrorCode.PARAM_INVALID.code().equals(code)
+                && !GenericErrorCode.BUSINESS_FAILED.code().equals(code)
+                && !GenericErrorCode.INTERNAL_ERROR.code().equals(code);
     }
 
     private static String sanitizeUri(@Nullable String uri) {

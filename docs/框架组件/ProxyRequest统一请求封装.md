@@ -98,7 +98,7 @@ public Result<Page<AdminLogVO>> platformList(
     
     // 可以根据用户权限过滤数据
     if (!proxyRequest.isLogin()) {
-        throw new AuthFailException(BaseI18nKey.NOT_LOGGED_IN); // 认证失败 → HTTP 401 + 401001，文案在出口解析
+        throw AuthFailException.of(BaseI18nKey.NOT_LOGGED_IN); // 认证失败 → HTTP 401 + 401001，文案在出口解析
     }
     
     // 业务逻辑

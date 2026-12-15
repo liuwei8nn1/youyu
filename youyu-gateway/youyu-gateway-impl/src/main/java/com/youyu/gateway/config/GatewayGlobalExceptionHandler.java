@@ -1,19 +1,12 @@
 package com.youyu.gateway.config;
 
-import com.youyu.common.constant.BaseI18nKey;
-import com.youyu.common.exception.ErrorCode;
-import com.youyu.common.exception.GenericErrorCode;
-import com.youyu.common.model.Result;
-import com.youyu.common.util.JsonUtil;
-import com.youyu.common.i18n.I18N;
+import com.youyu.gateway.util.GatewayErrorWriter;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.webflux.error.ErrorWebExceptionHandler;
 import org.springframework.core.annotation.Order;
-import org.springframework.core.io.buffer.DataBufferFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
-import org.springframework.http.MediaType;
 import org.springframework.http.server.reactive.ServerHttpResponse;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
@@ -22,7 +15,6 @@ import reactor.core.publisher.Mono;
 
 import java.net.ConnectException;
 import java.nio.channels.UnresolvedAddressException;
-import java.util.Locale;
 import java.util.concurrent.TimeoutException;
 
 /**
@@ -34,7 +26,8 @@ import java.util.concurrent.TimeoutException;
  * - 下游服务调用异常（实例不可达 503、响应超时 504）
  * - 其他运行时异常（500）
  * <p>
- * 状态码必须按真实语义写：网关级故障要进 5xx 面板，不能伪装成 200。
+ * 本类只负责「异常 → HTTP 状态 + 日志」，响应体的码/文案/序列化统一交给
+ * {@link GatewayErrorWriter#write(ServerWebExchange, int)}（状态在码表里有协议级码就取码表的，没有才镜像状态值）。
  */
 @Slf4j
 @Order(-1)
@@ -65,21 +58,7 @@ public class GatewayGlobalExceptionHandler implements ErrorWebExceptionHandler {
 					status.value(), method, path, ex.getClass().getSimpleName());
 		}
 
-		response.setStatusCode(status);
-		response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
-
-		// code 与 HTTP 状态保持一致，排障时不用再对着日志反推；message 走固定文案，不透传异常细节。
-		// WebFlux 不会自动填充 LocaleContextHolder，这里显式把 Accept-Language 解析出的 Locale 传进去
-		Locale locale = exchange.getLocaleContext().getLocale();
-		ErrorCode code = GenericErrorCode.ofHttpStatus(status.value());
-		String msgKey = code != null ? code.msgKey()
-				: (status.is4xxClientError() ? BaseI18nKey.COMMON_INVALID_PARAM : BaseI18nKey.COMMON_SERVER_ERROR);
-		// 码表里没建模的状态（如 422 / 502）只能把状态原样镜像给调用方，这是唯一的兜底
-		String codeValue = code != null ? code.code() : String.valueOf(status.value());
-		String errorMessage = JsonUtil.toJson(Result.error(codeValue, I18N.resolve(msgKey, locale)));
-
-		DataBufferFactory bufferFactory = response.bufferFactory();
-		return response.writeWith(Mono.just(bufferFactory.wrap(errorMessage.getBytes())));
+		return GatewayErrorWriter.write(exchange, status.value());
 	}
 
 	/**

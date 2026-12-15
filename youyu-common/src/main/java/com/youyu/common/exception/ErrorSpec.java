@@ -1,7 +1,7 @@
 package com.youyu.common.exception;
 
 /**
- * 一次失败的结构化描述：责任归属 + 业务码 + 文案 key。
+ * 一次失败的结构化描述：责任归属 + 业务码 + 文案 key + 出口 HTTP 状态。
  * <p>
  * <b>只带 key，不带已解析文案。</b>文案在 {@code GlobalExceptionHandler} 出口解析一次 ——
  * 这样日志里是 key（可 grep、可聚合、可做指标维度），MQ / 定时任务 / 异步线程里抛出的异常
@@ -14,11 +14,11 @@ package com.youyu.common.exception;
  *       （同一个码在不同上下文需要不同提示时用）。</li>
  * </ul>
  *
- * @param fault  责任归属，决定 HTTP 协议
- * @param code   业务码（响应体的 {@code code}），给前端分支用
- * @param msgKey 国际化 key，出口处解析；解析不到返回 key 本身并上报 {@code youyu.i18n.missing}
- * @param args   文案参数，{@code {0}} / {@code {1}} 占位符
- * @param ext    附加数据（如 429 的 {@code retryAfterSeconds}），可空
+ * @param fault      责任归属（谁该修），决定日志级别与指标分类
+ * @param code       业务码（响应体的 {@code code}），给前端分支用
+ * @param msgKey     国际化 key，出口处解析；解析不到返回 key 本身并上报 {@code youyu.i18n.missing}
+ * @param args       文案参数，{@code {0}} / {@code {1}} 占位符
+ * @param ext        附加数据（如 429 的 {@code retryAfterSeconds}），可空
  * @param httpStatus 出口要写的 HTTP 状态，来自 {@link ErrorCode#httpStatus()}（协议级码会覆盖 fault 的默认值）
  */
 public record ErrorSpec(Fault fault, String code, String msgKey, Object[] args, Object ext, int httpStatus) {
@@ -50,12 +50,28 @@ public record ErrorSpec(Fault fault, String code, String msgKey, Object[] args, 
     }
 
     /**
-     * 兜底构造：fault / code / key 全部由调用点给。
+     * 带责任归属校验的构造：异常类只能抛属于自己 fault 的码。
      * <p>
-     * 包内可见是刻意的 —— 任何能写 code 字符串的入口都会让码表失效。外部只能走上面两个工厂。
+     * 不校验会出现静默失配：{@code AuthFailException.of(ACCESS_TOKEN_EXPIRED)} 的码表 fault 是
+     * {@code BUSINESS}、httpStatus 是 200，异常类说 401、实际回 200，4xx 面板就少一次且没有任何报错。
+     * 这里当作编程错误直接抛 {@link IllegalArgumentException}（落兜底 500、带明确信息），第一时间暴露。
      */
-    static ErrorSpec of(Fault fault, String code, String msgKey, Object... args) {
-        return new ErrorSpec(fault, code, msgKey, args, null, fault.httpStatus());
+    static ErrorSpec ofChecked(ErrorCode errorCode, Fault expectedFault, Object... args) {
+        requireFault(errorCode, expectedFault);
+        return of(errorCode, args);
+    }
+
+    /** 同 {@link #ofChecked}，文案用调用点的 key */
+    static ErrorSpec withKeyChecked(ErrorCode errorCode, Fault expectedFault, String msgKey, Object... args) {
+        requireFault(errorCode, expectedFault);
+        return withKey(errorCode, msgKey, args);
+    }
+
+    private static void requireFault(ErrorCode errorCode, Fault expectedFault) {
+        if (errorCode.fault() != expectedFault) {
+            throw new IllegalArgumentException("错误码 " + errorCode.code() + "（" + errorCode + "）的 fault 是 "
+                    + errorCode.fault() + "，不能由 " + expectedFault + " 类异常抛出");
+        }
     }
 
     /** 附加前端需要的结构化数据；同一个 spec 只应设置一次 */

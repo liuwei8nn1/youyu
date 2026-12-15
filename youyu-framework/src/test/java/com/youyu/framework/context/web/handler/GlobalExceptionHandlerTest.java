@@ -1,5 +1,6 @@
 package com.youyu.framework.context.web.handler;
 
+import com.youyu.common.constant.BaseI18nKey;
 import com.youyu.common.exception.GenericErrorCode;
 
 import com.youyu.common.exception.AuthFailException;
@@ -23,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.context.support.StaticMessageSource;
+import org.springframework.http.HttpStatus;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -31,6 +33,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Locale;
 import java.util.Map;
@@ -147,10 +150,36 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    @DisplayName("认证 / 权限：按异常类型给 401 / 403，不靠业务码白名单")
+    @DisplayName("认证 / 权限：按异常类型给 401 / 403，不靠业务码白名单，body code 来自码表")
     void authAndPermissionUseType() throws Exception {
-        mockMvc.perform(get("/probe/auth")).andExpect(status().isUnauthorized());
-        mockMvc.perform(get("/probe/permission")).andExpect(status().isForbidden());
+        mockMvc.perform(get("/probe/auth"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(Result.UNAUTHORIZED));
+        mockMvc.perform(get("/probe/permission"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value(Result.PERMISSION_DENIED));
+    }
+
+    @Test
+    @DisplayName("ResponseStatusException：码表建模过的状态按码表给码和文案（404 → \"404\"，405 → \"405\"）")
+    void responseStatusModeledUsesCodeTable() throws Exception {
+        mockMvc.perform(get("/probe/response-status-404"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("404"))
+                .andExpect(jsonPath("$.message").value(BaseI18nKey.COMMON_NOT_FOUND));
+        mockMvc.perform(get("/probe/response-status-405"))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(jsonPath("$.code").value("405"))
+                .andExpect(jsonPath("$.message").value(BaseI18nKey.COMMON_METHOD_NOT_ALLOWED));
+    }
+
+    @Test
+    @DisplayName("ResponseStatusException：码表未建模的状态（422）才镜像状态值，文案回落通用参数错误 key")
+    void responseStatusUnmodeledMirrorsStatus() throws Exception {
+        mockMvc.perform(get("/probe/response-status-422"))
+                .andExpect(status().is(422))
+                .andExpect(jsonPath("$.code").value("422"))
+                .andExpect(jsonPath("$.message").value(BaseI18nKey.COMMON_INVALID_PARAM));
     }
 
     @Test
@@ -261,6 +290,21 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/permission")
         Result<Void> permission() {
             throw PermissionException.of("test.stock.short");
+        }
+
+        @GetMapping("/response-status-404")
+        Result<Void> responseStatus404() {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "probe");
+        }
+
+        @GetMapping("/response-status-405")
+        Result<Void> responseStatus405() {
+            throw new ResponseStatusException(HttpStatus.METHOD_NOT_ALLOWED, "probe");
+        }
+
+        @GetMapping("/response-status-422")
+        Result<Void> responseStatus422() {
+            throw new ResponseStatusException(HttpStatus.valueOf(422), "probe");
         }
 
         @GetMapping("/missing-key")

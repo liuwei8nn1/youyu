@@ -11,6 +11,8 @@ package com.youyu.common.exception;
  * 用静态工厂而不是重载构造器：{@code (String msgKey, Object... args)} 与
  * {@code (ErrorCode, String msgKey, Object... args)} 并存时，调用点的重载解析会受可变参数影响，
  * 极易把码当 msgKey 静默传错。工厂方法名把「有没有码表」写在签名上，读代码时不用数参数。
+ * <p>
+ * 只接受 {@code fault == Fault.CLIENT} 的码（含 405 / 413 / 415 这类协议级码，状态由码表那一行声明）。
  */
 public class ClientFaultException extends YouyuException {
 
@@ -25,11 +27,11 @@ public class ClientFaultException extends YouyuException {
 
     /** 入参不合法，码与文案都由码表给 */
     public static ClientFaultException of(ErrorCode errorCode, Object... args) {
-        return new ClientFaultException(ErrorSpec.of(errorCode, args));
+        return new ClientFaultException(ErrorSpec.ofChecked(errorCode, Fault.CLIENT, args));
     }
 
     /** 入参不合法，码由码表给，文案用调用点的 key */
     public static ClientFaultException withKey(ErrorCode errorCode, String msgKey, Object... args) {
-        return new ClientFaultException(ErrorSpec.withKey(errorCode, msgKey, args));
+        return new ClientFaultException(ErrorSpec.withKeyChecked(errorCode, Fault.CLIENT, msgKey, args));
     }
 }

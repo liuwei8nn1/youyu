@@ -13,8 +13,10 @@ import com.youyu.common.model.Result;
  * <b>这是 P1 的过渡形态</b>：现有调用点大多是「通用码 + 具体 key」，所以这里每个值都带一个
  * 兜底文案；等各域开始分码（P2），专属码会带走自己的 key，通用码只留给真正没分类的场景。
  * <p>
- * 码分两类：<b>协议级</b>（400 / 404 / 405 / 413 / 415 / 429 / 500 / 503 / 504，码值即 HTTP 状态）
- * 与<b>业务级</b>（400001 / 401002 / 403003 / 409001，HTTP 200 + 业务码）。
+ * 码分两类：<b>协议级</b>（400 / 401 / 403 / 404 / 405 / 413 / 415 / 429 / 500 / 503 / 504，码值即 HTTP 状态）
+ * 与<b>业务级</b>（400001 / 401002 / 404001 / 403003 / 409001，HTTP 200 + 业务码）。
+ * 同一个 code 只对应一种 HTTP 状态：协议级 404 是「路由/资源路径不存在」（真实 404），
+ * 业务级 404001 是「业务上查不到这条资源」（200 + 业务码），二者不共用码值。
  * 协议级那批由 {@link #ofHttpStatus(int)} 给出口层用，业务代码不该直接碰。
  * <p>
  * code 暂时引用 {@link Result} 的常量，保持码表与旧常量同源；P2 把域码迁完后，
@@ -47,12 +49,21 @@ public enum GenericErrorCode implements ErrorCode {
     MUST_CHANGE_PASSWORD(Result.MUST_CHANGE_PASSWORD, BaseI18nKey.AUTH_PASSWORD_CHANGE_REQUIRED, Fault.BUSINESS),
 
     /**
-     * 资源不存在：HTTP 200 + 404。
+     * 协议级 404：请求的路径/资源不存在（路由打错、静态资源缺失）。HTTP 404 —— 出口层
+     * （{@code GlobalExceptionHandler#handleNotFound} / 网关兜底）按协议状态渲染。
      * <p>
-     * 码值沿用文件短链现有的 body code（{@code 404}）；真正走 HTTP 404 的路径（路由不存在）
-     * 由出口按协议级状态渲染，两者码值相同、语义都是「找不到」，P2 统一码段时再收。
+     * 业务代码「查不到某条记录」不要用它：那是业务拒绝（HTTP 200 + {@link #RESOURCE_NOT_FOUND}），
+     * 同一个码不能既回 200 又回 404。
      */
-    NOT_FOUND("404", BaseI18nKey.COMMON_NOT_FOUND, Fault.BUSINESS),
+    NOT_FOUND("404", BaseI18nKey.COMMON_NOT_FOUND, Fault.CLIENT, 404),
+
+    /**
+     * 业务级「资源不存在」：查不到记录/链接已失效等，HTTP 200 + 404001。
+     * <p>
+     * 与协议级 {@link #NOT_FOUND}（真实 404）分开，前端按码分支时能把「路由打错」和
+     * 「业务数据没了」区分开。
+     */
+    RESOURCE_NOT_FOUND("404001", BaseI18nKey.COMMON_NOT_FOUND, Fault.BUSINESS),
 
     /** 并发更新冲突，HTTP 200 + 409001 */
     CONFLICT(Result.CONFLICT, BaseI18nKey.COMMON_CONCURRENT_CONFLICT, Fault.BUSINESS),

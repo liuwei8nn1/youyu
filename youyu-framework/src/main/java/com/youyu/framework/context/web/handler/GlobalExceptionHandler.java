@@ -48,9 +48,10 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
  *   <li><b>解析文案</b>：异常里只有 i18n key，这里 {@link I18N#resolve} 一次。
  *       业务代码不再 {@code I18N.msg(...)} 后塞进异常 —— 那样文案会在抛出线程的 Locale 下被定型，
  *       MQ / 定时任务线程里永远拿到默认语言，日志里也全是译文、无法聚合。</li>
- *   <li><b>映射协议</b>：由 {@link com.youyu.common.exception.Fault} 决定（{@code fault().httpStatus()}），
- *       不再有「按业务码字符串查白名单」，同一个码不会在 A 服务是 200、B 服务是 400；
- *       也<b>不再</b>按异常子类二次判断（401/403 已拆成两个 Fault）。</li>
+ *   <li><b>映射协议</b>：由码表的 {@link ErrorCode#httpStatus()} 决定（未显式声明时跟随
+ *       {@link com.youyu.common.exception.Fault} 的默认值），异常类构造时还会校验码的 fault 与自身匹配
+ *       （{@code AuthFailException} 只能抛 {@code UNAUTHORIZED} 的码）。不再有「按业务码字符串查白名单」，
+ *       同一个码不会在 A 服务是 200、B 服务是 400；也<b>不再</b>按异常子类二次判断（401/403 已拆成两个 Fault）。</li>
  *   <li><b>记指标</b>：只在 HTTP 状态码表达不了时才记（{@code BUSINESS} + 200），
  *       其余交给 {@code http_server_requests}，避免同一个错误两条曲线。</li>
  * </ol>
@@ -231,7 +232,8 @@ public class GlobalExceptionHandler {
     @ExceptionHandler({NoResourceFoundException.class, NoHandlerFoundException.class})
     public Result<Object> handleNotFound(Exception ex, HttpServletResponse response) {
         log.warn("请求路径不存在: {}", ex.getMessage());
-        setStatus(response, HttpStatus.NOT_FOUND.value());
+        // 状态取码表声明（NOT_FOUND 是协议级 404，不再用 BUSINESS + 手写 setStatus 拼出来）
+        setStatus(response, GenericErrorCode.NOT_FOUND.httpStatus());
         return error(GenericErrorCode.NOT_FOUND, I18N.resolve(GenericErrorCode.NOT_FOUND.msgKey()));
     }
 
@@ -327,7 +329,10 @@ public class GlobalExceptionHandler {
                     route, ex.code(), ex.msgKey());
             case BUSINESS -> log.info("业务拒绝: route={}, code={}, key={}",
                     route, ex.code(), ex.msgKey());
-            case CLIENT, SERVER -> log.info("参数不合法: route={}, code={}, key={}",
+            case CLIENT -> log.info("调用方违约: route={}, code={}, key={}",
+                    route, ex.code(), ex.msgKey());
+            // 5xx 已在上面 return；能走到这里说明码表把 SERVER 的码声明成了非 5xx 状态
+            case SERVER -> log.error("服务端故障（码表声明了非 5xx 状态）: route={}, code={}, key={}",
                     route, ex.code(), ex.msgKey());
         }
     }
