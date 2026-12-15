@@ -53,7 +53,7 @@ Windows PowerShell 设置环境变量用 `$env:PROM_CONFIG="prometheus.docker.ym
 | `jvm_*` / `hikaricp_*`（注意不是 `hikari_*`） | Micrometer 自动 | 否 |
 | `executor_*` | Spring 默认 `TaskExecutor` 指标（`name` 标签区分执行器） | 否 |
 | `thread_pool_*` | 动态线程池自动（按 `pool` 标签区分池子）；**未配置动态池时这些 series 不存在**，看 `executor_*` | 否 |
-| `mq_send_duration_seconds_*` / `mq_consume_duration_seconds_*` | 框架 MQ 埋点（消费 Timer 带固定 SLO 直方图桶） | 是（已埋） |
+| `mq_send_duration_seconds_*` / `mq_consume_duration_seconds_*` | 框架 MQ 埋点（发送与消费 Timer 都带同一组固定 SLO 直方图桶） | 是（已埋） |
 | `youyu_sentinel_block_total{resource,type}` | 框架 Sentinel 指标扩展（`MetricExtension`，网关与业务服务共用） | 是（已埋） |
 | `gateway_inflight_requests` | 网关在途请求 Gauge（`GatewayInFlightFilter`，`doFinally` 减计数） | 是（已埋） |
 | `seckill_stock_deduct_total{result}` | 秒杀扣减埋点 | 是（已埋） |

@@ -135,7 +135,7 @@ public enum UserType {
 ```
 
 > 常见配套工具方法：`UserType.of(Integer)`（越界返回 `UNKNOWN`）、
-> `UserType.fromCode(String)`（无效 code 抛 `IllegalArgumentException`）。
+> `UserType.fromCode(String)`（无效 code 抛 `ClientFaultException` → HTTP 400）。
 
 ### 优势说明
 1. ✅ **文档准确**: allowableValues 显示可选值且类型保持 integer，与实际传输一致

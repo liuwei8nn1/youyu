@@ -83,7 +83,7 @@ public final class SqlSafeUtils {
      *
      * @param identifier 待校验标识符
      * @return 校验通过的标识符
-     * @throws IllegalArgumentException 标识符为空或含非法字符
+     * @throws ClientFaultException 标识符为空或含非法字符（HTTP 400）
      */
     public static String identifier(String identifier) {
         if (!StringUtil.notBlank(identifier)) {

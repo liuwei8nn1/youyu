@@ -129,7 +129,7 @@ Content-Type: application/json
 }
 ```
 
-**入参校验**（`@CheckForm` + `Form.validate()`，失败返回 `400` + 中文文案）：
+**入参校验**（`@CheckForm` + `Form.validate()`，失败抛 `ClientFaultException` → **HTTP 400**，文案走 `AiI18nKey`，中英两份）：
 
 | 字段 | 规则 |
 | --- | --- |

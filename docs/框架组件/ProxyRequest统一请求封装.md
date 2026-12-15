@@ -98,7 +98,7 @@ public Result<Page<AdminLogVO>> platformList(
     
     // 可以根据用户权限过滤数据
     if (!proxyRequest.isLogin()) {
-        throw new AuthFailException("请先登录"); // 认证失败 → HTTP 401 + 401001
+        throw new AuthFailException(BaseI18nKey.NOT_LOGGED_IN); // 认证失败 → HTTP 401 + 401001，文案在出口解析
     }
     
     // 业务逻辑
@@ -160,11 +160,10 @@ public Result<Void> sensitiveOperation(
         ProxyRequest proxyRequest,
         @Validated @RequestBody SensitiveOpDTO dto) {
     
-    // 验证当前设备是否与用户绑定
+    // 验证当前设备是否与用户绑定（业务断言：异常里只带 key，文案由全局处理器解析）
     String currentDeviceId = proxyRequest.getDeviceId();
-    if (!deviceService.isBound(proxyRequest.getUserId(), currentDeviceId)) {
-        throw new BusinessException("当前设备未绑定，请先绑定设备");
-    }
+    AssertBusiness.assertTrue(deviceService.isBound(proxyRequest.getUserId(), currentDeviceId),
+            AuthI18nKey.AUTH_LOGIN_DEVICE_INVALID);   // → 200 + 400001，前端据码引导绑定
     
     // 执行敏感操作
     sensitiveService.execute(dto);

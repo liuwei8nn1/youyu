@@ -19,7 +19,7 @@
 
 ### 1. orderBy —— 动态排序字段（最常用）
 
-字段必须在白名单内，方向只能是 ASC/DESC，任一不合法即抛 `IllegalArgumentException`：
+字段必须在白名单内，方向只能是 ASC/DESC，任一不合法即抛 `ClientFaultException`（HTTP 400）：
 
 ```java
 // 入参形如 "create_time" / "price desc"，直接校验并返回可拼接片段
@@ -56,5 +56,6 @@ String dim = SqlSafeUtils.whitelist(req.getDimension(), Set.of("day", "week", "m
 ## 三、边界说明
 
 - 工具只做**标识符**校验，业务字段的**值**（用户名、金额等）永远走 `#{}` 参数化，不需要本工具
-- 抛出的是 `IllegalArgumentException`，由全局异常处理器统一转为参数错误响应
+- 抛出的是 `ClientFaultException`（`AssertParam` 同款），全局处理器统一转成 **HTTP 400**；参数来自前端，
+  归「调用方违约」而不是服务端故障，不要包 try-catch 吞掉或改判 200
 - 白名单应定义为服务端常量（如 Mapper/Service 中的 `Set.of(...)`），不要从前端接口下发
