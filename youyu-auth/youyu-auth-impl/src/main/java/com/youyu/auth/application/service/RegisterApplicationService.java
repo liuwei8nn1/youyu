@@ -1,5 +1,6 @@
 package com.youyu.auth.application.service;
 
+import com.youyu.common.exception.GenericErrorCode;
 import com.youyu.auth.api.dto.RegisterRequest;
 import com.youyu.auth.api.dto.RegisterResponse;
 import com.youyu.auth.api.constant.AuthI18nKey;
@@ -42,15 +43,15 @@ public class RegisterApplicationService {
         // 否则任何外部请求传 userType=2 就能给自己开一个员工账号。
         // 参数校验由 @CheckForm + RegisterRequest.validate() 完成。
         if (userIdentityRepository.existsByUsername(request.getUsername(), userType)) {
-            throw ClientFaultException.of(AuthI18nKey.AUTH_USERNAME_EXISTS,  request.getUsername());
+            throw ClientFaultException.withKey(GenericErrorCode.PARAM_ALREADY_EXISTS, AuthI18nKey.AUTH_USERNAME_EXISTS,  request.getUsername());
         }
         // 手机号 / 邮箱的唯一约束在 user-service 的顾客表上，撞库抛 SQL 异常、出口就是 500。
         // 注册前先问一句，把「数据冲突」降级成用户能自己改的错误，别让前端看到「服务器内部错误」。
         if (userServiceAdapter.isPhoneTaken(request.getPhone(), userType)) {
-            throw ClientFaultException.of(AuthI18nKey.AUTH_PHONE_EXISTS);
+            throw ClientFaultException.withKey(GenericErrorCode.PARAM_ALREADY_EXISTS, AuthI18nKey.AUTH_PHONE_EXISTS);
         }
         if (StringUtil.notBlank(request.getEmail()) && userServiceAdapter.isEmailTaken(request.getEmail(), userType)) {
-            throw ClientFaultException.of(AuthI18nKey.AUTH_EMAIL_EXISTS);
+            throw ClientFaultException.withKey(GenericErrorCode.PARAM_ALREADY_EXISTS, AuthI18nKey.AUTH_EMAIL_EXISTS);
         }
 
         // 3. 使用BCrypt加密密码

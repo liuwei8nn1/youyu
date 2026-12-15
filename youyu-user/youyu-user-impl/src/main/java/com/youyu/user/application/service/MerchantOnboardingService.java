@@ -1,5 +1,6 @@
 package com.youyu.user.application.service;
 
+import com.youyu.common.exception.GenericErrorCode;
 import com.youyu.user.api.constant.UserI18nKey;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
@@ -107,16 +108,16 @@ public class MerchantOnboardingService {
             throw PermissionException.of(UserI18nKey.MERCHANT_ONBOARDING_PLATFORM_ONLY);
         }
         if (merchantRepository.existsByCode(request.getMerchantCode())) {
-            throw ClientFaultException.of(UserI18nKey.MERCHANT_CODE_EXISTS,  request.getMerchantCode());
+            throw ClientFaultException.withKey(GenericErrorCode.PARAM_ALREADY_EXISTS, UserI18nKey.MERCHANT_CODE_EXISTS,  request.getMerchantCode());
         }
         if (employeeRepository.existsByUsername(request.getOwnerUsername())) {
-            throw ClientFaultException.of(UserI18nKey.MERCHANT_ONBOARDING_OWNER_USERNAME_EXISTS,  request.getOwnerUsername());
+            throw ClientFaultException.withKey(GenericErrorCode.PARAM_ALREADY_EXISTS, UserI18nKey.MERCHANT_ONBOARDING_OWNER_USERNAME_EXISTS,  request.getOwnerUsername());
         }
         if (StringUtils.hasText(request.getOwnerPhone()) && employeeRepository.existsByPhone(request.getOwnerPhone())) {
-            throw ClientFaultException.of(UserI18nKey.MERCHANT_ONBOARDING_OWNER_PHONE_REGISTERED,  request.getOwnerPhone());
+            throw ClientFaultException.withKey(GenericErrorCode.PARAM_ALREADY_EXISTS, UserI18nKey.MERCHANT_ONBOARDING_OWNER_PHONE_REGISTERED,  request.getOwnerPhone());
         }
         if (StringUtils.hasText(request.getOwnerEmail()) && employeeRepository.existsByEmail(request.getOwnerEmail())) {
-            throw ClientFaultException.of(UserI18nKey.MERCHANT_ONBOARDING_OWNER_EMAIL_REGISTERED,  request.getOwnerEmail());
+            throw ClientFaultException.withKey(GenericErrorCode.PARAM_ALREADY_EXISTS, UserI18nKey.MERCHANT_ONBOARDING_OWNER_EMAIL_REGISTERED,  request.getOwnerEmail());
         }
 
         // 1. 商户

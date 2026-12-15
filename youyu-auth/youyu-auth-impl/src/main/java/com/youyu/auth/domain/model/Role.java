@@ -1,5 +1,6 @@
 package com.youyu.auth.domain.model;
 
+import com.youyu.common.exception.GenericErrorCode;
 import com.youyu.auth.api.constant.AuthI18nKey;
 import java.time.LocalDateTime;
 
@@ -165,7 +166,7 @@ public class Role extends BaseDO {
      * 验证角色是否可用
      */
     public void validateActive() {
-        AssertBusiness.assertTrue(this.status != null && this.status == 1, AuthI18nKey.AUTH_ROLE_DISABLED);
+        AssertBusiness.assertTrueWithCode(this.status != null && this.status == 1, GenericErrorCode.STATE_NOT_ALLOWED, AuthI18nKey.AUTH_ROLE_DISABLED);
     }
 
     /**

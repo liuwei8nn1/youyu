@@ -1,5 +1,6 @@
 package com.youyu.auth.application.service;
 
+import com.youyu.common.exception.GenericErrorCode;
 import com.youyu.auth.api.constant.AuthI18nKey;
 import com.youyu.auth.domain.model.UserDevice;
 import com.youyu.auth.domain.model.UserIdentity;
@@ -126,7 +127,7 @@ public class AdminUserService {
     private UserIdentity getIdentity(Long identityId) {
         AssertParam.assertNotNull(identityId, AuthI18nKey.AUTH_IDENTITY_ID_REQUIRED);
         return userIdentityRepository.findById(identityId)
-                .orElseThrow(() -> BusinessFaultException.of(AuthI18nKey.AUTH_IDENTITY_NOT_FOUND, identityId));
+                .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, AuthI18nKey.AUTH_IDENTITY_NOT_FOUND, identityId));
     }
 
     /**

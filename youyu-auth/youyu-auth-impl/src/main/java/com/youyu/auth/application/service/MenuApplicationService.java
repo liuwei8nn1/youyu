@@ -1,5 +1,6 @@
 package com.youyu.auth.application.service;
 
+import com.youyu.common.exception.GenericErrorCode;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.youyu.auth.application.converter.MenuRequestConverter;
@@ -94,7 +95,7 @@ public class MenuApplicationService {
     @Transactional
     public void updateMenu(Long menuId, UpdateMenuRequest request) {
         Menu menu = menuRepository.findById(menuId)
-                .orElseThrow(() -> BusinessFaultException.of(AuthI18nKey.AUTH_MENU_NOT_FOUND, menuId));
+                .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, AuthI18nKey.AUTH_MENU_NOT_FOUND, menuId));
 
         menu.updateInfo(MenuRequestConverter.INSTANCE.toUpdateCmd(request));
         menuRepository.update(menu);
@@ -110,10 +111,10 @@ public class MenuApplicationService {
     @Transactional
     public void deleteMenu(Long menuId) {
         Menu menu = menuRepository.findById(menuId)
-                .orElseThrow(() -> BusinessFaultException.of(AuthI18nKey.AUTH_MENU_NOT_FOUND, menuId));
+                .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, AuthI18nKey.AUTH_MENU_NOT_FOUND, menuId));
 
         if (menuRepository.hasChildren(menuId)) {
-            throw BusinessFaultException.of(AuthI18nKey.AUTH_MENU_HAS_CHILDREN);
+            throw BusinessFaultException.withKey(GenericErrorCode.STATE_NOT_ALLOWED, AuthI18nKey.AUTH_MENU_HAS_CHILDREN);
         }
 
         menuRepository.removeById(menuId);
@@ -146,7 +147,7 @@ public class MenuApplicationService {
     public List<MenuVO> getRoleMenus(Long roleId) {
         // 归属校验：角色是按 ID 直接传进来的，不校验就能读别家商户的角色配置
         Role role = roleRepository.findById(roleId)
-                .orElseThrow(() -> BusinessFaultException.of(AuthI18nKey.AUTH_ROLE_NOT_FOUND, roleId));
+                .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, AuthI18nKey.AUTH_ROLE_NOT_FOUND, roleId));
         Long currentMerchantId = UserContextHolder.getMerchantId();
         AssertBusiness.assertTrue(currentMerchantId == null || role.belongsTo(currentMerchantId),
                 AuthI18nKey.AUTH_ROLE_VIEW_OTHER_MERCHANT, role.getRoleCode());

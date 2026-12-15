@@ -1,5 +1,6 @@
 package com.youyu.user.infrastructure.persistence.repository;
 
+import com.youyu.common.exception.GenericErrorCode;
 import com.youyu.common.constant.BaseI18nKey;
 import com.youyu.common.exception.BusinessFaultException;
 import com.youyu.common.i18n.I18N;
@@ -69,7 +70,7 @@ class AddressRepositoryImplTest {
 
         BusinessFaultException ex = assertThrows(BusinessFaultException.class, () -> repository.save(defaultAddress()));
 
-        assertEquals(Result.CONFLICT, ex.spec().code());
+        assertEquals(GenericErrorCode.CONFLICT.code(), ex.spec().code());
         // 异常里只放 key：文案由 GlobalExceptionHandler 在出口解析
         assertEquals(BaseI18nKey.COMMON_CONCURRENT_CONFLICT, ex.getMessage());
     }
@@ -82,6 +83,6 @@ class AddressRepositoryImplTest {
 
         BusinessFaultException ex = assertThrows(BusinessFaultException.class, () -> repository.update(defaultAddress()));
 
-        assertEquals(Result.CONFLICT, ex.spec().code());
+        assertEquals(GenericErrorCode.CONFLICT.code(), ex.spec().code());
     }
 }

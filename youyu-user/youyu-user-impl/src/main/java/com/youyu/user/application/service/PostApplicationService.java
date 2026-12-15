@@ -84,7 +84,7 @@ public class PostApplicationService implements CacheCleanHandler {
     public Long createPost(CreatePostRequest request) {
         String code = request.getPostCode().trim().toUpperCase();
         if (postRepository.existsByCode(code)) {
-            throw ClientFaultException.of(UserI18nKey.POST_CODE_EXISTS,  code);
+            throw ClientFaultException.withKey(GenericErrorCode.PARAM_ALREADY_EXISTS, UserI18nKey.POST_CODE_EXISTS,  code);
         }
 
         Post post = Post.create(UserContextHolder.getMerchantId(), code,

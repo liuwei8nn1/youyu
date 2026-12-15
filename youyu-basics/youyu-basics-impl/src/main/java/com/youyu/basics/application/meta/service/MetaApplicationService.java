@@ -298,7 +298,7 @@ public class MetaApplicationService implements CacheCleanHandler {
             String reason = e.getCause() == null ? e.getMessage() : e.getCause().getMessage();
             throw BusinessFaultException.of(BasicsI18nKey.META_VALUE_INVALID,  reason);
         }
-        AssertBusiness.assertNotNull(parsed, I18N.msgOrDefault(BasicsI18nKey.META_VALUE_INVALID, "value must not be null"));
+        AssertBusiness.assertNotNull(parsed, BasicsI18nKey.META_VALUE_INVALID);
         parsed.validate();
     }
 

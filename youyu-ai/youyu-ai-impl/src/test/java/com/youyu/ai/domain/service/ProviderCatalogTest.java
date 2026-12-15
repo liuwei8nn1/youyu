@@ -1,5 +1,6 @@
 package com.youyu.ai.domain.service;
 
+import com.youyu.common.exception.GenericErrorCode;
 import com.youyu.ai.domain.model.AiProviderConfig;
 import com.youyu.ai.domain.repository.AiProviderConfigRepository;
 import com.youyu.common.exception.BusinessFaultException;
@@ -51,7 +52,7 @@ class ProviderCatalogTest {
         assertTrue(catalog.availableCodes().isEmpty());
         BusinessFaultException ex = assertThrows(BusinessFaultException.class, () -> catalog.require(null));
         // AssertBusiness 统一走 BusinessFaultException 单参构造，业务码固定 "400001"（与参数错误的 400 区分）
-        assertEquals(Result.BUSINESS_ERROR, ex.spec().code());
+        assertEquals(GenericErrorCode.BUSINESS_FAILED.code(), ex.spec().code());
         assertEquals(AiI18nKey.AI_NOT_CONFIGURED, ex.msgKey());
     }
 

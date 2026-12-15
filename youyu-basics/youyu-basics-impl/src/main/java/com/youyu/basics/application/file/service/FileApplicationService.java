@@ -176,7 +176,7 @@ public class FileApplicationService {
      */
     public void putToSlot(String token, long userId, InputStream content, long contentLength) {
         Long fileId = decodeUploadToken(token);
-        File file = requirePending(fileId, userId, I18N.msg(BasicsI18nKey.FILE_UPLOAD_SESSION_NOT_FOUND));
+        File file = requirePending(fileId, userId);
         try {
             fileStorageGateway.receive(fileId, content, contentLength, fileUploadPolicy.maxSize());
         } catch (IOException e) {
@@ -202,7 +202,7 @@ public class FileApplicationService {
             return toResponse(file);
         }
         if (file.isExpired(nowSeconds())) {
-            throw BusinessFaultException.of(BasicsI18nKey.FILE_UPLOAD_SESSION_EXPIRED);
+            throw BusinessFaultException.withKey(GenericErrorCode.STATE_NOT_ALLOWED, BasicsI18nKey.FILE_UPLOAD_SESSION_EXPIRED);
         }
 
         long size;
@@ -470,9 +470,9 @@ public class FileApplicationService {
     /**
      * 取一条有效（未过期、未发布）的 PENDING 记录，并校验归属。
      */
-    private File requirePending(Long fileId, long userId, String notFoundMessage) {
+    private File requirePending(Long fileId, long userId) {
         File file = fileRepository.findByIdIncludePending(fileId);
-        AssertBusiness.assertNotNull(file, notFoundMessage);
+        AssertBusiness.assertNotNullWithCode(file, GenericErrorCode.RESOURCE_NOT_FOUND, BasicsI18nKey.FILE_UPLOAD_SESSION_NOT_FOUND);
         if (!Objects.equals(file.getOwnerUserId(), userId)) {
             throw BusinessFaultException.of(BasicsI18nKey.FILE_UPLOAD_SESSION_FORBIDDEN);
         }

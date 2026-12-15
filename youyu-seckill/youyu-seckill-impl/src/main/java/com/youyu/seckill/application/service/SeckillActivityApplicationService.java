@@ -355,7 +355,7 @@ public class SeckillActivityApplicationService {
                 .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, SeckillI18nKey.SECKILL_PRODUCT_NOT_FOUND));
 
         Long currentMerchantId = MerchantContextHolder.currentMerchantId();
-        AssertBusiness.assertTrue(currentMerchantId != null && Objects.equals(currentMerchantId, product.getMerchantId()), SeckillI18nKey.SECKILL_PRODUCT_NOT_OWNED);
+        AssertBusiness.assertTrueWithCode(currentMerchantId != null && Objects.equals(currentMerchantId, product.getMerchantId()), GenericErrorCode.RESOURCE_NOT_FOUND, SeckillI18nKey.SECKILL_PRODUCT_NOT_OWNED);
         return product;
     }
 }

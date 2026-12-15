@@ -1,5 +1,6 @@
 package com.youyu.product.infrastructure.persistence.repository;
 
+import com.youyu.common.exception.GenericErrorCode;
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.youyu.common.exception.BusinessFaultException;
@@ -88,7 +89,7 @@ class ProductRepositoryImplTest {
 
         BusinessFaultException ex = assertThrows(BusinessFaultException.class, () -> repository.updateInfo(product(), 3));
 
-        assertEquals(Result.CONFLICT, ex.spec().code());
+        assertEquals(GenericErrorCode.CONFLICT.code(), ex.spec().code());
     }
 
     @Test

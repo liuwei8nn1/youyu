@@ -97,7 +97,7 @@ class GlobalExceptionHandlerTest {
     void businessFaultStaysHttp200() throws Exception {
         mockMvc.perform(get("/probe/business"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value(Result.BUSINESS_ERROR))
+                .andExpect(jsonPath("$.code").value(GenericErrorCode.BUSINESS_FAILED.code()))
                 .andExpect(jsonPath("$.message").value("库存不足"));
 
         assertEquals(1.0, maskedCount("business"));
@@ -112,9 +112,9 @@ class GlobalExceptionHandlerTest {
     void explicitBusinessCodeIsDrilledDown() throws Exception {
         mockMvc.perform(get("/probe/conflict"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value(Result.CONFLICT));
+                .andExpect(jsonPath("$.code").value(GenericErrorCode.CONFLICT.code()));
 
-        assertEquals(1.0, registry.get(ApiErrorMetrics.BUSINESS_ERROR_METRIC).tag("code", Result.CONFLICT).counter().count());
+        assertEquals(1.0, registry.get(ApiErrorMetrics.BUSINESS_ERROR_METRIC).tag("code", GenericErrorCode.CONFLICT.code()).counter().count());
     }
 
     @Test
@@ -122,10 +122,10 @@ class GlobalExceptionHandlerTest {
     void mustChangePasswordKeepsHttp200() throws Exception {
         mockMvc.perform(get("/probe/must-change-password"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value(Result.MUST_CHANGE_PASSWORD));
+                .andExpect(jsonPath("$.code").value(GenericErrorCode.MUST_CHANGE_PASSWORD.code()));
 
         assertEquals(1.0, registry.get(ApiErrorMetrics.BUSINESS_ERROR_METRIC)
-                .tag("code", Result.MUST_CHANGE_PASSWORD).counter().count());
+                .tag("code", GenericErrorCode.MUST_CHANGE_PASSWORD.code()).counter().count());
     }
 
     @Test
@@ -133,7 +133,7 @@ class GlobalExceptionHandlerTest {
     void clientFaultIsReal400() throws Exception {
         mockMvc.perform(get("/probe/client"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value(Result.BAD_REQUEST))
+                .andExpect(jsonPath("$.code").value(GenericErrorCode.PARAM_INVALID.code()))
                 .andExpect(jsonPath("$.message").value("库存不足"));
 
         // 有真实状态码，靠 http_server_requests 记，不再在本指标里重复一条
@@ -145,7 +145,7 @@ class GlobalExceptionHandlerTest {
     void rateLimitIs429() throws Exception {
         mockMvc.perform(get("/probe/rate-limit"))
                 .andExpect(status().isTooManyRequests())
-                .andExpect(jsonPath("$.code").value(Result.TOO_MANY_REQUESTS))
+                .andExpect(jsonPath("$.code").value(GenericErrorCode.TOO_MANY_REQUESTS.code()))
                 .andExpect(jsonPath("$.ext.retryAfterSeconds").value(60));
     }
 
@@ -154,10 +154,10 @@ class GlobalExceptionHandlerTest {
     void authAndPermissionUseType() throws Exception {
         mockMvc.perform(get("/probe/auth"))
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value(Result.UNAUTHORIZED));
+                .andExpect(jsonPath("$.code").value(GenericErrorCode.UNAUTHORIZED.code()));
         mockMvc.perform(get("/probe/permission"))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value(Result.PERMISSION_DENIED));
+                .andExpect(jsonPath("$.code").value(GenericErrorCode.PERMISSION_DENIED.code()));
     }
 
     @Test
@@ -198,7 +198,7 @@ class GlobalExceptionHandlerTest {
     void unwrapsValidationException() throws Exception {
         mockMvc.perform(get("/probe/wrapped-client"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value(Result.BAD_REQUEST));
+                .andExpect(jsonPath("$.code").value(GenericErrorCode.PARAM_INVALID.code()));
     }
 
     @Test
@@ -206,7 +206,7 @@ class GlobalExceptionHandlerTest {
     void validatorBugIs500() throws Exception {
         mockMvc.perform(get("/probe/validator-bug"))
                 .andExpect(status().isInternalServerError())
-                .andExpect(jsonPath("$.code").value(Result.ERROR));
+                .andExpect(jsonPath("$.code").value(GenericErrorCode.INTERNAL_ERROR.code()));
     }
 
     @Test
@@ -222,7 +222,7 @@ class GlobalExceptionHandlerTest {
     void constraintViolationReturns400() throws Exception {
         mockMvc.perform(get("/probe/constraint-violation"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value(Result.BAD_REQUEST))
+                .andExpect(jsonPath("$.code").value(GenericErrorCode.PARAM_INVALID.code()))
                 .andExpect(jsonPath("$.message").value("用户名不能为空"));
     }
 
@@ -239,7 +239,7 @@ class GlobalExceptionHandlerTest {
     void unexpectedExceptionReturns500WithFixedMessage() throws Exception {
         mockMvc.perform(get("/probe/unexpected"))
                 .andExpect(status().isInternalServerError())
-                .andExpect(jsonPath("$.code").value(Result.ERROR))
+                .andExpect(jsonPath("$.code").value(GenericErrorCode.INTERNAL_ERROR.code()))
                 .andExpect(jsonPath("$.message", not(containsString("jdbc"))));
     }
 

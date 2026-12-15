@@ -96,13 +96,13 @@ public class EmployeeApplicationService {
 
         // 1. 唯一性校验（username / phone / email 全局唯一）
         if (employeeRepository.existsByUsername(request.getUsername())) {
-            throw ClientFaultException.of(UserI18nKey.USER_USERNAME_EXISTS,  request.getUsername());
+            throw ClientFaultException.withKey(GenericErrorCode.PARAM_ALREADY_EXISTS, UserI18nKey.USER_USERNAME_EXISTS,  request.getUsername());
         }
         if (StringUtils.hasText(request.getPhone()) && employeeRepository.existsByPhone(request.getPhone())) {
-            throw ClientFaultException.of(UserI18nKey.USER_PHONE_REGISTERED,  request.getPhone());
+            throw ClientFaultException.withKey(GenericErrorCode.PARAM_ALREADY_EXISTS, UserI18nKey.USER_PHONE_REGISTERED,  request.getPhone());
         }
         if (StringUtils.hasText(request.getEmail()) && employeeRepository.existsByEmail(request.getEmail())) {
-            throw ClientFaultException.of(UserI18nKey.USER_EMAIL_REGISTERED,  request.getEmail());
+            throw ClientFaultException.withKey(GenericErrorCode.PARAM_ALREADY_EXISTS, UserI18nKey.USER_EMAIL_REGISTERED,  request.getEmail());
         }
         assertPostExists(request.getPostId());
         assertDeptExists(request.getDeptId());
@@ -189,13 +189,13 @@ public class EmployeeApplicationService {
 
         if (StringUtils.hasText(request.getPhone()) && !request.getPhone().equals(employee.getPhone())) {
             if (employeeRepository.existsByPhone(request.getPhone())) {
-                throw ClientFaultException.of(UserI18nKey.USER_PHONE_REGISTERED,  request.getPhone());
+                throw ClientFaultException.withKey(GenericErrorCode.PARAM_ALREADY_EXISTS, UserI18nKey.USER_PHONE_REGISTERED,  request.getPhone());
             }
             employee.setPhone(request.getPhone());
         }
         if (StringUtils.hasText(request.getEmail()) && !request.getEmail().equals(employee.getEmail())) {
             if (employeeRepository.existsByEmail(request.getEmail())) {
-                throw ClientFaultException.of(UserI18nKey.USER_EMAIL_REGISTERED,  request.getEmail());
+                throw ClientFaultException.withKey(GenericErrorCode.PARAM_ALREADY_EXISTS, UserI18nKey.USER_EMAIL_REGISTERED,  request.getEmail());
             }
             employee.setEmail(request.getEmail());
         }

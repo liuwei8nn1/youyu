@@ -1,7 +1,6 @@
 package com.youyu.common.exception;
 
 import com.youyu.common.constant.BaseI18nKey;
-import com.youyu.common.model.Result;
 
 /**
  * 通用错误码表：跨服务、无业务语义的那批码。
@@ -10,11 +9,12 @@ import com.youyu.common.model.Result;
  * 属于各自的 {@code *-api}，实现同一个 {@link ErrorCode} 接口，不放这里 ——
  * common 依赖不到各服务的文案 key，硬塞进来只会把 key 复制一份。
  * <p>
- * <b>这是 P1 的过渡形态</b>：现有调用点大多是「通用码 + 具体 key」，所以这里每个值都带一个
- * 兜底文案；等各域开始分码（P2），专属码会带走自己的 key，通用码只留给真正没分类的场景。
+ * <b>这是通用码表</b>：每个值都带一个兜底文案，调用方需要更贴切的提示时用
+ * {@code withKey(code, key)} 覆盖，而不是再造一个同码枚举。
  * <p>
  * 码分两类：<b>协议级</b>（400 / 401 / 403 / 404 / 405 / 413 / 415 / 429 / 500 / 503 / 504，码值即 HTTP 状态）
- * 与<b>业务级</b>（400001 / 401002 / 404001 / 403003 / 409001，HTTP 200 + 业务码）。
+ * 与<b>业务级</b>（400001 / 400002 / 401002 / 404001 / 403003 / 409001 / 409002 / 409003 / 409004，HTTP 200 + 业务码，
+ * 其中 400002 保持 400 见其注释）。
  * 同一个 code 只对应一种 HTTP 状态：协议级 404 是「路由/资源路径不存在」（真实 404），
  * 业务级 404001 是「业务上查不到这条资源」（200 + 业务码），二者不共用码值。
  * 协议级那批由 {@link #ofHttpStatus(int)} 给出口层用，业务代码不该直接碰。
@@ -29,34 +29,42 @@ import com.youyu.common.model.Result;
  * + 3 位序号。通用码序号 001..099；域专属码按服务分百位段：1xx user、2xx basics、3xx product、
  * 4xx order、5xx seckill、6xx ai（例如 {@code 409401} = order 域的状态冲突码）。
  * <p>
- * code 暂时引用 {@link Result} 的常量，保持码表与旧常量同源；P2 把域码迁完后，
- * {@code Result} 里的码常量会被移除，码表的唯一来源就只剩这里。
+ * 这里是所有码值的唯一来源（{@code Result} 只保留 {@code SUCCESS}）。
  */
 public enum GenericErrorCode implements ErrorCode {
 
     /** 入参不合法，HTTP 400 */
-    PARAM_INVALID(Result.BAD_REQUEST, BaseI18nKey.COMMON_INVALID_PARAM, Fault.CLIENT),
+    PARAM_INVALID("400", BaseI18nKey.COMMON_INVALID_PARAM, Fault.CLIENT),
+
+    /**
+     * 入参唯一键已被占用（用户名 / 手机号 / 员工编码 / 角色编码已存在），HTTP 400。
+     * <p>
+     * 与业务级 {@link #RESOURCE_ALREADY_EXISTS}（409004，HTTP 200）语义相同、fault 不同：
+     * 这里是 ClientFault 契约（建档/注册前检查入参唯一性，属于 4xx 契约违约），
+     * 必须由 {@link ClientFaultException} 抛出，文案用 {@code withKey} 带各域自己的 key。
+     */
+    PARAM_ALREADY_EXISTS("400002", BaseI18nKey.COMMON_RESOURCE_ALREADY_EXISTS, Fault.CLIENT),
 
     /** 业务规则不满足的兜底，HTTP 200 + 400001 */
-    BUSINESS_FAILED(Result.BUSINESS_ERROR, BaseI18nKey.MESSAGE_ERROR, Fault.BUSINESS),
+    BUSINESS_FAILED("400001", BaseI18nKey.MESSAGE_ERROR, Fault.BUSINESS),
 
     /** 未登录 / 凭据无效，HTTP 401 */
-    UNAUTHORIZED(Result.UNAUTHORIZED, BaseI18nKey.NOT_LOGGED_IN, Fault.UNAUTHORIZED),
+    UNAUTHORIZED("401001", BaseI18nKey.NOT_LOGGED_IN, Fault.UNAUTHORIZED),
 
     /** Access Token 过期：预期内续期，HTTP 200 + 401002 */
-    ACCESS_TOKEN_EXPIRED(Result.AUTH_ACCESS_TOKEN_EXPIRED, BaseI18nKey.AUTH_ACCESS_TOKEN_EXPIRED, Fault.BUSINESS),
+    ACCESS_TOKEN_EXPIRED("401002", BaseI18nKey.AUTH_ACCESS_TOKEN_EXPIRED, Fault.BUSINESS),
 
     /** Refresh Token 过期：长期会话结束，HTTP 200 + 401003 */
-    REFRESH_TOKEN_EXPIRED(Result.AUTH_REFRESH_TOKEN_EXPIRED, BaseI18nKey.AUTH_REFRESH_TOKEN_EXPIRED, Fault.BUSINESS),
+    REFRESH_TOKEN_EXPIRED("401003", BaseI18nKey.AUTH_REFRESH_TOKEN_EXPIRED, Fault.BUSINESS),
 
     /** 禁止访问，HTTP 403 */
-    FORBIDDEN(Result.FORBIDDEN, BaseI18nKey.PERMISSION_DENIED, Fault.FORBIDDEN),
+    FORBIDDEN("403001", BaseI18nKey.PERMISSION_DENIED, Fault.FORBIDDEN),
 
     /** 权限不足，HTTP 403 */
-    PERMISSION_DENIED(Result.PERMISSION_DENIED, BaseI18nKey.PERMISSION_DENIED, Fault.FORBIDDEN),
+    PERMISSION_DENIED("403002", BaseI18nKey.PERMISSION_DENIED, Fault.FORBIDDEN),
 
     /** 必须先修改密码：HTTP 200 + 403003，前端据此只跳改密页 */
-    MUST_CHANGE_PASSWORD(Result.MUST_CHANGE_PASSWORD, BaseI18nKey.AUTH_PASSWORD_CHANGE_REQUIRED, Fault.BUSINESS),
+    MUST_CHANGE_PASSWORD("403003", BaseI18nKey.AUTH_PASSWORD_CHANGE_REQUIRED, Fault.BUSINESS),
 
     /**
      * 协议级 404：请求的路径/资源不存在（路由打错、静态资源缺失）。HTTP 404 —— 出口层
@@ -76,7 +84,7 @@ public enum GenericErrorCode implements ErrorCode {
     RESOURCE_NOT_FOUND("404001", BaseI18nKey.COMMON_NOT_FOUND, Fault.BUSINESS),
 
     /** 并发更新冲突，HTTP 200 + 409001 */
-    CONFLICT(Result.CONFLICT, BaseI18nKey.COMMON_CONCURRENT_CONFLICT, Fault.BUSINESS),
+    CONFLICT("409001", BaseI18nKey.COMMON_CONCURRENT_CONFLICT, Fault.BUSINESS),
 
     /** 库存不足（商品 / 秒杀等多域共用），HTTP 200 + 409002；具体文案用 {@code withKey} 给 */
     STOCK_INSUFFICIENT("409002", BaseI18nKey.COMMON_STOCK_INSUFFICIENT, Fault.BUSINESS),
@@ -88,10 +96,10 @@ public enum GenericErrorCode implements ErrorCode {
     RESOURCE_ALREADY_EXISTS("409004", BaseI18nKey.COMMON_RESOURCE_ALREADY_EXISTS, Fault.BUSINESS),
 
     /** 限流 / 防抖，HTTP 429 */
-    TOO_MANY_REQUESTS(Result.TOO_MANY_REQUESTS, BaseI18nKey.REQUEST_TOO_FAST, Fault.RATE_LIMIT),
+    TOO_MANY_REQUESTS("429", BaseI18nKey.REQUEST_TOO_FAST, Fault.RATE_LIMIT),
 
     /** 未预期异常兜底，HTTP 500 */
-    INTERNAL_ERROR(Result.ERROR, BaseI18nKey.COMMON_SERVER_ERROR, Fault.SERVER),
+    INTERNAL_ERROR("500", BaseI18nKey.COMMON_SERVER_ERROR, Fault.SERVER),
 
     /** 请求方法不支持，HTTP 405（协议级，Spring MVC 映射） */
     METHOD_NOT_ALLOWED("405", BaseI18nKey.COMMON_METHOD_NOT_ALLOWED, Fault.CLIENT, 405),

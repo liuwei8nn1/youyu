@@ -43,6 +43,14 @@ public class ExceptionFactoryTest {
         ClientFaultException notAllowed = ClientFaultException.of(GenericErrorCode.METHOD_NOT_ALLOWED);
         assertEquals("405", notAllowed.code());
         assertEquals(405, notAllowed.httpStatus());
+
+        // 入参唯一键已存在：CLIENT 侧的 400002，与业务级 409004 分属不同 fault、不能互相套用
+        ClientFaultException exists = ClientFaultException.withKey(
+                GenericErrorCode.PARAM_ALREADY_EXISTS, BaseI18nKey.COMMON_RESOURCE_ALREADY_EXISTS);
+        assertEquals("400002", exists.code());
+        assertEquals(400, exists.httpStatus());
+        assertThrows(IllegalArgumentException.class,
+                () -> BusinessFaultException.of(GenericErrorCode.PARAM_ALREADY_EXISTS));
     }
 
     @Test

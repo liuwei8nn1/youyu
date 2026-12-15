@@ -1,5 +1,6 @@
 package com.youyu.auth.application.service;
 
+import com.youyu.common.exception.GenericErrorCode;
 import com.youyu.auth.api.dto.CreateUserIdentityRequest;
 import com.youyu.auth.api.dto.CreateUserIdentityResponse;
 import com.youyu.auth.api.constant.AuthI18nKey;
@@ -38,7 +39,7 @@ public class UserIdentityApplicationService {
 
         // 1. 检查用户名唯一性
         if (userIdentityRepository.existsByUsername(request.getUsername(), request.getUserType())) {
-            throw ClientFaultException.of(AuthI18nKey.AUTH_USERNAME_EXISTS,  request.getUsername());
+            throw ClientFaultException.withKey(GenericErrorCode.PARAM_ALREADY_EXISTS, AuthI18nKey.AUTH_USERNAME_EXISTS,  request.getUsername());
         }
 
         // 2. 加密密码
@@ -97,7 +98,7 @@ public class UserIdentityApplicationService {
                 .map(UserIdentity::getId)
                 .orElseGet(() -> {
                     if (userIdentityRepository.existsByUsername(username, UserType.STAFF.getValue())) {
-                        throw ClientFaultException.of(AuthI18nKey.AUTH_USERNAME_EXISTS,  username);
+                        throw ClientFaultException.withKey(GenericErrorCode.PARAM_ALREADY_EXISTS, AuthI18nKey.AUTH_USERNAME_EXISTS,  username);
                     }
                     UserIdentity identity = UserIdentity.create(employeeId, username, passwordHash,
                             UserType.STAFF, merchantId);
@@ -129,11 +130,11 @@ public class UserIdentityApplicationService {
 
         // 1. 查询用户身份
         UserIdentity userIdentity = userIdentityRepository.findById(identityId)
-                .orElseThrow(() -> BusinessFaultException.of(AuthI18nKey.AUTH_USER_NOT_FOUND));
+                .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, AuthI18nKey.AUTH_USER_NOT_FOUND));
 
         // 2. 验证用户状态
         if (!userIdentity.isActive()) {
-            throw ClientFaultException.of(AuthI18nKey.AUTH_IDENTITY_DISABLED);
+            throw BusinessFaultException.withKey(GenericErrorCode.STATE_NOT_ALLOWED, AuthI18nKey.AUTH_IDENTITY_DISABLED);
         }
 
         // 3. 禁止复用当前密码 / 最近 N 次历史密码

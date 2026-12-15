@@ -1,5 +1,6 @@
 package com.youyu.user.application.service;
 
+import com.youyu.common.exception.GenericErrorCode;
 import com.youyu.common.context.UserType;
 import com.youyu.user.api.dto.CreateUserRequest;
 import com.youyu.user.api.constant.UserI18nKey;
@@ -73,16 +74,16 @@ public class UserCreateApplicationService {
     private void createCustomer(CreateUserRequest request) {
         // 检查唯一性
         if (customerRepository.existsByUsername(request.getUsername())) {
-            throw ClientFaultException.of(UserI18nKey.USER_USERNAME_EXISTS,  request.getUsername());
+            throw ClientFaultException.withKey(GenericErrorCode.PARAM_ALREADY_EXISTS, UserI18nKey.USER_USERNAME_EXISTS,  request.getUsername());
         }
         if (request.getPhone() != null && !request.getPhone().isEmpty()) {
             if (customerRepository.existsByPhone(request.getPhone())) {
-                throw ClientFaultException.of(UserI18nKey.USER_PHONE_REGISTERED,  request.getPhone());
+                throw ClientFaultException.withKey(GenericErrorCode.PARAM_ALREADY_EXISTS, UserI18nKey.USER_PHONE_REGISTERED,  request.getPhone());
             }
         }
         if (request.getEmail() != null && !request.getEmail().isEmpty()) {
             if (customerRepository.existsByEmail(request.getEmail())) {
-                throw ClientFaultException.of(UserI18nKey.USER_EMAIL_REGISTERED,  request.getEmail());
+                throw ClientFaultException.withKey(GenericErrorCode.PARAM_ALREADY_EXISTS, UserI18nKey.USER_EMAIL_REGISTERED,  request.getEmail());
             }
         }
 

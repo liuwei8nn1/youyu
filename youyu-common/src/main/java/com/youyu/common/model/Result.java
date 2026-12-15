@@ -4,6 +4,7 @@ import java.io.Serial;
 import java.io.Serializable;
 import java.util.function.Supplier;
 
+import com.youyu.common.exception.GenericErrorCode;
 import lombok.*;
 import lombok.experimental.Accessors;
 import org.slf4j.MDC;
@@ -31,69 +32,6 @@ public class Result<T> implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
     public static final String SUCCESS = "200";
-    public static final String ERROR = "500";
-    /**
-     * 通用业务失败
-     * <p>
-     * {@link #error(String)} 的默认码：业务规则/条件不满足时使用，HTTP 200 + body 该码返回，
-     * 不提升为 HTTP 4xx/5xx，避免污染错误率；与 {@link #ERROR}（未预期兜底异常，HTTP 500）严格区分。
-     * <p>
-     * <b>HTTP 状态由异常类型决定，不由这里的码值决定</b>：同样的 400001 如果放进
-     * {@code ClientFaultException} 就是真实 400。不要把本类的常量当协议开关用。
-     */
-    public static final String BUSINESS_ERROR = "400001";
-    public static final String TOO_MANY_REQUESTS = "429";
-    /**
-     * 并发更新冲突（乐观锁版本不匹配）
-     * <p>
-     * 归在「业务规则不满足」一类，保持 HTTP 200：它不是服务端故障，也不代表系统在出错，
-     * 前端据该码提示「数据已被他人更新，请刷新后重试」并保留表单内容。
-     * 提升成 HTTP 409 会让正常的并发拒绝污染 4xx 错误率与告警面板。
-     */
-    public static final String CONFLICT = "409001";
-    /**
-     * 参数错误
-     */
-    public static final String BAD_REQUEST = "400";
-    /**
-     * 未授权
-     */
-    public static final String UNAUTHORIZED = "401001";
-    /**
-     * Access Token 过期
-     * <p>
-     * 预期内的会话续期（每 15 分钟一次），用 HTTP 200 + 该码返回，不计入 4xx 错误率；
-     * 前端据此静默调用刷新接口并重放原请求。
-     */
-    public static final String AUTH_ACCESS_TOKEN_EXPIRED = "401002";
-    /**
-     * Refresh Token 过期
-     * <p>
-     * 长期会话自然结束（老用户隔很久回来），用 HTTP 200 + 该码返回；
-     * 前端据此清理本地会话并跳转登录页，不计入 5xx。
-     */
-    public static final String AUTH_REFRESH_TOKEN_EXPIRED = "401003";
-    /**
-     * 禁止访问响应
-     */
-    public static final String FORBIDDEN = "403001";
-    /**
-     * 权限不足
-     */
-    public static final String PERMISSION_DENIED = "403002";
-    /**
-     * 必须先修改密码（首次登录 / 管理员重置后）
-     * <p>
-     * 单独一个码是为了让前端能精确分支：只跳改密页，而不是笼统按 403 弹「权限不足」。
-     */
-    public static final String MUST_CHANGE_PASSWORD = "403003";
-    /**
-     * 网关接口签名失败
-     * <p>
-     * 非数字业务码，仅网关 {@code ApiSignatureFilter} 使用：前端据此区分「签名/时钟偏差」，
-     * 校正服务器时间后重签一次。为避免两端各写一份字面量，常量放这里统一维护。
-     */
-    public static final String SIGN_ERROR = "SIGN_ERROR";
     /** 响应码 */
     private String code;
     /** 响应消息 */
@@ -142,7 +80,7 @@ public class Result<T> implements Serializable {
      */
     public static <T> Result<T> error(String message) {
         return Result.<T>builder()
-                .code(BUSINESS_ERROR)
+                .code(GenericErrorCode.BUSINESS_FAILED.code())
                 .message(message)
                 .build();
     }

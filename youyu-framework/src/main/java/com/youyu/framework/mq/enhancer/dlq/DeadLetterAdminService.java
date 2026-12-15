@@ -1,5 +1,6 @@
 package com.youyu.framework.mq.enhancer.dlq;
 
+import com.youyu.common.exception.GenericErrorCode;
 import com.youyu.common.constant.BaseI18nKey;
 import com.youyu.framework.datasource.mybatis.Page;
 import lombok.extern.slf4j.Slf4j;
@@ -77,7 +78,7 @@ public class DeadLetterAdminService {
     public DeadLetterView detail(Long id) {
         AssertParam.assertNotNull(id, BaseI18nKey.DEAD_LETTER_ID_REQUIRED);
         DeadLetterRecord record = deadLetterRepository.findById(id, serviceName)
-                .orElseThrow(() -> BusinessFaultException.of(BaseI18nKey.DEAD_LETTER_NOT_FOUND, id));
+                .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, BaseI18nKey.DEAD_LETTER_NOT_FOUND, id));
         return DeadLetterView.of(record, true);
     }
 

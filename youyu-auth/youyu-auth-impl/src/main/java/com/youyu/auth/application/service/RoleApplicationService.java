@@ -1,5 +1,6 @@
 package com.youyu.auth.application.service;
 
+import com.youyu.common.exception.GenericErrorCode;
 import com.youyu.auth.application.converter.RoleRequestConverter;
 import com.youyu.auth.application.dto.CreateRoleRequest;
 import com.youyu.auth.application.dto.UpdateRoleRequest;
@@ -131,7 +132,7 @@ public class RoleApplicationService {
         }
 
         if (roleRepository.existsByRoleCode(merchantId, cmd.roleCode())) {
-            throw ClientFaultException.of(AuthI18nKey.AUTH_ROLE_CODE_EXISTS,  cmd.roleCode());
+            throw ClientFaultException.withKey(GenericErrorCode.PARAM_ALREADY_EXISTS, AuthI18nKey.AUTH_ROLE_CODE_EXISTS,  cmd.roleCode());
         }
         if (RESERVED_ROLE_CODES.contains(cmd.roleCode())) {
             throw ClientFaultException.of(AuthI18nKey.AUTH_ROLE_CODE_RESERVED,  cmd.roleCode());
@@ -162,7 +163,7 @@ public class RoleApplicationService {
     public void updateRole(UpdateRoleRequest request) {
         Long roleId = request.getRoleId();
         Role role = roleRepository.findById(roleId)
-                .orElseThrow(() -> BusinessFaultException.of(AuthI18nKey.AUTH_ROLE_NOT_FOUND, roleId));
+                .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, AuthI18nKey.AUTH_ROLE_NOT_FOUND, roleId));
         assertOperable(role);
 
         // 用户类型创建后不可改：改了它，已成套的菜单会按新类型过滤成空集，
@@ -181,14 +182,14 @@ public class RoleApplicationService {
     @Transactional
     public void deleteRole(Long roleId) {
         Role role = roleRepository.findById(roleId)
-                .orElseThrow(() -> BusinessFaultException.of(AuthI18nKey.AUTH_ROLE_NOT_FOUND, roleId));
+                .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, AuthI18nKey.AUTH_ROLE_NOT_FOUND, roleId));
         assertOperable(role);
 
         if (role.isBuiltin()) {
-            throw BusinessFaultException.of(AuthI18nKey.AUTH_ROLE_BUILTIN_NOT_DELETABLE,  role.getRoleCode());
+            throw BusinessFaultException.withKey(GenericErrorCode.STATE_NOT_ALLOWED, AuthI18nKey.AUTH_ROLE_BUILTIN_NOT_DELETABLE,  role.getRoleCode());
         }
         if (roleRepository.isUsedByUsers(roleId)) {
-            throw BusinessFaultException.of(AuthI18nKey.AUTH_ROLE_IN_USE);
+            throw BusinessFaultException.withKey(GenericErrorCode.STATE_NOT_ALLOWED, AuthI18nKey.AUTH_ROLE_IN_USE);
         }
 
         // 先摘关联行：角色逻辑删除后 role_menu 不会自己消失，
@@ -335,11 +336,11 @@ public class RoleApplicationService {
     @Transactional
     public void assignMenusToRole(Long roleId, List<Long> menuIds, Integer expectedVersion) {
         Role role = roleRepository.findById(roleId)
-                .orElseThrow(() -> BusinessFaultException.of(AuthI18nKey.AUTH_ROLE_NOT_FOUND, roleId));
+                .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, AuthI18nKey.AUTH_ROLE_NOT_FOUND, roleId));
         assertOperable(role);
 
         if (role.isBuiltin()) {
-            throw BusinessFaultException.of(AuthI18nKey.AUTH_ROLE_MENU_BUILTIN_LOCKED,  role.getRoleCode());
+            throw BusinessFaultException.withKey(GenericErrorCode.STATE_NOT_ALLOWED, AuthI18nKey.AUTH_ROLE_MENU_BUILTIN_LOCKED,  role.getRoleCode());
         }
 
         List<Long> targetMenuIds = menuIds == null ? Collections.emptyList()

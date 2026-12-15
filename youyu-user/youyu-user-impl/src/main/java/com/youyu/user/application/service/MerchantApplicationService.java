@@ -92,7 +92,7 @@ public class MerchantApplicationService {
         if (platform) {
             if (StringUtils.hasText(request.getMerchantCode()) && !request.getMerchantCode().equals(merchant.getMerchantCode())) {
                 if (merchantRepository.existsByCode(request.getMerchantCode())) {
-                    throw ClientFaultException.of(UserI18nKey.MERCHANT_CODE_EXISTS,  request.getMerchantCode());
+                    throw ClientFaultException.withKey(GenericErrorCode.PARAM_ALREADY_EXISTS, UserI18nKey.MERCHANT_CODE_EXISTS,  request.getMerchantCode());
                 }
                 // 单列更新：不跟着资料表单整行回写，避免把并发改动的其它平台字段一起覆盖
                 merchantRepository.changeMerchantCode(merchant.getId(), request.getMerchantCode());
@@ -133,7 +133,7 @@ public class MerchantApplicationService {
         requirePlatformStaff(UserI18nKey.MERCHANT_ACTION_CHANGE_STATUS);
 
         merchantRepository.findById(merchantId)
-                .orElseThrow(() -> ClientFaultException.of(UserI18nKey.MERCHANT_NOT_FOUND,  merchantId));
+                .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, UserI18nKey.MERCHANT_NOT_FOUND,  merchantId));
 
         if (!merchantRepository.changeStatus(merchantId, status)) {
             AssertBusiness.failWithCode(GenericErrorCode.CONFLICT, BaseI18nKey.COMMON_CONCURRENT_CONFLICT);
@@ -158,7 +158,7 @@ public class MerchantApplicationService {
 
         boolean removed = merchantRepository.removeById(merchantId);
         if (!removed) {
-            throw ClientFaultException.of(UserI18nKey.MERCHANT_NOT_FOUND,  merchantId);
+            throw BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, UserI18nKey.MERCHANT_NOT_FOUND,  merchantId);
         }
         scheduleMerchantConfigCleanup(merchantId);
         log.info("商户已删除，merchantId: {}", merchantId);
@@ -270,7 +270,7 @@ public class MerchantApplicationService {
     private Merchant loadForRead(Long merchantId) {
         AssertParam.assertNotNull(merchantId, UserI18nKey.MERCHANT_ID_REQUIRED);
         Merchant merchant = merchantRepository.findById(merchantId)
-                .orElseThrow(() -> ClientFaultException.of(UserI18nKey.MERCHANT_NOT_FOUND,  merchantId));
+                .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, UserI18nKey.MERCHANT_NOT_FOUND,  merchantId));
 
         UserInfo userInfo = UserContextHolder.getUserInfo();
         if (userInfo.isCustomer()) {

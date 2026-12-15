@@ -86,7 +86,7 @@ public class DeptApplicationService implements CacheCleanHandler {
 
         // 检查部门编码唯一性（编码必填，同商户内唯一；库上还有 uk_merchant_dept_code_delete_time 兜底）
         if (deptRepository.existsByDeptCode(cmd.deptCode())) {
-            throw ClientFaultException.of(UserI18nKey.DEPT_CODE_EXISTS,  cmd.deptCode());
+            throw ClientFaultException.withKey(GenericErrorCode.PARAM_ALREADY_EXISTS, UserI18nKey.DEPT_CODE_EXISTS,  cmd.deptCode());
         }
 
         // 商户归属由当前登录者决定：商户员工的部门树在本商户内自成体系
@@ -112,7 +112,7 @@ public class DeptApplicationService implements CacheCleanHandler {
         if (cmd.deptCode() != null && !cmd.deptCode().isBlank()
                 && !cmd.deptCode().equals(dept.getDeptCode())
                 && deptRepository.existsByDeptCode(cmd.deptCode())) {
-            throw ClientFaultException.of(UserI18nKey.DEPT_CODE_EXISTS,  cmd.deptCode());
+            throw ClientFaultException.withKey(GenericErrorCode.PARAM_ALREADY_EXISTS, UserI18nKey.DEPT_CODE_EXISTS,  cmd.deptCode());
         }
 
         dept.updateInfo(cmd);

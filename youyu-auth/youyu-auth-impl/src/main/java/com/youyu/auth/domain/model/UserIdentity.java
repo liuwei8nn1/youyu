@@ -1,5 +1,6 @@
 package com.youyu.auth.domain.model;
 
+import com.youyu.common.exception.GenericErrorCode;
 import com.youyu.auth.api.constant.AuthI18nKey;
 import com.youyu.common.util.PasswordUtil;
 import com.youyu.common.validator.PasswordPolicy;
@@ -123,7 +124,7 @@ public class UserIdentity extends BaseDO implements Serializable {
     public void bindUserId(Long userId) {
         AssertParam.assertTrue(userId != null && userId > 0, AuthI18nKey.AUTH_IDENTITY_BIZ_USER_ID_POSITIVE);
         if (this.userId != null) {
-            throw BusinessFaultException.of(AuthI18nKey.AUTH_IDENTITY_BIZ_USER_ID_BOUND);
+            throw BusinessFaultException.withKey(GenericErrorCode.STATE_NOT_ALLOWED, AuthI18nKey.AUTH_IDENTITY_BIZ_USER_ID_BOUND);
         }
         this.userId = userId;
     }
@@ -225,7 +226,7 @@ public class UserIdentity extends BaseDO implements Serializable {
      */
     public void disable() {
         if (!this.enabled) {
-            throw BusinessFaultException.of(AuthI18nKey.AUTH_IDENTITY_ALREADY_DISABLED);
+            throw BusinessFaultException.withKey(GenericErrorCode.STATE_NOT_ALLOWED, AuthI18nKey.AUTH_IDENTITY_ALREADY_DISABLED);
         }
         this.enabled = false;
     }
@@ -235,7 +236,7 @@ public class UserIdentity extends BaseDO implements Serializable {
      */
     public void enable() {
         if (this.enabled) {
-            throw BusinessFaultException.of(AuthI18nKey.AUTH_IDENTITY_ALREADY_ENABLED);
+            throw BusinessFaultException.withKey(GenericErrorCode.STATE_NOT_ALLOWED, AuthI18nKey.AUTH_IDENTITY_ALREADY_ENABLED);
         }
         this.enabled = true;
     }

@@ -1,5 +1,6 @@
 package com.youyu.auth.application.service;
 
+import com.youyu.common.exception.GenericErrorCode;
 import com.youyu.auth.api.model.AuthRedisKey;
 import com.youyu.auth.api.constant.AuthI18nKey;
 import com.youyu.auth.domain.repository.SmsCodeSender;
@@ -65,7 +66,7 @@ public class SmsCodeApplicationService {
      */
     public int sendCode(String phone, String clientIp) {
         if (!smsCodeConfig.isEnabled()) {
-            throw BusinessFaultException.of(AuthI18nKey.AUTH_SMS_DISABLED);
+            throw BusinessFaultException.withKey(GenericErrorCode.STATE_NOT_ALLOWED, AuthI18nKey.AUTH_SMS_DISABLED);
         }
 
         RedisRateLimiter.assertFreqValid(
@@ -99,17 +100,17 @@ public class SmsCodeApplicationService {
 
         // 先判锁定：否则用户在被锁期间试对码会直接通过，等于锁没生效
         if (smsCodeRedisService.failCount(SCENE, phone) >= failLimit) {
-            throw BusinessFaultException.of(AuthI18nKey.AUTH_SMS_CODE_LOCKED,  failWindowMinutes);
+            throw BusinessFaultException.withKey(GenericErrorCode.STATE_NOT_ALLOWED, AuthI18nKey.AUTH_SMS_CODE_LOCKED,  failWindowMinutes);
         }
 
         String expected = smsCodeRedisService.getCode(SCENE, phone);
-        AssertBusiness.assertNotNull(expected, AuthI18nKey.AUTH_SMS_CODE_EXPIRED);
+        AssertBusiness.assertNotNullWithCode(expected, GenericErrorCode.RESOURCE_NOT_FOUND, AuthI18nKey.AUTH_SMS_CODE_EXPIRED);
         if (!expected.equals(code)) {
             long fails = smsCodeRedisService.incrFail(SCENE, phone, smsCodeConfig.getFailWindow());
             if (fails >= failLimit) {
                 // 达到阈值：码作废，避免攻击者拿同一个码继续穷举
                 smsCodeRedisService.deleteCode(SCENE, phone);
-                throw BusinessFaultException.of(AuthI18nKey.AUTH_SMS_CODE_LOCKED,  failWindowMinutes);
+                throw BusinessFaultException.withKey(GenericErrorCode.STATE_NOT_ALLOWED, AuthI18nKey.AUTH_SMS_CODE_LOCKED,  failWindowMinutes);
             }
             throw BusinessFaultException.of(AuthI18nKey.AUTH_SMS_CODE_INVALID);
         }

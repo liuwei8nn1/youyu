@@ -158,7 +158,7 @@ public class LoginApplicationService {
                     .identityId(userInfo.getIdentityId())
                     .failReason(LoginLogService.REASON_USER_NOT_FOUND)
                     .build());
-            throw BusinessFaultException.of(BaseI18nKey.COMMON_NOT_FOUND);
+            throw BusinessFaultException.of(GenericErrorCode.RESOURCE_NOT_FOUND);
         }
 
         // 获取用户身份ID (sid) 与业务用户ID（员工=employeeId，顾客=身份ID自身）
@@ -171,7 +171,7 @@ public class LoginApplicationService {
                     .identityId(userIdentityId).userId(userId)
                     .failReason(LoginLogService.REASON_DISABLED)
                     .build());
-            throw BusinessFaultException.of(AuthI18nKey.AUTH_IDENTITY_DISABLED);
+            throw BusinessFaultException.withKey(GenericErrorCode.STATE_NOT_ALLOWED, AuthI18nKey.AUTH_IDENTITY_DISABLED);
         }
 
         // 防暴力破解：密码校验前先检查账号是否临时锁定
@@ -180,7 +180,7 @@ public class LoginApplicationService {
                     .identityId(userIdentityId).userId(userId)
                     .failReason(LoginLogService.REASON_LOCKED)
                     .build());
-            throw BusinessFaultException.of(AuthI18nKey.AUTH_LOGIN_LOCKED);
+            throw BusinessFaultException.withKey(GenericErrorCode.STATE_NOT_ALLOWED, AuthI18nKey.AUTH_LOGIN_LOCKED);
         }
 
         // 验证密码（仅用户名登录需要）
@@ -201,7 +201,7 @@ public class LoginApplicationService {
                     .identityId(userIdentityId).userId(userId)
                     .failReason(LoginLogService.REASON_DISABLED)
                     .build());
-            throw BusinessFaultException.of(AuthI18nKey.AUTH_LOGIN_DISABLED_REASON,  authRedisService.getDisableReason(userIdentityId, userType));
+            throw BusinessFaultException.withKey(GenericErrorCode.STATE_NOT_ALLOWED, AuthI18nKey.AUTH_LOGIN_DISABLED_REASON,  authRedisService.getDisableReason(userIdentityId, userType));
         }
 
         // 加载用户角色（编码 + ID 都写入 Token：编码供业务判断，ID 供精确指向某条角色）
@@ -448,12 +448,12 @@ public class LoginApplicationService {
 
         // 2. 检查用户是否被禁用
         if (authRedisService.isUserDisabled(userIdentityId, userType)) {
-            throw BusinessFaultException.of(AuthI18nKey.AUTH_IDENTITY_DISABLED);
+            throw BusinessFaultException.withKey(GenericErrorCode.STATE_NOT_ALLOWED, AuthI18nKey.AUTH_IDENTITY_DISABLED);
         }
 
         // 3. 检查设备是否在线（使用 deviceId，Long类型）
         if (!authRedisService.isDeviceOnline(userIdentityId, userType, deviceId)) {
-            throw BusinessFaultException.of(BaseI18nKey.AUTH_DEVICE_OFFLINE);
+            throw BusinessFaultException.withKey(GenericErrorCode.STATE_NOT_ALLOWED, BaseI18nKey.AUTH_DEVICE_OFFLINE);
         }
 
         // 3.1 按间隔回查设备记录：默认 5 × AccessToken TTL = 75 分钟最多查一次。
@@ -465,7 +465,7 @@ public class LoginApplicationService {
                 * Math.max(1L, deviceCheckIntervalMultiplier);
         if (lastVerifiedAt == null || now - lastVerifiedAt >= checkIntervalSeconds) {
             if (!userDeviceRepository.isOnlineDevice(userIdentityId, deviceId)) {
-                throw BusinessFaultException.of(AuthI18nKey.AUTH_LOGIN_DEVICE_INVALID);
+                throw BusinessFaultException.withKey(GenericErrorCode.STATE_NOT_ALLOWED, AuthI18nKey.AUTH_LOGIN_DEVICE_INVALID);
             }
             lastVerifiedAt = now;
             log.info("刷新Token时完成设备校验，userId: {}, deviceId: {}", userId, deviceId);

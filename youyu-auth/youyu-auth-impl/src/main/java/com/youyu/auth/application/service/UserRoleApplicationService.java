@@ -1,5 +1,6 @@
 package com.youyu.auth.application.service;
 
+import com.youyu.common.exception.GenericErrorCode;
 import com.youyu.auth.api.constant.AuthI18nKey;
 import com.youyu.auth.domain.model.Role;
 import com.youyu.auth.domain.model.UserIdentity;
@@ -74,7 +75,7 @@ public class UserRoleApplicationService {
         //    判据是「角色归属 == 目标身份归属」，平台管理员也绕不过去
         for (Long roleId : targetRoleIds) {
             Role role = roleRepository.findById(roleId)
-                    .orElseThrow(() -> BusinessFaultException.of(AuthI18nKey.AUTH_ROLE_NOT_FOUND, roleId));
+                    .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, AuthI18nKey.AUTH_ROLE_NOT_FOUND, roleId));
             roleApplicationService.assertAssignable(role, identity.getMerchantId());
         }
 
@@ -201,7 +202,7 @@ public class UserRoleApplicationService {
             return;
         }
         Role role = roleRepository.findById(roleId)
-                .orElseThrow(() -> BusinessFaultException.of(AuthI18nKey.AUTH_ROLE_NOT_FOUND, roleId));
+                .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, AuthI18nKey.AUTH_ROLE_NOT_FOUND, roleId));
         if (!role.belongsTo(currentMerchantId)) {
             throw ClientFaultException.of(AuthI18nKey.AUTH_ROLE_VIEW_OTHER_MERCHANT,  role.getRoleCode());
         }
@@ -212,7 +213,7 @@ public class UserRoleApplicationService {
     private UserIdentity getIdentity(Long userIdentityId) {
         AssertParam.assertNotNull(userIdentityId, AuthI18nKey.AUTH_IDENTITY_ID_REQUIRED);
         return userIdentityRepository.findById(userIdentityId)
-                .orElseThrow(() -> BusinessFaultException.of(AuthI18nKey.AUTH_IDENTITY_NOT_FOUND, userIdentityId));
+                .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, AuthI18nKey.AUTH_IDENTITY_NOT_FOUND, userIdentityId));
     }
 
     /**
