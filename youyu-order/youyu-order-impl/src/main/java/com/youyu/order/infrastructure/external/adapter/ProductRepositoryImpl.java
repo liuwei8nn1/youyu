@@ -1,5 +1,6 @@
 package com.youyu.order.infrastructure.external.adapter;
 
+import com.youyu.common.exception.GenericErrorCode;
 import com.youyu.common.model.Result;
 import com.youyu.order.api.constant.OrderI18nKey;
 import com.youyu.order.domain.repository.ProductRepository;
@@ -59,7 +60,7 @@ public class ProductRepositoryImpl implements ProductRepository {
             // 商品服务侧库存不足会直接抛业务异常；这里兜住「返回 false / 响应异常」的情况，
             // 不让订单带着未扣减的库存落库
             log.warn("扣减商品库存失败，productId: {}, quantity: {}", productId, quantity);
-            throw BusinessFaultException.of(OrderI18nKey.ORDER_STOCK_INSUFFICIENT);
+            throw BusinessFaultException.withKey(GenericErrorCode.STOCK_INSUFFICIENT, OrderI18nKey.ORDER_STOCK_INSUFFICIENT);
         }
     }
 

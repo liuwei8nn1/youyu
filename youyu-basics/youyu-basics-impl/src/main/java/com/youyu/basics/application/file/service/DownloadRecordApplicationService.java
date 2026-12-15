@@ -1,5 +1,6 @@
 package com.youyu.basics.application.file.service;
 
+import com.youyu.common.exception.GenericErrorCode;
 import java.util.*;
 
 import com.youyu.basics.api.constant.BasicsI18nKey;
@@ -52,7 +53,7 @@ public class DownloadRecordApplicationService {
         DownloadRecord record = downloadRecordRepository.findById(request.getId());
         if (record == null) {
             log.warn("[download-record] 记录不存在，跳过成功回写: id={}", request.getId());
-            throw BusinessFaultException.of(BasicsI18nKey.DOWNLOAD_RECORD_NOT_FOUND, request.getId());
+            throw BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, BasicsI18nKey.DOWNLOAD_RECORD_NOT_FOUND, request.getId());
         }
         record.markSuccess(request.getFileId(), request.getSize());
         downloadRecordRepository.updateById(record);
@@ -65,7 +66,7 @@ public class DownloadRecordApplicationService {
         DownloadRecord record = downloadRecordRepository.findById(request.getId());
         if (record == null) {
             log.warn("[download-record] 记录不存在，跳过失败回写: id={}", request.getId());
-            throw BusinessFaultException.of(BasicsI18nKey.DOWNLOAD_RECORD_NOT_FOUND, request.getId());
+            throw BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, BasicsI18nKey.DOWNLOAD_RECORD_NOT_FOUND, request.getId());
         }
         record.markFail(request.getReason());
         downloadRecordRepository.updateById(record);

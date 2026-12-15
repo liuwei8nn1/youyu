@@ -1,5 +1,6 @@
 package com.youyu.basics.infrastructure.security;
 
+import com.youyu.basics.api.constant.BasicsErrorCode;
 import com.youyu.basics.api.constant.BasicsI18nKey;
 import com.youyu.basics.domain.file.FileTokenCodec;
 import com.youyu.basics.infrastructure.file.FileStorageProperties;
@@ -69,11 +70,11 @@ public class AesGcmFileTokenCodec implements FileTokenCodec {
 
     @Override
     public String verify(String token) {
-        AssertBusiness.assertTrue(token != null && !token.isBlank(), BasicsI18nKey.FILE_TOKEN_MISSING);
+        AssertBusiness.assertTrueWithCode(token != null && !token.isBlank(), BasicsErrorCode.FILE_TOKEN_INVALID, BasicsI18nKey.FILE_TOKEN_MISSING);
         try {
             byte[] data = URL_DECODER.decode(token);
             if (data.length <= IV_LENGTH) {
-                throw BusinessFaultException.of(BasicsI18nKey.FILE_TOKEN_FORMAT_INVALID);
+                throw BusinessFaultException.withKey(BasicsErrorCode.FILE_TOKEN_INVALID, BasicsI18nKey.FILE_TOKEN_FORMAT_INVALID);
             }
             byte[] iv = new byte[IV_LENGTH];
             System.arraycopy(data, 0, iv, 0, IV_LENGTH);
@@ -87,7 +88,7 @@ public class AesGcmFileTokenCodec implements FileTokenCodec {
         } catch (Exception e) {
             // GCM 认证失败、Base64 非法等都归为同一类，不区分原因（避免给攻击者反馈）
             log.warn("文件令牌校验失败: {}", e.getClass().getSimpleName());
-            throw BusinessFaultException.of(BasicsI18nKey.FILE_TOKEN_INVALID);
+            throw BusinessFaultException.withKey(BasicsErrorCode.FILE_TOKEN_INVALID, BasicsI18nKey.FILE_TOKEN_INVALID);
         }
     }
 

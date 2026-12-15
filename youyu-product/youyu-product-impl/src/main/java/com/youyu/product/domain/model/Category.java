@@ -1,5 +1,6 @@
 package com.youyu.product.domain.model;
 
+import com.youyu.common.exception.GenericErrorCode;
 import com.youyu.product.api.constant.ProductI18nKey;
 import lombok.Getter;
 
@@ -86,14 +87,14 @@ public class Category implements Serializable {
 
     public void enable() {
         if (this.status != null && this.status == 1) {
-            throw BusinessFaultException.of(ProductI18nKey.CATEGORY_ALREADY_ENABLED);
+            throw BusinessFaultException.withKey(GenericErrorCode.STATE_NOT_ALLOWED, ProductI18nKey.CATEGORY_ALREADY_ENABLED);
         }
         this.status = 1;
     }
 
     public void disable() {
         if (this.status != null && this.status == 0) {
-            throw BusinessFaultException.of(ProductI18nKey.CATEGORY_ALREADY_DISABLED);
+            throw BusinessFaultException.withKey(GenericErrorCode.STATE_NOT_ALLOWED, ProductI18nKey.CATEGORY_ALREADY_DISABLED);
         }
         this.status = 0;
     }

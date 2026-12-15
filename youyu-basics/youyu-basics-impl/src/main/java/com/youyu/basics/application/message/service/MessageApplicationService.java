@@ -16,6 +16,7 @@ import com.youyu.basics.domain.message.model.Message;
 import com.youyu.basics.domain.message.repository.MessageRepository;
 import com.youyu.common.context.UserInfo;
 import com.youyu.common.context.UserType;
+import com.youyu.common.exception.GenericErrorCode;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.util.CollectionUtil;
 import com.youyu.common.util.StringUtil;
@@ -75,7 +76,7 @@ public class MessageApplicationService {
 
         String idempotentKey = request.getIdempotentKey();
         if (StringUtil.notBlank(idempotentKey) && messageRepository.existsByIdempotentKey(idempotentKey)) {
-            throw BusinessFaultException.of(BasicsI18nKey.MESSAGE_IDEMPOTENT_DUPLICATE);
+            throw BusinessFaultException.withKey(GenericErrorCode.RESOURCE_ALREADY_EXISTS, BasicsI18nKey.MESSAGE_IDEMPOTENT_DUPLICATE);
         }
 
         MessageCreateCmd cmd = MessageCommandConverter.INSTANCE.toCreateCmd(request);
@@ -86,7 +87,7 @@ public class MessageApplicationService {
         } catch (DuplicateKeyException e) {
             // 并发下发同键：前置 exists 检查可能同时通过，最终由唯一键 uk_idempotent 兜底
             log.warn("[message] 幂等键冲突: key={}", idempotentKey);
-            throw BusinessFaultException.of(BasicsI18nKey.MESSAGE_IDEMPOTENT_DUPLICATE);
+            throw BusinessFaultException.withKey(GenericErrorCode.RESOURCE_ALREADY_EXISTS, BasicsI18nKey.MESSAGE_IDEMPOTENT_DUPLICATE);
         }
         operLogRecorder.record(MODULE_MESSAGE, "创建消息", request);
         log.info("[message] 创建消息: id={}, kind={}, title={}", message.getId(), message.getMessageKind(), message.getTitle());
@@ -97,9 +98,9 @@ public class MessageApplicationService {
         UserInfo userInfo = requirePlatformStaff();
         AssertBusiness.assertNotNull(request.getId(), BasicsI18nKey.MESSAGE_ID_REQUIRED);
         Message message = messageRepository.findById(request.getId());
-        AssertBusiness.assertNotNull(message, BasicsI18nKey.MESSAGE_NOT_FOUND);
+        AssertBusiness.assertNotNullWithCode(message, GenericErrorCode.RESOURCE_NOT_FOUND, BasicsI18nKey.MESSAGE_NOT_FOUND);
         if (message.isWithdrawn()) {
-            throw BusinessFaultException.of(BasicsI18nKey.MESSAGE_WITHDRAWN_NOT_EDITABLE);
+            throw BusinessFaultException.withKey(GenericErrorCode.STATE_NOT_ALLOWED, BasicsI18nKey.MESSAGE_WITHDRAWN_NOT_EDITABLE);
         }
         validateContent(request.getCategory(), request.getActionType(),
                 request.getLinkUrl(), request.getTitle());
@@ -148,7 +149,7 @@ public class MessageApplicationService {
     private Message requireDraft(Long id) {
         Message message = requireMessage(id);
         if (!message.isDraft()) {
-            throw BusinessFaultException.of(BasicsI18nKey.MESSAGE_DRAFT_ONLY);
+            throw BusinessFaultException.withKey(GenericErrorCode.STATE_NOT_ALLOWED, BasicsI18nKey.MESSAGE_DRAFT_ONLY);
         }
         return message;
     }
@@ -156,7 +157,7 @@ public class MessageApplicationService {
     private Message requirePublished(Long id) {
         Message message = requireMessage(id);
         if (!message.isPublished()) {
-            throw BusinessFaultException.of(BasicsI18nKey.MESSAGE_PUBLISHED_ONLY_WITHDRAW);
+            throw BusinessFaultException.withKey(GenericErrorCode.STATE_NOT_ALLOWED, BasicsI18nKey.MESSAGE_PUBLISHED_ONLY_WITHDRAW);
         }
         return message;
     }
@@ -164,7 +165,7 @@ public class MessageApplicationService {
     private Message requireMessage(Long id) {
         AssertBusiness.assertNotNull(id, BasicsI18nKey.MESSAGE_ID_REQUIRED);
         Message message = messageRepository.findById(id);
-        AssertBusiness.assertNotNull(message, BasicsI18nKey.MESSAGE_NOT_FOUND);
+        AssertBusiness.assertNotNullWithCode(message, GenericErrorCode.RESOURCE_NOT_FOUND, BasicsI18nKey.MESSAGE_NOT_FOUND);
         return message;
     }
 
@@ -251,7 +252,7 @@ public class MessageApplicationService {
 
     private void requireAffected(boolean affected) {
         if (!affected) {
-            throw BusinessFaultException.of(BasicsI18nKey.MESSAGE_NOT_FOUND_OR_DELETED);
+            throw BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, BasicsI18nKey.MESSAGE_NOT_FOUND_OR_DELETED);
         }
     }
 

@@ -6,6 +6,7 @@ import com.youyu.basics.domain.file.FileTypeDetector;
 import com.youyu.basics.domain.file.StoragePathRules;
 import com.youyu.basics.domain.file.UploadSlot;
 import com.youyu.basics.infrastructure.file.FileStorageProperties;
+import com.youyu.common.exception.GenericErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.util.StringUtils;
@@ -103,7 +104,7 @@ public class LocalFileStorageGateway implements FileStorageGateway {
     public long verifyAndPublish(Long fileId, String storagePath, String fileName, long maxSize) {
         Path tmp = tmpPath(fileId);
         if (!Files.exists(tmp)) {
-            throw BusinessFaultException.of(BasicsI18nKey.FILE_UPLOAD_NOT_FOUND);
+            throw BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, BasicsI18nKey.FILE_UPLOAD_NOT_FOUND);
         }
         long size;
         try {

@@ -5,6 +5,7 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import com.youyu.basics.api.operlog.dto.OperLogMessage;
 import com.youyu.basics.sdk.operlog.OperLogParams;
 import com.youyu.basics.sdk.operlog.OperLogPublisher;
+import com.youyu.common.exception.GenericErrorCode;
 import com.youyu.framework.cache.sync.core.CacheCleanHandler;
 import com.youyu.framework.cache.sync.core.CacheSyncPublisher;
 import com.youyu.framework.context.UserContextHolder;
@@ -80,7 +81,7 @@ public class DeptApplicationService implements CacheCleanHandler {
         // 检查父部门是否存在（parentId=0表示根部门，不需要检查）
         if (cmd.parentId() != null && cmd.parentId() != 0) {
             deptRepository.findById(cmd.parentId())
-                    .orElseThrow(() -> BusinessFaultException.of(UserI18nKey.DEPARTMENT_PARENT_NOT_FOUND, cmd.parentId()));
+                    .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, UserI18nKey.DEPARTMENT_PARENT_NOT_FOUND, cmd.parentId()));
         }
 
         // 检查部门编码唯一性（编码必填，同商户内唯一；库上还有 uk_merchant_dept_code_delete_time 兜底）
@@ -105,7 +106,7 @@ public class DeptApplicationService implements CacheCleanHandler {
     public void updateDept(UpdateDeptRequest request) {
         UpdateDeptCmd cmd = DeptRequestConverter.INSTANCE.toUpdateCmd(request);
         Dept dept = deptRepository.findById(cmd.deptId())
-                .orElseThrow(() -> BusinessFaultException.of(UserI18nKey.DEPARTMENT_NOT_FOUND, cmd.deptId()));
+                .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, UserI18nKey.DEPARTMENT_NOT_FOUND, cmd.deptId()));
 
         // 改编码时也要查重，否则会直接撞库上的唯一索引
         if (cmd.deptCode() != null && !cmd.deptCode().isBlank()
@@ -127,16 +128,16 @@ public class DeptApplicationService implements CacheCleanHandler {
     @Transactional
     public void deleteDept(Long deptId) {
         Dept dept = deptRepository.findById(deptId)
-                .orElseThrow(() -> BusinessFaultException.of(UserI18nKey.DEPARTMENT_NOT_FOUND, deptId));
+                .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, UserI18nKey.DEPARTMENT_NOT_FOUND, deptId));
 
         // 检查是否有子部门
         if (deptRepository.hasChildren(deptId)) {
-            throw BusinessFaultException.of(UserI18nKey.DEPT_HAS_CHILDREN);
+            throw BusinessFaultException.withKey(GenericErrorCode.STATE_NOT_ALLOWED, UserI18nKey.DEPT_HAS_CHILDREN);
         }
 
         // 检查是否还有员工挂在该部门下，否则会留下 dept_id 指向空部门的孤儿档案
         if (employeeRepository.existsByDeptId(deptId)) {
-            throw BusinessFaultException.of(UserI18nKey.DEPT_HAS_EMPLOYEES);
+            throw BusinessFaultException.withKey(GenericErrorCode.STATE_NOT_ALLOWED, UserI18nKey.DEPT_HAS_EMPLOYEES);
         }
 
         deptRepository.removeById(deptId);

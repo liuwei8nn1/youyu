@@ -88,6 +88,17 @@ public final class AssertBusiness {
 
     // ==================== 带业务码 ====================
 
+    /**
+     * 对象为空抛 {@code BusinessFaultException.withKey(code, msgKey)}，通过时原样返回 obj。
+     * 用于「XX 不存在」这类走标准码（如 {@code RESOURCE_NOT_FOUND}）的场景。
+     */
+    public static <T> T assertNotNullWithCode(T obj, ErrorCode code, String msgKey, Object... args) {
+        if (obj == null) {
+            throw BusinessFaultException.withKey(code, msgKey, args);
+        }
+        return obj;
+    }
+
     /** 条件不成立抛 {@code BusinessFaultException.withKey(code, msgKey)}，用于 409001 这类有标准语义的码 */
     public static void assertTrueWithCode(boolean result, ErrorCode code, String msgKey) {
         if (!result) {

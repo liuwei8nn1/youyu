@@ -19,6 +19,7 @@ import com.youyu.ai.interfaces.vo.AiSceneRouteVO;
 import com.youyu.basics.api.operlog.dto.OperLogMessage;
 import com.youyu.basics.sdk.operlog.OperLogParams;
 import com.youyu.basics.sdk.operlog.OperLogPublisher;
+import com.youyu.common.exception.GenericErrorCode;
 import com.youyu.common.i18n.AssertBusiness;
 import com.youyu.common.model.Result;
 import com.youyu.framework.cache.sync.core.CacheSyncPublisher;
@@ -97,7 +98,7 @@ public class AiConfigApplicationService {
     @Transactional
     public Long createProvider(AiProviderCreateRequest request) {
         String code = request.getProviderCode();
-        AssertBusiness.assertFalse(providerConfigRepository.existsByCode(code),
+        AssertBusiness.assertFalseWithCode(providerConfigRepository.existsByCode(code), GenericErrorCode.RESOURCE_ALREADY_EXISTS,
                 AiI18nKey.AI_PROVIDER_CODE_EXISTS, code);
         boolean asDefault = Boolean.TRUE.equals(request.getDefaultProvider());
         if (asDefault) {
@@ -156,7 +157,7 @@ public class AiConfigApplicationService {
                 usedScenes.add(route.getSceneCode());
             }
         }
-        AssertBusiness.assertTrue(usedScenes.isEmpty(),
+        AssertBusiness.assertTrueWithCode(usedScenes.isEmpty(), GenericErrorCode.STATE_NOT_ALLOWED,
                 AiI18nKey.AI_PROVIDER_IN_USE, String.join(", ", usedScenes));
         providerConfigRepository.removeById(id);
         refreshConfig("删除提供商");
@@ -171,7 +172,7 @@ public class AiConfigApplicationService {
     public void setDefault(Long id) {
         AiProviderConfig config = requireProvider(id);
         // 停用的 provider 不会被加载，设成默认等于制造一个「有默认但不可用」的假象
-        AssertBusiness.assertTrue(config.isEnabled(),
+        AssertBusiness.assertTrueWithCode(config.isEnabled(), GenericErrorCode.STATE_NOT_ALLOWED,
                 AiI18nKey.AI_PROVIDER_NOT_AVAILABLE, config.getProviderCode());
         providerConfigRepository.clearDefault();
         config.changeDefault(true);
@@ -236,16 +237,15 @@ public class AiConfigApplicationService {
     @Transactional
     public Long saveRoute(AiSceneRouteSaveRequest request) {
         String providerCode = request.getProviderCode();
-        AssertBusiness.assertTrue(providerConfigRepository.existsByCode(providerCode),
+        AssertBusiness.assertTrueWithCode(providerConfigRepository.existsByCode(providerCode), GenericErrorCode.RESOURCE_NOT_FOUND,
                 AiI18nKey.AI_ROUTE_PROVIDER_NOT_FOUND, providerCode);
-        AssertBusiness.assertTrue(!StringUtils.hasText(request.getFallbackCode())
-                        || providerConfigRepository.existsByCode(request.getFallbackCode()),
+        AssertBusiness.assertTrueWithCode(!StringUtils.hasText(request.getFallbackCode()) || providerConfigRepository.existsByCode(request.getFallbackCode()), GenericErrorCode.RESOURCE_NOT_FOUND,
                 AiI18nKey.AI_ROUTE_FALLBACK_NOT_FOUND, request.getFallbackCode());
 
         Long id;
         if (request.getId() == null) {
             String sceneCode = request.getSceneCode();
-            AssertBusiness.assertFalse(sceneRouteRepository.existsBySceneCode(sceneCode),
+            AssertBusiness.assertFalseWithCode(sceneRouteRepository.existsBySceneCode(sceneCode), GenericErrorCode.RESOURCE_ALREADY_EXISTS,
                     AiI18nKey.AI_ROUTE_EXISTS, sceneCode);
             id = sceneRouteRepository.save(AiSceneRoute.create(sceneCode, providerCode, request.getFallbackCode(),
                     request.getModelOverride(), request.getTemperature(), request.getMaxTokens(),
@@ -279,12 +279,12 @@ public class AiConfigApplicationService {
 
     private AiProviderConfig requireProvider(Long id) {
         return providerConfigRepository.findById(id)
-                .orElseThrow(() -> BusinessFaultException.of(AiI18nKey.AI_PROVIDER_NOT_FOUND));
+                .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, AiI18nKey.AI_PROVIDER_NOT_FOUND));
     }
 
     private AiSceneRoute requireRoute(Long id) {
         return sceneRouteRepository.findById(id)
-                .orElseThrow(() -> BusinessFaultException.of(AiI18nKey.AI_ROUTE_NOT_FOUND));
+                .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, AiI18nKey.AI_ROUTE_NOT_FOUND));
     }
 
     /**

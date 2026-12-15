@@ -9,12 +9,14 @@ import com.youyu.basics.api.operlog.dto.OperLogMessage;
 import com.youyu.basics.sdk.operlog.OperLogParams;
 import com.youyu.basics.sdk.operlog.OperLogPublisher;
 import com.youyu.auth.api.dto.EmployeeAccountCreatedMessage;
+import com.youyu.common.exception.GenericErrorCode;
 import com.youyu.common.model.Result;
 import com.youyu.common.util.PasswordUtil;
 import com.youyu.common.util.StringUtil;
 import com.youyu.framework.context.UserContextHolder;
 import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.framework.export.provider.ExportDataProvider;
+import com.youyu.user.api.constant.UserErrorCode;
 import com.youyu.user.api.dto.EmployeeAccountCreateMessage;
 import com.youyu.user.application.converter.EmployeeQueryConverter;
 import com.youyu.user.application.dto.CreateEmployeeRequest;
@@ -281,7 +283,7 @@ public class EmployeeApplicationService {
         Employee employee = getEmployeeOrThrow(employeeId);
         // 主账号掌握商户全部权限，改角色等于把商户管理员降权，先挡住
         if (employee.isOwnerAccount()) {
-            throw ClientFaultException.of(UserI18nKey.EMPLOYEE_OWNER_ROLE_IMMUTABLE);
+            throw ClientFaultException.of(UserErrorCode.MERCHANT_OWNER_PROTECTED);
         }
         replaceRoles(employee.getIdentityId(), roleIds);
 
@@ -297,7 +299,7 @@ public class EmployeeApplicationService {
         log.info("删除员工，id: {}, identityId: {}", id, employee.getIdentityId());
 
         if (employee.isOwnerAccount()) {
-            throw ClientFaultException.of(UserI18nKey.EMPLOYEE_OWNER_NOT_DELETABLE);
+            throw ClientFaultException.withKey(UserErrorCode.MERCHANT_OWNER_PROTECTED, UserI18nKey.EMPLOYEE_OWNER_NOT_DELETABLE);
         }
 
         Long identityId = employee.getIdentityId();
@@ -366,7 +368,7 @@ public class EmployeeApplicationService {
     private Employee getEmployeeOrThrow(Long employeeId) {
         AssertParam.assertNotNull(employeeId, UserI18nKey.EMPLOYEE_ID_REQUIRED);
         Employee employee = employeeRepository.findById(employeeId)
-                .orElseThrow(() -> BusinessFaultException.of(UserI18nKey.EMPLOYEE_NOT_FOUND));
+                .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, UserI18nKey.EMPLOYEE_NOT_FOUND));
         assertOwnedByCurrentMerchant(employee.getMerchantId());
         return employee;
     }
@@ -376,7 +378,7 @@ public class EmployeeApplicationService {
             return;
         }
         Post post = postRepository.findById(postId)
-                .orElseThrow(() -> BusinessFaultException.of(UserI18nKey.POST_NOT_IN_MERCHANT));
+                .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, UserI18nKey.POST_NOT_IN_MERCHANT));
         assertOwnedByCurrentMerchant(post.getMerchantId());
     }
 
@@ -388,7 +390,7 @@ public class EmployeeApplicationService {
             return;
         }
         Dept dept = deptRepository.findById(deptId)
-                .orElseThrow(() -> BusinessFaultException.of(UserI18nKey.DEPARTMENT_NOT_IN_MERCHANT));
+                .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, UserI18nKey.DEPARTMENT_NOT_IN_MERCHANT));
         assertOwnedByCurrentMerchant(dept.getMerchantId());
     }
 
@@ -411,7 +413,7 @@ public class EmployeeApplicationService {
      */
     private void syncStatus(Employee employee, Integer status, String reason) {
         if (employee.isOwnerAccount() && Integer.valueOf(0).equals(status)) {
-            throw ClientFaultException.of(UserI18nKey.EMPLOYEE_OWNER_NOT_DISABLE);
+            throw ClientFaultException.withKey(UserErrorCode.MERCHANT_OWNER_PROTECTED, UserI18nKey.EMPLOYEE_OWNER_NOT_DISABLE);
         }
         Result<Void> result = authAccountFeignClient.updateStatus(UpdateIdentityStatusRequest.builder()
                 .identityId(employee.getIdentityId())

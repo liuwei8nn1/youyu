@@ -1,5 +1,6 @@
 package com.youyu.seckill.application.service;
 
+import com.youyu.common.exception.GenericErrorCode;
 import java.math.BigDecimal;
 
 import com.alibaba.csp.sentinel.Entry;
@@ -99,7 +100,7 @@ public class SeckillOrderApplicationService {
             BigDecimal amount = seckillPrice.multiply(BigDecimal.valueOf(quantity));
 
             var address = userRepository.findAddress(userId, request.getAddressId())
-                    .orElseThrow(() -> BusinessFaultException.of(SeckillI18nKey.SECKILL_ADDRESS_NOT_FOUND));
+                    .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, SeckillI18nKey.SECKILL_ADDRESS_NOT_FOUND));
             var shippingAddress = ShippingAddressConverter.INSTANCE.toSnapshot(address);
 
             // 先生成 ID，避免时钟回拨等失败时已经占用库存和限购额度。

@@ -2,6 +2,7 @@ package com.youyu.user.interfaces.controller.internal;
 
 import com.youyu.common.constant.BaseI18nKey;
 import com.youyu.common.exception.BusinessFaultException;
+import com.youyu.common.exception.GenericErrorCode;
 import com.youyu.common.model.Result;
 import com.youyu.user.api.client.UserFeignClient;
 import com.youyu.user.api.constant.UserI18nKey;
@@ -101,7 +102,7 @@ public class UserInternalController implements UserFeignClient {
     }
 
     private static Result<UserLoginInfo> userNotFound() {
-        throw BusinessFaultException.of(BaseI18nKey.COMMON_NOT_FOUND);
+        throw BusinessFaultException.of(GenericErrorCode.RESOURCE_NOT_FOUND);
     }
 
     /**
@@ -111,7 +112,7 @@ public class UserInternalController implements UserFeignClient {
     public Result<AddressDTO> getDefaultAddress(@RequestParam("userId") Long userId) {
         return userQueryApplicationService.findDefaultAddress(userId)
                 .map(Result::success)
-                .orElseThrow(() -> BusinessFaultException.of(UserI18nKey.ADDRESS_NOT_FOUND));
+                .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, UserI18nKey.ADDRESS_NOT_FOUND));
     }
 
     /** 查询用户选定的地址，归属不匹配与不存在使用相同结果。 */

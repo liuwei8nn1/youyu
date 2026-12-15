@@ -1,5 +1,6 @@
 package com.youyu.user.interfaces.controller;
 
+import com.youyu.common.exception.GenericErrorCode;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import com.youyu.auth.api.model.Permission;
@@ -49,7 +50,7 @@ public class UserProfileController {
     @GetMapping
     public Result<UserProfileVO> getUserProfile() {
         UserProfileVO profile = userProfileApplicationService.getUserProfile(UserContextHolder.requireSid());
-        AssertBusiness.assertNotNull(profile, UserI18nKey.USER_PROFILE_NOT_FOUND);
+        AssertBusiness.assertNotNullWithCode(profile, GenericErrorCode.RESOURCE_NOT_FOUND, UserI18nKey.USER_PROFILE_NOT_FOUND);
         return Result.success(profile);
     }
 

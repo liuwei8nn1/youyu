@@ -1,5 +1,6 @@
 package com.youyu.product.domain.model;
 
+import com.youyu.common.exception.GenericErrorCode;
 import com.youyu.product.api.constant.ProductI18nKey;
 import lombok.Getter;
 import lombok.Setter;
@@ -119,20 +120,20 @@ public class Product implements Serializable {
         // 已删除的商品不能再上架：删除只把 status 改成 -1，它仍然是同一条行，
         // 不挡的话「删掉的商品」能被上架接口直接救回来，绕过删除时的未完成订单校验
         if (isDeleted()) {
-            throw BusinessFaultException.of(ProductI18nKey.PRODUCT_DELETED);
+            throw BusinessFaultException.withKey(GenericErrorCode.STATE_NOT_ALLOWED, ProductI18nKey.PRODUCT_DELETED);
         }
         if (this.status != null && this.status == 1) {
-            throw BusinessFaultException.of(ProductI18nKey.PRODUCT_ALREADY_ON_SHELF);
+            throw BusinessFaultException.withKey(GenericErrorCode.STATE_NOT_ALLOWED, ProductI18nKey.PRODUCT_ALREADY_ON_SHELF);
         }
         this.status = 1;
     }
 
     public void takeOffShelf() {
         if (isDeleted()) {
-            throw BusinessFaultException.of(ProductI18nKey.PRODUCT_DELETED);
+            throw BusinessFaultException.withKey(GenericErrorCode.STATE_NOT_ALLOWED, ProductI18nKey.PRODUCT_DELETED);
         }
         if (this.status != null && this.status == 0) {
-            throw BusinessFaultException.of(ProductI18nKey.PRODUCT_ALREADY_OFF_SHELF);
+            throw BusinessFaultException.withKey(GenericErrorCode.STATE_NOT_ALLOWED, ProductI18nKey.PRODUCT_ALREADY_OFF_SHELF);
         }
         this.status = 0;
     }

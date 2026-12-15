@@ -1,5 +1,6 @@
 package com.youyu.seckill.domain.model;
 
+import com.youyu.seckill.api.constant.SeckillErrorCode;
 import com.youyu.seckill.api.constant.SeckillI18nKey;
 import lombok.Getter;
 
@@ -197,10 +198,10 @@ public class SeckillActivity implements Serializable {
      */
     public void assertActive() {
         if (isEnded()) {
-            throw BusinessFaultException.of(SeckillI18nKey.SECKILL_ENDED);
+            throw BusinessFaultException.of(SeckillErrorCode.SECKILL_ENDED);
         }
         if (isNotStarted()) {
-            throw BusinessFaultException.of(SeckillI18nKey.SECKILL_NOT_STARTED);
+            throw BusinessFaultException.of(SeckillErrorCode.SECKILL_NOT_STARTED);
         }
     }
 

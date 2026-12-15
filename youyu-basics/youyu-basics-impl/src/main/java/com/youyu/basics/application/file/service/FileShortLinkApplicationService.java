@@ -1,5 +1,6 @@
 package com.youyu.basics.application.file.service;
 
+import com.youyu.basics.api.constant.BasicsErrorCode;
 import com.youyu.common.exception.GenericErrorCode;
 
 import com.youyu.basics.api.constant.BasicsI18nKey;
@@ -69,7 +70,7 @@ public class FileShortLinkApplicationService {
     public ShortLinkVO create(ShortLinkCreateRequest request, long userId) {
         Long fileId = parseFileId(request.getFileId());
         File file = fileRepository.findById(fileId);
-        AssertBusiness.assertNotNull(file, BasicsI18nKey.FILE_NOT_FOUND);
+        AssertBusiness.assertNotNullWithCode(file, GenericErrorCode.RESOURCE_NOT_FOUND, BasicsI18nKey.FILE_NOT_FOUND);
         if (!Objects.equals(file.getOwnerUserId(), userId)) {
             throw BusinessFaultException.of(BasicsI18nKey.FILE_ACCESS_FORBIDDEN);
         }
@@ -126,7 +127,7 @@ public class FileShortLinkApplicationService {
             throw BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, BasicsI18nKey.FILE_SHORTLINK_NOT_FOUND);
         }
         if (link.isExpired(nowSeconds())) {
-            throw BusinessFaultException.of(BasicsI18nKey.FILE_SHORTLINK_EXPIRED);
+            throw BusinessFaultException.withKey(BasicsErrorCode.FILE_LINK_EXPIRED, BasicsI18nKey.FILE_SHORTLINK_EXPIRED);
         }
         File file = fileRepository.findById(link.getFileId());
         if (file == null) {

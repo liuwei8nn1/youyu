@@ -15,6 +15,7 @@ import com.youyu.basics.domain.meta.model.MetaConfig;
 import com.youyu.basics.domain.meta.query.MetaPageQuery;
 import com.youyu.basics.domain.meta.repository.MetaRepository;
 import com.youyu.common.enums.EnableStatus;
+import com.youyu.common.exception.GenericErrorCode;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.util.JacksonJsonUtil;
 import com.youyu.common.util.StringUtil;
@@ -168,7 +169,7 @@ public class MetaApplicationService implements CacheCleanHandler {
                 id = metaRepository.save(new MetaConfig(null, MetaConfig.DEFAULT_MERCHANT_ID, type.getDomain(),
                         type.getValue(), finalName, value, finalStatus, null));
             } catch (DuplicateKeyException e) {
-                throw BusinessFaultException.of(BasicsI18nKey.META_ALREADY_EXISTS);
+                throw BusinessFaultException.withKey(GenericErrorCode.RESOURCE_ALREADY_EXISTS, BasicsI18nKey.META_ALREADY_EXISTS);
             }
             log.info("[meta] 新建平台默认配置: id={}, type={}", id, type.name());
         } else {
@@ -213,7 +214,7 @@ public class MetaApplicationService implements CacheCleanHandler {
         requireStatus(status);
 
         if (metaRepository.existsType(type.getDomain(), merchantId, type.getValue())) {
-            throw BusinessFaultException.of(BasicsI18nKey.META_ALREADY_EXISTS);
+            throw BusinessFaultException.withKey(GenericErrorCode.RESOURCE_ALREADY_EXISTS, BasicsI18nKey.META_ALREADY_EXISTS);
         }
         MetaConfig meta = new MetaConfig(null, merchantId, type.getDomain(), type.getValue(),
                 name, request.getValue(), status, null);
@@ -222,7 +223,7 @@ public class MetaApplicationService implements CacheCleanHandler {
             log.info("[meta] 新建配置: id={}, merchantId={}, type={}", id, merchantId, type.name());
         } catch (DuplicateKeyException e) {
             // 并发新建同商户同类型：前置 exists 可能同时通过，最终由唯一键兜底
-            throw BusinessFaultException.of(BasicsI18nKey.META_ALREADY_EXISTS);
+            throw BusinessFaultException.withKey(GenericErrorCode.RESOURCE_ALREADY_EXISTS, BasicsI18nKey.META_ALREADY_EXISTS);
         }
         evictAll();
     }
@@ -261,7 +262,7 @@ public class MetaApplicationService implements CacheCleanHandler {
     private MetaConfig requireMeta(Long id) {
         AssertBusiness.assertNotNull(id, BasicsI18nKey.META_ID_REQUIRED);
         MetaConfig meta = metaRepository.findById(id);
-        AssertBusiness.assertNotNull(meta, BasicsI18nKey.META_NOT_FOUND);
+        AssertBusiness.assertNotNullWithCode(meta, GenericErrorCode.RESOURCE_NOT_FOUND, BasicsI18nKey.META_NOT_FOUND);
         return meta;
     }
 

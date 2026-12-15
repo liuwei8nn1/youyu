@@ -31,5 +31,11 @@ xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/x
 		<artifactId>lombok</artifactId>
 		<optional>true</optional>
 	</dependency>
-</dependencies>
+		<!-- 错误码表护栏测试 -->
+		<dependency>
+			<groupId>junit</groupId>
+			<artifactId>junit</artifactId>
+			<scope>test</scope>
+		</dependency>
+	</dependencies>
 </project>

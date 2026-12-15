@@ -1,5 +1,6 @@
 package com.youyu.order.domain.model;
 
+import com.youyu.common.exception.GenericErrorCode;
 import com.youyu.order.api.constant.OrderI18nKey;
 import com.youyu.order.domain.command.SeckillOrderCreateCmd;
 import lombok.Getter;
@@ -295,7 +296,7 @@ public class Order implements Serializable {
      */
     public void cancel() {
         if (status != STATUS_PENDING) {
-            throw BusinessFaultException.of(OrderI18nKey.ORDER_CANCEL_PENDING_ONLY);
+            throw BusinessFaultException.withKey(GenericErrorCode.STATE_NOT_ALLOWED, OrderI18nKey.ORDER_CANCEL_PENDING_ONLY);
         }
         this.status = STATUS_CANCELLED;
         this.updateTime = LocalDateTime.now();
@@ -306,7 +307,7 @@ public class Order implements Serializable {
      */
     public void markAsPaid(String payChannel, String payNo, LocalDateTime payTime) {
         if (status != STATUS_PENDING) {
-            throw BusinessFaultException.of(OrderI18nKey.ORDER_PAY_PENDING_ONLY);
+            throw BusinessFaultException.withKey(GenericErrorCode.STATE_NOT_ALLOWED, OrderI18nKey.ORDER_PAY_PENDING_ONLY);
         }
         this.status = STATUS_PAID;
         this.payChannel = payChannel;
@@ -320,7 +321,7 @@ public class Order implements Serializable {
      */
     public void markAsTimeout() {
         if (status != STATUS_PENDING) {
-            throw BusinessFaultException.of(OrderI18nKey.ORDER_TIMEOUT_PENDING_ONLY);
+            throw BusinessFaultException.withKey(GenericErrorCode.STATE_NOT_ALLOWED, OrderI18nKey.ORDER_TIMEOUT_PENDING_ONLY);
         }
         this.status = STATUS_CANCELLED;
         this.updateTime = LocalDateTime.now();

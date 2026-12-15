@@ -97,7 +97,7 @@ public class ProductApplicationService {
     public PublicProductVO getPublicProductDetail(Long productId) {
         return productRepository.findPublicById(productId)
                 .map(this::toPublicVO)
-                .orElseThrow(() -> BusinessFaultException.of(ProductI18nKey.PRODUCT_NOT_FOUND,  productId));
+                .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, ProductI18nKey.PRODUCT_NOT_FOUND,  productId));
     }
 
     private PublicProductVO toPublicVO(Product product) {        PublicProductVO vo = new PublicProductVO();
@@ -111,7 +111,7 @@ public class ProductApplicationService {
 
     public Product getProduct(Long productId) {
         return productRepository.findById(productId)
-            .orElseThrow(() -> BusinessFaultException.of(ProductI18nKey.PRODUCT_NOT_FOUND,  productId));
+            .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, ProductI18nKey.PRODUCT_NOT_FOUND,  productId));
     }
 
     public boolean isSeckillProduct(Long productId) {
@@ -208,7 +208,7 @@ public class ProductApplicationService {
         Product product = getProduct(productId);
         long after = (product.getStock() == null ? 0L : product.getStock()) + delta;
         if (after < 0) {
-            throw BusinessFaultException.of(ProductI18nKey.PRODUCT_STOCK_INSUFFICIENT, 
+            throw BusinessFaultException.withKey(GenericErrorCode.STOCK_INSUFFICIENT, ProductI18nKey.PRODUCT_STOCK_INSUFFICIENT, 
                     product.getStock(),  -delta);
         }
 
@@ -216,7 +216,7 @@ public class ProductApplicationService {
             productRepository.rollbackStock(productId, delta);
         } else if (!productRepository.deductStock(productId, -delta)) {
             // 并发下库存被别处扣走：失败而不是硬写成负数
-            throw BusinessFaultException.of(ProductI18nKey.PRODUCT_STOCK_DEDUCT_FAILED);
+            throw BusinessFaultException.withKey(GenericErrorCode.CONFLICT, ProductI18nKey.PRODUCT_STOCK_DEDUCT_FAILED);
         }
         writeStockFlow(product, delta, delta > 0 ? StockFlow.FLOW_IN : StockFlow.FLOW_OUT, null, remark);
 
@@ -297,7 +297,7 @@ public class ProductApplicationService {
         log.info("开始更新商品，productId: {}, version: {}", productId, version);
 
         Product product = productRepository.findById(productId)
-            .orElseThrow(() -> BusinessFaultException.of(ProductI18nKey.PRODUCT_NOT_FOUND,  productId));
+            .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, ProductI18nKey.PRODUCT_NOT_FOUND,  productId));
 
         if (price != null && !price.equals(product.getPrice())) {
             // 商户归属从商品继承：平台员工改价时上下文没有 merchantId，
@@ -331,7 +331,7 @@ public class ProductApplicationService {
         log.info("开始上架商品，productId: {}", productId);
 
         Product product = productRepository.findById(productId)
-            .orElseThrow(() -> BusinessFaultException.of(ProductI18nKey.PRODUCT_NOT_FOUND,  productId));
+            .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, ProductI18nKey.PRODUCT_NOT_FOUND,  productId));
 
         // 条件更新的「原状态」必须在领域方法改值之前取
         Integer fromStatus = product.getStatus();
@@ -346,7 +346,7 @@ public class ProductApplicationService {
         log.info("开始下架商品，productId: {}", productId);
 
         Product product = productRepository.findById(productId)
-            .orElseThrow(() -> BusinessFaultException.of(ProductI18nKey.PRODUCT_NOT_FOUND,  productId));
+            .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, ProductI18nKey.PRODUCT_NOT_FOUND,  productId));
 
         Integer fromStatus = product.getStatus();
         product.takeOffShelf();
@@ -360,7 +360,7 @@ public class ProductApplicationService {
         log.info("开始删除商品，productId: {}", productId);
 
         Product product = productRepository.findById(productId)
-            .orElseThrow(() -> BusinessFaultException.of(ProductI18nKey.PRODUCT_NOT_FOUND,  productId));
+            .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, ProductI18nKey.PRODUCT_NOT_FOUND,  productId));
 
         // 还有未完成订单（待支付/已支付/已发货）时不允许删：删了以后支付、发货都找不到商品，
         // 订单只能变成死单。历史已取消/已完成订单不受影响（有商品名与单价快照）
@@ -375,7 +375,7 @@ public class ProductApplicationService {
             throw new IllegalStateException("查询未完成订单失败: productId=" + productId);
         }
         if (countResult.getData() != null && countResult.getData() > 0) {
-            throw BusinessFaultException.of(ProductI18nKey.PRODUCT_HAS_UNFINISHED_ORDERS,  countResult.getData());
+            throw BusinessFaultException.withKey(GenericErrorCode.STATE_NOT_ALLOWED, ProductI18nKey.PRODUCT_HAS_UNFINISHED_ORDERS,  countResult.getData());
         }
 
         // 逻辑删除也走状态条件更新：整行回写同样会把并发扣减的库存恢复成旧值
@@ -447,16 +447,16 @@ public class ProductApplicationService {
         log.info("查询商品详情，productId: {}", productId);
 
         Product product = productRepository.findById(productId)
-            .orElseThrow(() -> BusinessFaultException.of(ProductI18nKey.PRODUCT_NOT_FOUND,  productId));
+            .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, ProductI18nKey.PRODUCT_NOT_FOUND,  productId));
 
         // 检查商品是否已删除
         if (product.isDeleted()) {
-            throw BusinessFaultException.of(ProductI18nKey.PRODUCT_DELETED,  productId);
+            throw BusinessFaultException.withKey(GenericErrorCode.STATE_NOT_ALLOWED, ProductI18nKey.PRODUCT_DELETED,  productId);
         }
         
         // 检查商品是否上架
         if (!product.isOnShelf()) {
-            throw BusinessFaultException.of(ProductI18nKey.PRODUCT_NOT_ON_SHELF,  productId);
+            throw BusinessFaultException.withKey(GenericErrorCode.STATE_NOT_ALLOWED, ProductI18nKey.PRODUCT_NOT_ON_SHELF,  productId);
         }
         
         // 转换为 DTO

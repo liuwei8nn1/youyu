@@ -2,6 +2,7 @@ package com.youyu.basics.application.file.service;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
+import com.youyu.basics.api.constant.BasicsErrorCode;
 import com.youyu.basics.api.file.dto.FileUrlVO;
 import com.youyu.basics.api.constant.BasicsI18nKey;
 import com.youyu.basics.domain.file.FileStorageGateway;
@@ -112,13 +113,13 @@ public class FileUrlService {
      */
     public Long resolveFileId(String token) {
         JSONObject payload = JSON.parseObject(fileTokenCodec.verify(token));
-        AssertBusiness.assertTrue(payload != null && TOKEN_KIND_DOWNLOAD.equals(payload.getString("k")), BasicsI18nKey.FILE_TOKEN_TYPE_MISMATCH);
+        AssertBusiness.assertTrueWithCode(payload != null && TOKEN_KIND_DOWNLOAD.equals(payload.getString("k")), BasicsErrorCode.FILE_TOKEN_INVALID, BasicsI18nKey.FILE_TOKEN_TYPE_MISMATCH);
         long expireAt = payload.getLongValue("x");
         if (expireAt > 0 && expireAt < nowSeconds()) {
-            throw BusinessFaultException.of(BasicsI18nKey.FILE_DOWNLOAD_URL_EXPIRED);
+            throw BusinessFaultException.withKey(BasicsErrorCode.FILE_LINK_EXPIRED, BasicsI18nKey.FILE_DOWNLOAD_URL_EXPIRED);
         }
         Long fileId = payload.getLong("f");
-        AssertBusiness.assertTrue(fileId != null && fileId > 0, BasicsI18nKey.FILE_TOKEN_PAYLOAD_INCOMPLETE);
+        AssertBusiness.assertTrueWithCode(fileId != null && fileId > 0, BasicsErrorCode.FILE_TOKEN_INVALID, BasicsI18nKey.FILE_TOKEN_PAYLOAD_INCOMPLETE);
         return fileId;
     }
 

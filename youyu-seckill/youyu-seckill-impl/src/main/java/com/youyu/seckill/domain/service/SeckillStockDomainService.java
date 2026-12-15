@@ -1,5 +1,7 @@
 package com.youyu.seckill.domain.service;
 
+import com.youyu.common.exception.GenericErrorCode;
+import com.youyu.seckill.api.constant.SeckillErrorCode;
 import com.youyu.seckill.api.constant.SeckillI18nKey;
 import java.util.Collection;
 import java.util.HashMap;
@@ -170,13 +172,13 @@ public class SeckillStockDomainService implements CacheCleanHandler {
         if (remainingStock == null || remainingStock == -1) {
             deductMetrics.deductNoStock();
             log.warn("秒杀库存不足，productId: {}, userId: {}", productId, userId);
-            throw BusinessFaultException.of(SeckillI18nKey.SECKILL_STOCK_INSUFFICIENT);
+            throw BusinessFaultException.withKey(GenericErrorCode.STOCK_INSUFFICIENT, SeckillI18nKey.SECKILL_STOCK_INSUFFICIENT);
         }
 
         if (remainingStock == -2) {
             deductMetrics.deductOverLimit();
             log.warn("用户已达限购数量，productId: {}, userId: {}, limit: {}", productId, userId, limit);
-            throw BusinessFaultException.of(SeckillI18nKey.SECKILL_LIMIT_EXCEEDED);
+            throw BusinessFaultException.of(SeckillErrorCode.SECKILL_LIMIT_EXCEEDED);
         }
 
         deductMetrics.deductOk();
@@ -469,7 +471,7 @@ public class SeckillStockDomainService implements CacheCleanHandler {
                 log.warn("秒杀活动不存在，productId: {}", productId);
                 // 下单时查不到活动是「业务结果」（活动下线 / 从未开售），不是调用方传参错误：
                 // 用 ClientFaultException 会把它算成 400，污染参数错误面板
-                throw BusinessFaultException.of(SeckillI18nKey.SECKILL_ACTIVITY_NOT_FOUND);
+                throw BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, SeckillI18nKey.SECKILL_ACTIVITY_NOT_FOUND);
             }
             // 缓存到 Redis；库存 Key 只在缺失时补建，快照过期回源不能把已售库存覆盖回配置库存
             // get 的加载回调返回后会自动写入本地缓存，不能在回调内对同一 Key 再次 put

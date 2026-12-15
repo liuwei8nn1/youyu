@@ -6,6 +6,7 @@ import com.youyu.basics.domain.file.FileTypeDetector;
 import com.youyu.basics.domain.file.StoragePathRules;
 import com.youyu.basics.domain.file.UploadSlot;
 import com.youyu.basics.infrastructure.file.FileStorageProperties;
+import com.youyu.common.exception.GenericErrorCode;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.util.StringUtils;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
@@ -260,10 +261,10 @@ public class S3FileStorageGateway implements FileStorageGateway, AutoCloseable {
                     .key(key)
                     .build());
         } catch (NoSuchKeyException e) {
-            throw BusinessFaultException.of(BasicsI18nKey.FILE_UPLOAD_NOT_FOUND);
+            throw BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, BasicsI18nKey.FILE_UPLOAD_NOT_FOUND);
         } catch (S3Exception e) {
             if (e.statusCode() == 404) {
-                throw BusinessFaultException.of(BasicsI18nKey.FILE_UPLOAD_NOT_FOUND);
+                throw BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, BasicsI18nKey.FILE_UPLOAD_NOT_FOUND);
             }
             // 非 404 是存储系统故障：走 5xx，供应商详情只进日志
             log.error("S3 读取文件元数据失败: key={}, error={}", key, describe(e), e);

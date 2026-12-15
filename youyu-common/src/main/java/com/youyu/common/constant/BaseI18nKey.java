@@ -41,6 +41,15 @@ public class BaseI18nKey {
     /** 并发更新冲突：数据在本次提交前已被他人修改，需要刷新后重试 */
     public static final String COMMON_CONCURRENT_CONFLICT = "common.concurrent.conflict";
 
+    /** 库存不足（通用兜底文案，具体业务用 withKey 覆盖） */
+    public static final String COMMON_STOCK_INSUFFICIENT = "common.stock.insufficient";
+
+    /** 当前状态不允许该操作（通用兜底文案，具体业务用 withKey 覆盖） */
+    public static final String COMMON_STATE_NOT_ALLOWED = "common.state.not.allowed";
+
+    /** 资源已存在（通用兜底文案，具体业务用 withKey 覆盖） */
+    public static final String COMMON_RESOURCE_ALREADY_EXISTS = "common.resource.already.exists";
+
     // ==================== Sentinel 限流降级相关 ====================
     /** 请求被限流 */
     public static final String SENTINEL_FLOW_CONTROL = "sentinel.flow.control";

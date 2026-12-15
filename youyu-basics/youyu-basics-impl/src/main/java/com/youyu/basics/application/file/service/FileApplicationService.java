@@ -2,6 +2,7 @@ package com.youyu.basics.application.file.service;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
+import com.youyu.basics.api.constant.BasicsErrorCode;
 import com.youyu.basics.api.file.dto.DownloadRecordMarkFailRequest;
 import com.youyu.basics.api.file.dto.DownloadRecordMarkSuccessRequest;
 import com.youyu.basics.api.file.dto.FilePresignRequest;
@@ -19,6 +20,7 @@ import com.youyu.basics.domain.file.FileUploadPolicy;
 import com.youyu.basics.domain.file.UploadSlot;
 import com.youyu.basics.domain.file.model.File;
 import com.youyu.basics.domain.file.repository.FileRepository;
+import com.youyu.common.exception.GenericErrorCode;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.model.SnowflakeIdGenerator;
 import lombok.extern.slf4j.Slf4j;
@@ -192,7 +194,7 @@ public class FileApplicationService {
     public FileUploadResponse confirm(String token, long userId) {
         Long fileId = decodeUploadToken(token);
         File file = fileRepository.findByIdIncludePending(fileId);
-        AssertBusiness.assertNotNull(file, BasicsI18nKey.FILE_UPLOAD_SESSION_NOT_FOUND);
+        AssertBusiness.assertNotNullWithCode(file, GenericErrorCode.RESOURCE_NOT_FOUND, BasicsI18nKey.FILE_UPLOAD_SESSION_NOT_FOUND);
         if (!Objects.equals(file.getOwnerUserId(), userId)) {
             throw BusinessFaultException.of(BasicsI18nKey.FILE_UPLOAD_SESSION_FORBIDDEN);
         }
@@ -339,7 +341,7 @@ public class FileApplicationService {
         Long fileId = fileUrlService.resolveFileId(token);
         File file = requireFile(fileId);
         if (!file.hasStorage()) {
-            throw BusinessFaultException.of(BasicsI18nKey.FILE_NOT_FOUND);
+            throw BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, BasicsI18nKey.FILE_NOT_FOUND);
         }
         try {
             InputStream stream = fileStorageGateway.openStream(file.getStoragePath());
@@ -461,7 +463,7 @@ public class FileApplicationService {
 
     private File requireFile(Long fileId) {
         File file = fileRepository.findById(fileId);
-        AssertBusiness.assertNotNull(file, BasicsI18nKey.FILE_NOT_FOUND);
+        AssertBusiness.assertNotNullWithCode(file, GenericErrorCode.RESOURCE_NOT_FOUND, BasicsI18nKey.FILE_NOT_FOUND);
         return file;
     }
 
@@ -474,7 +476,7 @@ public class FileApplicationService {
         if (!Objects.equals(file.getOwnerUserId(), userId)) {
             throw BusinessFaultException.of(BasicsI18nKey.FILE_UPLOAD_SESSION_FORBIDDEN);
         }
-        AssertBusiness.assertTrue(file.isPending() && !file.isExpired(nowSeconds()), BasicsI18nKey.FILE_UPLOAD_SESSION_EXPIRED);
+        AssertBusiness.assertTrueWithCode(file.isPending() && !file.isExpired(nowSeconds()), GenericErrorCode.STATE_NOT_ALLOWED, BasicsI18nKey.FILE_UPLOAD_SESSION_EXPIRED);
         return file;
     }
 
@@ -507,9 +509,9 @@ public class FileApplicationService {
      */
     private Long decodeUploadToken(String token) {
         JSONObject payload = JSON.parseObject(fileTokenCodec.verify(token));
-        AssertBusiness.assertTrue(payload != null && TOKEN_KIND_UPLOAD.equals(payload.getString("k")), BasicsI18nKey.FILE_TOKEN_TYPE_MISMATCH);
+        AssertBusiness.assertTrueWithCode(payload != null && TOKEN_KIND_UPLOAD.equals(payload.getString("k")), BasicsErrorCode.FILE_TOKEN_INVALID, BasicsI18nKey.FILE_TOKEN_TYPE_MISMATCH);
         Long fileId = payload.getLong("f");
-        AssertBusiness.assertTrue(fileId != null && fileId > 0, BasicsI18nKey.FILE_TOKEN_PAYLOAD_INCOMPLETE);
+        AssertBusiness.assertTrueWithCode(fileId != null && fileId > 0, BasicsErrorCode.FILE_TOKEN_INVALID, BasicsI18nKey.FILE_TOKEN_PAYLOAD_INCOMPLETE);
         return fileId;
     }
 
@@ -529,10 +531,10 @@ public class FileApplicationService {
         }
         long used = fileRepository.sumPublishedBytes(userId);
         if (used >= maxTotal) {
-            throw BusinessFaultException.of(BasicsI18nKey.FILE_STORAGE_FULL,  formatBytes(used),  formatBytes(maxTotal));
+            throw BusinessFaultException.withKey(BasicsErrorCode.FILE_STORAGE_INSUFFICIENT, BasicsI18nKey.FILE_STORAGE_FULL,  formatBytes(used),  formatBytes(maxTotal));
         }
         if (declaredSize != null && used + declaredSize > maxTotal) {
-            throw BusinessFaultException.of(BasicsI18nKey.FILE_STORAGE_INSUFFICIENT,  formatBytes(used),  formatBytes(declaredSize),  formatBytes(maxTotal));
+            throw BusinessFaultException.withKey(BasicsErrorCode.FILE_STORAGE_INSUFFICIENT, BasicsI18nKey.FILE_STORAGE_INSUFFICIENT,  formatBytes(used),  formatBytes(declaredSize),  formatBytes(maxTotal));
         }
     }
 

@@ -1,5 +1,6 @@
 package com.youyu.product.domain.service;
 
+import com.youyu.common.exception.GenericErrorCode;
 import com.youyu.product.api.constant.ProductI18nKey;
 import com.youyu.product.domain.model.Product;
 import com.youyu.product.domain.repository.ProductRepository;
@@ -39,14 +40,14 @@ public class ProductDomainService {
         if (!product.isStockSufficient(quantity)) {
             log.warn("库存不足，productId: {}, quantity: {}, currentStock: {}",
                 product.getId(), quantity, product.getStock());
-            throw BusinessFaultException.of(ProductI18nKey.PRODUCT_STOCK_INSUFFICIENT, 
+            throw BusinessFaultException.withKey(GenericErrorCode.STOCK_INSUFFICIENT, ProductI18nKey.PRODUCT_STOCK_INSUFFICIENT, 
                 product.getStock(),  quantity);
         }
 
         boolean success = productRepository.deductStock(product.getId(), quantity);
         if (!success) {
             log.warn("数据库扣减失败（并发冲突），productId: {}, quantity: {}", product.getId(), quantity);
-            throw BusinessFaultException.of(ProductI18nKey.PRODUCT_STOCK_DEDUCT_FAILED);
+            throw BusinessFaultException.withKey(GenericErrorCode.CONFLICT, ProductI18nKey.PRODUCT_STOCK_DEDUCT_FAILED);
         }
 
         log.info("数据库库存扣减成功，productId: {}, quantity: {}", product.getId(), quantity);

@@ -1,5 +1,7 @@
 package com.youyu.order.application.service;
 
+import com.youyu.common.exception.GenericErrorCode;
+import com.youyu.order.api.constant.OrderErrorCode;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.*;
@@ -84,11 +86,11 @@ public class OrderApplicationService {
 
         // 1. 查询商品详情
         ProductDetailDTO product = productRepository.findById(productId)
-            .orElseThrow(() -> BusinessFaultException.of(OrderI18nKey.ORDER_PRODUCT_NOT_FOUND,  productId));
+            .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, OrderI18nKey.ORDER_PRODUCT_NOT_FOUND,  productId));
 
         // 2. 查询本人选定的收货地址，固定本次订单的地址快照
         ShippingAddress shippingAddress = userRepository.findAddress(userId, request.getAddressId())
-            .orElseThrow(() -> BusinessFaultException.of(OrderI18nKey.ORDER_ADDRESS_NOT_FOUND,  userId));
+            .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, OrderI18nKey.ORDER_ADDRESS_NOT_FOUND,  userId));
 
         // 3. 先生成订单（拿到订单号和 ID），再扣库存：
         //    库存流水要记「哪一单扣的」，订单号必须先在手里；反过来先扣再建单，
@@ -163,7 +165,7 @@ public class OrderApplicationService {
 
         // 2. 查商品拿商户归属与名称（价格已从 MQ 消息中拿到，商户归属/名称拿不到，只能再查一次）
         ProductDetailDTO product = productRepository.findById(cmd.productId())
-            .orElseThrow(() -> BusinessFaultException.of(OrderI18nKey.ORDER_PRODUCT_NOT_FOUND,  cmd.productId()));
+            .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, OrderI18nKey.ORDER_PRODUCT_NOT_FOUND,  cmd.productId()));
 
         // 3. 调用领域服务创建订单
         Order order = orderDomainService.createSeckillOrder(cmd.toBuilder()
@@ -284,7 +286,7 @@ public class OrderApplicationService {
         
         // 1. 查询订单
         Order order = orderRepository.findById(timeoutMessage.getOrderId())
-            .orElseThrow(() -> BusinessFaultException.of(OrderI18nKey.ORDER_NOT_FOUND,  timeoutMessage.getOrderId()));
+            .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, OrderI18nKey.ORDER_NOT_FOUND,  timeoutMessage.getOrderId()));
 
         // 2. 已支付 / 已取消的订单收到超时消息是正常现象（延时消息在下单时就发出去了），
         //    直接 ACK 返回：既不能重复取消，也不该让它重试进死信
@@ -380,7 +382,7 @@ public class OrderApplicationService {
         return findByIdForVisibility(orderId)
                 .filter(this::canView)
                 .map(OrderConverter.INSTANCE::toVO)
-                .orElseThrow(() -> BusinessFaultException.of(OrderI18nKey.ORDER_NOT_VISIBLE));
+                .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, OrderI18nKey.ORDER_NOT_VISIBLE));
     }
 
     /**
@@ -393,7 +395,7 @@ public class OrderApplicationService {
         return findByOrderNoForVisibility(orderNo)
                 .filter(this::canView)
                 .map(OrderConverter.INSTANCE::toVO)
-                .orElseThrow(() -> BusinessFaultException.of(OrderI18nKey.ORDER_NOT_VISIBLE));
+                .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, OrderI18nKey.ORDER_NOT_VISIBLE));
     }
 
     /**
@@ -413,17 +415,17 @@ public class OrderApplicationService {
     public PayResultVO payOrder(Long orderId, Long userId) {
         Order order = findByIdForVisibility(orderId)
                 .filter(o -> Objects.equals(o.getUserId(), userId))
-                .orElseThrow(() -> BusinessFaultException.of(OrderI18nKey.ORDER_NOT_VISIBLE));
+                .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, OrderI18nKey.ORDER_NOT_VISIBLE));
 
         // 已支付：幂等返回，不重复写流水
         if (order.isPaid()) {
             return buildPayResultVO(order, true, null);
         }
         if (Objects.equals(order.getStatus(), Order.STATUS_CANCELLED)) {
-            throw BusinessFaultException.of(OrderI18nKey.ORDER_PAY_CANCELLED);
+            throw BusinessFaultException.of(OrderErrorCode.ORDER_PAY_CANCELLED);
         }
         if (order.isExpired()) {
-            throw BusinessFaultException.of(OrderI18nKey.ORDER_PAY_EXPIRED);
+            throw BusinessFaultException.of(OrderErrorCode.ORDER_PAY_EXPIRED);
         }
 
         PayResult result = paymentGateway.pay(order);
@@ -436,14 +438,14 @@ public class OrderApplicationService {
         if (!orderRepository.markPaidIfPending(orderId, result.payChannel(), result.payNo(), result.payTime())) {
             // 并发：支付前订单刚被超时关单或已被另一笔支付成功。重读确认最终状态
             Order latest = findByIdForVisibility(orderId)
-                    .orElseThrow(() -> BusinessFaultException.of(OrderI18nKey.ORDER_NOT_FOUND,  orderId));
+                    .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, OrderI18nKey.ORDER_NOT_FOUND,  orderId));
             if (latest.isPaid()) {
                 return buildPayResultVO(latest, true, null);
             }
             if (Objects.equals(latest.getStatus(), Order.STATUS_CANCELLED)) {
-                throw BusinessFaultException.of(OrderI18nKey.ORDER_PAY_CANCELLED);
+                throw BusinessFaultException.of(OrderErrorCode.ORDER_PAY_CANCELLED);
             }
-            throw BusinessFaultException.of(OrderI18nKey.ORDER_PAY_EXPIRED);
+            throw BusinessFaultException.of(OrderErrorCode.ORDER_PAY_EXPIRED);
         }
 
         // 订单状态确实从待支付变成已支付后，才计一次支付成功；

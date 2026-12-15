@@ -4,10 +4,12 @@ import com.youyu.basics.api.file.FileFeignClient;
 import com.youyu.basics.api.file.dto.FileOwnershipRequest;
 import com.youyu.basics.api.file.dto.FileUrlBatchRequest;
 import com.youyu.basics.api.file.dto.FileUrlVO;
+import com.youyu.common.exception.GenericErrorCode;
 import com.youyu.framework.context.UserContextHolder;
 import com.youyu.common.model.Result;
 import com.youyu.framework.cache.redis.RedisUtil;
 import com.youyu.common.context.UserType;
+import com.youyu.user.api.constant.UserErrorCode;
 import com.youyu.user.api.dto.UserProfileCreateRequest;
 import com.youyu.user.application.converter.AddressRequestConverter;
 import com.youyu.user.application.converter.UserProfileRequestConverter;
@@ -282,16 +284,16 @@ public class UserProfileApplicationService {
         if (value.startsWith(BUILTIN_AVATAR_PREFIX)) {
             String code = value.substring(BUILTIN_AVATAR_PREFIX.length());
             if (!builtinCodes().contains(code)) {
-                throw BusinessFaultException.of(UserI18nKey.USER_AVATAR_UNSUPPORTED,  code);
+                throw BusinessFaultException.of(UserErrorCode.USER_AVATAR_INVALID,  code);
             }
             return value;
         }
         if (!value.chars().allMatch(Character::isDigit)) {
             // 既不是内置头像也不是 fileId：拒绝，避免它变成"存任意 URL"的口子
-            throw BusinessFaultException.of(UserI18nKey.USER_AVATAR_FORMAT_UNSUPPORTED);
+            throw BusinessFaultException.withKey(UserErrorCode.USER_AVATAR_INVALID, UserI18nKey.USER_AVATAR_FORMAT_UNSUPPORTED);
         }
         if (!isOwnedBy(value, userId)) {
-            throw BusinessFaultException.of(UserI18nKey.USER_AVATAR_NOT_FOUND);
+            throw BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, UserI18nKey.USER_AVATAR_NOT_FOUND);
         }
         return value;
     }
@@ -366,7 +368,7 @@ public class UserProfileApplicationService {
     public void updateAddress(UpdateAddressRequest request) {
         Long userId = UserContextHolder.requireUserId();
         Address address = addressRepository.findById(request.getAddressId())
-                .orElseThrow(() -> BusinessFaultException.of(UserI18nKey.ADDRESS_NOT_FOUND));
+                .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, UserI18nKey.ADDRESS_NOT_FOUND));
 
         if (!address.getUserId().equals(userId)) {
             throw ClientFaultException.of(UserI18nKey.ADDRESS_FORBIDDEN);
@@ -382,7 +384,7 @@ public class UserProfileApplicationService {
     @Transactional
     public void deleteAddress(Long addressId, Long userId) {
         Address address = addressRepository.findById(addressId)
-                .orElseThrow(() -> BusinessFaultException.of(UserI18nKey.ADDRESS_NOT_FOUND));
+                .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, UserI18nKey.ADDRESS_NOT_FOUND));
         
         if (!address.getUserId().equals(userId)) {
             throw ClientFaultException.of(UserI18nKey.ADDRESS_FORBIDDEN);
@@ -397,7 +399,7 @@ public class UserProfileApplicationService {
     @Transactional
     public void setDefaultAddress(Long addressId, Long userId) {
         Address address = addressRepository.findById(addressId)
-                .orElseThrow(() -> BusinessFaultException.of(UserI18nKey.ADDRESS_NOT_FOUND));
+                .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, UserI18nKey.ADDRESS_NOT_FOUND));
         
         if (!address.getUserId().equals(userId)) {
             throw ClientFaultException.of(UserI18nKey.ADDRESS_FORBIDDEN);

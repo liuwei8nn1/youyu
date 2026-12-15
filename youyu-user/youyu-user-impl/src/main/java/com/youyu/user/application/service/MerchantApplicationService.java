@@ -248,7 +248,7 @@ public class MerchantApplicationService {
      */
     public ShopVO getPublicShop(Long merchantId) {
         Merchant merchant = merchantRepository.findById(merchantId)
-                .orElseThrow(() -> BusinessFaultException.of(UserI18nKey.MERCHANT_NOT_FOUND, merchantId));
+                .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, UserI18nKey.MERCHANT_NOT_FOUND, merchantId));
         return MerchantConverter.INSTANCE.toShop(merchant);
     }
 

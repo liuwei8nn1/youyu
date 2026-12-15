@@ -6,6 +6,7 @@ import com.youyu.basics.domain.message.command.MessageEditAudienceCmd;
 import com.youyu.basics.domain.message.command.MessageEditContentCmd;
 import com.youyu.basics.domain.message.enums.MessageStatus;
 import com.youyu.basics.domain.message.enums.SourceType;
+import com.youyu.common.exception.GenericErrorCode;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.util.StringUtil;
 import lombok.Getter;
@@ -164,7 +165,7 @@ public class Message {
      */
     public void editContent(MessageEditContentCmd cmd) {
         if (isWithdrawn()) {
-            throw BusinessFaultException.of(BasicsI18nKey.MESSAGE_WITHDRAWN_NOT_EDITABLE);
+            throw BusinessFaultException.withKey(GenericErrorCode.STATE_NOT_ALLOWED, BasicsI18nKey.MESSAGE_WITHDRAWN_NOT_EDITABLE);
         }
         String title = StringUtil.trim(cmd.title());
         String content = StringUtil.trim(cmd.content());
@@ -188,7 +189,7 @@ public class Message {
      */
     public void editAudience(MessageEditAudienceCmd cmd) {
         if (!isDraft()) {
-            throw BusinessFaultException.of(BasicsI18nKey.MESSAGE_DRAFT_ONLY_AUDIENCE);
+            throw BusinessFaultException.withKey(GenericErrorCode.STATE_NOT_ALLOWED, BasicsI18nKey.MESSAGE_DRAFT_ONLY_AUDIENCE);
         }
         applyAudience(cmd.audienceType(), cmd.audienceValue());
     }

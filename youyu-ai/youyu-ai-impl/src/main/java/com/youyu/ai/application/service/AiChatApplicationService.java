@@ -17,6 +17,7 @@ import com.youyu.ai.infrastructure.external.adapter.graph.ConversationGraphFacto
 import com.youyu.ai.infrastructure.external.adapter.graph.GraphKeys;
 import com.youyu.ai.infrastructure.external.adapter.graph.StreamSinkRegistry;
 import com.youyu.common.exception.BusinessFaultException;
+import com.youyu.common.exception.GenericErrorCode;
 import com.youyu.common.exception.YouyuException;
 import com.youyu.common.i18n.AssertBusiness;
 import com.youyu.common.util.JacksonJsonUtil;
@@ -162,7 +163,7 @@ public class AiChatApplicationService {
 
     private Conversation requireOwned(Long userId, Long conversationId) {
         return conversationRepository.findByIdAndUser(conversationId, userId)
-                .orElseThrow(() -> BusinessFaultException.of(AiI18nKey.AI_CONVERSATION_FORBIDDEN));
+                .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, AiI18nKey.AI_CONVERSATION_FORBIDDEN));
     }
 
     // ==================== 发消息（SSE 流式） ====================
@@ -189,7 +190,7 @@ public class AiChatApplicationService {
             turnCount = conversation.getTurnCount();
         }
         // 轮数上限是业务规则（状态触顶），走 AssertBusiness → HTTP 200 + 业务码；不是参数错误
-        AssertBusiness.assertTrue(turnCount < turnLimit, AiI18nKey.AI_CONVERSATION_TURN_LIMIT);
+        AssertBusiness.assertTrueWithCode(turnCount < turnLimit, GenericErrorCode.STATE_NOT_ALLOWED, AiI18nKey.AI_CONVERSATION_TURN_LIMIT);
 
         // 第一个事件先回话身份：新会话的客户端从这里拿真实 id，之后续聊都带它
         onEvent.accept(ChatStreamEvent.meta(conversationId));

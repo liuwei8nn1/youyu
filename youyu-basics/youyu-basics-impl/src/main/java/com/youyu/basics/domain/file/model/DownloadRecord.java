@@ -1,6 +1,7 @@
 package com.youyu.basics.domain.file.model;
 
 import com.youyu.basics.api.constant.BasicsI18nKey;
+import com.youyu.common.exception.GenericErrorCode;
 import java.time.LocalDateTime;
 
 import lombok.Getter;
@@ -95,10 +96,10 @@ public class DownloadRecord {
             if (fileId != null && fileId.equals(this.fileId)) {
                 return;
             }
-            throw BusinessFaultException.of(BasicsI18nKey.DOWNLOAD_RECORD_ALREADY_SUCCESS,  id);
+            throw BusinessFaultException.withKey(GenericErrorCode.STATE_NOT_ALLOWED, BasicsI18nKey.DOWNLOAD_RECORD_ALREADY_SUCCESS,  id);
         }
         if (!STATUS_GENERATING.equals(this.status)) {
-            throw BusinessFaultException.of(BasicsI18nKey.DOWNLOAD_RECORD_STATUS_SUCCESS_NOT_ALLOWED,  id,  status);
+            throw BusinessFaultException.withKey(GenericErrorCode.STATE_NOT_ALLOWED, BasicsI18nKey.DOWNLOAD_RECORD_STATUS_SUCCESS_NOT_ALLOWED,  id,  status);
         }
         this.status = STATUS_SUCCESS;
         this.fileId = fileId;
@@ -116,7 +117,7 @@ public class DownloadRecord {
             return;
         }
         if (STATUS_SUCCESS.equals(this.status)) {
-            throw BusinessFaultException.of(BasicsI18nKey.DOWNLOAD_RECORD_SUCCESS_FAIL_NOT_ALLOWED,  id);
+            throw BusinessFaultException.withKey(GenericErrorCode.STATE_NOT_ALLOWED, BasicsI18nKey.DOWNLOAD_RECORD_SUCCESS_FAIL_NOT_ALLOWED,  id);
         }
         this.status = STATUS_FAIL;
         this.failReason = reason;

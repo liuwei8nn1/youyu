@@ -10,6 +10,7 @@ import com.youyu.basics.domain.message.repository.MessageRepository;
 import com.youyu.basics.domain.message.repository.MessageUserStateRepository;
 import com.youyu.common.constant.BaseI18nKey;
 import com.youyu.common.context.UserInfo;
+import com.youyu.common.exception.GenericErrorCode;
 import com.youyu.framework.context.UserContextHolder;
 import com.youyu.framework.datasource.mybatis.Page;
 import jakarta.annotation.Resource;
@@ -66,7 +67,7 @@ public class MyMessageApplicationService {
         AssertBusiness.assertNotNull(id, BasicsI18nKey.MESSAGE_ID_REQUIRED);
         UserInfo userInfo = currentUser();
         Message message = messageRepository.findVisibleById(id, query(userInfo, null, null));
-        AssertBusiness.assertNotNull(message, BasicsI18nKey.MESSAGE_NOT_FOUND_OR_FORBIDDEN);
+        AssertBusiness.assertNotNullWithCode(message, GenericErrorCode.RESOURCE_NOT_FOUND, BasicsI18nKey.MESSAGE_NOT_FOUND_OR_FORBIDDEN);
         userStateRepository.markRead(message.getId(), userInfo.getSid(), userInfo.getUserType());
         message.setRead(true);
         return message;

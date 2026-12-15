@@ -1,5 +1,6 @@
 package com.youyu.seckill.infrastructure.external.adapter;
 
+import com.youyu.common.exception.GenericErrorCode;
 import com.youyu.seckill.domain.repository.UserRepository;
 import com.youyu.seckill.api.constant.SeckillI18nKey;
 import com.youyu.user.api.client.UserFeignClient;
@@ -24,7 +25,7 @@ public class UserRepositoryImpl implements UserRepository {
             // 下游明确给出业务结论（地址不存在 / 非本人地址）：映射成本地 key，
             // 别把下游已解析的译文当成 msgKey 传——出口 resolve 查不到 key 会把译文原样兜底返回，
             // 且这条 key 永远进不了 i18n 缺失监控
-            throw BusinessFaultException.of(SeckillI18nKey.SECKILL_ADDRESS_NOT_FOUND);
+            throw BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, SeckillI18nKey.SECKILL_ADDRESS_NOT_FOUND);
         }
         return Optional.ofNullable(result.getData());
     }

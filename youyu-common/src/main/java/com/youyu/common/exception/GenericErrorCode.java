@@ -19,6 +19,16 @@ import com.youyu.common.model.Result;
  * 业务级 404001 是「业务上查不到这条资源」（200 + 业务码），二者不共用码值。
  * 协议级那批由 {@link #ofHttpStatus(int)} 给出口层用，业务代码不该直接碰。
  * <p>
+ * <b>复用口径</b>：跨服务同语义的失败共用一个码，具体提示用 {@code withKey(code, key)} 覆盖文案 ——
+ * 「数据不存在」= {@link #RESOURCE_NOT_FOUND}、「当前状态不允许」= {@link #STATE_NOT_ALLOWED}、
+ * 「库存不足」= {@link #STOCK_INSUFFICIENT}、「已存在 / 重复提交」= {@link #RESOURCE_ALREADY_EXISTS}。
+ * 只有真正带域语义、前端要单独分支的失败才在各自 {@code XxxErrorCode} 里建专属码，
+ * 不追求「一错一码」。
+ * <p>
+ * <b>码段约定</b>：6 位业务码 = 3 位语义类别（400 规则不满足 / 404 不存在 / 409 冲突与状态 / 403 禁止 / …）
+ * + 3 位序号。通用码序号 001..099；域专属码按服务分百位段：1xx user、2xx basics、3xx product、
+ * 4xx order、5xx seckill、6xx ai（例如 {@code 409401} = order 域的状态冲突码）。
+ * <p>
  * code 暂时引用 {@link Result} 的常量，保持码表与旧常量同源；P2 把域码迁完后，
  * {@code Result} 里的码常量会被移除，码表的唯一来源就只剩这里。
  */
@@ -67,6 +77,15 @@ public enum GenericErrorCode implements ErrorCode {
 
     /** 并发更新冲突，HTTP 200 + 409001 */
     CONFLICT(Result.CONFLICT, BaseI18nKey.COMMON_CONCURRENT_CONFLICT, Fault.BUSINESS),
+
+    /** 库存不足（商品 / 秒杀等多域共用），HTTP 200 + 409002；具体文案用 {@code withKey} 给 */
+    STOCK_INSUFFICIENT("409002", BaseI18nKey.COMMON_STOCK_INSUFFICIENT, Fault.BUSINESS),
+
+    /** 当前状态不允许该操作（状态机前置状态不满足），HTTP 200 + 409003；具体文案用 {@code withKey} 给 */
+    STATE_NOT_ALLOWED("409003", BaseI18nKey.COMMON_STATE_NOT_ALLOWED, Fault.BUSINESS),
+
+    /** 资源已存在（唯一键 / 编码重复、幂等重复提交），HTTP 200 + 409004；具体文案用 {@code withKey} 给 */
+    RESOURCE_ALREADY_EXISTS("409004", BaseI18nKey.COMMON_RESOURCE_ALREADY_EXISTS, Fault.BUSINESS),
 
     /** 限流 / 防抖，HTTP 429 */
     TOO_MANY_REQUESTS(Result.TOO_MANY_REQUESTS, BaseI18nKey.REQUEST_TOO_FAST, Fault.RATE_LIMIT),
