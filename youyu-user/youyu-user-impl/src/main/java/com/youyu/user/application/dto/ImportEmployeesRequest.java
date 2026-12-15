@@ -5,6 +5,7 @@ import java.util.List;
 import com.youyu.common.i18n.AssertParam;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
+import com.youyu.user.api.constant.UserI18nKey;
 import lombok.Data;
 
 /**
@@ -23,6 +24,6 @@ public class ImportEmployeesRequest implements Form {
 
     @Override
     public void validate() {
-        AssertParam.assertTrue(rows != null && !rows.isEmpty(), "导入数据不能为空");
+        AssertParam.assertTrue(rows != null && !rows.isEmpty(), UserI18nKey.EMPLOYEE_IMPORT_EMPTY);
     }
 }

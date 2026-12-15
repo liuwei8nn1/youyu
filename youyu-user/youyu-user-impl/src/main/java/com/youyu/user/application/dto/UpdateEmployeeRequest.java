@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import com.youyu.common.i18n.AssertParam;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
+import com.youyu.user.api.constant.UserI18nKey;
 import lombok.Data;
 
 /**
@@ -32,12 +33,12 @@ public class UpdateEmployeeRequest implements Form {
 
     @Override
     public void validate() {
-        AssertParam.assertTrue(id != null, "员工ID不能为空");
+        AssertParam.assertTrue(id != null, UserI18nKey.EMPLOYEE_ID_REQUIRED);
         if (phone != null && !phone.isBlank()) {
-            AssertParam.assertTrue(phone.matches("^1[3-9]\\d{9}$"), "手机号格式错误");
+            AssertParam.assertTrue(phone.matches("^1[3-9]\\d{9}$"), UserI18nKey.USER_PHONE_INVALID);
         }
         if (email != null && !email.isBlank()) {
-            AssertParam.assertTrue(email.matches("^[\\w.-]+@[\\w.-]+\\.[a-zA-Z]{2,}$"), "邮箱格式错误");
+            AssertParam.assertTrue(email.matches("^[\\w.-]+@[\\w.-]+\\.[a-zA-Z]{2,}$"), UserI18nKey.USER_EMAIL_INVALID);
         }
     }
 }

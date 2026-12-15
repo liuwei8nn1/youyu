@@ -3,6 +3,8 @@ package com.youyu.auth.interfaces.controller;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import com.youyu.auth.api.model.Permission;
+import com.youyu.common.constant.BaseI18nKey;
+import com.youyu.common.exception.AuthFailException;
 import com.youyu.framework.context.web.resolver.ProxyRequest;
 import com.youyu.common.model.Result;
 import jakarta.annotation.Resource;
@@ -96,9 +98,9 @@ public class ProxyRequestExampleController {
     @GetMapping("/protected-resource")
     @Permission(Permission.STAFF)
     public Result<String> accessProtectedResource(ProxyRequest proxyRequest) {
-        // 验证用户是否登录
+        // 验证用户是否登录：未登录是认证失败（401），不能 return Result.error —— 那会变成 HTTP 200 + 业务码
         if (!proxyRequest.isLogin()) {
-            return Result.error("请先登录");
+            throw new AuthFailException(BaseI18nKey.NOT_LOGGED_IN);
         }
         
         // 根据用户类型进行不同的处理

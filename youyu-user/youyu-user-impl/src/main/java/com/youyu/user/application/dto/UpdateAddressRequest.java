@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import com.youyu.common.i18n.AssertParam;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
+import com.youyu.user.api.constant.UserI18nKey;
 import lombok.Data;
 
 /**
@@ -37,9 +38,9 @@ public class UpdateAddressRequest implements Form {
 
     @Override
     public void validate() {
-        AssertParam.assertTrue(addressId != null, "地址ID不能为空");
+        AssertParam.assertTrue(addressId != null, UserI18nKey.ADDRESS_ID_REQUIRED);
         if (receiverPhone != null && !receiverPhone.isBlank()) {
-            AssertParam.assertTrue(receiverPhone.matches("^1[3-9]\\d{9}$"), "收货人电话格式错误");
+            AssertParam.assertTrue(receiverPhone.matches("^1[3-9]\\d{9}$"), UserI18nKey.ADDRESS_PHONE_INVALID);
         }
     }
 }

@@ -45,10 +45,14 @@ public class I18N {
     /**
      * 解析响应文案：<b>异常出口专用的那一次解析</b>。
      * <p>
-     * 与 {@link #msg(String, Object...)} 的区别只有一点，但很关键：<b>不靠异常判断未命中</b>。
-     * {@code msg(code, args)} 走三参 {@code getMessage(code, args, locale)}，key 缺失时抛
-     * {@code NoSuchMessageException} 再被 catch —— 一次失败要构造异常 + 填栈，热路径上代价可观。
-     * 这里改走四参加默认值的重载：未命中直接返回哨兵，<b>全链路零异常</b>。
+     * 与 {@link #msg(String, Object...)} 的区别不是「省一次异常」：默认配置
+     * {@code spring.messages.use-code-as-default-message=true}（见 {@code I18nEnvironmentPostProcessor}），
+     * 三参 {@code getMessage(code, args, locale)} 未命中时同样直接返回 code，不会抛
+     * {@code NoSuchMessageException} —— {@code msg} 里那个 catch 只是模板写坏时的兜底。
+     * <p>
+     * 真正的区别是<b>能判定「未命中」</b>：这里走四参、用哨兵当默认值，命中哨兵就说明 key 漏配，
+     * 可以上报 {@code youyu.i18n.missing{key}}；{@code msg} 拿到的是 code 本身，与「文案恰好等于 key」
+     * 区分不开，只能静默返回。
      * <p>
      * 也因此不需要「先判断字符串像不像 key」：调用方（{@code YouyuException} / 断言）已经确定它是 key，
      * 类型上不再有歧义，正则只会白扫一遍字符串。

@@ -3,6 +3,7 @@ package com.youyu.user.application.dto;
 import com.youyu.common.i18n.AssertParam;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
+import com.youyu.user.api.constant.UserI18nKey;
 import lombok.Data;
 
 import java.util.List;
@@ -26,6 +27,6 @@ public class ReplaceEmployeeRolesRequest implements Form {
 
     @Override
     public void validate() {
-        AssertParam.assertTrue(id != null, "员工ID不能为空");
+        AssertParam.assertTrue(id != null, UserI18nKey.EMPLOYEE_ID_REQUIRED);
     }
 }

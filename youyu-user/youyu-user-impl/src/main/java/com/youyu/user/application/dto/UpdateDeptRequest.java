@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import com.youyu.common.i18n.AssertParam;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
+import com.youyu.user.api.constant.UserI18nKey;
 import lombok.Data;
 
 /**
@@ -36,15 +37,15 @@ public class UpdateDeptRequest implements Form {
 
     @Override
     public void validate() {
-        AssertParam.assertTrue(deptId != null, "部门ID不能为空");
+        AssertParam.assertTrue(deptId != null, UserI18nKey.DEPT_ID_REQUIRED);
         if (deptCode != null && !deptCode.isBlank()) {
-            AssertParam.assertTrue(deptCode.matches("^[A-Z0-9_]+$"), "部门编码只允许大写字母、数字和下划线");
+            AssertParam.assertTrue(deptCode.matches("^[A-Z0-9_]+$"), UserI18nKey.DEPT_CODE_FORMAT_INVALID);
         }
         if (phone != null && !phone.isBlank()) {
-            AssertParam.assertTrue(phone.matches("^1[3-9]\\d{9}$"), "手机号格式错误");
+            AssertParam.assertTrue(phone.matches("^1[3-9]\\d{9}$"), UserI18nKey.USER_PHONE_INVALID);
         }
         if (email != null && !email.isBlank()) {
-            AssertParam.assertTrue(email.matches("^[\\w.-]+@[\\w.-]+\\.[a-zA-Z]{2,}$"), "邮箱格式错误");
+            AssertParam.assertTrue(email.matches("^[\\w.-]+@[\\w.-]+\\.[a-zA-Z]{2,}$"), UserI18nKey.USER_EMAIL_INVALID);
         }
     }
 }

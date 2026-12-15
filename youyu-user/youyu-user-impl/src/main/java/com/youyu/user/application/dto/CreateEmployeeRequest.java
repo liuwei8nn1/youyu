@@ -5,6 +5,7 @@ import com.youyu.common.i18n.AssertParam;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
 import com.youyu.common.validator.PasswordPolicy;
+import com.youyu.user.api.constant.UserI18nKey;
 import lombok.Data;
 
 /**
@@ -40,14 +41,14 @@ public class CreateEmployeeRequest implements Form {
 
     @Override
     public void validate() {
-        AssertParam.assertTrue(username != null && !username.isBlank(), "用户名不能为空");
-        AssertParam.assertTrue(password != null && !password.isBlank(), "密码不能为空");
+        AssertParam.assertTrue(username != null && !username.isBlank(), UserI18nKey.USER_USERNAME_REQUIRED);
+        AssertParam.assertTrue(password != null && !password.isBlank(), UserI18nKey.USER_PASSWORD_REQUIRED);
         PasswordPolicy.validate(password);
         if (phone != null && !phone.isBlank()) {
-            AssertParam.assertTrue(phone.matches("^1[3-9]\\d{9}$"), "手机号格式错误");
+            AssertParam.assertTrue(phone.matches("^1[3-9]\\d{9}$"), UserI18nKey.USER_PHONE_INVALID);
         }
         if (email != null && !email.isBlank()) {
-            AssertParam.assertTrue(email.matches("^[\\w.-]+@[\\w.-]+\\.[a-zA-Z]{2,}$"), "邮箱格式错误");
+            AssertParam.assertTrue(email.matches("^[\\w.-]+@[\\w.-]+\\.[a-zA-Z]{2,}$"), UserI18nKey.USER_EMAIL_INVALID);
         }
     }
 }

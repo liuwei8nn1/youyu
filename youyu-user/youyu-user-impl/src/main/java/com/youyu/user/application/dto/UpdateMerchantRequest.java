@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import com.youyu.common.i18n.AssertParam;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
+import com.youyu.user.api.constant.UserI18nKey;
 import lombok.Data;
 
 /**
@@ -52,12 +53,12 @@ public class UpdateMerchantRequest implements Form {
 
     @Override
     public void validate() {
-        AssertParam.assertTrue(id != null, "商户ID不能为空");
+        AssertParam.assertTrue(id != null, UserI18nKey.MERCHANT_ID_REQUIRED);
         if (merchantCode != null && !merchantCode.isBlank()) {
-            AssertParam.assertTrue(merchantCode.matches("^[A-Z0-9_]+$"), "商户编码只允许大写字母、数字和下划线");
+            AssertParam.assertTrue(merchantCode.matches("^[A-Z0-9_]+$"), UserI18nKey.MERCHANT_CODE_FORMAT_INVALID);
         }
         if (contactPhone != null && !contactPhone.isBlank()) {
-            AssertParam.assertTrue(contactPhone.matches("^1[3-9]\\d{9}$"), "联系电话格式错误");
+            AssertParam.assertTrue(contactPhone.matches("^1[3-9]\\d{9}$"), UserI18nKey.MERCHANT_CONTACT_PHONE_INVALID);
         }
     }
 }

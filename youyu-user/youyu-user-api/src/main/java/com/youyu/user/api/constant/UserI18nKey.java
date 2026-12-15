@@ -20,6 +20,10 @@ public class UserI18nKey extends BaseI18nKey {
     public static final String DEPT_NAME_REQUIRED = "dept.name.required";
     /** 部门编码不能为空 */
     public static final String DEPT_CODE_REQUIRED = "dept.code.required";
+    /** 部门ID不能为空 */
+    public static final String DEPT_ID_REQUIRED = "dept.id.required";
+    /** 部门编码只允许大写字母、数字和下划线 */
+    public static final String DEPT_CODE_FORMAT_INVALID = "dept.code.format.invalid";
 
     // ==================== 员工 ====================
     /** 查询员工角色失败 */
@@ -30,6 +34,8 @@ public class UserI18nKey extends BaseI18nKey {
     public static final String EMPLOYEE_OWNER_NOT_DELETABLE = "employee.owner.not.deletable";
     /** 员工ID不能为空 */
     public static final String EMPLOYEE_ID_REQUIRED = "employee.id.required";
+    /** 员工状态只能为 0 或 1 */
+    public static final String EMPLOYEE_STATUS_INVALID = "employee.status.invalid";
     /** 记录不存在或不属于当前商户 */
     public static final String EMPLOYEE_NOT_FOUND = "employee.not.found";
     /** 部门不存在 */
@@ -90,6 +96,10 @@ public class UserI18nKey extends BaseI18nKey {
     public static final String MERCHANT_NAME_REQUIRED = "merchant.name.required";
     /** 商户编码不能为空 */
     public static final String MERCHANT_CODE_REQUIRED = "merchant.code.required";
+    /** 商户编码只允许大写字母、数字和下划线 */
+    public static final String MERCHANT_CODE_FORMAT_INVALID = "merchant.code.format.invalid";
+    /** 联系电话格式不正确 */
+    public static final String MERCHANT_CONTACT_PHONE_INVALID = "merchant.contact.phone.invalid";
 
     // ==================== 商户开通 ====================
     /** 仅平台员工可开通商户 */
@@ -106,6 +116,14 @@ public class UserI18nKey extends BaseI18nKey {
     public static final String MERCHANT_ONBOARDING_IDENTITY_FAILED = "merchant.onboarding.identity.failed";
     /** 初始化商户角色失败 */
     public static final String MERCHANT_ONBOARDING_ROLE_FAILED = "merchant.onboarding.role.failed";
+    /** 主账号用户名不能为空 */
+    public static final String MERCHANT_OWNER_USERNAME_REQUIRED = "merchant.owner.username.required";
+    /** 主账号初始密码不能为空 */
+    public static final String MERCHANT_OWNER_PASSWORD_REQUIRED = "merchant.owner.password.required";
+    /** 主账号手机号格式不正确 */
+    public static final String MERCHANT_OWNER_PHONE_INVALID = "merchant.owner.phone.invalid";
+    /** 主账号邮箱格式不正确 */
+    public static final String MERCHANT_OWNER_EMAIL_INVALID = "merchant.owner.email.invalid";
 
     // ==================== 岗位 ====================
     /** 岗位编码已存在 */
@@ -116,6 +134,10 @@ public class UserI18nKey extends BaseI18nKey {
     public static final String POST_CODE_REQUIRED = "post.code.required";
     /** 岗位名称不能为空 */
     public static final String POST_NAME_REQUIRED = "post.name.required";
+    /** 岗位ID不能为空 */
+    public static final String POST_ID_REQUIRED = "post.id.required";
+    /** 岗位编码只允许字母、数字和下划线 */
+    public static final String POST_CODE_FORMAT_INVALID = "post.code.format.invalid";
 
     // ==================== 用户 ====================
     /** 不支持的用户类型 */
@@ -138,6 +160,8 @@ public class UserI18nKey extends BaseI18nKey {
     public static final String USER_EMAIL_INVALID = "user.email.invalid";
     /** 用户资料不存在 */
     public static final String USER_PROFILE_NOT_FOUND = "user.profile.not.found";
+    /** 生日不能晚于今天 */
+    public static final String USER_BIRTHDAY_FUTURE = "user.birthday.future";
 
     // ==================== 头像 ====================
     /** 不支持的默认头像 */
@@ -164,5 +188,9 @@ public class UserI18nKey extends BaseI18nKey {
     public static final String ADDRESS_DISTRICT_REQUIRED = "address.district.required";
     /** 详细地址不能为空 */
     public static final String ADDRESS_DETAIL_REQUIRED = "address.detail.required";
+    /** 地址ID不能为空 */
+    public static final String ADDRESS_ID_REQUIRED = "address.id.required";
+    /** 收货人电话不能为空 */
+    public static final String ADDRESS_PHONE_REQUIRED = "address.phone.required";
 
 }

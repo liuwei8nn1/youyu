@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import com.youyu.common.i18n.AssertParam;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
+import com.youyu.user.api.constant.UserI18nKey;
 import lombok.Data;
 
 /**
@@ -25,8 +26,8 @@ public class CreatePostRequest implements Form {
 
     @Override
     public void validate() {
-        AssertParam.assertTrue(postCode != null && !postCode.isBlank(), "岗位编码不能为空");
-        AssertParam.assertTrue(postCode.matches("^[A-Za-z0-9_]+$"), "岗位编码只允许字母、数字和下划线");
-        AssertParam.assertTrue(postName != null && !postName.isBlank(), "岗位名称不能为空");
+        AssertParam.assertTrue(postCode != null && !postCode.isBlank(), UserI18nKey.POST_CODE_REQUIRED);
+        AssertParam.assertTrue(postCode.matches("^[A-Za-z0-9_]+$"), UserI18nKey.POST_CODE_FORMAT_INVALID);
+        AssertParam.assertTrue(postName != null && !postName.isBlank(), UserI18nKey.POST_NAME_REQUIRED);
     }
 }

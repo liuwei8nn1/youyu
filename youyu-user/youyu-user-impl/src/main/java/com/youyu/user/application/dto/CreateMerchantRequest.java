@@ -5,6 +5,7 @@ import com.youyu.common.i18n.AssertParam;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
 import com.youyu.common.validator.PasswordPolicy;
+import com.youyu.user.api.constant.UserI18nKey;
 import lombok.Data;
 
 /**
@@ -62,21 +63,21 @@ public class CreateMerchantRequest implements Form {
 
     @Override
     public void validate() {
-        AssertParam.assertTrue(merchantName != null && !merchantName.isBlank(), "商户名称不能为空");
-        AssertParam.assertTrue(merchantCode != null && !merchantCode.isBlank(), "商户编码不能为空");
-        AssertParam.assertTrue(merchantCode != null && merchantCode.matches("^[A-Z0-9_]+$"), "商户编码只允许大写字母、数字和下划线");
+        AssertParam.assertTrue(merchantName != null && !merchantName.isBlank(), UserI18nKey.MERCHANT_NAME_REQUIRED);
+        AssertParam.assertTrue(merchantCode != null && !merchantCode.isBlank(), UserI18nKey.MERCHANT_CODE_REQUIRED);
+        AssertParam.assertTrue(merchantCode != null && merchantCode.matches("^[A-Z0-9_]+$"), UserI18nKey.MERCHANT_CODE_FORMAT_INVALID);
         if (contactPhone != null && !contactPhone.isBlank()) {
-            AssertParam.assertTrue(contactPhone.matches("^1[3-9]\\d{9}$"), "联系电话格式错误");
+            AssertParam.assertTrue(contactPhone.matches("^1[3-9]\\d{9}$"), UserI18nKey.MERCHANT_CONTACT_PHONE_INVALID);
         }
 
-        AssertParam.assertTrue(ownerUsername != null && !ownerUsername.isBlank(), "主账号用户名不能为空");
-        AssertParam.assertTrue(ownerPassword != null && !ownerPassword.isBlank(), "主账号初始密码不能为空");
+        AssertParam.assertTrue(ownerUsername != null && !ownerUsername.isBlank(), UserI18nKey.MERCHANT_OWNER_USERNAME_REQUIRED);
+        AssertParam.assertTrue(ownerPassword != null && !ownerPassword.isBlank(), UserI18nKey.MERCHANT_OWNER_PASSWORD_REQUIRED);
         PasswordPolicy.validate(ownerPassword);
         if (ownerPhone != null && !ownerPhone.isBlank()) {
-            AssertParam.assertTrue(ownerPhone.matches("^1[3-9]\\d{9}$"), "主账号手机号格式错误");
+            AssertParam.assertTrue(ownerPhone.matches("^1[3-9]\\d{9}$"), UserI18nKey.MERCHANT_OWNER_PHONE_INVALID);
         }
         if (ownerEmail != null && !ownerEmail.isBlank()) {
-            AssertParam.assertTrue(ownerEmail.matches("^[\\w.-]+@[\\w.-]+\\.[a-zA-Z]{2,}$"), "主账号邮箱格式错误");
+            AssertParam.assertTrue(ownerEmail.matches("^[\\w.-]+@[\\w.-]+\\.[a-zA-Z]{2,}$"), UserI18nKey.MERCHANT_OWNER_EMAIL_INVALID);
         }
     }
 }

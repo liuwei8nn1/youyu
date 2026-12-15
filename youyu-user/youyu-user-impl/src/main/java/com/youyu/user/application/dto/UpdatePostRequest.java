@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import com.youyu.common.i18n.AssertParam;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
+import com.youyu.user.api.constant.UserI18nKey;
 import lombok.Data;
 
 /**
@@ -28,7 +29,7 @@ public class UpdatePostRequest implements Form {
 
     @Override
     public void validate() {
-        AssertParam.assertTrue(id != null, "岗位ID不能为空");
-        AssertParam.assertTrue(postName != null && !postName.isBlank(), "岗位名称不能为空");
+        AssertParam.assertTrue(id != null, UserI18nKey.POST_ID_REQUIRED);
+        AssertParam.assertTrue(postName != null && !postName.isBlank(), UserI18nKey.POST_NAME_REQUIRED);
     }
 }

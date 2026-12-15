@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import com.youyu.common.i18n.AssertParam;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
+import com.youyu.user.api.constant.UserI18nKey;
 import lombok.Data;
 
 /**
@@ -34,15 +35,15 @@ public class CreateDeptRequest implements Form {
 
     @Override
     public void validate() {
-        AssertParam.assertTrue(deptName != null && !deptName.isBlank(), "部门名称不能为空");
+        AssertParam.assertTrue(deptName != null && !deptName.isBlank(), UserI18nKey.DEPT_NAME_REQUIRED);
         // 部门编码必填：商户开通时的根部门固定用 ROOT，人工建部门也必须给编码
-        AssertParam.assertTrue(deptCode != null && !deptCode.isBlank(), "部门编码不能为空");
-        AssertParam.assertTrue(deptCode.matches("^[A-Z0-9_]+$"), "部门编码只允许大写字母、数字和下划线");
+        AssertParam.assertTrue(deptCode != null && !deptCode.isBlank(), UserI18nKey.DEPT_CODE_REQUIRED);
+        AssertParam.assertTrue(deptCode.matches("^[A-Z0-9_]+$"), UserI18nKey.DEPT_CODE_FORMAT_INVALID);
         if (phone != null && !phone.isBlank()) {
-            AssertParam.assertTrue(phone.matches("^1[3-9]\\d{9}$"), "手机号格式错误");
+            AssertParam.assertTrue(phone.matches("^1[3-9]\\d{9}$"), UserI18nKey.USER_PHONE_INVALID);
         }
         if (email != null && !email.isBlank()) {
-            AssertParam.assertTrue(email.matches("^[\\w.-]+@[\\w.-]+\\.[a-zA-Z]{2,}$"), "邮箱格式错误");
+            AssertParam.assertTrue(email.matches("^[\\w.-]+@[\\w.-]+\\.[a-zA-Z]{2,}$"), UserI18nKey.USER_EMAIL_INVALID);
         }
     }
 }
