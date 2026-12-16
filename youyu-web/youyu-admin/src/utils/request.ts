@@ -34,6 +34,8 @@ let refreshPromise: Promise<string> | null = null
 const ACCESS_TOKEN_EXPIRED = '401002'
 // 网关：员工未改初始密码返回 HTTP 200 + 该码（预期状态，前端跳改密页）
 const MUST_CHANGE_PASSWORD = '403003'
+// 码表未授权（防御性兜底：正常由网关直接返回 HTTP 401）
+const UNAUTHORIZED = '401001'
 
 const getAccessToken = (): string | null => localStorage.getItem('accessToken')
 
@@ -157,7 +159,7 @@ function invalidateSession(): void {
   }
 }
 
-type RetryableRequest = InternalAxiosRequestConfig & { _retry?: boolean }
+type RetryableRequest = InternalAxiosRequestConfig & { _retry?: boolean; _signRetry?: boolean }
 
 /**
  * 安全解析 JSON 文本。
@@ -236,6 +238,9 @@ service.interceptors.response.use(
         return Promise.reject(new Error(res.message || '请先修改初始密码'))
       }
       ElMessage.error(res.message || 'Error')
+      if (res.code === UNAUTHORIZED) {
+        invalidateSession()
+      }
       return Promise.reject(new Error(res.message || 'Error'))
     }
     // 加密响应：后端设置 YY-Encrypted: 1 头，data 为密文，解密后还原为对象
@@ -251,33 +256,23 @@ service.interceptors.response.use(
     return res
   },
   async (error) => {
-    const bizCode = (error.response?.data as ApiResponse | undefined)?.code
+    const originalRequest = error.config as RetryableRequest | undefined
+    const status = error.response?.status
 
-    // 签名/摘要错误不是登录态问题，不能触发刷新 Token，否则会陷入循环
-    if (bizCode === 'SIGN_ERROR') {
-      // 时钟偏差是 SIGN_ERROR 最常见的成因（时间窗 60 秒），拿本次响应的服务端时间头校正后重签一次。
-      // 只重试一次，且只在偏差真的变了才重试：密钥配错时 offset≈0 不会重试，
-      // 既不会把真实错误吞掉，也不会打成循环。
-      const retryConfig = error.config as
-        | (InternalAxiosRequestConfig & { _signRetry?: boolean })
-        | undefined
+    // 网关验签失败已统一走码表（401001 / 400），不再返回旧字符串 SIGN_ERROR。
+    // 时钟偏差是最常见的成因：先用本次响应的 X-Server-Time 校正，偏差确实变了才重签重试一次；
+    // 正常未登录 / 令牌无效的 401 偏差约为 0，不会重试，继续走下面的刷新 Token 分支。
+    if ((status === 400 || status === 401) && originalRequest && !originalRequest._signRetry) {
       const adjusted = syncServerTime(
         error.response?.headers as unknown as Record<string, unknown> | undefined
       )
-      if (adjusted && retryConfig && !retryConfig._signRetry) {
-        retryConfig._signRetry = true
-        return service(retryConfig)
+      if (adjusted) {
+        originalRequest._signRetry = true
+        return service(originalRequest)
       }
-      ElMessage.error('请求签名失败，请检查本机时间是否准确或签名配置')
-      return Promise.reject(error)
-    }
-    if (bizCode === 'DIGEST_ERROR' || bizCode === 'DIGEST_REQUIRED' || bizCode === 'DIGEST_TOO_LARGE') {
-      ElMessage.error((error.response?.data as ApiResponse).message || '请求体校验失败')
-      return Promise.reject(error)
     }
 
-    const originalRequest = error.config as RetryableRequest
-    if (error.response?.status === 401 && originalRequest) {
+    if (status === 401 && originalRequest) {
       return refreshAndRetry(originalRequest)
     }
     // 4xx/5xx 现在是真实 HTTP 状态，后端文案在 body 的 message 里；

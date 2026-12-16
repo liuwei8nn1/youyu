@@ -9,6 +9,7 @@
 
 const APP_ID = import.meta.env.VITE_APP_SIGN_APP_ID || 'web-app'
 const APP_SECRET = import.meta.env.VITE_APP_SIGN_SECRET || 'web-secret-key'
+// 客户端时钟偏差会让网关验签失败（401 + 401001），由 syncServerTime 按 X-Server-Time 校正后重签一次
 
 const RESP_SALT = 'resp'
 const IV_LENGTH = 12

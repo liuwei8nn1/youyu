@@ -27,6 +27,8 @@ let refreshPromise = null
 
 // 网关：access token 过期返回 HTTP 200 + 该码（预期内的会话续期，不应视为错误）
 const ACCESS_TOKEN_EXPIRED = '401002'
+// 码表未授权（防御性兜底：正常由网关直接返回 HTTP 401）
+const UNAUTHORIZED = '401001'
 
 function resolveRequestPath(config) {
   let relativeUrl = config.url || ''
@@ -177,6 +179,10 @@ service.interceptors.response.use(
       if (!response.config?.silent) {
         toast(res.message || '服务开小差了，请稍后再试')
       }
+      if (String(res.code) === UNAUTHORIZED) {
+        clearTokens()
+        goLogin()
+      }
       return Promise.reject(buildBizError(res.message || '请求失败', res))
     }
 
@@ -192,21 +198,19 @@ service.interceptors.response.use(
   },
   async (error) => {
     const originalRequest = error.config
-    // 时钟偏差会让 YY-Timestamp 落在网关 60 秒窗口外。用本次响应头校正后重签一次，
-    // 只重试一次；密钥配错时 offset≈0 不会重试，避免循环
-    if (error.response?.data?.code === 'SIGN_ERROR') {
+    const status = error.response?.status
+    // 网关验签失败已统一走码表（401001 / 400），不再返回旧字符串 SIGN_ERROR。
+    // 时钟偏差是最常见的成因：先用本次响应的 X-Server-Time 校正，偏差确实变了才重签重试一次；
+    // 正常未登录 / 令牌无效的 401 偏差约为 0，不会重试，继续走下面的刷新 Token 分支。
+    if ((status === 400 || status === 401) && originalRequest && !originalRequest._signRetry) {
       const adjusted = syncServerTime(error.response?.headers)
-      if (adjusted && originalRequest && !originalRequest._signRetry) {
+      if (adjusted) {
         originalRequest._signRetry = true
         return service(originalRequest)
       }
-      if (!originalRequest?.silent) {
-        toast('请求签名失败，请检查本机时间是否准确或签名配置')
-      }
-      return Promise.reject(error)
     }
 
-    if (error.response?.status === 401 && originalRequest) {
+    if (status === 401 && originalRequest) {
       return refreshAndRetry(originalRequest)
     }
 

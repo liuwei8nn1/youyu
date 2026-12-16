@@ -28,6 +28,7 @@ async function harness(app, mode) {
   let initialCalls = 0
   let retries = 0
   let resets = 0
+  let skewSynced = false
   let releaseRefresh
   const refreshGate = new Promise(resolve => { releaseRefresh = resolve })
   let releaseLate401
@@ -39,7 +40,7 @@ async function harness(app, mode) {
   }
   const response = (config, data) => ({ config, data, status: 200, statusText: 'OK', headers: {} })
   const unauthorized = config => Promise.reject(new axios.AxiosError('Unauthorized', 'ERR_BAD_REQUEST',
-    config, null, { ...response(config, { code: '401' }), status: 401 }))
+    config, null, { ...response(config, { code: '401001' }), status: 401 }))
   const context = createContext({ localStorage, URL, URLSearchParams, console })
   const modules = new Map()
   const synthetic = (id, values) => {
@@ -59,8 +60,8 @@ async function harness(app, mode) {
           if (mode === 'failure') return unauthorized(config)
           return response(config, { code: '200', data: mode === 'empty' ? {} : { accessToken: 'fresh' } })
         }
-        if (mode === 'business401') return response(config, { code: '401', message: 'Expired' })
-        if (!config._retry) {
+        if (mode === 'business401') return response(config, { code: '401001', message: 'Expired' })
+        if (!config._retry && !config._signRetry) {
           initialCalls++
           if (initialCalls === 2) releaseRefresh()
           if (mode === 'late401' && initialCalls === 2) await retryGate
@@ -68,6 +69,7 @@ async function harness(app, mode) {
         }
         retries++
         releaseLate401()
+        if (mode === 'skew') return response(config, { code: '200', data: 'ok' })
         if (mode === 'retry401') return unauthorized(config)
         assert.equal(config.headers.get('Authorization'), 'Bearer fresh')
         return response(config, { code: '200', data: 'ok' })
@@ -81,7 +83,13 @@ async function harness(app, mode) {
   synthetic('sign', {
     buildSignatureHeaders: async () => ({}), contentDigest: async () => '', paramDigest: async () => '',
     serializeRequestBody: data => ({ body: data }), stringifyParams: () => '',
-    getAppSecret: () => '', syncServerTime: () => false, decryptData: async value => value
+    getAppSecret: () => '', syncServerTime: () => {
+      if (mode === 'skew' && !skewSynced) {
+        skewSynced = true
+        return true
+      }
+      return false
+    }, decryptData: async value => value
   })
   synthetic('api', {
     login: async () => ({}), logout: async () => ({}), register: async () => ({}),
@@ -188,5 +196,17 @@ for (const app of ['mall', 'admin']) {
     assert.deepEqual(results.map(result => result.status), ['fulfilled', 'fulfilled'])
     assert.equal(h.counters().refreshCalls, 1)
     assert.equal(h.counters().retries, 2)
+  })
+  test(app + ': a clock-skew 401 re-signs and retries once without refreshing token', async () => {
+    const h = await harness(app, 'skew')
+    const result = await h.run()
+    if (app === 'mall') {
+      assert.equal(result, 'ok')
+    } else {
+      assert.deepEqual(result, { code: '200', data: 'ok' })
+    }
+    assert.equal(h.counters().refreshCalls, 0)
+    assert.equal(h.counters().retries, 1)
+    assert.equal(h.navigations.length, 0)
   })
 }

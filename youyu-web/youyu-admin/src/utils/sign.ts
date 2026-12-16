@@ -26,7 +26,7 @@ export function getAppSecret(): string {
  * 服务端与客户端的时钟偏差（毫秒）：`Date.now() + clockOffsetMs` 约等于服务端时间。
  *
  * 网关的 `YY-Timestamp` 校验有 60 秒时间窗，客户端系统时间不准会直接导致所有请求
- * 返回 `SIGN_ERROR`。这不是罕见情况：
+ * 验签失败（401 + 401001）。这不是罕见情况：
  * - 双系统（Windows/Linux 共用 RTC）把硬件时钟当成本地时间写，中国时区直接差 8 小时；
  * - 长期断电后 CMOS 电池失效，开机时间回到出厂值；
  * - 虚拟机/容器从快照恢复，时钟停在快照时刻；

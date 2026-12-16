@@ -244,5 +244,5 @@ youyu:
   gateway:
     # 每个响应注入 X-Server-Time（epoch 毫秒），供前端校正本机时钟偏差。
     # 开销不到 1μs/请求（同一链路 HMAC 验签 20-80μs、Redis 往返 200-800μs），正常不要关：
-    # 关掉后客户端时间一旦漂出时间窗，只能靠「SIGN_ERROR 后重签重试」事后补救。
+    # 关掉后客户端时间一旦漂出时间窗，只能靠「验签失败 401/400 后重签重试」事后补救。
     server-time-header-enabled: true

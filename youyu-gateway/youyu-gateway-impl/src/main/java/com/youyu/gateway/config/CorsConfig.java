@@ -67,7 +67,7 @@ public class CorsConfig {
 
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("*"));
-        // X-Server-Time：前端用它校正本机时钟偏差（YY-Timestamp 有 60 秒时间窗，本机时间不准会全线 SIGN_ERROR）。
+        // X-Server-Time：前端用它校正本机时钟偏差（YY-Timestamp 有 60 秒时间窗，本机时间不准会全线验签失败 401 / 401001）。
         //               自定义头不在 CORS 安全列表内，跨域下不显式 expose 就读不到。
         // Date：同上，兜底来源（网关未注入时的退化路径）。
         // Content-Range / Accept-Ranges：文件下载的断点续传（206）需要读总长度与范围。
