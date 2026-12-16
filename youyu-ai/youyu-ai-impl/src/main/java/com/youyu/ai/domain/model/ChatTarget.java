@@ -17,4 +17,9 @@ public record ChatTarget(String providerCode, String model, Double temperature, 
     public static ChatTarget empty() {
         return EMPTY;
     }
+
+    /** 实际执行模型：场景覆盖优先，未覆盖用提供商默认模型 */
+    public String modelOrDefault(String providerModel) {
+        return model != null && !model.isBlank() ? model : providerModel;
+    }
 }

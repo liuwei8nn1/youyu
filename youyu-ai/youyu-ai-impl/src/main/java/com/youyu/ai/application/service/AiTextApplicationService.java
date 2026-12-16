@@ -92,18 +92,19 @@ public class AiTextApplicationService {
         AiProviderConfig config = providerCatalog.require(target.providerCode());
         String model = StringUtils.hasText(target.model()) ? target.model() : config.getModel();
 
-        ChatOptions.Builder<?> options = ChatOptions.builder().model(model);
         Double actualTemperature = temperature != null ? temperature : target.temperature();
         Integer actualMaxTokens = maxTokens != null ? maxTokens : target.maxTokens();
+
+        log.debug("调用 AI 模型: requestId={}, provider={}, model={}, scene={}", requestId,
+                config.getProviderCode(), model, scene.getCode());
+
+        ChatOptions.Builder<?> options = ChatOptions.builder().model(model);
         if (actualTemperature != null) {
             options.temperature(actualTemperature);
         }
         if (actualMaxTokens != null) {
             options.maxTokens(actualMaxTokens);
         }
-
-        log.debug("调用 AI 模型: requestId={}, provider={}, model={}, scene={}", requestId,
-                config.getProviderCode(), model, scene.getCode());
 
         ChatResponse response;
         try {
@@ -121,14 +122,12 @@ public class AiTextApplicationService {
 
         long costTime = System.currentTimeMillis() - startTime;
         String content = textOf(response);
-        Usage usage = response.getMetadata() == null ? null : response.getMetadata().getUsage();
+        Usage usage = response == null || response.getMetadata() == null
+                ? null
+                : response.getMetadata().getUsage();
         int promptTokens = usage == null || usage.getPromptTokens() == null ? 0 : usage.getPromptTokens();
-        int completionTokens = usage == null || usage.getCompletionTokens() == null ? 0
-                : usage.getCompletionTokens();
-        if (usage == null) {
-            // 个别 OpenAI 兼容实现对非流式请求也可能不回 usage；记 0 而不是估算
-            log.debug("模型未返回 usage，token 记 0: model={}", model);
-        }
+        int completionTokens = usage == null || usage.getCompletionTokens() == null
+                ? 0 : usage.getCompletionTokens();
 
         AiCallRecord record = AiCallRecord.success(requestId, userId, scene.getCode(),
                 config.getProviderCode(), callType, model, promptTokens, completionTokens,
@@ -139,7 +138,7 @@ public class AiTextApplicationService {
         return AiTextResult.create(content, model, record.totalTokens(), costTime);
     }
 
-    private String textOf(ChatResponse response) {
+    private static String textOf(ChatResponse response) {
         if (response == null || response.getResult() == null || response.getResult().getOutput() == null) {
             return "";
         }
@@ -147,6 +146,7 @@ public class AiTextApplicationService {
         return text == null ? "" : text;
     }
 
+    
     /**
      * 记账失败不影响业务：账本丢一条可以事后从日志补，用户请求失败不行。
      */

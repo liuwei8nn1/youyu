@@ -1,0 +1,92 @@
+package com.youyu.ai.application.dto;
+
+import com.youyu.ai.api.constant.AiI18nKey;
+import com.youyu.common.i18n.AssertParam;
+import com.youyu.common.validator.CheckForm;
+import com.youyu.common.validator.Form;
+import lombok.Data;
+
+import java.io.Serial;
+import java.io.Serializable;
+
+/**
+ * 保存 AI 模型配置请求（{@code id} 为空即新建）。
+ * <p>
+ * {@code providerCode + modelCode} 创建后不可修改；更新时只改展示/上下文/摘要参数。
+ */
+@Data
+@CheckForm
+public class AiModelSaveRequest implements Form, Serializable {
+
+    @Serial
+    private static final long serialVersionUID = 1L;
+
+    private static final int CONTEXT_WINDOW_MIN = 1024;
+    private static final int CONTEXT_WINDOW_MAX = 2_000_000;
+    private static final int CONTEXT_MESSAGES_MIN = 0;
+    private static final int CONTEXT_MESSAGES_MAX = 200;
+    private static final int SUMMARY_TRIGGER_MIN = 1;
+    private static final int SUMMARY_TRIGGER_MAX = 1_000_000;
+    private static final int SUMMARY_KEEP_MIN = 1;
+    private static final int SUMMARY_KEEP_MAX = 100;
+    private static final int CHARS_PER_TOKEN_MIN = 1;
+    private static final int CHARS_PER_TOKEN_MAX = 10;
+
+    /** 主键；为空表示新建 */
+    private Long id;
+
+    /** 所属提供商编码，新建必填 */
+    private String providerCode;
+
+    /** 模型编码（API 实际模型名），新建必填 */
+    private String modelCode;
+
+    /** 展示名，必填 */
+    private String displayName;
+
+    /** 是否启用，默认启用 */
+    private Boolean enabled;
+
+    /** 上下文窗口（token），默认 32000 */
+    private Integer contextWindowTokens;
+
+    /** 请求保留历史条数兜底上限，0 表示不限，默认 20 */
+    private Integer contextMessages;
+
+    /** 是否启用摘要压缩，默认启用 */
+    private Boolean summaryEnabled;
+
+    /** 摘要触发估算 token 阈值，默认 1000 */
+    private Integer summaryTriggerTokens;
+
+    /** 摘要保留最近消息条数，默认 6 */
+    private Integer summaryKeepMessages;
+
+    /** 估算 token 的字符/token 比值，默认 2 */
+    private Integer summaryCharsPerToken;
+
+    /** 备注 */
+    private String remark;
+
+    @Override
+    public void validate() {
+        AssertParam.assertTrue(providerCode != null && !providerCode.isBlank(), AiI18nKey.AI_MODEL_PROVIDER_REQUIRED);
+        AssertParam.assertTrue(modelCode != null && !modelCode.isBlank(), AiI18nKey.AI_MODEL_CODE_REQUIRED);
+        AssertParam.assertTrue(displayName != null && !displayName.isBlank(), AiI18nKey.AI_MODEL_NAME_REQUIRED);
+        AssertParam.assertTrue(contextWindowTokens == null
+                        || (contextWindowTokens >= CONTEXT_WINDOW_MIN && contextWindowTokens <= CONTEXT_WINDOW_MAX),
+                AiI18nKey.AI_MODEL_CONTEXT_WINDOW_INVALID, CONTEXT_WINDOW_MIN, CONTEXT_WINDOW_MAX);
+        AssertParam.assertTrue(contextMessages == null
+                        || (contextMessages >= CONTEXT_MESSAGES_MIN && contextMessages <= CONTEXT_MESSAGES_MAX),
+                AiI18nKey.AI_MODEL_CONTEXT_MESSAGES_INVALID, CONTEXT_MESSAGES_MIN, CONTEXT_MESSAGES_MAX);
+        AssertParam.assertTrue(summaryTriggerTokens == null
+                        || (summaryTriggerTokens >= SUMMARY_TRIGGER_MIN && summaryTriggerTokens <= SUMMARY_TRIGGER_MAX),
+                AiI18nKey.AI_MODEL_SUMMARY_TRIGGER_INVALID, SUMMARY_TRIGGER_MIN, SUMMARY_TRIGGER_MAX);
+        AssertParam.assertTrue(summaryKeepMessages == null
+                        || (summaryKeepMessages >= SUMMARY_KEEP_MIN && summaryKeepMessages <= SUMMARY_KEEP_MAX),
+                AiI18nKey.AI_MODEL_SUMMARY_KEEP_INVALID, SUMMARY_KEEP_MIN, SUMMARY_KEEP_MAX);
+        AssertParam.assertTrue(summaryCharsPerToken == null
+                        || (summaryCharsPerToken >= CHARS_PER_TOKEN_MIN && summaryCharsPerToken <= CHARS_PER_TOKEN_MAX),
+                AiI18nKey.AI_MODEL_CHARS_PER_TOKEN_INVALID, CHARS_PER_TOKEN_MIN, CHARS_PER_TOKEN_MAX);
+    }
+}

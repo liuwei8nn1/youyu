@@ -1,24 +1,30 @@
 package com.youyu.ai.application.service;
 
 import com.youyu.ai.api.constant.AiI18nKey;
+import com.youyu.ai.application.dto.AiModelSaveRequest;
 import com.youyu.ai.application.dto.AiProviderCreateRequest;
 import com.youyu.ai.application.dto.AiProviderUpdateRequest;
 import com.youyu.ai.application.dto.AiSceneRouteSaveRequest;
 import com.youyu.ai.constant.AiCacheSync;
+import com.youyu.ai.domain.model.AiModelConfig;
 import com.youyu.ai.domain.model.AiProviderConfig;
 import com.youyu.ai.domain.model.AiScene;
 import com.youyu.ai.domain.model.AiSceneRoute;
+import com.youyu.ai.domain.repository.AiModelConfigRepository;
 import com.youyu.ai.domain.repository.AiProviderConfigRepository;
 import com.youyu.ai.domain.repository.AiSceneRouteRepository;
+import com.youyu.ai.domain.service.ModelCatalog;
 import com.youyu.ai.domain.service.ProviderCatalog;
 import com.youyu.ai.domain.service.SceneRouteCatalog;
 import com.youyu.ai.infrastructure.external.adapter.chat.AiChatClientRegistry;
 import com.youyu.ai.interfaces.converter.AiConfigConverter;
+import com.youyu.ai.interfaces.vo.AiModelVO;
 import com.youyu.ai.interfaces.vo.AiProviderVO;
 import com.youyu.ai.interfaces.vo.AiSceneRouteVO;
 import com.youyu.basics.api.operlog.dto.OperLogMessage;
 import com.youyu.basics.sdk.operlog.OperLogParams;
 import com.youyu.basics.sdk.operlog.OperLogPublisher;
+import com.youyu.common.exception.BusinessFaultException;
 import com.youyu.common.exception.GenericErrorCode;
 import com.youyu.common.i18n.AssertBusiness;
 import com.youyu.common.model.Result;
@@ -62,6 +68,9 @@ public class AiConfigApplicationService {
     private AiSceneRouteRepository sceneRouteRepository;
 
     @Resource
+    private AiModelConfigRepository modelConfigRepository;
+
+    @Resource
     private AiChatClientRegistry chatClientRegistry;
 
     @Resource
@@ -69,6 +78,9 @@ public class AiConfigApplicationService {
 
     @Resource
     private SceneRouteCatalog sceneRouteCatalog;
+
+    @Resource
+    private ModelCatalog modelCatalog;
 
     @Resource
     private ObjectProvider<CacheSyncPublisher> cacheSyncPublisherProvider;
@@ -159,6 +171,8 @@ public class AiConfigApplicationService {
         }
         AssertBusiness.assertTrueWithCode(usedScenes.isEmpty(), GenericErrorCode.STATE_NOT_ALLOWED,
                 AiI18nKey.AI_PROVIDER_IN_USE, String.join(", ", usedScenes));
+        AssertBusiness.assertTrueWithCode(modelConfigRepository.findByProviderCode(config.getProviderCode()).isEmpty(),
+                GenericErrorCode.STATE_NOT_ALLOWED, AiI18nKey.AI_PROVIDER_HAS_MODELS);
         providerConfigRepository.removeById(id);
         refreshConfig("删除提供商");
         publishAudit("删除 AI 提供商", Map.of("providerId", id, "providerCode", config.getProviderCode()));
@@ -208,6 +222,81 @@ public class AiConfigApplicationService {
         AssertBusiness.assertTrue(failReason == null,
                 AiI18nKey.AI_PROVIDER_TEST_FAILED, failReason);
         return AiConfigConverter.INSTANCE.toProviderVO(config);
+    }
+
+    // ==================== 模型配置 ====================
+
+    /** 模型配置列表（含停用项） */
+    public List<AiModelVO> listModels() {
+        return AiConfigConverter.INSTANCE.toModelVOList(modelConfigRepository.findAllModels());
+    }
+
+    /** 新增模型配置 */
+    @Transactional
+    public Long createModel(AiModelSaveRequest request) {
+        String providerCode = request.getProviderCode();
+        String modelCode = request.getModelCode();
+        AssertBusiness.assertTrueWithCode(providerConfigRepository.existsByCode(providerCode),
+                GenericErrorCode.RESOURCE_NOT_FOUND, AiI18nKey.AI_MODEL_PROVIDER_NOT_FOUND, providerCode);
+        AssertBusiness.assertFalseWithCode(modelConfigRepository.existsByProviderAndModel(providerCode, modelCode),
+                GenericErrorCode.RESOURCE_ALREADY_EXISTS, AiI18nKey.AI_MODEL_EXISTS, modelCode);
+
+        int contextWindow = intOrDefault(request.getContextWindowTokens(), AiModelConfig.DEFAULT_CONTEXT_WINDOW_TOKENS);
+        int triggerTokens = intOrDefault(request.getSummaryTriggerTokens(), AiModelConfig.DEFAULT_SUMMARY_TRIGGER_TOKENS);
+        boolean summaryEnabled = !Boolean.FALSE.equals(request.getSummaryEnabled());
+        validateSummaryTrigger(summaryEnabled, triggerTokens, contextWindow);
+        AiModelConfig config = AiModelConfig.create(providerCode, modelCode, request.getDisplayName(),
+                !Boolean.FALSE.equals(request.getEnabled()),
+                contextWindow,
+                intOrDefault(request.getContextMessages(), AiModelConfig.DEFAULT_CONTEXT_MESSAGES),
+                summaryEnabled,
+                triggerTokens,
+                intOrDefault(request.getSummaryKeepMessages(), AiModelConfig.DEFAULT_SUMMARY_KEEP_MESSAGES),
+                intOrDefault(request.getSummaryCharsPerToken(), AiModelConfig.DEFAULT_SUMMARY_CHARS_PER_TOKEN),
+                request.getRemark());
+        Long id = modelConfigRepository.save(config);
+        refreshConfig("新增模型配置");
+        publishAudit("新增 AI 模型配置", Map.of("modelId", id, "providerCode", providerCode, "modelCode", modelCode));
+        log.info("AI 模型配置已创建: id={}, provider={}, model={}", id, providerCode, modelCode);
+        return id;
+    }
+
+    /** 编辑模型配置（provider/model 不可改） */
+    @Transactional
+    public void updateModel(AiModelSaveRequest request) {
+        AiModelConfig config = requireModel(request.getId());
+        boolean enabled = request.getEnabled() == null ? config.isEnabled() : request.getEnabled();
+        boolean summaryEnabled = request.getSummaryEnabled() == null
+                ? config.isSummaryEnabled() : request.getSummaryEnabled();
+        int contextWindow = intOrDefault(request.getContextWindowTokens(), config.getContextWindowTokens());
+        int triggerTokens = intOrDefault(request.getSummaryTriggerTokens(), config.getSummaryTriggerTokens());
+        validateSummaryTrigger(summaryEnabled, triggerTokens, contextWindow);
+        config.updateInfo(request.getDisplayName(), enabled,
+                contextWindow,
+                intOrDefault(request.getContextMessages(), config.getContextMessages()),
+                summaryEnabled,
+                triggerTokens,
+                intOrDefault(request.getSummaryKeepMessages(), config.getSummaryKeepMessages()),
+                intOrDefault(request.getSummaryCharsPerToken(), config.getSummaryCharsPerToken()),
+                request.getRemark());
+        modelConfigRepository.update(config);
+        refreshConfig("编辑模型配置");
+        publishAudit("编辑 AI 模型配置", Map.of("modelId", config.getId(),
+                "providerCode", config.getProviderCode(), "modelCode", config.getModelCode()));
+        log.info("AI 模型配置已更新: id={}, provider={}, model={}, version={}", config.getId(),
+                config.getProviderCode(), config.getModelCode(), config.getConfigVersion());
+    }
+
+    /** 删除模型配置（仅逻辑删除，不影响历史账本） */
+    @Transactional
+    public void deleteModel(Long id) {
+        AiModelConfig config = requireModel(id);
+        modelConfigRepository.removeById(id);
+        refreshConfig("删除模型配置");
+        publishAudit("删除 AI 模型配置", Map.of("modelId", id,
+                "providerCode", config.getProviderCode(), "modelCode", config.getModelCode()));
+        log.info("AI 模型配置已删除: id={}, provider={}, model={}", id,
+                config.getProviderCode(), config.getModelCode());
     }
 
     // ==================== 场景路由 ====================
@@ -287,6 +376,17 @@ public class AiConfigApplicationService {
                 .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, AiI18nKey.AI_ROUTE_NOT_FOUND));
     }
 
+    /** 启用了摘要压缩时，触发阈值必须小于上下文窗口，否则会话会在触发前就超出窗口 */
+    private void validateSummaryTrigger(boolean summaryEnabled, int triggerTokens, int contextWindow) {
+        AssertBusiness.assertTrueWithCode(!summaryEnabled || triggerTokens < contextWindow,
+                GenericErrorCode.PARAM_INVALID, AiI18nKey.AI_MODEL_TRIGGER_EXCEEDS_WINDOW, triggerTokens, contextWindow);
+    }
+
+    private AiModelConfig requireModel(Long id) {
+        return modelConfigRepository.findById(id)
+                .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, AiI18nKey.AI_MODEL_NOT_FOUND));
+    }
+
     /**
      * 配置已落库：广播给所有实例；广播通道不可用时退化为只刷本机，避免改完不生效。
      */
@@ -295,6 +395,7 @@ public class AiConfigApplicationService {
         if (publisher == null) {
             providerCatalog.refresh();
             sceneRouteCatalog.refresh();
+            modelCatalog.refresh();
             log.info("缓存同步未启用，已直接刷新本机 AI 配置: {}", action);
             return;
         }

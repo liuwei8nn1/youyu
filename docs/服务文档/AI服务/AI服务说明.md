@@ -31,7 +31,7 @@ youyu-ai/
 
 - **Spring Boot 4.1.3**
 - **Spring AI 2.0.3**（统一 OpenAI 兼容协议；通义千问走 DashScope compatible-mode）
-- **Spring AI Alibaba graph-core 2.0.3.0**（只引图运行时做会话编排，不引 starter / dashscope，不引入第二套 ChatModel）
+- **Spring AI Alibaba agent-framework 2.0.3.0**（会话用 `ReactAgent` 执行，传递引入 graph-core；不引 starter / dashscope，不引入第二套 ChatModel）
 - **Spring Cloud 2025.1.5 · Spring Cloud Alibaba 2025.1.0.0**
 - **Java 25**
 - **MyBatis Plus 3.5.18.1**
@@ -59,10 +59,11 @@ youyu-ai/
 | 用例线 | 场景 | 入口 | 有没有历史/上下文 | 是否需要工具 |
 | --- | --- | --- | --- | --- |
 | 一次性文本 | 润色、生成 | `/text/polish`、`/text/generate` | 没有，一次一问一答 | 不需要 |
-| 会话 | C 端流式问答 | `/conversation/chat/stream` | 有，最近 N 条消息以 `Message` 列表进图 state | 未来加（图节点 + 条件边）；现在没有 |
+| 会话 | C 端流式问答 | `/conversation/chat/stream` | 有，同一会话复用 Agent 状态（请求级窗口默认最近 10 条历史） | 未来加（ReactAgent tools）；现在没有 |
 
-一次性文本是 `ChatClient.prompt().user(...).call()`，纯函数式；会话跑在 Spring AI Alibaba 的 `StateGraph`（`START → assistant → END`）上，
-图节点里调 `ChatClient.stream()`，上下文在 state 而不在 prompt 字符串里。
+一次性文本是 `ChatClient.prompt().user(...).call()`，纯函数式；会话交给 Spring AI Alibaba 的 `ReactAgent`
+（`ReactAgentConversationAdapter` 装配，应用层只依赖 `ConversationAgent` 端口），上下文与执行现场在 Agent 状态（saver 检查点）里，
+系统提示、商品锚点与窗口裁剪在请求级拦截器完成。
 两条线都只走 `AiChatClientRegistry` 拿 ChatClient（同一家厂商同一配置版本复用同一个客户端）。
 
 ### 1. 文本润色 `POST /ai/text/polish`
@@ -161,6 +162,10 @@ Content-Type: application/json
 | POST | `/ai/provider/delete?id=` | `ai:provider:delete` | 删除：仍被场景路由（主/降级）引用时拒绝，并列出 `sceneCode` |
 | POST | `/ai/provider/set-default?id=` | `ai:provider:update` | 设默认：先清掉其它行的 `is_default`；停用的提供商不允许设默认 |
 | POST | `/ai/provider/test?id=` | `ai:provider:test` | 连通性测试：用库里这套配置真打一次（`ping` / `maxTokens=1`），写 `health_status` + `last_check_time` |
+| GET | `/ai/model/list` | `ai:provider:view` | 模型配置列表（含停用项） |
+| POST | `/ai/model/create` | `ai:provider:create` | 新增模型配置：`providerCode + modelCode` 唯一，未填的策略值用默认值 |
+| POST | `/ai/model/update` | `ai:provider:update` | 编辑模型配置：提供商与模型编码不可改，其余字段可改并递增配置版本 |
+| POST | `/ai/model/delete?id=` | `ai:provider:delete` | 删除模型配置（逻辑删除；提供商下仍有模型时提供商也不能删） |
 | GET | `/ai/scene-route/list` | `ai:route:view` | 路由列表（带 `sceneName`） |
 | GET | `/ai/scene-route/scenes` | `ai:route:view` | 场景下拉（`code` + `name`，来自 `AiScene` 枚举） |
 | POST | `/ai/scene-route/save` | `ai:route:update` | 保存：`id` 空即新增，一个场景最多一条；`sceneCode` 不可改 |
@@ -180,16 +185,23 @@ Content-Type: application/json
 | POST | `/ai/conversation/delete?id=` | 删除会话（消息 + 摘要 + 账本正文；账单元数据保留） |
 | POST | `/ai/conversation/chat/stream` | 发送消息，**SSE** 流式返回；`conversationId` 为空 = 新会话（服务端随首条消息创建，标题取首条消息截断，TODO 后续换 LLM 生成），真实 id 从首个 `meta` 事件拿回。没有「新建会话」接口——没发消息就不产生空会话 |
 
-- **上下文**：发消息前读 `yy_ai_message` 最近 `youyu.ai.conversation.context-messages`（默认 10）条，
-  转成 `UserMessage` / `AssistantMessage` 放进图 state；`AssistantNode` 按「system（含可选商品锚点）→ 历史 → 本轮提问」排好交给模型。
-  先读历史再落库本轮提问，所以这条不会在 prompt 里出现两次；窗口按整轮边界裁剪，不会以孤立的助手回答开头。
-  `productId` 按消息携带，同一会话不同消息可指向不同商品。
-- **执行**：`ConversationGraphFactory` 编译的 `START → assistant → END` 图，一次运行一个 `threadId`
-  （`ai-chat:{requestId}`）；运行现场由 `MysqlSaver` 写 `GRAPH_THREAD` / `GRAPH_CHECKPOINT`，成功后软释放。
-  中断/恢复（人机交互）将来只动图的编译参数与 state，不动 SSE 协议与消息表。
+- **上下文**：同一用户同一会话稳定 `threadId`（`ai-chat/{userId}/{conversationId}`），Agent 状态跨轮累积在
+  `GRAPH_THREAD` / `GRAPH_CHECKPOINT`；每轮只把本轮提问交给 `ReactAgent`，历史作为状态消息参与推理。
+  **摘要压缩（模型级配置，落库 `yy_ai_model_config`）**：不同模型上下文长度不同，`context_window_tokens`、`context_messages`、
+  `summary_enabled`、`summary_trigger_tokens`、`summary_keep_messages`、`summary_chars_per_token` 均按模型维护；
+  状态内消息累计估算 token 达到该模型阈值时，由 `ConversationSummaryHook`（委托 SAA `SummarizationHook`）把较早对话压成摘要
+  `SystemMessage` 写回状态，保留首条用户提问与最近 `summary_keep_messages`（默认 6 条 ≈ 3 轮，按整轮对齐到提问起头）完整问答；
+  摘要失败/异常时保持原历史不压缩。摘要由 `RequestContextInterceptor` 折叠进最前面的系统提示，兼容厂商只看到一条 system。
+  请求级 `context_messages`（默认 20，0 不限）为兜底窗口，首个提问与摘要始终保留；摘要调用复用所选模型，
+  usage 计入本轮账本。H5 可在 `bootstrap.models` 选模型并通过 `chat/stream` 的 `modelId` 指定；
+  未指定时沿用场景路由兜底（自动模型路由后续再做），命中同 `providerCode + model` 配置则沿用其策略，否则用默认值。
+  `productId` 按消息携带，同一会话不同消息可指向不同商品，系统提示按轮注入。
+- **执行**：`ReactAgentConversationAdapter` 内部装配 Spring AI Alibaba `ReactAgent`（工具等后续按需启用），
+  首段输出前允许一次提供商降级（降级前恢复状态，避免重复追加提问）；检查点每轮只保留最近 `youyu.ai.conversation.checkpoints-retained`（默认 1）条。
+- **同会话互斥**：同一会话已有回答在生成时，再发消息返回 `AI_CONVERSATION_BUSY`（删除会话同理）。
 - **SSE 事件**：`delta`（增量文本）/ `sources`（引用来源，阶段 A 空数组）/ `done`（完整回答）/ `error`（用户可见提示）。
-- **账本两段写**：开流前 `RUNNING` → `SUCCESS`；首 token 后中断 `PARTIAL`（并保留半截回答）；首 token 前失败 `FAIL`。降级成功时账本回填实际 `provider_code` / `model` 与对应单价。
-- **正文口径**：聊天消息存原文；账本正文默认不存（`youyu.ai.call-log.content-enabled=false`）。删会话会抹掉账本里这些调用的正文。
+- **账本两段写**：开流前 `RUNNING` → `SUCCESS`；首 token 后中断 `PARTIAL`（并保留半截回答）；首 token 前失败 `FAIL`。降级成功时账本回填实际 `provider_code` / `model` 与对应单价、用量。
+- **正文口径**：聊天消息存原文；账本正文默认不存（`youyu.ai.call-log.content-enabled=false`）。删会话会抹掉账本里这些调用的正文，并在事务提交后定向删除该会话的 Agent 检查点。
 - **孤儿收尾**：进程被杀留下的 `RUNNING` 由 `AiStreamReaperTask` 定时收成 `FAIL(STREAM_ABANDONED)`（默认阈值 35 分钟、5 分钟一扫）。
 
 完整接口与配置速查见 [快速参考](./快速参考.md)；代码组织见 [模块结构](./模块结构.md)。

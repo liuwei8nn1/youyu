@@ -417,6 +417,12 @@
 				<artifactId>spring-ai-alibaba-graph-core</artifactId>
 				<version>${spring-ai-alibaba.version}</version>
 			</dependency>
+			<!-- Spring AI Alibaba Agent Framework（ReactAgent 装配、拦截器与 Hook） -->
+			<dependency>
+				<groupId>com.alibaba.cloud.ai</groupId>
+				<artifactId>spring-ai-alibaba-agent-framework</artifactId>
+				<version>${spring-ai-alibaba.version}</version>
+			</dependency>
 		</dependencies>
 	</dependencyManagement>
 

@@ -97,6 +97,72 @@
           </div>
         </el-tab-pane>
 
+        <el-tab-pane label="模型配置" name="model">
+          <el-alert
+            type="info"
+            :closable="false"
+            show-icon
+            title="不同模型的上下文长度不同：摘要压缩阈值、保留轮数、请求历史条数都按模型单独配置。"
+            description="H5 聊天只展示启用且所属提供商可用的模型；未指定模型时按场景路由兜底，命中同提供商+模型的配置就沿用其策略。"
+            style="margin-bottom: 12px"
+          />
+
+          <el-table v-loading="loading" :data="models" border stripe>
+            <el-table-column label="提供商" prop="providerCode" width="130" />
+            <el-table-column label="名称" min-width="140">
+              <template #default="{ row }">
+                <span>{{ row.displayName }}</span>
+                <div class="muted mono">{{ row.modelCode }}</div>
+              </template>
+            </el-table-column>
+            <el-table-column label="上下文窗口" width="120">
+              <template #default="{ row }">{{ row.contextWindowTokens }} token</template>
+            </el-table-column>
+            <el-table-column label="请求历史条数" width="120">
+              <template #default="{ row }">{{ row.contextMessages === 0 ? '不限' : row.contextMessages }}</template>
+            </el-table-column>
+            <el-table-column label="摘要压缩" width="220">
+              <template #default="{ row }">
+                <template v-if="row.summaryEnabled === 1">
+                  触发 {{ row.summaryTriggerTokens }} token / 保留 {{ row.summaryKeepMessages }} 条
+                  <div class="muted">字符/token ≈ {{ row.summaryCharsPerToken }}</div>
+                </template>
+                <el-tag v-else type="info" size="small">未启用</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="启用" width="80">
+              <template #default="{ row }">
+                <el-tag :type="row.enabled === 1 ? 'success' : 'info'" size="small">
+                  {{ row.enabled === 1 ? '启用' : '停用' }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="140" fixed="right">
+              <template #default="{ row }">
+                <el-button v-permission="'ai:provider:update'" type="primary" link :icon="Edit" @click="handleEditModel(row)">
+                  编辑
+                </el-button>
+                <el-button v-permission="'ai:provider:delete'" type="danger" link @click="handleDeleteModel(row)">
+                  删除
+                </el-button>
+              </template>
+            </el-table-column>
+            <template #empty>
+              <div class="empty">
+                <p>还没有配置模型，H5 只能走场景路由兜底与默认策略。</p>
+                <el-button v-permission="'ai:provider:create'" type="primary" :disabled="!providers.length" @click="handleCreateModel">
+                  新增模型
+                </el-button>
+              </div>
+            </template>
+          </el-table>
+          <div v-if="models.length" class="table-footer">
+            <el-button v-permission="'ai:provider:create'" type="primary" :icon="Plus" :disabled="!providers.length" @click="handleCreateModel">
+              新增模型
+            </el-button>
+          </div>
+        </el-tab-pane>
+
         <el-tab-pane label="场景路由" name="route">
           <el-alert
             type="info"
@@ -221,6 +287,60 @@
       </template>
     </el-dialog>
 
+    <!-- 模型配置新增/编辑 -->
+    <el-dialog v-model="modelDialogVisible" :title="modelForm.id ? '编辑模型配置' : '新增模型配置'" width="680px" destroy-on-close>
+      <el-form ref="modelFormRef" :model="modelForm" :rules="modelRules" label-width="140px">
+        <el-form-item label="所属提供商" prop="providerCode">
+          <el-select v-model="modelForm.providerCode" :disabled="!!modelForm.id" placeholder="选择提供商" style="width: 100%">
+            <el-option v-for="item in providers" :key="item.providerCode" :label="`${item.displayName}（${item.providerCode}）`" :value="item.providerCode" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="模型编码" prop="modelCode">
+          <el-input v-model="modelForm.modelCode" :disabled="!!modelForm.id" placeholder="API 实际模型名，如 qwen-plus / deepseek-chat" />
+          <div class="hint">提供商 + 模型编码唯一，创建后不可修改（换模型请新建配置）。</div>
+        </el-form-item>
+        <el-form-item label="展示名称" prop="displayName">
+          <el-input v-model="modelForm.displayName" placeholder="H5 模型选择器里显示的名称，如 通义千问 Plus" />
+        </el-form-item>
+        <el-form-item label="上下文窗口（token）" prop="contextWindowTokens">
+          <el-input-number v-model="modelForm.contextWindowTokens" :min="1024" :max="2000000" :step="1000" controls-position="right" />
+        </el-form-item>
+        <el-form-item label="请求历史条数上限">
+          <el-input-number v-model="modelForm.contextMessages" :min="0" :max="200" controls-position="right" />
+          <span class="hint inline">每次请求最多带多少条历史消息（不含本轮提问），0 表示不限</span>
+        </el-form-item>
+        <el-form-item label="启用摘要压缩">
+          <el-switch v-model="modelForm.summaryEnabled" />
+          <span class="hint inline">历史估算 token 达到阈值时先把较早对话压成摘要</span>
+        </el-form-item>
+        <template v-if="modelForm.summaryEnabled">
+          <el-form-item label="摘要触发阈值">
+            <el-input-number v-model="modelForm.summaryTriggerTokens" :min="1" :max="1000000" :step="100" controls-position="right" />
+            <span class="hint inline">估算 token，达到后触发压缩</span>
+          </el-form-item>
+          <el-form-item label="保留最近消息条数">
+            <el-input-number v-model="modelForm.summaryKeepMessages" :min="1" :max="100" controls-position="right" />
+            <span class="hint inline">按整轮对齐后可能略多；6 条约等于最近 3 轮</span>
+          </el-form-item>
+          <el-form-item label="字符/token 估算">
+            <el-input-number v-model="modelForm.summaryCharsPerToken" :min="1" :max="10" controls-position="right" />
+            <span class="hint inline">中文按 2 字符 ≈ 1 token 估算更保守</span>
+          </el-form-item>
+        </template>
+        <el-form-item label="启用">
+          <el-switch v-model="modelForm.enabled" />
+          <span class="hint inline">停用后 H5 不展示该模型，也不能被指定调用</span>
+        </el-form-item>
+        <el-form-item label="备注">
+          <el-input v-model="modelForm.remark" type="textarea" :rows="2" maxlength="255" show-word-limit />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="modelDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="submitLoading" @click="handleSubmitModel">保存</el-button>
+      </template>
+    </el-dialog>
+
     <!-- 场景路由新增/编辑 -->
     <el-dialog v-model="routeDialogVisible" :title="routeForm.id ? '编辑场景路由' : '新增场景路由'" width="560px" destroy-on-close>
       <el-form ref="routeFormRef" :model="routeForm" :rules="routeRules" label-width="110px">
@@ -268,16 +388,22 @@ import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import { Edit, Plus, Refresh } from '@element-plus/icons-vue'
 import {
+  createAiModel,
   createAiProvider,
+  deleteAiModel,
   deleteAiProvider,
   deleteAiSceneRoute,
+  getAiModelList,
   getAiProviderList,
   getAiSceneOptions,
   getAiSceneRouteList,
   saveAiSceneRoute,
   setDefaultAiProvider,
   testAiProvider,
+  updateAiModel,
   updateAiProvider,
+  type AiModel,
+  type AiModelPayload,
   type AiProvider,
   type AiProviderPayload,
   type AiSceneOption,
@@ -285,9 +411,10 @@ import {
   type AiSceneRoutePayload
 } from '@/api/ai'
 
-const activeTab = ref<'provider' | 'route'>('provider')
+const activeTab = ref<'provider' | 'model' | 'route'>('provider')
 const loading = ref(false)
 const providers = ref<AiProvider[]>([])
+const models = ref<AiModel[]>([])
 const routes = ref<AiSceneRoute[]>([])
 const sceneOptions = ref<AiSceneOption[]>([])
 const testingId = ref<number | null>(null)
@@ -311,12 +438,14 @@ function healthTagType(health: string) {
 async function load() {
   loading.value = true
   try {
-    const [providerRes, routeRes, sceneRes] = await Promise.all([
+    const [providerRes, modelRes, routeRes, sceneRes] = await Promise.all([
       getAiProviderList(),
+      getAiModelList(),
       getAiSceneRouteList(),
       getAiSceneOptions()
     ])
     providers.value = providerRes.data || []
+    models.value = modelRes.data || []
     routes.value = routeRes.data || []
     sceneOptions.value = sceneRes.data || []
   } finally {
@@ -474,6 +603,106 @@ async function handleDeleteProvider(row: AiProvider) {
     { type: 'warning' }
   )
   await deleteAiProvider(row.id)
+  ElMessage.success('已删除')
+  await load()
+}
+
+// ==================== 模型配置 ====================
+
+const modelDialogVisible = ref(false)
+const modelFormRef = ref<FormInstance>()
+
+const emptyModelForm = () => ({
+  id: undefined as number | undefined,
+  providerCode: '',
+  modelCode: '',
+  displayName: '',
+  enabled: true,
+  contextWindowTokens: 32000,
+  contextMessages: 20,
+  summaryEnabled: true,
+  summaryTriggerTokens: 1000,
+  summaryKeepMessages: 6,
+  summaryCharsPerToken: 2,
+  remark: ''
+})
+
+const modelForm = reactive(emptyModelForm())
+
+const modelRules: FormRules = {
+  providerCode: [{ required: true, message: '请选择提供商', trigger: 'change' }],
+  modelCode: [{ required: true, message: '请填写模型编码', trigger: 'blur' }],
+  displayName: [{ required: true, message: '请填写展示名称', trigger: 'blur' }]
+}
+
+function resetModelForm(row?: AiModel) {
+  Object.assign(modelForm, emptyModelForm())
+  if (row) {
+    modelForm.id = row.id
+    modelForm.providerCode = row.providerCode
+    modelForm.modelCode = row.modelCode
+    modelForm.displayName = row.displayName
+    modelForm.enabled = row.enabled === 1
+    modelForm.contextWindowTokens = row.contextWindowTokens
+    modelForm.contextMessages = row.contextMessages
+    modelForm.summaryEnabled = row.summaryEnabled === 1
+    modelForm.summaryTriggerTokens = row.summaryTriggerTokens
+    modelForm.summaryKeepMessages = row.summaryKeepMessages
+    modelForm.summaryCharsPerToken = row.summaryCharsPerToken
+    modelForm.remark = row.remark || ''
+  }
+}
+
+function handleCreateModel() {
+  resetModelForm()
+  modelDialogVisible.value = true
+}
+
+function handleEditModel(row: AiModel) {
+  resetModelForm(row)
+  modelDialogVisible.value = true
+}
+
+async function handleSubmitModel() {
+  const valid = await modelFormRef.value?.validate().catch(() => false)
+  if (!valid) return
+
+  const payload: AiModelPayload = {
+    providerCode: modelForm.providerCode,
+    modelCode: modelForm.modelCode,
+    displayName: modelForm.displayName,
+    enabled: modelForm.enabled,
+    contextWindowTokens: modelForm.contextWindowTokens,
+    contextMessages: modelForm.contextMessages,
+    summaryEnabled: modelForm.summaryEnabled,
+    summaryTriggerTokens: modelForm.summaryTriggerTokens,
+    summaryKeepMessages: modelForm.summaryKeepMessages,
+    summaryCharsPerToken: modelForm.summaryCharsPerToken,
+    remark: modelForm.remark || undefined
+  }
+
+  submitLoading.value = true
+  try {
+    if (modelForm.id) {
+      await updateAiModel({ ...payload, id: modelForm.id })
+    } else {
+      await createAiModel(payload)
+    }
+    ElMessage.success('保存成功')
+    modelDialogVisible.value = false
+    await load()
+  } finally {
+    submitLoading.value = false
+  }
+}
+
+async function handleDeleteModel(row: AiModel) {
+  await ElMessageBox.confirm(
+    `删除模型「${row.displayName}」（${row.modelCode}）？删除后 H5 不再展示，未指定模型的调用会回退默认策略。`,
+    '删除模型配置',
+    { type: 'warning' }
+  )
+  await deleteAiModel(row.id)
   ElMessage.success('已删除')
   await load()
 }

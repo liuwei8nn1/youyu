@@ -54,6 +54,31 @@ CREATE TABLE IF NOT EXISTS `yy_ai_scene_route` (
     UNIQUE KEY `uk_scene_code_delete_time` (`scene_code`, `delete_time`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='AI 场景路由';
 
+-- AI 模型配置（模型级上下文窗口与摘要压缩策略）
+CREATE TABLE IF NOT EXISTS `yy_ai_model_config` (
+    `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+    `provider_code` VARCHAR(64) NOT NULL COMMENT '所属提供商编码，对应 yy_ai_provider_config.provider_code',
+    `model_code` VARCHAR(100) NOT NULL COMMENT 'API 实际模型编码，如 qwen-plus / deepseek-chat',
+    `display_name` VARCHAR(100) NOT NULL COMMENT '展示名，H5 模型选择器显示',
+    `enabled` TINYINT NOT NULL DEFAULT 1 COMMENT '是否启用: 0-停用, 1-启用',
+    `context_window_tokens` INT NOT NULL DEFAULT 32000 COMMENT '模型上下文窗口（token）',
+    `context_messages` INT NOT NULL DEFAULT 20 COMMENT '请求携带历史消息条数上限，0 表示不限制',
+    `summary_enabled` TINYINT NOT NULL DEFAULT 1 COMMENT '是否启用摘要压缩: 0-否, 1-是',
+    `summary_trigger_tokens` INT NOT NULL DEFAULT 1000 COMMENT '摘要触发阈值（估算 token）',
+    `summary_keep_messages` INT NOT NULL DEFAULT 6 COMMENT '摘要时保留最近消息条数（按整轮对齐）',
+    `summary_chars_per_token` INT NOT NULL DEFAULT 2 COMMENT '估算 token 的字符/token 比值',
+    `config_version` BIGINT NOT NULL DEFAULT 1 COMMENT '配置版本，变更自增，驱动 Agent 缓存失效',
+    `remark` VARCHAR(255) DEFAULT NULL COMMENT '备注',
+    `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    `create_by` BIGINT DEFAULT NULL COMMENT '创建人',
+    `update_by` BIGINT DEFAULT NULL COMMENT '更新人',
+    `delete_time` BIGINT NOT NULL DEFAULT 0 COMMENT '逻辑删除: 0-未删除, 非0-删除时间戳（秒）',
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_provider_model_delete_time` (`provider_code`, `model_code`, `delete_time`),
+    KEY `idx_provider_enabled` (`provider_code`, `enabled`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='AI 模型配置（模型级上下文与摘要策略）';
+
 -- AI 调用记录表（一次调用一行，记账的原始事实）
 CREATE TABLE IF NOT EXISTS `yy_ai_call_record` (
     `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
@@ -118,7 +143,7 @@ CREATE TABLE IF NOT EXISTS `yy_ai_conversation` (
     `user_id` BIGINT NOT NULL COMMENT '归属用户ID（登录态，非客户端入参）',
     `title` VARCHAR(200) DEFAULT NULL COMMENT '会话标题（可由首条消息生成）',
     `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态: 1-正常, 0-已删除',
-    `turn_count` INT NOT NULL DEFAULT 0 COMMENT '轮数（用户消息数），上限由配置控制',
+    `turn_count` INT NOT NULL DEFAULT 0 COMMENT '轮数（已保存的完整或部分助手回答数），上限由配置控制',
     `summary` TEXT COMMENT '会话摘要（上下文压缩用，阶段 D 启用）',
     `last_message_at` DATETIME DEFAULT NULL COMMENT '最后一条消息时间（历史列表排序）',
     `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -141,7 +166,7 @@ CREATE TABLE IF NOT EXISTS `yy_ai_message` (
     `prompt_tokens` INT NOT NULL DEFAULT 0 COMMENT '本条输入 token（模型 usage）',
     `completion_tokens` INT NOT NULL DEFAULT 0 COMMENT '本条输出 token（模型 usage）',
     `processing_time_ms` BIGINT NOT NULL DEFAULT 0 COMMENT '本条耗时（毫秒）',
-    `request_id` VARCHAR(64) DEFAULT NULL COMMENT '对应的调用记录 request_id（串联账本）',
+    `request_id` VARCHAR(64) DEFAULT NULL COMMENT '对应的调用记录 request_id（串联账本；用户与助手消息都关联）',
     `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     `create_by` BIGINT DEFAULT NULL COMMENT '创建人',
@@ -152,10 +177,10 @@ CREATE TABLE IF NOT EXISTS `yy_ai_message` (
 
 -- ========================================
 -- SAA Graph 执行检查点（不可改名：Spring AI Alibaba 的 MysqlSaver 把表名硬编码成 GRAPH_THREAD / GRAPH_CHECKPOINT）
--- 用途：会话图每次运行的执行现场。将来「人机交互中断 → 人工确认 → 恢复执行」靠它，
---      不是聊天历史（历史仍归 yy_ai_message）。服务端启动时也会 CREATE_IF_NOT_EXISTS 自建，
+-- 用途：会话 Agent（ReactAgent）的跨轮状态，同一会话跨请求复用（重启/重开页面可恢复上下文）；
+--      不是聊天历史（历史仍归 yy_ai_message，删会话时定向删除对应行）。服务端启动时也会 CREATE_IF_NOT_EXISTS 自建，
 --      这里入库只是为了环境初始化不依赖首次调用。
--- thread_name 是我们的 business threadId（ai-chat:{requestId}），graph 内部另生成 thread_id。
+-- thread_name 是我们的 business threadId（ai-chat/{userId}/{conversationId}），graph 内部另生成 thread_id。
 -- ========================================
 
 CREATE TABLE IF NOT EXISTS `GRAPH_THREAD` (

@@ -24,51 +24,63 @@ public class MockChatModel implements ChatModel {
     private final int promptTokens;
     private final int completionTokens;
     private final RuntimeException failure;
+    private final RuntimeException callFailure;
     private final List<String> streamChunks;
     private final RuntimeException streamFailure;
     private volatile Prompt lastPrompt;
 
     public MockChatModel(String answer) {
-        this(answer, 12, 8, null, null, null);
+        this(answer, 12, 8, null, null, null, null);
     }
 
     public MockChatModel(String answer, int promptTokens, int completionTokens) {
-        this(answer, promptTokens, completionTokens, null, null, null);
+        this(answer, promptTokens, completionTokens, null, null, null, null);
     }
 
     public MockChatModel(String answer, int promptTokens, int completionTokens, RuntimeException failure) {
-        this(answer, promptTokens, completionTokens, failure, null, null);
+        this(answer, promptTokens, completionTokens, failure, null, null, null);
     }
 
     private MockChatModel(String answer, int promptTokens, int completionTokens, RuntimeException failure,
-                          List<String> streamChunks, RuntimeException streamFailure) {
+                          RuntimeException callFailure, List<String> streamChunks, RuntimeException streamFailure) {
         this.answer = answer;
         this.promptTokens = promptTokens;
         this.completionTokens = completionTokens;
         this.failure = failure;
+        this.callFailure = callFailure;
         this.streamChunks = streamChunks;
         this.streamFailure = streamFailure;
     }
 
     /** 同步调用直接抛异常 */
     public static MockChatModel failing(RuntimeException failure) {
-        return new MockChatModel("", 0, 0, failure, null, null);
+        return new MockChatModel("", 0, 0, failure, null, null, null);
     }
 
     /** 按片段流式返回，末片段带 usage */
     public static MockChatModel streaming(List<String> chunks, int promptTokens, int completionTokens) {
-        return new MockChatModel("", promptTokens, completionTokens, null, chunks, null);
+        return new MockChatModel(String.join("", chunks), promptTokens, completionTokens, null, null, chunks, null);
     }
 
     /** 按片段流式返回（末片段带 usage）后断流（用于 PARTIAL 场景：吐过字、拿得到 usage） */
     public static MockChatModel streamingThenFailing(List<String> chunks, int promptTokens,
                                                      int completionTokens, RuntimeException failure) {
-        return new MockChatModel("", promptTokens, completionTokens, null, chunks, failure);
+        return new MockChatModel(String.join("", chunks), promptTokens, completionTokens, null, null, chunks, failure);
+    }
+
+    /** 同步 call 必失败（用于摘要调用），流式回答仍正常返回 */
+    public static MockChatModel streamingWithCallFailure(List<String> chunks, int promptTokens,
+                                                         int completionTokens, RuntimeException callFailure) {
+        return new MockChatModel(String.join("", chunks), promptTokens, completionTokens, null, callFailure,
+                chunks, null);
     }
 
     @Override
     public ChatResponse call(Prompt prompt) {
         this.lastPrompt = prompt;
+        if (callFailure != null) {
+            throw callFailure;
+        }
         if (failure != null) {
             throw failure;
         }

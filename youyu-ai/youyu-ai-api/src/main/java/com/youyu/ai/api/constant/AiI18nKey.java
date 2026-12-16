@@ -101,6 +101,50 @@ public class AiI18nKey extends BaseI18nKey {
     /** 连通性测试失败: {0} */
     public static final String AI_PROVIDER_TEST_FAILED = "ai.provider.test.failed";
 
+    // ==================== 管理端：模型配置 ====================
+
+    /** 模型配置不存在 */
+    public static final String AI_MODEL_NOT_FOUND = "ai.model.not.found";
+
+    /** 提供商编码不能为空 */
+    public static final String AI_MODEL_PROVIDER_REQUIRED = "ai.model.provider.required";
+
+    /** 所属提供商不存在: {0} */
+    public static final String AI_MODEL_PROVIDER_NOT_FOUND = "ai.model.provider.not.found";
+
+    /** 模型编码不能为空 */
+    public static final String AI_MODEL_CODE_REQUIRED = "ai.model.code.required";
+
+    /** 模型已配置: {0} */
+    public static final String AI_MODEL_EXISTS = "ai.model.exists";
+
+    /** 展示名不能为空 */
+    public static final String AI_MODEL_NAME_REQUIRED = "ai.model.name.required";
+
+    /** 上下文窗口超出允许区间: {0}-{1} */
+    public static final String AI_MODEL_CONTEXT_WINDOW_INVALID = "ai.model.context.window.invalid";
+
+    /** 请求窗口条数超出允许区间: {0}-{1} */
+    public static final String AI_MODEL_CONTEXT_MESSAGES_INVALID = "ai.model.context.messages.invalid";
+
+    /** 摘要触发 token 超出允许区间: {0}-{1} */
+    public static final String AI_MODEL_SUMMARY_TRIGGER_INVALID = "ai.model.summary.trigger.invalid";
+
+    /** 摘要保留条数超出允许区间: {0}-{1} */
+    public static final String AI_MODEL_SUMMARY_KEEP_INVALID = "ai.model.summary.keep.invalid";
+
+    /** 字符/token 比值超出允许区间: {0}-{1} */
+    public static final String AI_MODEL_CHARS_PER_TOKEN_INVALID = "ai.model.chars.per.token.invalid";
+
+    /** 模型不存在或已停用 */
+    public static final String AI_MODEL_NOT_AVAILABLE = "ai.model.not.available";
+
+    /** 摘要触发阈值({0})必须小于上下文窗口({1}) */
+    public static final String AI_MODEL_TRIGGER_EXCEEDS_WINDOW = "ai.model.trigger.exceeds.window";
+
+    /** 提供商下仍配置有模型，不能删除 */
+    public static final String AI_PROVIDER_HAS_MODELS = "ai.provider.has.models";
+
     // ==================== 管理端：场景路由 ====================
 
     /** 场景路由不存在 */
@@ -143,6 +187,9 @@ public class AiI18nKey extends BaseI18nKey {
 
     /** 会话轮数已达上限，请开启新会话 */
     public static final String AI_CONVERSATION_TURN_LIMIT = "ai.conversation.turn.limit";
+
+    /** 会话正在生成回答或删除中，请稍后再试 */
+    public static final String AI_CONVERSATION_BUSY = "ai.conversation.busy";
 
     /** AI 服务暂不可用，请稍后再试 */
     public static final String AI_UNAVAILABLE = "ai.unavailable";

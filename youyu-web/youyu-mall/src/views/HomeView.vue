@@ -190,14 +190,22 @@ onUnmounted(() => {
         </button>
       </form>
 
-      <button class="icon-btn" type="button" aria-label="消息">
+      <button class="icon-btn" type="button" aria-label="AI 购物助理" @click="router.push('/ai')">
         <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8" />
-          <path d="M10.3 21a2 2 0 0 0 3.4 0" />
+          <path d="M12 3 14.2 9.8 21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2L12 3Z" />
         </svg>
         <span class="dot"></span>
       </button>
     </header>
+
+    <button class="ai-banner" type="button" @click="router.push('/ai')">
+      <span class="ai-mark">AI</span>
+      <span class="ai-copy">
+        <strong>AI 购物助理</strong>
+        <small>商品怎么选、活动怎么参加，问我就好</small>
+      </span>
+      <span class="ai-arrow">→</span>
+    </button>
 
     <template v-if="loading">
       <div class="loading-wrap">
@@ -375,6 +383,61 @@ onUnmounted(() => {
 <style scoped>
 .home {
   min-height: 100vh;
+}
+
+.ai-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: calc(100% - 36px);
+  margin: 4px 18px 0;
+  padding: 11px 14px;
+  border-radius: 16px;
+  border: 1px solid rgba(228, 87, 46, 0.2);
+  background: linear-gradient(135deg, #fff7ea, #fce8d5);
+  text-align: left;
+  box-shadow: 0 8px 18px rgba(27, 42, 35, 0.05);
+}
+
+.ai-mark {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 11px;
+  background: linear-gradient(135deg, #ec7040, #c53f1d);
+  color: #fff5e7;
+  font-family: var(--display);
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.ai-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ai-copy strong {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.ai-copy small {
+  font-size: 10px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ai-arrow {
+  font-size: 14px;
+  color: var(--tomato-deep);
 }
 
 /* ---------- 顶栏 ---------- */

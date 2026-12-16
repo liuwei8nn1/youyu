@@ -1,8 +1,10 @@
 package com.youyu.ai.interfaces.converter;
 
+import com.youyu.ai.domain.model.AiModelConfig;
 import com.youyu.ai.domain.model.AiProviderConfig;
 import com.youyu.ai.domain.model.AiScene;
 import com.youyu.ai.domain.model.AiSceneRoute;
+import com.youyu.ai.interfaces.vo.AiModelVO;
 import com.youyu.ai.interfaces.vo.AiProviderVO;
 import com.youyu.ai.interfaces.vo.AiSceneRouteVO;
 import org.mapstruct.Mapper;
@@ -32,6 +34,15 @@ public interface AiConfigConverter {
     AiProviderVO toProviderVO(AiProviderConfig config);
 
     List<AiProviderVO> toProviderVOList(List<AiProviderConfig> configs);
+
+    /**
+     * 模型配置 → 视图：布尔字段统一转 0/1。
+     */
+    @Mapping(target = "enabled", expression = "java(toFlag(config.isEnabled()))")
+    @Mapping(target = "summaryEnabled", expression = "java(toFlag(config.isSummaryEnabled()))")
+    AiModelVO toModelVO(AiModelConfig config);
+
+    List<AiModelVO> toModelVOList(List<AiModelConfig> configs);
 
     /**
      * 场景路由 → 视图：补充场景中文名，前端下拉直接展示。

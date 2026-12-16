@@ -97,10 +97,39 @@
             </exclusions>
         </dependency>
 
-        <!-- Spring AI Alibaba Graph：会话/工具/中断恢复的执行引擎（版本与 spring-ai 2.0.3 严格对齐） -->
+        <!-- Spring AI Alibaba Graph：检查点存储（版本与 spring-ai 2.0.3 严格对齐） -->
         <dependency>
             <groupId>com.alibaba.cloud.ai</groupId>
             <artifactId>spring-ai-alibaba-graph-core</artifactId>
+        </dependency>
+
+        <!-- Spring AI Alibaba Agent Framework：会话 ReactAgent 执行 -->
+        <dependency>
+            <groupId>com.alibaba.cloud.ai</groupId>
+            <artifactId>spring-ai-alibaba-agent-framework</artifactId>
+            <exclusions>
+                <!-- 以下均为 Agent 内置可选能力（A2A 协议、网页抓取转 Markdown、Agent YAML 加载）的依赖，本项目未使用 -->
+                <exclusion>
+                    <groupId>io.github.a2asdk</groupId>
+                    <artifactId>a2a-java-sdk-client</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>com.vladsch.flexmark</groupId>
+                    <artifactId>flexmark-html2md-converter</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>org.apache.httpcomponents.client5</groupId>
+                    <artifactId>httpclient5</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>org.yaml</groupId>
+                    <artifactId>snakeyaml</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>com.alibaba</groupId>
+                    <artifactId>fastjson</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
 
         <!-- 测试：MockChatModel 只在 test 作用域，生产包不含 -->

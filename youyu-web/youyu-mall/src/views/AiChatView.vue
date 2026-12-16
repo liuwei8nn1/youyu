@@ -1,0 +1,929 @@
+<script setup>
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import {
+  deleteConversation,
+  fetchBootstrap,
+  fetchConversationDetail,
+  fetchConversations,
+  streamChat
+} from '@/api/ai'
+import { fetchProductDetail } from '@/api/mall'
+import { formatPrice, parseDateTime } from '@/utils/format'
+import { toast } from '@/utils/toast'
+
+const route = useRoute()
+const router = useRouter()
+
+const bootstrap = ref({
+  available: false,
+  turnLimit: 20,
+  presetQuestions: [],
+  models: []
+})
+const loading = ref(true)
+const loadError = ref('')
+const messages = ref([])
+const conversations = ref([])
+const conversationId = ref(null)
+const input = ref('')
+const sending = ref(false)
+const showHistory = ref(false)
+const selectedModelId = ref(localStorage.getItem('aiModelId') || '')
+const product = ref(null)
+const messagesRef = ref(null)
+
+let abortController = null
+
+const models = computed(() => bootstrap.value.models || [])
+const available = computed(() => !!bootstrap.value.available)
+const productId = computed(() => {
+  const raw = route.query.productId
+  return typeof raw === 'string' ? raw : ''
+})
+const presetQuestions = computed(() => bootstrap.value.presetQuestions || [])
+const canSend = computed(
+  () => available.value && !sending.value && !loading.value && input.value.trim().length > 0
+)
+
+function formatTokens(tokens) {
+  const num = Number(tokens) || 0
+  if (num >= 1000) {
+    return `${(num / 1000).toFixed(num % 1000 === 0 ? 0 : 1)}K`
+  }
+  return String(num)
+}
+
+function formatTime(value) {
+  const date = parseDateTime(value)
+  if (!date) return ''
+  const now = new Date()
+  const sameDay =
+    date.getFullYear() === now.getFullYear() &&
+    date.getMonth() === now.getMonth() &&
+    date.getDate() === now.getDate()
+  const pad = (n) => String(n).padStart(2, '0')
+  if (sameDay) {
+    return `${pad(date.getHours())}:${pad(date.getMinutes())}`
+  }
+  return `${date.getMonth() + 1}/${date.getDate()}`
+}
+
+async function scrollToBottom() {
+  await nextTick()
+  const el = messagesRef.value
+  if (el) {
+    el.scrollTop = el.scrollHeight
+  }
+}
+
+async function loadBootstrap() {
+  try {
+    const data = await fetchBootstrap()
+    bootstrap.value = {
+      available: !!data?.available,
+      turnLimit: data?.turnLimit ?? 20,
+      presetQuestions: data?.presetQuestions || [],
+      models: data?.models || []
+    }
+    if (
+      selectedModelId.value &&
+      !models.value.some((item) => String(item.id) === selectedModelId.value)
+    ) {
+      selectedModelId.value = ''
+      localStorage.removeItem('aiModelId')
+    }
+  } catch (e) {
+    loadError.value = e.message || 'AI 助理加载失败'
+    bootstrap.value = { ...bootstrap.value, available: false }
+  }
+}
+
+async function loadHistory() {
+  try {
+    const list = await fetchConversations()
+    conversations.value = Array.isArray(list) ? list : []
+  } catch {
+    conversations.value = []
+  }
+}
+
+async function loadProductContext() {
+  if (!productId.value) {
+    product.value = null
+    return
+  }
+  try {
+    product.value = await fetchProductDetail(productId.value)
+  } catch {
+    product.value = null
+  }
+}
+
+async function openConversation(id) {
+  if (!id || sending.value) return
+  showHistory.value = false
+  loading.value = true
+  loadError.value = ''
+  try {
+    const list = await fetchConversationDetail(id)
+    messages.value = (Array.isArray(list) ? list : []).map((item) => ({
+      role: item.role === 'user' ? 'user' : 'assistant',
+      content: item.content || '',
+      productId: item.productId,
+      pending: false,
+      error: ''
+    }))
+    conversationId.value = id
+    syncRouteConversation(id)
+    await scrollToBottom()
+  } catch (e) {
+    toast(e.message || '会话加载失败')
+  } finally {
+    loading.value = false
+  }
+}
+
+function syncRouteConversation(id) {
+  const query = {}
+  if (productId.value) query.productId = productId.value
+  if (id) query.conversationId = String(id)
+  router.replace({ path: '/ai', query }).catch(() => {})
+}
+
+function newChat() {
+  if (sending.value) {
+    abortController?.abort()
+  }
+  conversationId.value = null
+  messages.value = []
+  input.value = ''
+  loadError.value = ''
+  showHistory.value = false
+  router.replace({ path: '/ai', query: productId.value ? { productId: productId.value } : {} }).catch(() => {})
+}
+
+async function removeConversation(item) {
+  const name = item.title || '未命名会话'
+  if (!window.confirm(`删除会话「${name}」？删除后不可恢复。`)) return
+  try {
+    await deleteConversation(item.id)
+    if (String(conversationId.value) === String(item.id)) {
+      newChat()
+    }
+    await loadHistory()
+    toast('已删除')
+  } catch (e) {
+    toast(e.message || '删除失败')
+  }
+}
+
+function stopGenerating() {
+  abortController?.abort()
+}
+
+function handleModelChange() {
+  if (selectedModelId.value) {
+    localStorage.setItem('aiModelId', selectedModelId.value)
+  } else {
+    localStorage.removeItem('aiModelId')
+  }
+}
+
+function handleSend() {
+  if (!canSend.value) return
+  const text = input.value.trim()
+  input.value = ''
+  sendMessage(text)
+}
+
+function handleKeydown(event) {
+  // Enter 发送，Shift+Enter 换行；输入法组合期间不触发
+  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+    event.preventDefault()
+    handleSend()
+  }
+}
+
+async function sendMessage(text) {
+  const value = String(text || '').trim()
+  if (!value || sending.value || !available.value) return
+
+  showHistory.value = false
+  messages.value.push({
+    role: 'user',
+    content: value,
+    productId: productId.value || null
+  })
+  messages.value.push({ role: 'assistant', content: '', pending: true, error: '' })
+  const index = messages.value.length - 1
+
+  sending.value = true
+  const controller = new AbortController()
+  abortController = controller
+  let doneReceived = false
+  let errorMessage = ''
+  let aborted = false
+
+  scrollToBottom()
+
+  try {
+    await streamChat(
+      {
+        conversationId: conversationId.value || undefined,
+        text: value,
+        productId: productId.value ? productId.value : undefined,
+        modelId: selectedModelId.value ? Number(selectedModelId.value) : undefined
+      },
+      {
+        onMeta: (data) => {
+          if (data?.conversationId) {
+            conversationId.value = data.conversationId
+            syncRouteConversation(data.conversationId)
+          }
+        },
+        onDelta: (chunk) => {
+          const message = messages.value[index]
+          if (message) {
+            message.content += chunk
+          }
+          scrollToBottom()
+        },
+        onDone: (answer) => {
+          doneReceived = true
+          const message = messages.value[index]
+          if (message && answer) {
+            message.content = answer
+          }
+        },
+        onError: (message) => {
+          errorMessage = message || 'AI 服务暂不可用'
+        }
+      },
+      { signal: controller.signal }
+    )
+  } catch (e) {
+    if (e?.name === 'AbortError') {
+      aborted = true
+    } else {
+      errorMessage = e?.message || 'AI 服务暂不可用'
+      if (errorMessage) toast(errorMessage)
+    }
+  } finally {
+    const message = messages.value[index]
+    if (message) {
+      message.pending = false
+      if (aborted) {
+        message.error = '已停止生成'
+      } else if (errorMessage) {
+        message.error = errorMessage
+      } else if (!doneReceived) {
+        message.error = '连接中断，请重试'
+      }
+    }
+    if (abortController === controller) {
+      abortController = null
+    }
+    sending.value = false
+    scrollToBottom()
+    loadHistory()
+  }
+}
+
+function goBack() {
+  if (window.history.length > 1) {
+    router.back()
+  } else {
+    router.push('/')
+  }
+}
+
+async function retryLoad() {
+  loading.value = true
+  loadError.value = ''
+  await loadBootstrap()
+  loadHistory()
+  loadProductContext()
+  loading.value = false
+}
+
+onMounted(async () => {
+  await retryLoad()
+  const queryId = route.query.conversationId
+  if (!loadError.value && typeof queryId === 'string' && queryId) {
+    await openConversation(queryId)
+  }
+  scrollToBottom()
+})
+
+onBeforeUnmount(() => {
+  abortController?.abort()
+})
+</script>
+
+<template>
+  <div class="ai-page">
+    <header class="ai-header">
+      <button class="back" type="button" aria-label="返回" @click="goBack">←</button>
+      <div class="title-box">
+        <span class="kicker">AI ASSISTANT</span>
+        <h1>AI 购物助理</h1>
+      </div>
+      <div class="header-actions">
+        <button class="header-btn" type="button" :disabled="sending" @click="newChat">新对话</button>
+        <button class="header-btn" type="button" @click="showHistory = true">记录</button>
+      </div>
+    </header>
+
+    <div class="model-bar">
+      <span class="model-label">模型</span>
+      <select
+        v-model="selectedModelId"
+        class="model-select"
+        :disabled="sending || models.length === 0"
+        @change="handleModelChange"
+      >
+        <option value="">默认（跟随场景路由）</option>
+        <option v-for="item in models" :key="item.id" :value="String(item.id)">
+          {{ item.displayName }} · {{ formatTokens(item.contextWindowTokens) }} 上下文
+        </option>
+      </select>
+    </div>
+
+    <router-link
+      v-if="productId"
+      class="product-chip"
+      :to="`/product/${productId}`"
+    >
+      <span class="chip-tag">当前商品</span>
+      <span class="chip-name">
+        <template v-if="product">
+          {{ product.productName }} · ¥{{ formatPrice(product.price) }}
+        </template>
+        <template v-else>商品 #{{ productId }}</template>
+      </span>
+      <span class="chip-arrow">→</span>
+    </router-link>
+
+    <section ref="messagesRef" class="messages">
+      <div v-if="loading" class="state-card small">
+        <p class="state-desc">加载中…</p>
+      </div>
+
+      <div v-else-if="loadError" class="state-card small">
+        <p class="state-title">AI 助理加载失败</p>
+        <p class="state-desc">{{ loadError }}</p>
+        <button class="state-action" type="button" @click="retryLoad">
+          重新加载
+        </button>
+      </div>
+
+      <div v-else-if="!available" class="state-card small">
+        <p class="state-title">AI 助理暂不可用</p>
+        <p class="state-desc">平台还没有配置可用的模型服务，稍后再来看看吧。</p>
+      </div>
+
+      <template v-else-if="messages.length === 0">
+        <div class="welcome">
+          <div class="welcome-mark">AI</div>
+          <h2>有什么想了解的？</h2>
+          <p>
+            <template v-if="productId">可以问我这件商品的规格、适用场景和选购建议。</template>
+            <template v-else>商品怎么选、活动怎么参加，都可以直接问我。</template>
+          </p>
+          <div v-if="presetQuestions.length" class="presets">
+            <button
+              v-for="question in presetQuestions"
+              :key="question"
+              class="preset"
+              type="button"
+              @click="sendMessage(question)"
+            >
+              {{ question }}
+            </button>
+          </div>
+        </div>
+      </template>
+
+      <template v-else>
+        <div
+          v-for="(message, index) in messages"
+          :key="index"
+          class="bubble-row"
+          :class="message.role"
+        >
+          <div class="bubble" :class="{ error: message.error, pending: message.pending }">
+            <template v-if="message.role === 'assistant' && message.pending && !message.content">
+              <span class="typing">正在思考<span>.</span><span>.</span><span>.</span></span>
+            </template>
+            <template v-else>{{ message.content }}</template>
+            <span v-if="message.role === 'assistant' && message.pending && message.content" class="cursor" />
+          </div>
+          <p v-if="message.error" class="bubble-error">{{ message.error }}</p>
+        </div>
+      </template>
+    </section>
+
+    <footer class="composer">
+      <textarea
+        v-model="input"
+        rows="1"
+        maxlength="4000"
+        :disabled="!available || sending"
+        placeholder="输入你的问题，Enter 发送，Shift+Enter 换行"
+        @keydown="handleKeydown"
+      />
+      <button v-if="sending" class="action-btn stop" type="button" @click="stopGenerating">停止</button>
+      <button v-else class="action-btn send" type="button" :disabled="!canSend" @click="handleSend">发送</button>
+    </footer>
+
+    <div v-if="showHistory" class="history-mask" @click.self="showHistory = false">
+      <aside class="history-panel">
+        <div class="history-head">
+          <span>历史会话</span>
+          <button type="button" aria-label="关闭" @click="showHistory = false">×</button>
+        </div>
+        <div v-if="conversations.length === 0" class="history-empty">还没有历史会话</div>
+        <ul v-else class="history-list">
+          <li
+            v-for="item in conversations"
+            :key="item.id"
+            class="history-item"
+            :class="{ active: String(conversationId) === String(item.id) }"
+          >
+            <button class="history-main" type="button" @click="openConversation(item.id)">
+              <span class="history-title">{{ item.title || '未命名会话' }}</span>
+              <span class="history-meta">
+                {{ item.turnCount || 0 }} 轮 · {{ formatTime(item.lastMessageAt || item.createTime) }}
+              </span>
+            </button>
+            <button class="history-del" type="button" aria-label="删除会话" @click="removeConversation(item)">
+              删除
+            </button>
+          </li>
+        </ul>
+      </aside>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.ai-page {
+  position: relative;
+  height: calc(100dvh - 28px);
+  min-height: 480px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.ai-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: calc(env(safe-area-inset-top, 0px) + 12px) 16px 10px;
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
+}
+
+.back {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--card);
+  font-size: 16px;
+  line-height: 1;
+}
+
+.title-box {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.kicker {
+  font-size: 8.5px;
+  font-weight: 800;
+  letter-spacing: 0.22em;
+  color: var(--tomato);
+}
+
+.title-box h1 {
+  margin: 0;
+  font-family: var(--display);
+  font-size: 18px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  line-height: 1.1;
+}
+
+.header-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 6px;
+}
+
+.header-btn {
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+
+.header-btn:disabled {
+  opacity: 0.45;
+}
+
+.model-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
+}
+
+.model-label {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.model-select {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink);
+  outline: none;
+}
+
+.product-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 16px 0;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(216, 163, 63, 0.14);
+  border: 1px solid rgba(216, 163, 63, 0.3);
+  font-size: 11px;
+}
+
+.chip-tag {
+  flex: none;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--gold);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 800;
+}
+
+.chip-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 700;
+}
+
+.chip-arrow {
+  color: var(--muted);
+}
+
+.messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.messages .state-card.small {
+  margin: 18px 0 0;
+}
+
+.welcome {
+  margin: auto 0;
+  padding: 22px 18px;
+  border-radius: var(--radius);
+  background: var(--card);
+  border: 1px solid var(--line);
+  text-align: center;
+  animation: rise 0.4s ease both;
+}
+
+.welcome-mark {
+  width: 46px;
+  height: 46px;
+  margin: 0 auto 10px;
+  display: grid;
+  place-items: center;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #ec7040, #c53f1d);
+  color: #fff5e7;
+  font-family: var(--display);
+  font-size: 18px;
+  font-weight: 900;
+}
+
+.welcome h2 {
+  margin: 0;
+  font-family: var(--display);
+  font-size: 20px;
+  font-weight: 900;
+}
+
+.welcome p {
+  margin: 6px 0 0;
+  font-size: 11.5px;
+  line-height: 1.7;
+  color: var(--muted);
+}
+
+.presets {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.preset {
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+  text-align: left;
+}
+
+.bubble-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 88%;
+}
+
+.bubble-row.user {
+  align-self: flex-end;
+  align-items: flex-end;
+}
+
+.bubble-row.assistant {
+  align-self: flex-start;
+  align-items: flex-start;
+}
+
+.bubble {
+  padding: 10px 13px;
+  border-radius: 16px;
+  font-size: 12.5px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.bubble-row.user .bubble {
+  background: linear-gradient(132deg, #ec7040, #c53f1d);
+  color: #fff5e7;
+  border-bottom-right-radius: 4px;
+}
+
+.bubble-row.assistant .bubble {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-bottom-left-radius: 4px;
+  box-shadow: 0 6px 16px rgba(27, 42, 35, 0.05);
+}
+
+.bubble.pending {
+  color: var(--muted);
+}
+
+.bubble.error {
+  border-color: rgba(228, 87, 46, 0.35);
+}
+
+.bubble-error {
+  margin: 0;
+  font-size: 10px;
+  color: var(--tomato-deep);
+}
+
+.typing span {
+  animation: blink 1.2s infinite;
+}
+
+.typing span:nth-child(2) {
+  animation-delay: 0.2s;
+}
+
+.typing span:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+.cursor {
+  display: inline-block;
+  width: 2px;
+  height: 12px;
+  margin-left: 2px;
+  vertical-align: -2px;
+  background: var(--tomato);
+  animation: blink 1s infinite;
+}
+
+@keyframes blink {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.composer {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px));
+  background: rgba(255, 252, 246, 0.96);
+  border-top: 1px solid var(--line);
+}
+
+.composer textarea {
+  flex: 1;
+  min-height: 42px;
+  max-height: 110px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  font-family: inherit;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ink);
+  resize: none;
+  outline: none;
+}
+
+.composer textarea:disabled {
+  opacity: 0.6;
+}
+
+.action-btn {
+  flex: none;
+  height: 42px;
+  padding: 0 16px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+
+.action-btn.send {
+  background: linear-gradient(132deg, #ec7040, #c53f1d);
+  color: #fff5e7;
+}
+
+.action-btn.send:disabled {
+  opacity: 0.45;
+}
+
+.action-btn.stop {
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink-soft);
+}
+
+.history-mask {
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  justify-content: flex-end;
+  background: rgba(14, 26, 21, 0.35);
+}
+
+.history-panel {
+  width: 84%;
+  max-width: 360px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+  box-shadow: -12px 0 30px rgba(0, 0, 0, 0.18);
+  animation: slideIn 0.22s ease both;
+}
+
+@keyframes slideIn {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+.history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: calc(env(safe-area-inset-top, 0px) + 14px) 16px 12px;
+  border-bottom: 1px solid var(--line);
+  font-family: var(--display);
+  font-size: 16px;
+  font-weight: 900;
+}
+
+.history-head button {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: var(--card);
+  font-size: 16px;
+  line-height: 1;
+}
+
+.history-empty {
+  padding: 28px 16px;
+  text-align: center;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.history-list {
+  margin: 0;
+  padding: 10px 12px;
+  list-style: none;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.history-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--card);
+}
+
+.history-item.active {
+  border-color: rgba(228, 87, 46, 0.45);
+  background: #fff4ea;
+}
+
+.history-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  text-align: left;
+}
+
+.history-title {
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.history-meta {
+  font-size: 9.5px;
+  color: var(--muted);
+}
+
+.history-del {
+  flex: none;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--tomato-deep);
+}
+</style>

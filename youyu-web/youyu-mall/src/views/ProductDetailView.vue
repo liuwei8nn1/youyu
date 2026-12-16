@@ -128,6 +128,19 @@ onMounted(load)
         </div>
       </section>
 
+      <button
+        class="ask-ai"
+        type="button"
+        @click="router.push({ path: '/ai', query: { productId: product.id } })"
+      >
+        <span class="ask-ai-mark">AI</span>
+        <span class="ask-ai-copy">
+          <strong>问问 AI 购物助理</strong>
+          <small>对这件商品有疑问？规格、用法、选购建议都可以问</small>
+        </span>
+        <span class="ask-ai-arrow">→</span>
+      </button>
+
       <section class="qty">
         <span class="label">购买数量</span>
         <div class="stepper">
@@ -157,6 +170,57 @@ onMounted(load)
 .detail {
   min-height: 100vh;
   padding-bottom: 110px;
+}
+
+.ask-ai {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: calc(100% - 40px);
+  margin: 16px 20px 0;
+  padding: 11px 14px;
+  border-radius: 16px;
+  border: 1px solid rgba(228, 87, 46, 0.2);
+  background: linear-gradient(135deg, #fff7ea, #fce8d5);
+  text-align: left;
+}
+
+.ask-ai-mark {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 11px;
+  background: linear-gradient(135deg, #ec7040, #c53f1d);
+  color: #fff5e7;
+  font-family: var(--display);
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.ask-ai-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ask-ai-copy strong {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.ask-ai-copy small {
+  font-size: 10px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.ask-ai-arrow {
+  color: var(--tomato-deep);
 }
 
 .hero-art {

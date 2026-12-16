@@ -70,6 +70,14 @@ onMounted(loadAddress)
         <span class="arrow">→</span>
       </router-link>
 
+      <router-link to="/ai" class="cell">
+        <div>
+          <span class="cell-title">AI 购物助理</span>
+          <span class="cell-desc">咨询商品、查看历史会话</span>
+        </div>
+        <span class="arrow">→</span>
+      </router-link>
+
       <router-link to="/seckill" class="cell">
         <div>
           <span class="cell-title">限时秒杀</span>

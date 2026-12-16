@@ -6,6 +6,7 @@ import com.youyu.ai.application.service.AiChatApplicationService;
 import com.youyu.ai.domain.model.ChatStreamEvent;
 import com.youyu.ai.interfaces.vo.BootstrapVO;
 import com.youyu.ai.interfaces.vo.ConversationVO;
+import com.youyu.ai.interfaces.vo.ModelOptionVO;
 import com.youyu.ai.interfaces.vo.MessageVO;
 import com.youyu.common.exception.YouyuException;
 import com.youyu.common.i18n.I18N;
@@ -65,6 +66,7 @@ public class AiChatController {
                 I18N.msg(AiI18nKey.AI_PRESET_QUESTION_PRODUCT),
                 I18N.msg(AiI18nKey.AI_PRESET_QUESTION_SHIPPING),
                 I18N.msg(AiI18nKey.AI_PRESET_QUESTION_SECKILL)));
+        vo.setModels(aiChatApplicationService.availableModels().stream().map(ModelOptionVO::of).toList());
         return Result.success(vo);
     }
 

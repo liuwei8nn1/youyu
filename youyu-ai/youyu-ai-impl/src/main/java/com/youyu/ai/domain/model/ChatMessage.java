@@ -49,10 +49,11 @@ public class ChatMessage {
         this.createTime = createTime;
     }
 
-    /** 新建用户消息 */
-    public static ChatMessage userMessage(Long conversationId, Long userId, String content, Long productId) {
+    /** 新建用户消息：关联本次调用 requestId，删会话时首段输出前失败的调用也能清正文 */
+    public static ChatMessage userMessage(Long conversationId, Long userId, String content, Long productId,
+                                          String requestId) {
         return new ChatMessage(null, conversationId, userId, ROLE_USER, content, productId,
-                null, 0, 0, 0L, null, null);
+                null, 0, 0, 0L, requestId, null);
     }
 
     /** 新建助手消息（带 usage 与来源） */

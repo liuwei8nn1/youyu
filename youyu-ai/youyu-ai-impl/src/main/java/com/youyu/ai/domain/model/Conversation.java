@@ -45,4 +45,9 @@ public class Conversation {
     public static Conversation create(Long userId, String title) {
         return new Conversation(null, userId, title, STATUS_ACTIVE, 0, null, null, null, null);
     }
+
+    /** 是否还能继续对话：已保存的完整/部分助手回答数达到上限即不可继续 */
+    public boolean reachedTurnLimit(int limit) {
+        return turnCount >= limit;
+    }
 }

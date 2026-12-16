@@ -124,6 +124,26 @@ async function refreshToken() {
 }
 
 /**
+ * 主动续期 access token（供 SSE fetch 等不走 axios 拦截器的请求复用）。
+ * 并发调用共用同一个 refreshPromise；失败时清理登录态并跳登录页。
+ */
+export async function refreshAccessToken() {
+  if (!refreshPromise) {
+    refreshPromise = refreshToken()
+      .catch((refreshError) => {
+        clearTokens()
+        toast('登录已过期，请重新登录')
+        goLogin()
+        throw refreshError
+      })
+      .finally(() => {
+        refreshPromise = null
+      })
+  }
+  return refreshPromise
+}
+
+/**
  * 用 refresh token 续期后重放原请求。
  * 并发请求共用同一个 refreshPromise，只刷新一次；重放只做一次，避免循环。
  */
@@ -139,17 +159,7 @@ async function refreshAndRetry(originalRequest) {
   if (originalRequest.headers.get('Authorization') !== `Bearer ${currentToken}`) {
     return service(originalRequest)
   }
-  if (!refreshPromise) {
-    refreshPromise = refreshToken().catch((refreshError) => {
-      clearTokens()
-      toast('登录已过期，请重新登录')
-      goLogin()
-      throw refreshError
-    }).finally(() => {
-      refreshPromise = null
-    })
-  }
-  await refreshPromise
+  await refreshAccessToken()
   return service(originalRequest)
 }
 

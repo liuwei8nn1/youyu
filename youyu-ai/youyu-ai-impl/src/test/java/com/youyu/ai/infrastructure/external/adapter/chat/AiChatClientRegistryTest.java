@@ -4,7 +4,7 @@ import com.youyu.ai.domain.model.AiProviderConfig;
 import com.youyu.ai.support.MockChatModel;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.prompt.ChatOptions;
 
@@ -49,10 +49,22 @@ class AiChatClientRegistryTest {
 
         registry.clientOf(config(1L));
         registry.clientOf(config(1L));
+        registry.chatModelOf(config(1L));
         assertEquals(1, builds.get(), "版本未变化时不应重建客户端");
 
-        registry.clientOf(config(2L));
+        registry.chatModelOf(config(2L));
         assertEquals(2, builds.get(), "config_version 变化后必须重建");
+    }
+
+    @Test
+    @DisplayName("chatModelOf 与 clientOf 共用缓存项，供摘要 Hook 直接调用模型")
+    void chatModelOfSharesCachedModel() {
+        MockChatModel model = new MockChatModel("ok", 5, 3);
+        AiChatClientRegistry registry = registry(model, new AtomicInteger());
+
+        assertNotNull(registry.chatModelOf(config(1L)));
+        assertEquals("ok", registry.chatModelOf(config(1L)).call(new org.springframework.ai.chat.prompt.Prompt("hi"))
+                .getResult().getOutput().getText());
     }
 
     @Test
@@ -71,9 +83,9 @@ class AiChatClientRegistryTest {
     private AiChatClientRegistry registry(MockChatModel model, AtomicInteger builds) {
         return new AiChatClientRegistry() {
             @Override
-            protected ChatClient createClient(AiProviderConfig config) {
+            protected ChatModel createChatModel(AiProviderConfig config) {
                 builds.incrementAndGet();
-                return ChatClient.create(model);
+                return model;
             }
         };
     }

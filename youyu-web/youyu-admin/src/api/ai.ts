@@ -124,6 +124,72 @@ export function testAiProvider(id: number) {
   })
 }
 
+/** AI 模型配置（模型级上下文窗口与摘要压缩策略） */
+export interface AiModel {
+  id: number
+  providerCode: string
+  modelCode: string
+  displayName: string
+  /** 0-停用 1-启用 */
+  enabled: number
+  contextWindowTokens: number
+  /** 每次模型请求保留的历史消息条数上限，0 不限 */
+  contextMessages: number
+  /** 0-否 1-是 */
+  summaryEnabled: number
+  summaryTriggerTokens: number
+  summaryKeepMessages: number
+  summaryCharsPerToken: number
+  remark: string | null
+  configVersion: number
+}
+
+export interface AiModelPayload {
+  id?: number
+  providerCode: string
+  modelCode: string
+  displayName: string
+  enabled: boolean
+  contextWindowTokens: number
+  contextMessages: number
+  summaryEnabled: boolean
+  summaryTriggerTokens: number
+  summaryKeepMessages: number
+  summaryCharsPerToken: number
+  remark?: string
+}
+
+export function getAiModelList() {
+  return request<AiModel[]>({
+    url: '/ai/model/list',
+    method: 'get'
+  })
+}
+
+export function createAiModel(data: AiModelPayload) {
+  return request<number>({
+    url: '/ai/model/create',
+    method: 'post',
+    data
+  })
+}
+
+export function updateAiModel(data: AiModelPayload) {
+  return request<void>({
+    url: '/ai/model/update',
+    method: 'post',
+    data
+  })
+}
+
+export function deleteAiModel(id: number) {
+  return request<void>({
+    url: '/ai/model/delete',
+    method: 'post',
+    params: { id }
+  })
+}
+
 export function getAiSceneRouteList() {
   return request<AiSceneRoute[]>({
     url: '/ai/scene-route/list',

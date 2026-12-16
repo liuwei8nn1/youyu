@@ -14,6 +14,7 @@ import jakarta.annotation.PostConstruct;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.ai.openai.OpenAiChatOptions;
@@ -79,16 +80,28 @@ public class AiChatClientRegistry {
      * {@code asMap().compute} 对同一个 key 是原子的，并发首次请求只会构建一次，不需要额外加锁。
      */
     public ChatClient clientOf(AiProviderConfig config) {
-        CachedClient cached = clients.asMap().compute(config.getProviderCode(), (code, old) -> {
+        return cachedOf(config).client();
+    }
+
+    /**
+     * 取（必要时构建）某个提供商的底层模型：会话摘要 Hook 需要直接 {@code call} 模型，
+     * 与 {@link #clientOf} 共用同一缓存项，不会为同一提供商重复建连接池。
+     */
+    public ChatModel chatModelOf(AiProviderConfig config) {
+        return cachedOf(config).chatModel();
+    }
+
+    private CachedClient cachedOf(AiProviderConfig config) {
+        return clients.asMap().compute(config.getProviderCode(), (code, old) -> {
             if (old != null && old.configVersion() == config.getConfigVersion()) {
                 return old;
             }
-            ChatClient client = createClient(config);
+            ChatModel chatModel = createChatModel(config);
+            ChatClient client = ChatClient.create(chatModel);
             log.info("AI 提供商客户端已构建: code={}, model={}, version={}", config.getProviderCode(),
                     config.getModel(), config.getConfigVersion());
-            return new CachedClient(config.getConfigVersion(), client);
+            return new CachedClient(config.getConfigVersion(), client, chatModel);
         });
-        return cached.client();
     }
 
     /**
@@ -107,7 +120,7 @@ public class AiChatClientRegistry {
      * <p>
      * 单测在本包内覆写此方法注入 {@code MockChatModel}，避免为测试在公共 API 上开口子。
      */
-    protected ChatClient createClient(AiProviderConfig config) {
+    protected ChatModel createChatModel(AiProviderConfig config) {
         String baseUrl = StringUtils.hasText(config.getBaseUrl())
                 ? config.getBaseUrl()
                 : DEFAULT_BASE_URL;
@@ -138,9 +151,9 @@ public class AiChatClientRegistry {
 
         log.info("初始化 AI 提供商: code={}, model={}, baseUrl={}", config.getProviderCode(),
                 config.getModel(), baseUrl);
-        return ChatClient.create(chatModel);
+        return chatModel;
     }
 
-    private record CachedClient(long configVersion, ChatClient client) {
+    private record CachedClient(long configVersion, ChatClient client, ChatModel chatModel) {
     }
 }

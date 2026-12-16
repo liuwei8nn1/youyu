@@ -18,4 +18,7 @@ public class BootstrapVO {
 
     /** 预置问题（首版给通用引导，阶段 B 后可按商品类目定制） */
     private List<String> presetQuestions;
+
+    /** 可选模型列表（仅启用的模型且其提供商可用）；h5 指定模型时把 id 作为 modelId 传回 */
+    private List<ModelOptionVO> models;
 }

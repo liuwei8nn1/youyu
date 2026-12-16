@@ -33,6 +33,9 @@ public class ChatSendRequest implements Form {
     /** 可选商品上下文：该条消息引用的商品 */
     private Long productId;
 
+    /** 可选指定模型 ID（来自 bootstrap 模型列表）；为空走场景路由兜底（后续自动模型的占位口） */
+    private Long modelId;
+
     @Override
     public void validate() {
         AssertParam.assertTrue(text != null && !text.isBlank(), AiI18nKey.AI_MESSAGE_TEXT_REQUIRED);
