@@ -99,7 +99,7 @@ return Result.success(service.doIt());
 
 **拒绝类日志一律 info 起步，且不带堆栈**：生产文件日志默认只收 INFO 及以上，落 debug 等于线上永远看不见。
 业务拒绝的堆栈只说明「在哪个方法抛的」，而 route + code + key 已经把「哪一次、哪个接口、哪条规则」说清楚了。
-完整映射与日志级别见 [`docs/框架组件/异常处理.md`](../框架组件/异常处理.md)。
+完整映射与日志级别见 [`docs/框架组件/异常处理实现.md`](../框架组件/异常处理实现.md)。
 
 **异常里只放 i18n key，不放中文字面量** —— 文案在**构造异常时**按当前 Locale 渲染一次
 （`ErrorCode#message(args)` → `I18N.resolve`），`getMessage()` 就是最终文案，出口

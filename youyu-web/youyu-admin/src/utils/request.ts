@@ -277,7 +277,13 @@ service.interceptors.response.use(
     }
     // 4xx/5xx 现在是真实 HTTP 状态，后端文案在 body 的 message 里；
     // 直接弹 error.message 会给用户看 "Request failed with status code 403"
-    const bizMessage = (error.response?.data as ApiResponse | undefined)?.message
+    const errorData = error.response?.data
+    let bizMessage = (errorData as ApiResponse | undefined)?.message
+    // responseType=blob 时，Axios 将非 2xx 的 JSON 错误体也作为 Blob 放在 error.response.data。
+    // 异常协议改为真实 4xx/5xx 后，下载接口常走这里；先解出 message，避免只显示 Axios 状态文案。
+    if (errorData instanceof Blob && String(error.response?.headers?.['content-type'] || '').includes('application/json')) {
+      bizMessage = parseJsonBody(await errorData.text())?.message
+    }
     ElMessage.error(bizMessage || error.message || 'Network Error')
     return Promise.reject(error)
   }

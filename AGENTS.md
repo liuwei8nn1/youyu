@@ -54,7 +54,7 @@
 | 🧠 **了解项目全貌** | `docs/架构/项目知识库总览.md` |
 | 🏗️ **启动 / 运行项目** | `docs/agents/AGENTS-启动运维.md` |
 | ✍️ **编写 / 修改代码** | `docs/agents/AGENTS-编码速查.md` + `docs/规范/开发规范.md` |
-| 🚦 **抛异常 / 写断言 / HTTP 状态该定几** | `docs/框架组件/异常处理.md`（`Fault` 决定状态、`AssertParam` vs `AssertBusiness`、文案何时渲染、日志级别、指标基数防护） |
+| 🚦 **抛异常 / 写断言 / HTTP 状态该定几** | `docs/框架组件/异常处理.md`（使用指南）；维护出口 / Gateway / 指标时看 `docs/框架组件/异常处理实现.md` |
 | 🌏 **写异常文案 / 提示语** | `docs/规范/国际化规范.md`（key 命名、常量类位置、中英文两份文案） |
 | 🖊️ **写接口文档描述（@Tag/@Operation/javadoc）** | `docs/规范/SpringDoc使用指南.md`（therapi 已接入：DTO 优先 javadoc，@Schema 按需；Controller 必配 @Tag/@Operation；排错清单） |
 | 🧰 **找现成的工具类（判空 / 集合 / 日期 / JSON / 金额）** | `docs/速查/公共工具类清单.md`（**写之前先扫，别重复实现**） |

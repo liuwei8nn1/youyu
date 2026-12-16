@@ -8,6 +8,8 @@ export interface ApiResponse<T = any> {
   code: string
   message: string
   data: T
+  /** 结构化附加信息，如限流剩余秒数；多数接口不使用 */
+  ext?: unknown
 }
 
 /**
