@@ -3,6 +3,7 @@ package com.youyu.framework.metrics;
 import com.youyu.common.exception.Fault;
 import com.youyu.common.exception.GenericErrorCode;
 import com.youyu.common.i18n.I18N;
+import com.youyu.common.model.Result;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.jspecify.annotations.Nullable;
@@ -27,7 +28,7 @@ import java.util.regex.Pattern;
  *   <li>限流 / 熔断 / 系统保护 → {@code youyu_sentinel_block_total}
  *       （限流已是真实 429，但状态码不区分 flow/param_flow/degrade）；</li>
  *   <li>token 续期基线 → {@code gateway_auth_failures_total{reason}}；</li>
- *   <li>业务规则失败明细 → {@code youyu_api_business_errors_total{code}}；</li>
+ *   <li>业务规则失败明细 → {@code youyu_api_business_errors_total{uri,code}}；</li>
  *   <li><b>HTTP 200 掩盖的失败</b>（只有 {@code Fault.BUSINESS}）→ 本类的 {@code youyu.api.errors{fault,uri}}；</li>
  *   <li>i18n 文案缺失 → {@code youyu.i18n.missing{key}}。</li>
  * </ul>
@@ -47,7 +48,6 @@ public class ApiErrorMetrics {
     private static final Logger log = LoggerFactory.getLogger(ApiErrorMetrics.class);
 
     public static final String ERROR_METRIC = "youyu.api.errors";
-    public static final String BUSINESS_REASON_METRIC = "youyu.api.business.reasons";
     public static final String BUSINESS_ERROR_METRIC = "youyu.api.business.errors";
     public static final String I18N_MISSING_METRIC = "youyu.i18n.missing";
 
@@ -76,8 +76,8 @@ public class ApiErrorMetrics {
 
     private final @Nullable MeterRegistry registry;
 
-    /** 业务码 Counter：码值来自代码常量，数量有限但编译期不可枚举，按需 cached */
-    private final Map<String, Counter> businessCounters = new ConcurrentHashMap<>();
+    /** 业务码 + 控制器模板 Counter：维度有界，按需 cached */
+    private final Map<BusinessErrorKey, Counter> businessCounters = new ConcurrentHashMap<>();
 
     /** i18n 缺失 Counter：key 来自断言 / 注解 / 常量类，数量有限，按需 cached */
     private final Map<String, Counter> i18nMissingCounters = new ConcurrentHashMap<>();
@@ -95,10 +95,9 @@ public class ApiErrorMetrics {
      * @param fault 责任归属，作为 {@code fault} 标签（目前只有 {@code BUSINESS} 会走到这里）
      * @param code  响应体业务码；通用兜底码（400 / 400001 / 500）不进业务码维度，
      *              否则 TopN 会被垃圾值占满
-     * @param msgKey 业务原因的文案 key，不带译文和动态参数
      * @param uri   控制器模板，见 {@link #UNMAPPED_URI}
      */
-    public void recordMasked(Fault fault, String code, String uri, @Nullable String msgKey) {
+    public void recordMasked(Fault fault, String code, String uri) {
         if (registry == null || fault != Fault.BUSINESS) {
             // 只有 BUSINESS 的 HTTP 状态是 200，其他 fault 都有真实状态码，
             // 再记一份就是同一个错误两条曲线。这里硬性拦住，调用方写错也不会污染面板。
@@ -109,16 +108,16 @@ public class ApiErrorMetrics {
                 .tag("uri", sanitizeUri(uri))
                 .register(registry)
                 .increment();
-        if (msgKey != null && I18N_KEY_PATTERN.matcher(msgKey).matches()) {
-            registry.counter(BUSINESS_REASON_METRIC, "key", msgKey).increment();
-        }
         if (isTrackableCode(code)) {
-            businessCounters.computeIfAbsent(code,
-                    c -> Counter.builder(BUSINESS_ERROR_METRIC).tag("code", c).register(registry)).increment();
+            BusinessErrorKey key = new BusinessErrorKey(sanitizeUri(uri), code);
+            businessCounters.computeIfAbsent(key, k -> Counter.builder(BUSINESS_ERROR_METRIC)
+                    .tag("uri", k.uri())
+                    .tag("code", k.code())
+                    .register(registry)).increment();
         }
     }
 
-    /** 记一次 i18n 文案缺失：文案 key 查不到配置，出口已退回 key 本身。 */
+    /** 记一次 i18n 文案缺失：文案 key 查不到配置，解析入口已退回 key 本身。 */
     public void recordMissingI18nKey(String key) {
         if (registry == null || key == null || key.isBlank()) {
             return;
@@ -148,7 +147,8 @@ public class ApiErrorMetrics {
         // 兜底码归码表管：P2 删 Result 码常量时这里不用跟着改
         return !GenericErrorCode.PARAM_INVALID.code().equals(code)
                 && !GenericErrorCode.BUSINESS_FAILED.code().equals(code)
-                && !GenericErrorCode.INTERNAL_ERROR.code().equals(code);
+                && !GenericErrorCode.INTERNAL_ERROR.code().equals(code)
+                && !Result.SUCCESS.equals(code);
     }
 
     private static String sanitizeUri(@Nullable String uri) {
@@ -156,6 +156,9 @@ public class ApiErrorMetrics {
             return UNMAPPED_URI;
         }
         return uri.length() > MAX_URI_LENGTH ? uri.substring(0, MAX_URI_LENGTH) : uri;
+    }
+
+    private record BusinessErrorKey(String uri, String code) {
     }
 
     /** 同一个非法值只 warn 一次：出问题的是「有人拼了动态值」，不是「每个请求」 */

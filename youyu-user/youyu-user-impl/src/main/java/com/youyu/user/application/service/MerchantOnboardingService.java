@@ -20,8 +20,8 @@ import com.youyu.basics.sdk.operlog.OperLogParams;
 import com.youyu.basics.sdk.operlog.OperLogPublisher;
 import com.youyu.common.context.UserType;
 import com.youyu.common.exception.PermissionException;
+import com.youyu.common.exception.RemoteFaultException;
 import com.youyu.common.model.Result;
-import com.youyu.common.util.StringUtil;
 import com.youyu.framework.context.UserContextHolder;
 import com.youyu.user.application.dto.CreateMerchantRequest;
 import com.youyu.user.domain.command.CreateDeptCmd;
@@ -42,9 +42,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 import jakarta.annotation.Resource;
-import com.youyu.common.exception.BusinessFaultException;
 import com.youyu.common.exception.ClientFaultException;
-import com.youyu.common.i18n.AssertBusiness;
 
 /**
  * 商户开通编排
@@ -171,9 +169,9 @@ public class MerchantOnboardingService {
             clearRolesQuietly(identityId);
             deleteMerchantRolesQuietly(merchantId);
             deleteIdentityQuietly(identityId);
-            // 原始异常只进日志：往用户文案里塞内部信息，英文 locale 下还会混出半句中文
-            log.error("开通商户失败，已回滚 auth 侧数据，merchantId: {}, employeeId: {}", merchantId, employeeId, e);
-            throw BusinessFaultException.of(UserI18nKey.MERCHANT_ONBOARDING_FAILED, StringUtil.orEmpty(e.getMessage()));
+            log.error("开通商户失败，auth 侧数据已回滚，merchantId: {}, employeeId: {}",
+                    merchantId, employeeId, e);
+            throw e;
         }
 
         Map<String, Long> result = new LinkedHashMap<>();
@@ -204,8 +202,15 @@ public class MerchantOnboardingService {
         authRequest.setEnabled(true);
 
         Result<CreateUserIdentityResponse> result = userIdentityFeignClient.createUserIdentity(authRequest);
-        AssertBusiness.assertTrue(result.isSuccess() && result.getData() != null,
-                UserI18nKey.MERCHANT_ONBOARDING_IDENTITY_FAILED, result.getMessage());
+        if (result == null) {
+            throw RemoteFaultException.serverFault(GenericErrorCode.INTERNAL_ERROR, null);
+        }
+        if (!result.isSuccess()) {
+            throw RemoteFaultException.passThrough(result);
+        }
+        if (result.getData() == null) {
+            throw RemoteFaultException.serverFault(GenericErrorCode.INTERNAL_ERROR, null);
+        }
         return result.getData().getIdentityId();
     }
 
@@ -223,10 +228,8 @@ public class MerchantOnboardingService {
     }
 
     /**
-     * 初始化本商户的三个内置角色（主账号 / 管理员 / 普通员工），并把主账号绑到 {@code MERCHANT_OWNER}
-     * <p>
-     * 角色是租户私有数据，必须每家一条：不能像以前那样按编码取全局唯一的那条，
-     * 否则第二个商户的主账号会和第一个共用同一条角色。
+     * 初始化本商户的三个内置角色（主账号 / 管理员 / 普通员工），并把主账号绑到 {@code MERCHANT_OWNER}。
+     * 角色是租户私有数据，每家单独一条，避免多个商户共用角色。
      */
     private void initializeMerchantRoles(Long merchantId, Long identityId) {
         Result<Long> result = authRoleFeignClient.initializeMerchantRoles(
@@ -234,8 +237,11 @@ public class MerchantOnboardingService {
                         .merchantId(merchantId)
                         .ownerIdentityId(identityId)
                         .build());
+        if (result == null) {
+            throw RemoteFaultException.serverFault(GenericErrorCode.INTERNAL_ERROR, null);
+        }
         if (!result.isSuccess()) {
-            throw BusinessFaultException.of(UserI18nKey.MERCHANT_ONBOARDING_ROLE_FAILED,  result.getMessage());
+            throw RemoteFaultException.passThrough(result);
         }
     }
 

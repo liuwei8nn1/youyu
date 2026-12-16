@@ -41,13 +41,12 @@ import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 /**
- * 全局异常处理器：<b>一个入口、一次文案解析、一次指标记录</b>。
+ * 全局异常处理器：<b>一个入口、一次指标记录</b>。
  * <p>
  * 三件事全在这里做，别的地方不许做：
  * <ol>
- *   <li><b>解析文案</b>：异常里只有 i18n key，这里 {@link I18N#resolve} 一次。
- *       业务代码不再 {@code I18N.msg(...)} 后塞进异常 —— 那样文案会在抛出线程的 Locale 下被定型，
- *       MQ / 定时任务线程里永远拿到默认语言，日志里也全是译文、无法聚合。</li>
+ *   <li><b>写文案</b>：异常构造时已经渲染好（本地码查字典、远端失败用下游原文），这里直接取
+ *       {@link YouyuException#getMessage()}，不再查字典。</li>
  *   <li><b>映射协议</b>：由码表的 {@link ErrorCode#httpStatus()} 决定（未显式声明时跟随
  *       {@link com.youyu.common.exception.Fault} 的默认值），异常类构造时还会校验码的 fault 与自身匹配
  *       （{@code AuthFailException} 只能抛 {@code UNAUTHORIZED} 的码）。不再有「按业务码字符串查白名单」，
@@ -281,7 +280,7 @@ public class GlobalExceptionHandler {
     }
 
     /**
-     * 渲染一次失败：写状态码 → 记指标 → 解析文案 → 组响应体。全仓库只有这一处。
+     * 渲染一次失败：写状态码 → 记指标 → 写出已渲染文案 → 组响应体。全仓库只有这一处。
      */
     private Result<Object> render(YouyuException ex, HttpServletRequest request, HttpServletResponse response) {
         int status = ex.httpStatus();
@@ -289,14 +288,14 @@ public class GlobalExceptionHandler {
         setStatus(response, status);
         logRejection(ex, status, route);
 
-        String message = I18N.resolve(ex.msgKey(), ex.args());
-        Result<Object> body = Result.error(ex.code(), message);
+        // 文案在异常构造时已渲染：本地码查过字典，远端失败直接用下游原文，这里只负责写出
+        Result<Object> body = Result.error(ex.code(), ex.getMessage());
         if (ex.spec().ext() != null) {
             body.setExt(ex.spec().ext());
         }
         // 只统计「HTTP 状态码表达不了」的那部分；4xx / 429 / 5xx 已由 http_server_requests 覆盖
         if (status == HttpStatus.OK.value()) {
-            apiErrorMetrics.recordMasked(ex.fault(), ex.code(), route, ex.msgKey());
+            apiErrorMetrics.recordMasked(ex.fault(), ex.code(), route);
         }
         return body;
     }
@@ -312,28 +311,28 @@ public class GlobalExceptionHandler {
      * 刻意<b>不</b>打异常堆栈：这些是业务拒绝，堆栈只说明「在哪个方法抛的」，而这条日志已经带了
      * route + code + key，信息更直接，也不会把日志撑大几个数量级。
      * <p>
-     * 日志里打的是 <b>msgKey</b> 而不是译文：稳定、可聚合、不受线程 Locale 影响。
+     * 日志里打的是异常构造时渲染好的文案，配合 {@code code} 定位；
      * 需要按量看趋势时用 {@code youyu_api_errors_total{fault,uri}}（业务拒绝）与
-     * {@code http_server_requests{status}}（4xx/429），日志只负责「哪一次、哪个 key」。
+     * {@code http_server_requests{status}}（4xx/429），日志只负责「哪一次、哪个码」。
      */
     private static void logRejection(YouyuException ex, int status, String route) {
         if (status >= HttpStatus.INTERNAL_SERVER_ERROR.value()) {
-            log.error("业务异常升级为服务端故障: route={}, fault={}, code={}, key={}",
-                    route, ex.fault(), ex.code(), ex.msgKey(), ex);
+            log.error("业务异常升级为服务端故障: route={}, fault={}, code={}, message={}",
+                    route, ex.fault(), ex.code(), ex.getMessage(), ex);
             return;
         }
         switch (ex.fault()) {
-            case UNAUTHORIZED, FORBIDDEN -> log.warn("认证/权限失败: route={}, code={}, key={}",
-                    route, ex.code(), ex.msgKey());
-            case RATE_LIMIT -> log.warn("请求被限流: route={}, code={}, key={}",
-                    route, ex.code(), ex.msgKey());
-            case BUSINESS -> log.info("业务拒绝: route={}, code={}, key={}",
-                    route, ex.code(), ex.msgKey());
-            case CLIENT -> log.info("调用方违约: route={}, code={}, key={}",
-                    route, ex.code(), ex.msgKey());
+            case UNAUTHORIZED, FORBIDDEN -> log.warn("认证/权限失败: route={}, code={}, message={}",
+                    route, ex.code(), ex.getMessage());
+            case RATE_LIMIT -> log.warn("请求被限流: route={}, code={}, message={}",
+                    route, ex.code(), ex.getMessage());
+            case BUSINESS -> log.info("业务拒绝: route={}, code={}, message={}",
+                    route, ex.code(), ex.getMessage());
+            case CLIENT -> log.info("调用方违约: route={}, code={}, message={}",
+                    route, ex.code(), ex.getMessage());
             // 5xx 已在上面 return；能走到这里说明码表把 SERVER 的码声明成了非 5xx 状态
-            case SERVER -> log.error("服务端故障（码表声明了非 5xx 状态）: route={}, code={}, key={}",
-                    route, ex.code(), ex.msgKey());
+            case SERVER -> log.error("服务端故障（码表声明了非 5xx 状态）: route={}, code={}, message={}",
+                    route, ex.code(), ex.getMessage());
         }
     }
 

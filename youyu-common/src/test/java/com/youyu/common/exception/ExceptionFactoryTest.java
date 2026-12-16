@@ -20,7 +20,7 @@ public class ExceptionFactoryTest {
     public void matchingFaultBuildsSpecFromCodeTable() {
         BusinessFaultException business = BusinessFaultException.of(GenericErrorCode.CONFLICT);
         assertEquals("409001", business.code());
-        assertEquals(BaseI18nKey.COMMON_CONCURRENT_CONFLICT, business.msgKey());
+        assertEquals(BaseI18nKey.COMMON_CONCURRENT_CONFLICT, business.getMessage());
         assertEquals(Fault.BUSINESS, business.fault());
         assertEquals(200, business.httpStatus());
 

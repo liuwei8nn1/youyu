@@ -8,6 +8,7 @@ import com.youyu.common.exception.BusinessFaultException;
 import com.youyu.common.exception.ClientFaultException;
 import com.youyu.common.exception.PermissionException;
 import com.youyu.common.exception.RateLimitException;
+import com.youyu.common.exception.RemoteFaultException;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.model.Result;
 import com.youyu.framework.metrics.ApiErrorMetrics;
@@ -93,7 +94,7 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    @DisplayName("业务拒绝：HTTP 200 + 业务码，文案在出口解析，并记 fault/uri 指标")
+    @DisplayName("业务拒绝：HTTP 200 + 业务码，文案在抛出时渲染，并记 fault/uri 指标")
     void businessFaultStaysHttp200() throws Exception {
         mockMvc.perform(get("/probe/business"))
                 .andExpect(status().isOk())
@@ -101,8 +102,6 @@ class GlobalExceptionHandlerTest {
                 .andExpect(jsonPath("$.message").value("库存不足"));
 
         assertEquals(1.0, maskedCount("business"));
-        assertEquals(1.0, registry.get(ApiErrorMetrics.BUSINESS_REASON_METRIC)
-                .tag("key", "test.stock.short").counter().count());
         // 兜底码 400001 不进业务码维度，否则 TopN 会被垃圾值占满
         assertEquals(0, registry.find(ApiErrorMetrics.BUSINESS_ERROR_METRIC).tag("code", "400001").counters().size());
     }
@@ -180,6 +179,31 @@ class GlobalExceptionHandlerTest {
                 .andExpect(status().is(422))
                 .andExpect(jsonPath("$.code").value("422"))
                 .andExpect(jsonPath("$.message").value(BaseI18nKey.COMMON_INVALID_PARAM));
+    }
+
+    @Test
+    @DisplayName("远端透传：状态码 / 业务码 / 已渲染原文原样出，不查字典、不报 i18n 缺失")
+    void remotePassthroughKeepsStatusAndLiteralMessage() throws Exception {
+        mockMvc.perform(get("/probe/remote-passthrough"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("400101"))
+                .andExpect(jsonPath("$.message").value("远端返回的原文"));
+
+        assertEquals(0, registry.find(ApiErrorMetrics.I18N_MISSING_METRIC).counters().size());
+    }
+
+    @Test
+    @DisplayName("远端业务失败透传：HTTP 200 + 远端业务码，按 business 口径记指标")
+    void remoteBusinessPassthroughKeepsHttp200() throws Exception {
+        mockMvc.perform(get("/probe/remote-business"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("409002"))
+                .andExpect(jsonPath("$.message").value("远端库存不足"))
+                .andExpect(jsonPath("$.ext.retryAfterSeconds").value(3));
+
+        assertEquals(1.0, maskedCount("business"));
+        assertEquals(1.0, registry.get(ApiErrorMetrics.BUSINESS_ERROR_METRIC)
+                .tag("code", "409002").counter().count());
     }
 
     @Test
@@ -310,6 +334,17 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/missing-key")
         Result<Void> missingKey() {
             throw BusinessFaultException.of("test.not.configured");
+        }
+
+        @GetMapping("/remote-passthrough")
+        Result<Void> remotePassthrough() {
+            throw RemoteFaultException.passThrough(400, "400101", "远端返回的原文", null, null);
+        }
+
+        @GetMapping("/remote-business")
+        Result<Void> remoteBusiness() {
+            throw RemoteFaultException.passThrough(200, "409002", "远端库存不足",
+                    Map.of("retryAfterSeconds", 3), null);
         }
 
         @GetMapping("/wrapped-client")

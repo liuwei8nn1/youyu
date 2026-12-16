@@ -148,12 +148,12 @@ public class AiChatController {
     }
 
     /**
-     * 用户可见的错误文案：业务异常在<b>出口处</b>解析一次（异常里存的是 key，不是译文），
-     * 技术异常一律固定文案。
+     * 用户可见的错误文案：业务异常在构造时已经渲染好（本地码查字典、远端失败用下游原文），
+     * 这里直接取；技术异常一律固定文案。
      */
     private String userMessageOf(Exception e) {
         if (e instanceof YouyuException youyu) {
-            return I18N.resolve(youyu.msgKey(), youyu.args());
+            return youyu.getMessage();
         }
         return I18N.msg(AiI18nKey.AI_UNAVAILABLE);
     }

@@ -139,8 +139,7 @@ framework 的 `SentinelMetricsAutoConfiguration` 通过 Sentinel 自带的 `Metr
 | 指标 | 标签 | 用途 |
 |------|------|------|
 | `youyu_api_errors_total` | `fault`：`business`；`uri`：控制器模板 | 业务拒绝走 200 + 业务码，只能靠这个看；`uri` 用于下钻到具体接口（参数错误已是真实 400，看 `http_server_requests`） |
-| `youyu_api_business_reasons_total` | `key` 为异常携带的 i18n key | 含通用业务码的原因排名，与业务拒绝总数不可相加 |
-| `youyu_api_business_errors_total` | `code`：`BusinessFaultException` 的业务码 | `fault="business"` 的下钻（哪个规则失败最多），业务码由代码常量控制，**不要和总量相加** |
+| `youyu_api_business_errors_total` | `uri`：控制器模板；`code`：`BusinessFaultException` 的业务码；服务由 `application` 标签区分 | 按服务、接口和业务码下钻（哪个接口的哪条规则失败最多），业务码由代码常量控制，**不要和总量相加** |
 
 401 / 403 / 404 / 405 / 415 / 429 / 5xx 都有真实 HTTP 状态码，一律看 `http_server_requests`，不再单独记一份——否则同一个错误在盘中会有三条曲线。也不要再为它们新增 `type`。
 
@@ -208,7 +207,7 @@ framework 的 `SentinelMetricsAutoConfiguration` 通过 Sentinel 自带的 `Metr
 | 网关 | 按状态码的 QPS（200/401/429）、4xx/5xx/认证异常、P50/P95/P99、`gateway_inflight_requests`、Sentinel 拦截、access token 过期基线/无效 token |
 | 服务资源 | JVM 堆/GC/线程、Hikari 连接池、Redis 命令耗时、MQ 发送/消费 P95、补偿/死信积压、执行器线程/排队/完成速率（`executor_*`）、各服务 4xx/5xx 下钻 |
 | 业务 | 秒杀剩余配额/扣减结果/活动数、订单创建/支付/超时漏斗；与秒杀大盘互相跳转，不重复画 |
-| 业务拒绝 | `youyu_api_errors_total` 业务拒绝（fault 总量 / application、uri 接口下钻）、`youyu_api_business_errors_total` 业务码 TOP5、拒绝原因和 i18n 缺失 TOP5 |
+| 业务拒绝 | `youyu_api_errors_total` 业务拒绝（fault 总量 / application、uri 接口下钻）、`youyu_api_business_errors_total` 服务 / 接口 / 业务码 TOP5、i18n 缺失 TOP5 |
 | 失败排查 | 按服务查看 MQ 发送、消费、延迟投递、死信保存和积压刷新失败。支付失败见订单漏斗。各指标含义见[指标字典](../规范/指标埋点规范.md) |
 | 告警 | 5xx 率、P99、MQ 积压、线程池队列、堆内存、Redis/MQ 不可用、网关在途数阈值的建议值（告警在 Grafana Alerting 里配，仓库不维护 Prometheus rules） |
 

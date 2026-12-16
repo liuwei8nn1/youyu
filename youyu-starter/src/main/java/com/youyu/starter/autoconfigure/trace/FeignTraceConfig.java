@@ -8,6 +8,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.i18n.LocaleContextHolder;
+
+import java.util.Locale;
 
 /**
  * Feign 请求拦截器配置
@@ -50,6 +53,14 @@ public class FeignTraceConfig {
 
             // 4. 传递用户上下文信息
             addUserInfoHeaders(template);
+
+            // 5. 传递当前请求语言：下游按同一语言渲染文案，A 透传远端文案时语言才不会串
+            var localeContext = LocaleContextHolder.getLocaleContext();
+            Locale locale = localeContext != null ? localeContext.getLocale() : null;
+            if (locale != null) {
+                template.removeHeader("Accept-Language");
+                template.header("Accept-Language", locale.toLanguageTag());
+            }
         };
     }
 

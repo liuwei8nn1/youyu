@@ -2,7 +2,6 @@ package com.youyu.framework.datasource.mybatis;
 
 import com.youyu.common.exception.GenericErrorCode;
 import com.baomidou.mybatisplus.annotation.Version;
-import com.youyu.common.constant.BaseI18nKey;
 import com.youyu.common.exception.BusinessFaultException;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.model.Result;
@@ -35,7 +34,8 @@ class BaseRepositoryImplUpdateCheckedTest {
     @BeforeEach
     void setUp() {
         repository.setBaseDao(mapper);
-        when(messageSource.getMessage(anyString(), any(), any(Locale.class))).thenReturn("冲突");
+        // 文案在构造异常时渲染：走的是四参 getMessage(code, args, defaultMessage, locale)
+        when(messageSource.getMessage(anyString(), any(), anyString(), any(Locale.class))).thenReturn("冲突");
         I18N.messageSource = messageSource;
     }
 
@@ -52,8 +52,8 @@ class BaseRepositoryImplUpdateCheckedTest {
         BusinessFaultException ex = assertThrows(BusinessFaultException.class, () -> repository.updateChecked(entity));
 
         assertEquals(GenericErrorCode.CONFLICT.code(), ex.spec().code(), "业务码必须是 409001，前端据此提示刷新");
-        // 异常里存的是 key 不是译文：文案由 GlobalExceptionHandler 在出口解析，日志因此可聚合
-        assertEquals(BaseI18nKey.COMMON_CONCURRENT_CONFLICT, ex.getMessage());
+        // 文案在抛出时已渲染：getMessage() 就是最终文案
+        assertEquals("冲突", ex.getMessage());
     }
 
     @Test

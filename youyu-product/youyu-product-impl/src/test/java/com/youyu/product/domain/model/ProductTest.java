@@ -31,7 +31,7 @@ class ProductTest {
 
         BusinessFaultException ex = assertThrows(BusinessFaultException.class, product::putOnShelf);
 
-        assertEquals(ProductI18nKey.PRODUCT_DELETED, ex.msgKey(), "异常里只放 key，文案在出口解析");
+        assertEquals(ProductI18nKey.PRODUCT_DELETED, ex.getMessage(), "未装 MessageSource 时，抛出时解析结果就是 key");
         assertEquals(-1, product.getStatus(), "拒绝之后状态不能被改掉");
     }
 
@@ -42,7 +42,7 @@ class ProductTest {
 
         BusinessFaultException ex = assertThrows(BusinessFaultException.class, product::takeOffShelf);
 
-        assertEquals(ProductI18nKey.PRODUCT_DELETED, ex.msgKey(), "异常里只放 key，文案在出口解析");
+        assertEquals(ProductI18nKey.PRODUCT_DELETED, ex.getMessage(), "未装 MessageSource 时，抛出时解析结果就是 key");
         assertEquals(-1, product.getStatus());
     }
 

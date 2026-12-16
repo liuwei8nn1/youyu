@@ -1,7 +1,6 @@
 package com.youyu.user.infrastructure.persistence.repository;
 
 import com.youyu.common.exception.GenericErrorCode;
-import com.youyu.common.constant.BaseI18nKey;
 import com.youyu.common.exception.BusinessFaultException;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.model.Result;
@@ -48,7 +47,9 @@ class AddressRepositoryImplTest {
 
     @BeforeEach
     void setUp() {
-        when(messageSource.getMessage(anyString(), any(), any(Locale.class))).thenReturn("数据已被他人更新");
+        // 文案在构造异常时渲染：走四参 getMessage(code, args, defaultMessage, locale)
+        when(messageSource.getMessage(anyString(), any(), anyString(), any(Locale.class)))
+                .thenReturn("数据已被他人更新");
         I18N.messageSource = messageSource;
     }
 
@@ -71,8 +72,8 @@ class AddressRepositoryImplTest {
         BusinessFaultException ex = assertThrows(BusinessFaultException.class, () -> repository.save(defaultAddress()));
 
         assertEquals(GenericErrorCode.CONFLICT.code(), ex.spec().code());
-        // 异常里只放 key：文案由 GlobalExceptionHandler 在出口解析
-        assertEquals(BaseI18nKey.COMMON_CONCURRENT_CONFLICT, ex.getMessage());
+        // 文案在抛出时已渲染
+        assertEquals("数据已被他人更新", ex.getMessage());
     }
 
     @Test

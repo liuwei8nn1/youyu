@@ -43,7 +43,7 @@ public class I18N {
     }
 
     /**
-     * 解析响应文案：<b>异常出口专用的那一次解析</b>。
+     * 解析已知是 i18n key 的文案：<b>异常构造、断言、表单校验、出口兜底共用这一个入口</b>。
      * <p>
      * 与 {@link #msg(String, Object...)} 的区别不是「省一次异常」：默认配置
      * {@code spring.messages.use-code-as-default-message=true}（见 {@code I18nEnvironmentPostProcessor}），
@@ -72,7 +72,7 @@ public class I18N {
     }
 
     /**
-     * 出口专用解析，显式指定 Locale。
+     * 显式指定 Locale 的解析入口。
      * <p>
      * 供 WebFlux（网关）这类不自动填充 {@link LocaleContextHolder} 的环境使用：请求的
      * {@code Accept-Language} 由 {@code ServerWebExchange#getLocaleContext()} 解析，

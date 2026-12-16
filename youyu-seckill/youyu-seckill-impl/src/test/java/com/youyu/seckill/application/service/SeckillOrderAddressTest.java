@@ -71,7 +71,7 @@ class SeckillOrderAddressTest {
     void frequencyLimitStopsBeforeReadingActivity() {
         when(stockDomainService.checkUserFrequencyLimit(1L, 5L)).thenReturn(false);
         var ex = assertThrows(RateLimitException.class, () -> service.createSeckillOrder(1L, request()));
-        assertEquals(SeckillI18nKey.SECKILL_FREQUENCY_LIMIT, ex.msgKey());
+        assertEquals(SeckillI18nKey.SECKILL_FREQUENCY_LIMIT, ex.getMessage());
         verify(stockDomainService, never()).getCachedActivity(any());
         verifyNoInteractions(messageProducer);
     }

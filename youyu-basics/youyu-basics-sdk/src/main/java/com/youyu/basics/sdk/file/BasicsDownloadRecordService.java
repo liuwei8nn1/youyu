@@ -3,6 +3,8 @@ package com.youyu.basics.sdk.file;
 import com.youyu.basics.api.file.DownloadRecordFeignClient;
 import com.youyu.basics.api.file.dto.DownloadRecordMarkFailRequest;
 import com.youyu.basics.api.file.dto.DownloadRecordRequest;
+import com.youyu.common.exception.GenericErrorCode;
+import com.youyu.common.exception.RemoteFaultException;
 import com.youyu.common.model.Result;
 import com.youyu.common.util.StringUtil;
 import com.youyu.framework.export.async.DownloadRecordService;
@@ -32,14 +34,14 @@ public class BasicsDownloadRecordService implements DownloadRecordService {
         DownloadRecordRequest request = DownloadRecordRequest.of(userId, filename,
                 StringUtil.isBlank(type) ? DEFAULT_TYPE : type, subType, remark);
         Result<String> result = client.create(request);
-        // 请求是 SDK 组装的有效请求：非成功结果属于远端/契约故障（依赖挂了或状态不允许），
-        // 不是「调用方传参错误」——用 AssertParam 会把它伪造成 400，还会污染参数错误面板
-        if (result == null || !result.isSuccess()) {
+        // SDK 组装的请求：非成功属于远端 / 契约故障，不是调用方传参错误（不能用 AssertParam 伪造成 400）
+        if (result == null) {
+            throw RemoteFaultException.serverFault(GenericErrorCode.INTERNAL_ERROR, null);
+        }
+        if (!result.isSuccess()) {
             log.error("下载记录创建失败，userId: {}, filename: {}, code: {}, message: {}",
-                    userId, filename,
-                    result != null ? result.getCode() : null,
-                    result != null ? result.getMessage() : null);
-            throw new IllegalStateException("下载记录创建失败: userId=" + userId + ", filename=" + filename);
+                    userId, filename, result.getCode(), result.getMessage());
+            throw RemoteFaultException.passThrough(result);
         }
         return result.getData();
     }
@@ -48,12 +50,13 @@ public class BasicsDownloadRecordService implements DownloadRecordService {
     public void markFail(String id, String reason) {
         DownloadRecordMarkFailRequest request = DownloadRecordMarkFailRequest.of(id, reason);
         Result<Boolean> result = client.markFail(request);
-        if (result == null || !result.isSuccess()) {
+        if (result == null) {
+            throw RemoteFaultException.serverFault(GenericErrorCode.INTERNAL_ERROR, null);
+        }
+        if (!result.isSuccess()) {
             log.error("下载记录失败回写失败，id: {}, reason: {}, code: {}, message: {}",
-                    id, reason,
-                    result != null ? result.getCode() : null,
-                    result != null ? result.getMessage() : null);
-            throw new IllegalStateException("下载记录失败回写失败: id=" + id);
+                    id, reason, result.getCode(), result.getMessage());
+            throw RemoteFaultException.passThrough(result);
         }
     }
 }

@@ -1,5 +1,7 @@
 package com.youyu.common.exception;
 
+import com.youyu.common.i18n.I18N;
+
 /**
  * 错误码表的一行：业务码 + 文案 key + 责任归属。
  * <p>
@@ -10,7 +12,8 @@ package com.youyu.common.exception;
  * 三个字段各管一件事，不要互相兼职：
  * <ul>
  *   <li>{@link #code()} —— 响应体的 {@code code}，前端按它分支；<b>不是 HTTP 状态</b>；</li>
- *   <li>{@link #msgKey()} —— 国际化 key，出口解析一次；查不到就返回 key 本身（可见、不静默）；</li>
+ *   <li>{@link #msgKey()} —— 国际化 key，构造异常时由 {@link #message(Object...)} 渲染一次；
+ *       查不到就返回 key 本身（可见、不静默）；</li>
  *   <li>{@link #fault()} —— 责任归属，决定 HTTP 状态、日志级别、指标分类。</li>
  * </ul>
  * <p>
@@ -41,5 +44,16 @@ public interface ErrorCode {
      */
     default int httpStatus() {
         return fault().httpStatus();
+    }
+
+    /**
+     * 抛异常时渲染文案：按当前 Locale 查字典，缺失时上报 {@code youyu.i18n.missing} 并返回 key。
+     * <p>
+     * 大多数枚举用这个默认实现即可；某个码需要固定文案（例如直接使用第三方原文）时覆写本方法。
+     *
+     * @param args 文案占位符参数，用于替换 {@code {0}}、{@code {1}} 等
+     */
+    default String message(Object... args) {
+        return I18N.resolve(msgKey(), args);
     }
 }

@@ -239,9 +239,9 @@ class OrderApplicationServiceVisibilityTest {
             final String notFound = assertThrows(BusinessFaultException.class,
                     () -> orderApplicationService.getOrderById(ORDER_ID)).getMessage();
 
-            // 异常里只放 key：两条路径必须落到同一个 key，前端才看不出「存在但无权」和「不存在」的差别
+            // 文案在抛出时渲染：两条路径必须落到同一句，前端才看不出「存在但无权」和「不存在」的差别
             assertEquals(notFound, denied);
-            assertEquals(OrderI18nKey.ORDER_NOT_VISIBLE, denied);
+            assertEquals(I18N.resolve(OrderI18nKey.ORDER_NOT_VISIBLE), denied);
         }
     }
 }

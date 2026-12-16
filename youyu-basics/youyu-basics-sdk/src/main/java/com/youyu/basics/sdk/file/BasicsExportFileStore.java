@@ -4,6 +4,8 @@ import java.nio.file.Path;
 
 import com.youyu.basics.api.file.FileFeignClient;
 import com.youyu.basics.api.file.dto.FileUploadResponse;
+import com.youyu.common.exception.GenericErrorCode;
+import com.youyu.common.exception.RemoteFaultException;
 import com.youyu.common.model.Result;
 import com.youyu.framework.export.async.ExportFileStore;
 import lombok.RequiredArgsConstructor;
@@ -31,11 +33,12 @@ public class BasicsExportFileStore implements ExportFileStore {
     public String store(String recordId, String originalName, String contentType, Path file, long size) {
         Result<FileUploadResponse> result = fileFeignClient.exportResult(
                 new PathMultipartFile(file, originalName, contentType), recordId, originalName, contentType);
-        // 服务端失败时回的是 Result.error（HTTP 仍是 200），这里必须显式判定：
-        // 只看 data 会把"失败"当"成功"，日志打成 fileId=null 却没人发现
-        if (result == null || !result.isSuccess()) {
-            String reason = result == null ? "文件服务无响应" : result.getMessage();
-            throw new IllegalStateException("导出文件落库失败: " + reason);
+        // 服务端失败返回 Result.error（HTTP 200），必须显式判定，不能只看 data
+        if (result == null) {
+            throw RemoteFaultException.serverFault(GenericErrorCode.INTERNAL_ERROR, null);
+        }
+        if (!result.isSuccess()) {
+            throw RemoteFaultException.passThrough(result);
         }
         FileUploadResponse resp = result.getData();
         if (resp == null || resp.getFileId() == null) {

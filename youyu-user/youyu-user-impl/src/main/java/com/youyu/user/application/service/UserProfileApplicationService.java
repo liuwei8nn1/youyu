@@ -5,6 +5,7 @@ import com.youyu.basics.api.file.dto.FileOwnershipRequest;
 import com.youyu.basics.api.file.dto.FileUrlBatchRequest;
 import com.youyu.basics.api.file.dto.FileUrlVO;
 import com.youyu.common.exception.GenericErrorCode;
+import com.youyu.common.exception.RemoteFaultException;
 import com.youyu.framework.context.UserContextHolder;
 import com.youyu.common.model.Result;
 import com.youyu.framework.cache.redis.RedisUtil;
@@ -311,15 +312,13 @@ public class UserProfileApplicationService {
         FileOwnershipRequest request = new FileOwnershipRequest();
         request.setFileIds(List.of(fileId));
         request.setOwnerUserId(userId);
-        Result<List<String>> result;
-        try {
-            result = fileFeignClient.owned(request);
-        } catch (RuntimeException e) {
-            // 网络/超时也按失败处理，不能让异常穿成 500 让用户以为是自己填错了
-            log.warn("头像归属校验调用失败: fileId={}", fileId, e);
-            throw BusinessFaultException.of(UserI18nKey.USER_AVATAR_VERIFY_FAILED);
+        Result<List<String>> result = fileFeignClient.owned(request);
+        if (result == null) {
+            throw RemoteFaultException.serverFault(GenericErrorCode.INTERNAL_ERROR, null);
         }
-        AssertBusiness.assertTrue(result != null && result.isSuccess(), UserI18nKey.USER_AVATAR_VERIFY_FAILED);
+        if (!result.isSuccess()) {
+            throw RemoteFaultException.passThrough(result);
+        }
         return result.getData() != null && result.getData().contains(fileId);
     }
 

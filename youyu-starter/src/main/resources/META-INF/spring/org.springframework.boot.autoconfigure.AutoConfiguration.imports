@@ -29,6 +29,8 @@ com.youyu.starter.autoconfigure.warn.WarnListenerConfiguration
 com.youyu.starter.autoconfigure.logging.RequestLoggingAutoConfiguration
 # Feign 链路追踪自动配置
 com.youyu.starter.autoconfigure.trace.FeignTraceConfig
+# Feign 异常全局处理（未捕获 FeignException → 500 + 结构化日志）
+com.youyu.starter.autoconfigure.feign.FeignExceptionAutoConfiguration
 # RestTemplate 链路追踪自动配置
 com.youyu.starter.autoconfigure.trace.RestTemplateTraceConfig
 # JDK HttpClient 链路追踪自动配置

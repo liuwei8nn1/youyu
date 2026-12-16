@@ -1,6 +1,7 @@
 package com.youyu.product.application.service;
 
 import com.youyu.common.exception.GenericErrorCode;
+import com.youyu.common.exception.RemoteFaultException;
 
 import com.youyu.common.constant.BaseI18nKey;
 import com.youyu.common.i18n.AssertBusiness;
@@ -365,14 +366,15 @@ public class ProductApplicationService {
         // 还有未完成订单（待支付/已支付/已发货）时不允许删：删了以后支付、发货都找不到商品，
         // 订单只能变成死单。历史已取消/已完成订单不受影响（有商品名与单价快照）
         Result<Long> countResult = orderFeignClient.countUnfinishedByProduct(productId);
-        if (countResult == null || !countResult.isSuccess()) {
+        if (countResult == null) {
+            throw RemoteFaultException.serverFault(GenericErrorCode.INTERNAL_ERROR, null);
+        }
+        if (!countResult.isSuccess()) {
             // 订单服务异常时 fail closed：宁可删不掉，也不能删出一个被未完成订单引用的商品。
             // 但这是依赖故障（5xx），不是「用户操作不对」——用业务拒绝（200）会把订单服务挂掉藏起来
             log.error("查询未完成订单失败，无法确认商品可删，productId: {}, code: {}, message: {}",
-                    productId,
-                    countResult != null ? countResult.getCode() : null,
-                    countResult != null ? countResult.getMessage() : null);
-            throw new IllegalStateException("查询未完成订单失败: productId=" + productId);
+                    productId, countResult.getCode(), countResult.getMessage());
+            throw RemoteFaultException.passThrough(countResult);
         }
         if (countResult.getData() != null && countResult.getData() > 0) {
             throw BusinessFaultException.withKey(GenericErrorCode.STATE_NOT_ALLOWED, ProductI18nKey.PRODUCT_HAS_UNFINISHED_ORDERS,  countResult.getData());

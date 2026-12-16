@@ -31,6 +31,17 @@ public interface ProductRepository {
     Optional<ProductDetailDTO> findById(Long productId);
 
     /**
+     * 查询商品详情，失败时原样抛出商品服务的失败（状态码 / 业务码 / 已渲染文案）。
+     * <p>
+     * 供「不翻译下游文案、直接把下游异常暴露给调用方」的场景使用，
+     * 与 {@link #findById(Long)}（仅下游明确返回资源不存在时为空）的区别是失败一律抛出。
+     *
+     * @param productId 商品ID
+     * @return 商品详情（可能为 null）
+     */
+    ProductDetailDTO requireProductDetail(Long productId);
+
+    /**
      * 扣减商品库存（下单用）
      * <p>
      * 由商品服务在数据库侧扣减，靠 {@code stock >= quantity} 保证不会扣成负数；

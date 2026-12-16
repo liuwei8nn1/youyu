@@ -21,7 +21,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-import com.youyu.ai.api.constant.AiI18nKey;
 
 /**
  * 提供商目录语义：表空可启动、默认 provider 唯一、无 key/停用不进快照、refresh 后重新回源。
@@ -53,7 +52,7 @@ class ProviderCatalogTest {
         BusinessFaultException ex = assertThrows(BusinessFaultException.class, () -> catalog.require(null));
         // AssertBusiness 统一走 BusinessFaultException 单参构造，业务码固定 "400001"（与参数错误的 400 区分）
         assertEquals(GenericErrorCode.BUSINESS_FAILED.code(), ex.spec().code());
-        assertEquals(AiI18nKey.AI_NOT_CONFIGURED, ex.msgKey());
+        assertEquals("AI 尚未配置", ex.getMessage());
     }
 
     @Test
@@ -75,7 +74,7 @@ class ProviderCatalogTest {
 
         assertEquals(2, catalog.availableCodes().size());
         BusinessFaultException ex = assertThrows(BusinessFaultException.class, () -> catalog.require(null));
-        assertEquals(AiI18nKey.AI_DEFAULT_PROVIDER_AMBIGUOUS, ex.msgKey());
+        assertEquals("默认不唯一", ex.getMessage());
     }
 
     @Test
@@ -95,8 +94,8 @@ class ProviderCatalogTest {
         ProviderCatalog catalog = newCatalog(List.of(config("mock", "sk-1234567890", true, true)));
 
         BusinessFaultException ex = assertThrows(BusinessFaultException.class, () -> catalog.require("nope"));
-        // StaticMessageSource 不做 {0} 替换，这里只校验文案命中与异常类型
-        assertEquals(AiI18nKey.AI_PROVIDER_NOT_AVAILABLE, ex.msgKey());
+        // 文案在抛出时渲染：key 命中 + {0} 已替换
+        assertEquals("提供商不可用: nope", ex.getMessage());
     }
 
     @Test

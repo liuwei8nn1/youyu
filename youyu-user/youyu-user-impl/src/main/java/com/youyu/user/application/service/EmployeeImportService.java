@@ -99,15 +99,14 @@ public class EmployeeImportService {
     /**
      * 失败原因文案。
      * <p>
-     * 业务 / 参数异常（{@link YouyuException}）只带 i18n key，这里翻译成当前 Locale 文案回显；
+     * 业务 / 参数异常（{@link YouyuException}）在构造时已按当前 Locale 渲染好文案，这里直接回显；
      * 技术异常不把原文 / 堆栈回给前端，统一给「导入失败」通用文案，技术细节已进日志。
      */
     private String failureReason(YouyuException youyu) {
         if (youyu == null) {
             return I18N.msg(UserI18nKey.EMPLOYEE_IMPORT_ROW_FAILED);
         }
-        Object[] args = youyu.args();
-        return I18N.msg(youyu.msgKey(), args != null ? args : new Object[0]);
+        return youyu.getMessage();
     }
 
     /**

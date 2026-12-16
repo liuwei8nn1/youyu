@@ -98,7 +98,7 @@ public Result<Page<AdminLogVO>> platformList(
     
     // 可以根据用户权限过滤数据
     if (!proxyRequest.isLogin()) {
-        throw AuthFailException.of(BaseI18nKey.NOT_LOGGED_IN); // 认证失败 → HTTP 401 + 401001，文案在出口解析
+        throw AuthFailException.of(BaseI18nKey.NOT_LOGGED_IN); // 认证失败 → HTTP 401 + 401001，文案在抛出时渲染
     }
     
     // 业务逻辑
@@ -160,7 +160,7 @@ public Result<Void> sensitiveOperation(
         ProxyRequest proxyRequest,
         @Validated @RequestBody SensitiveOpDTO dto) {
     
-    // 验证当前设备是否与用户绑定（业务断言：异常里只带 key，文案由全局处理器解析）
+    // 验证当前设备是否与用户绑定（业务断言：异常里只带 key，文案在抛出时渲染）
     String currentDeviceId = proxyRequest.getDeviceId();
     AssertBusiness.assertTrue(deviceService.isBound(proxyRequest.getUserId(), currentDeviceId),
             AuthI18nKey.AUTH_LOGIN_DEVICE_INVALID);   // → 200 + 400001，前端据码引导绑定

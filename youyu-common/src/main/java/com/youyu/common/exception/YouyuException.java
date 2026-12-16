@@ -7,21 +7,20 @@ package com.youyu.common.exception;
  * 表达的是同一件事（「这次请求失败了，原因在 spec 里」），却各自带一套构造、一套 handler 分支、
  * 一套指标口径。合并成一个根 + 三个语义子类后，「失败长什么样」只有一个答案。
  * <p>
- * {@link #getMessage()} 返回的是 <b>msgKey</b> 而不是文案：日志里因此是稳定可聚合的 key，
- * 也避免了在错误线程（MQ / {@code @Scheduled}）用错误的 {@code Locale} 提前翻译。
- * 需要给用户看的文案一律在出口处 {@code I18N.resolve(...)}。
+ * {@link #getMessage()} 返回的是<b>已经按当前 Locale 渲染好的文案</b>：本地码在构造时查字典
+ * （缺失会返回 key 并上报），下游 / 第三方原文直接放进来。出口只负责写响应，不再翻译。
  */
 public abstract class YouyuException extends RuntimeException {
 
     private final ErrorSpec spec;
 
     protected YouyuException(ErrorSpec spec) {
-        super(spec.msgKey());
+        super(spec.message());
         this.spec = spec;
     }
 
     protected YouyuException(ErrorSpec spec, Throwable cause) {
-        super(spec.msgKey(), cause);
+        super(spec.message(), cause);
         this.spec = spec;
     }
 
@@ -40,13 +39,5 @@ public abstract class YouyuException extends RuntimeException {
 
     public final String code() {
         return spec.code();
-    }
-
-    public final String msgKey() {
-        return spec.msgKey();
-    }
-
-    public final Object[] args() {
-        return spec.args();
     }
 }

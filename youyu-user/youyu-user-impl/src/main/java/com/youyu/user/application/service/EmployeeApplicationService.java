@@ -10,9 +10,9 @@ import com.youyu.basics.sdk.operlog.OperLogParams;
 import com.youyu.basics.sdk.operlog.OperLogPublisher;
 import com.youyu.auth.api.dto.EmployeeAccountCreatedMessage;
 import com.youyu.common.exception.GenericErrorCode;
+import com.youyu.common.exception.RemoteFaultException;
 import com.youyu.common.model.Result;
 import com.youyu.common.util.PasswordUtil;
-import com.youyu.common.util.StringUtil;
 import com.youyu.framework.context.UserContextHolder;
 import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.framework.export.provider.ExportDataProvider;
@@ -154,7 +154,7 @@ public class EmployeeApplicationService {
     public void bindAccount(EmployeeAccountCreatedMessage message) {
         Employee employee = employeeRepository.findById(message.employeeId()).orElse(null);
         if (employee == null) {
-            // 员工已删：账号由用户自己删除时同步收掉，这里不再补建任何东西
+            // 员工已删：不补建账号
             log.warn("账号创建事件到达但员工不存在（可能已删除），忽略，employeeId: {}", message.employeeId());
             return;
         }
@@ -257,7 +257,7 @@ public class EmployeeApplicationService {
                 .identityId(employee.getIdentityId())
                 .newPassword(request.getNewPassword())
                 .build());
-        assertSuccess(result, "重置密码失败");
+        assertSuccess(result);
 
         // 审计只记对象，不记新密码明文
         publishAudit("重置员工密码", Map.of("employeeId", employeeId));
@@ -269,8 +269,14 @@ public class EmployeeApplicationService {
     public List<Long> getEmployeeRoles(Long employeeId) {
         Employee employee = getEmployeeOrThrow(employeeId);
         Result<List<Long>> result = authUserRoleFeignClient.getRoleIds(employee.getIdentityId());
+        if (result == null) {
+            throw RemoteFaultException.serverFault(GenericErrorCode.INTERNAL_ERROR, null);
+        }
         if (!result.isSuccess()) {
-            throw ClientFaultException.of(UserI18nKey.EMPLOYEE_ROLE_QUERY_FAILED,  result.getMessage());
+            throw RemoteFaultException.passThrough(result);
+        }
+        if (result.getData() == null) {
+            throw RemoteFaultException.serverFault(GenericErrorCode.INTERNAL_ERROR, null);
         }
         return result.getData();
     }
@@ -420,7 +426,7 @@ public class EmployeeApplicationService {
                 .enabled(Integer.valueOf(1).equals(status))
                 .reason(reason)
                 .build());
-        assertSuccess(result, "变更账号状态失败");
+        assertSuccess(result);
         employee.setStatus(status);
     }
 
@@ -462,7 +468,7 @@ public class EmployeeApplicationService {
                 .identityId(identityId)
                 .roleIds(roleIds)
                 .build());
-        assertSuccess(result, "分配角色失败");
+        assertSuccess(result);
     }
 
     /**
@@ -478,22 +484,21 @@ public class EmployeeApplicationService {
         if (identityId == null) {
             return;
         }
-        Result<Void> result;
-        try {
-            result = authAccountFeignClient.deleteIdentity(identityId);
-        } catch (RuntimeException e) {
-            // 原始异常只进日志：文案里塞内部信息，英文 locale 下还会混出半句中文
-            log.error("删除登录账号失败，员工未删除，identityId: {}", identityId, e);
-            throw BusinessFaultException.of(UserI18nKey.EMPLOYEE_ACCOUNT_DELETE_FAILED, StringUtil.orEmpty(e.getMessage()));
+        Result<Void> result = authAccountFeignClient.deleteIdentity(identityId);
+        if (result == null) {
+            throw RemoteFaultException.serverFault(GenericErrorCode.INTERNAL_ERROR, null);
         }
         if (!result.isSuccess()) {
-            throw BusinessFaultException.of(UserI18nKey.EMPLOYEE_ACCOUNT_DELETE_FAILED, StringUtil.orEmpty(result.getMessage()));
+            throw RemoteFaultException.passThrough(result);
         }
     }
 
-    private void assertSuccess(Result<Void> result, String action) {
+    private void assertSuccess(Result<Void> result) {
+        if (result == null) {
+            throw RemoteFaultException.serverFault(GenericErrorCode.INTERNAL_ERROR, null);
+        }
         if (!result.isSuccess()) {
-            throw new IllegalArgumentException(action + ": " + result.getMessage());
+            throw RemoteFaultException.passThrough(result);
         }
     }
 }

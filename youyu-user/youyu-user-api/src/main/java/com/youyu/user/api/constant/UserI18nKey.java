@@ -110,12 +110,6 @@ public class UserI18nKey extends BaseI18nKey {
     public static final String MERCHANT_ONBOARDING_OWNER_PHONE_REGISTERED = "merchant.onboarding.owner.phone.registered";
     /** 主账号邮箱已被注册 */
     public static final String MERCHANT_ONBOARDING_OWNER_EMAIL_REGISTERED = "merchant.onboarding.owner.email.registered";
-    /** 开通商户失败 */
-    public static final String MERCHANT_ONBOARDING_FAILED = "merchant.onboarding.failed";
-    /** 创建主账号身份失败 */
-    public static final String MERCHANT_ONBOARDING_IDENTITY_FAILED = "merchant.onboarding.identity.failed";
-    /** 初始化商户角色失败 */
-    public static final String MERCHANT_ONBOARDING_ROLE_FAILED = "merchant.onboarding.role.failed";
     /** 主账号用户名不能为空 */
     public static final String MERCHANT_OWNER_USERNAME_REQUIRED = "merchant.owner.username.required";
     /** 主账号初始密码不能为空 */

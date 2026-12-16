@@ -10,6 +10,10 @@ import com.youyu.common.constant.BaseI18nKey;
 import com.youyu.common.exception.BusinessFaultException;
 import com.youyu.common.exception.ClientFaultException;
 import org.junit.Test;
+import org.springframework.context.i18n.LocaleContextHolder;
+import org.springframework.context.support.StaticMessageSource;
+
+import java.util.Locale;
 
 /**
  * 断言入口的协议测试。
@@ -33,22 +37,28 @@ public class AssertionsApiTest {
     @Test
     public void assertParamShouldThrowClientFaultWithKey() {
         assertEquals("test.key",
-                assertThrows(ClientFaultException.class, () -> AssertParam.assertNotNull(null, "test.key")).msgKey());
+                assertThrows(ClientFaultException.class, () -> AssertParam.assertNotNull(null, "test.key")).getMessage());
         assertEquals("test.key",
                 assertThrows(ClientFaultException.class,
-                        () -> AssertParam.assertNotNull(null, "test.key", "arg")).msgKey());
+                        () -> AssertParam.assertNotNull(null, "test.key", "arg")).getMessage());
         assertEquals(BaseI18nKey.COMMON_INVALID_PARAM,
-                assertThrows(ClientFaultException.class, () -> AssertParam.assertNotNull(null)).msgKey());
+                assertThrows(ClientFaultException.class, () -> AssertParam.assertNotNull(null)).getMessage());
     }
 
     @Test
-    public void assertParamShouldThrowClientFaultWithArgs() {
-        ClientFaultException ex = assertThrows(ClientFaultException.class,
-                () -> AssertParam.assertNotNull(null, "test.key", 3, 50));
-        assertEquals("test.key", ex.msgKey());
-        assertEquals(2, ex.args().length);
-        assertEquals(3, ex.args()[0]);
-        assertEquals(50, ex.args()[1]);
+    public void assertParamShouldRenderArgsWhenThrowing() {
+        StaticMessageSource messageSource = new StaticMessageSource();
+        messageSource.addMessage("test.key", Locale.SIMPLIFIED_CHINESE, "{0} 和 {1}");
+        I18N.messageSource = messageSource;
+        LocaleContextHolder.setLocale(Locale.SIMPLIFIED_CHINESE);
+        try {
+            ClientFaultException ex = assertThrows(ClientFaultException.class,
+                    () -> AssertParam.assertNotNull(null, "test.key", 3, 50));
+            assertEquals("3 和 50", ex.getMessage());
+        } finally {
+            I18N.messageSource = null;
+            LocaleContextHolder.resetLocaleContext();
+        }
     }
 
     @Test
@@ -56,9 +66,9 @@ public class AssertionsApiTest {
         AssertParam.assertTrue(true, "test.key");
         AssertParam.assertFalse(false, "test.key");
         assertEquals("test.key",
-                assertThrows(ClientFaultException.class, () -> AssertParam.assertTrue(false, "test.key")).msgKey());
+                assertThrows(ClientFaultException.class, () -> AssertParam.assertTrue(false, "test.key")).getMessage());
         assertEquals("test.key",
-                assertThrows(ClientFaultException.class, () -> AssertParam.assertFalse(true, "test.key")).msgKey());
+                assertThrows(ClientFaultException.class, () -> AssertParam.assertFalse(true, "test.key")).getMessage());
     }
 
     @Test
@@ -66,13 +76,13 @@ public class AssertionsApiTest {
         // 业务拒绝是 200 + 业务码，参数错误是 400：类型搞混会让「库存不足」变成 4xx 污染面板
         assertEquals("test.key",
                 assertThrows(BusinessFaultException.class,
-                        () -> AssertBusiness.assertNotNull(null, "test.key")).msgKey());
+                        () -> AssertBusiness.assertNotNull(null, "test.key")).getMessage());
         assertEquals("test.key",
                 assertThrows(BusinessFaultException.class,
-                        () -> AssertBusiness.assertNotNull(null, "test.key", "arg")).msgKey());
+                        () -> AssertBusiness.assertNotNull(null, "test.key", "arg")).getMessage());
         assertEquals("test.key",
                 assertThrows(BusinessFaultException.class,
-                        () -> AssertBusiness.assertTrue(false, "test.key")).msgKey());
+                        () -> AssertBusiness.assertTrue(false, "test.key")).getMessage());
     }
 
     @Test

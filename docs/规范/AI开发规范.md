@@ -101,10 +101,11 @@ return Result.success(service.doIt());
 业务拒绝的堆栈只说明「在哪个方法抛的」，而 route + code + key 已经把「哪一次、哪个接口、哪条规则」说清楚了。
 完整映射与日志级别见 [`docs/框架组件/异常处理.md`](../框架组件/异常处理.md)。
 
-**异常里只放 i18n key，不放译文** —— 这是硬约束，因为文案的解析时机决定了三件事：
-日志里能不能按 key 聚合、MQ / 定时任务线程会不会用错 `Locale`、以及「文案漏配」能不能被检测到。
-`getMessage()` 返回的就是 key；需要文案时用 `I18N.resolve(ex.msgKey(), ex.args())`，**只有出口**
-（`GlobalExceptionHandler` 和 SSE 这类直接写响应的位置）才允许调用。
+**异常里只放 i18n key，不放中文字面量** —— 文案在**构造异常时**按当前 Locale 渲染一次
+（`ErrorCode#message(args)` → `I18N.resolve`），`getMessage()` 就是最终文案，出口
+（`GlobalExceptionHandler` 和 SSE 这类直接写响应的位置）直接使用，不再查字典。
+代价要知道：日志里没有稳定的 key 可聚合，按 `code` 看；MQ / 定时任务 / 异步线程没有请求上下文，
+按 JVM 默认 Locale 渲染（`ContextTaskDecorator` 负责把 Locale 透传到异步线程池）。
 
 **不要用 `IllegalArgumentException` 表达「用户参数错了」**：JDK 里它的语义是「调用这个方法的那段代码传错了参数」，
 是编程错误，`GlobalExceptionHandler` 会把它当 500。面向用户的入参校验一律走 `AssertParam`。

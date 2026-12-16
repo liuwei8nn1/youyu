@@ -110,7 +110,7 @@ public class TimeRangeQueryTest {
 		query.setStartTime(Instant.parse("2026-11-01T00:00:00Z"));
 
 		ClientFaultException expected = assertThrows(ClientFaultException.class, () -> query.resolve(NOW));
-		assertEquals(BaseI18nKey.RANGE_CUSTOM_REQUIRES_BOUNDS, expected.msgKey());
+		assertEquals(I18N.resolve(BaseI18nKey.RANGE_CUSTOM_REQUIRES_BOUNDS), expected.getMessage());
 	}
 
 	@Test
@@ -120,7 +120,9 @@ public class TimeRangeQueryTest {
 		query.setEndTime(Instant.parse("2026-11-15T00:00:00Z"));
 
 		ClientFaultException expected = assertThrows(ClientFaultException.class, () -> query.resolve(NOW));
-		assertEquals(BaseI18nKey.RANGE_START_BEFORE_END, expected.msgKey());
+		// 文案在抛出时已按参数渲染，这里只钉「用的是哪条文案」+ 参数确实被替换
+		assertTrue(expected.getMessage().startsWith("区间起点必须早于终点："));
+		assertTrue(expected.getMessage().contains("2026-11-15T00:00:00Z"));
 	}
 
 	@Test
@@ -130,7 +132,7 @@ public class TimeRangeQueryTest {
 		query.setEndTime(Instant.parse("2026-11-15T00:00:00Z"));
 
 		ClientFaultException expected = assertThrows(ClientFaultException.class, () -> query.resolve(NOW));
-		assertEquals(BaseI18nKey.RANGE_SPAN_EXCEEDED, expected.msgKey());
+		assertEquals(I18N.resolve(BaseI18nKey.RANGE_SPAN_EXCEEDED), expected.getMessage());
 	}
 
 	@Test
@@ -151,7 +153,7 @@ public class TimeRangeQueryTest {
 		query.setEndTime(Instant.parse("2026-11-15T00:00:00Z"));
 
 		ClientFaultException expected = assertThrows(ClientFaultException.class, () -> query.resolve(NOW));
-		assertEquals(BaseI18nKey.RANGE_ABSOLUTE_CONFLICTS_WITH_TYPE, expected.msgKey());
+		assertEquals(I18N.resolve(BaseI18nKey.RANGE_ABSOLUTE_CONFLICTS_WITH_TYPE), expected.getMessage());
 	}
 
 	// ========== 区间语义：左闭右开 ==========

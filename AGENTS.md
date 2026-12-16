@@ -31,7 +31,7 @@
   - 只有「资金 / 库存 / 权益不一致」的核心链路才上 MQ / 补偿，普通跨服务调用失败就抛
   - Controller 不写 try-catch：参数不合法走 `AssertParam`（→ 400），业务规则违反走 `AssertBusiness`（→ 200 + 业务码）；裸 `IllegalArgumentException` 是编程错误，落 500。不写推测性防御，确实要加并发 / 安全防护，先说清风险与代价
   - 写之前先搜仓库（已有组件 / 等价实现优先复用，派生值不当独立入参）；只改需求涉及的行，不顺手重构、不留临时文件
-  - 异常里**只带 i18n key，不带译文**（`ClientFaultException.of(key)`），文案由全局处理器在出口解析一次；技术异常不国际化（响应是固定 500 文案，message 只进日志）
+  - 异常里**只带 i18n key，不带译文**（`ClientFaultException.of(key)`），文案在**异常构造时**按当前 Locale 渲染一次（`ErrorCode#message` → `I18N.resolve`），出口直接写 `getMessage()`；技术异常不国际化（响应是固定 500 文案，message 只进日志）
   - 面向用户的文案走 `I18N.msg(key)` + `XxxI18nKey` 常量，不写中文字面量；英文、中文两份文案都要加。常量放本服务 `*-api/constant`（api 层 DTO 也要用），文案放 `*-impl` 的 `messages*.properties`；只有 gateway / framework 共用的才留 `BaseI18nKey` + `base.properties`（详见 `docs/规范/国际化规范.md`）
 
 ## 模块架构速览
@@ -54,7 +54,7 @@
 | 🧠 **了解项目全貌** | `docs/架构/项目知识库总览.md` |
 | 🏗️ **启动 / 运行项目** | `docs/agents/AGENTS-启动运维.md` |
 | ✍️ **编写 / 修改代码** | `docs/agents/AGENTS-编码速查.md` + `docs/规范/开发规范.md` |
-| 🚦 **抛异常 / 写断言 / HTTP 状态该定几** | `docs/框架组件/异常处理.md`（`Fault` 决定状态、`AssertParam` vs `AssertBusiness`、文案为何只带 key、日志级别、指标基数防护） |
+| 🚦 **抛异常 / 写断言 / HTTP 状态该定几** | `docs/框架组件/异常处理.md`（`Fault` 决定状态、`AssertParam` vs `AssertBusiness`、文案何时渲染、日志级别、指标基数防护） |
 | 🌏 **写异常文案 / 提示语** | `docs/规范/国际化规范.md`（key 命名、常量类位置、中英文两份文案） |
 | 🖊️ **写接口文档描述（@Tag/@Operation/javadoc）** | `docs/规范/SpringDoc使用指南.md`（therapi 已接入：DTO 优先 javadoc，@Schema 按需；Controller 必配 @Tag/@Operation；排错清单） |
 | 🧰 **找现成的工具类（判空 / 集合 / 日期 / JSON / 金额）** | `docs/速查/公共工具类清单.md`（**写之前先扫，别重复实现**） |

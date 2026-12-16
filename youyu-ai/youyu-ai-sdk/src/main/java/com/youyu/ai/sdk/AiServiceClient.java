@@ -4,6 +4,8 @@ import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.youyu.ai.api.client.AiFeignClient;
 import com.youyu.ai.api.dto.*;
+import com.youyu.common.exception.GenericErrorCode;
+import com.youyu.common.exception.RemoteFaultException;
 import com.youyu.common.model.Result;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -50,13 +52,18 @@ public class AiServiceClient {
         log.debug("调用 AI 服务进行文本润色");
         Result<AiPolishResponse> result = aiFeignClient.polishText(request);
         
-        if (result.isSuccess() && result.getData() != null) {
-            // 存入缓存
-            polishCache.put(cacheKey, result.getData());
-            return result.getData();
-        } else {
-            throw new RuntimeException("AI 服务调用失败: " + result.getMessage());
+        if (result == null) {
+            throw RemoteFaultException.serverFault(GenericErrorCode.INTERNAL_ERROR, null);
         }
+        if (!result.isSuccess()) {
+            throw RemoteFaultException.passThrough(result);
+        }
+        if (result.getData() == null) {
+            throw RemoteFaultException.serverFault(GenericErrorCode.INTERNAL_ERROR, null);
+        }
+        // 存入缓存
+        polishCache.put(cacheKey, result.getData());
+        return result.getData();
     }
 
     /**
@@ -69,11 +76,16 @@ public class AiServiceClient {
         log.debug("调用 AI 服务进行文本生成");
         Result<AiGenerateResponse> result = aiFeignClient.generateText(request);
         
-        if (result.isSuccess() && result.getData() != null) {
-            return result.getData();
-        } else {
-            throw new RuntimeException("AI 服务调用失败: " + result.getMessage());
+        if (result == null) {
+            throw RemoteFaultException.serverFault(GenericErrorCode.INTERNAL_ERROR, null);
         }
+        if (!result.isSuccess()) {
+            throw RemoteFaultException.passThrough(result);
+        }
+        if (result.getData() == null) {
+            throw RemoteFaultException.serverFault(GenericErrorCode.INTERNAL_ERROR, null);
+        }
+        return result.getData();
     }
 
     /** 生成缓存 key */

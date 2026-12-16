@@ -50,7 +50,8 @@ class ProductRepositoryImplTest {
     @BeforeEach
     void setUp() {
         repository.setBaseDao(mapper);
-        when(messageSource.getMessage(anyString(), any(), any(Locale.class))).thenReturn("冲突");
+        // 文案在构造异常时渲染：走四参 getMessage(code, args, defaultMessage, locale)
+        when(messageSource.getMessage(anyString(), any(), anyString(), any(Locale.class))).thenReturn("冲突");
         I18N.messageSource = messageSource;
     }
 
