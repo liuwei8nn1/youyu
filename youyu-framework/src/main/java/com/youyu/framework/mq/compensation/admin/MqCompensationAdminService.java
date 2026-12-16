@@ -1,6 +1,8 @@
 package com.youyu.framework.mq.compensation.admin;
 
 import com.youyu.common.constant.BaseI18nKey;
+import com.youyu.common.exception.BusinessFaultException;
+import com.youyu.common.exception.GenericErrorCode;
 import com.youyu.framework.datasource.mybatis.Page;
 import com.youyu.framework.mq.compensation.domain.model.CompensationStats;
 import com.youyu.framework.mq.compensation.domain.model.MessageCompensationRecord;
@@ -49,11 +51,14 @@ public class MqCompensationAdminService {
             .setList(records.getRecords().stream().map(CompensationRecordView::of).toList());
     }
 
-    /** 详情（含消息体）；不存在时抛出参数异常，由全局异常处理转成业务错误 */
+    /** 详情（含消息体）；不存在时按业务资源不存在返回（404001，HTTP 200），与死信管理口径一致 */
     public CompensationRecordView detail(Long id) {
         AssertParam.assertNotNull(id, BaseI18nKey.MQ_COMPENSATION_ID_REQUIRED);
         MessageCompensationRecord record = adminRepository.findById(id, serviceName);
-        AssertParam.assertNotNull(record, BaseI18nKey.MQ_COMPENSATION_NOT_FOUND,  id);
+        if (record == null) {
+            throw BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND,
+                    BaseI18nKey.MQ_COMPENSATION_NOT_FOUND, id);
+        }
         return CompensationRecordView.of(record);
     }
 

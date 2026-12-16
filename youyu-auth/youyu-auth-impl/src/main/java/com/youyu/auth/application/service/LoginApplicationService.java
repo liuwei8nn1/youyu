@@ -29,7 +29,6 @@ import com.youyu.common.context.UserInfo;
 import com.youyu.user.api.dto.UserLoginInfo;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
-import io.jsonwebtoken.JwtException;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -425,12 +424,9 @@ public class LoginApplicationService {
             // 这里必须显式 throw：后面的 claims 依赖编译器「一定不会往下走」的判断，
             // 换成 AssertBusiness.failWithCode 会报「变量可能未初始化」。
             throw BusinessFaultException.withKey(GenericErrorCode.REFRESH_TOKEN_EXPIRED, BaseI18nKey.AUTH_REFRESH_TOKEN_EXPIRED);
-        } catch (JwtException | IllegalArgumentException e) {
-            // 签名错误、格式非法等真正的认证失败，保持 401。
-            // 注意 JwtTokenProvider#validateToken 会把非过期类 JwtException 统一包成
-            // IllegalArgumentException，所以两种类型都要接，只接 JwtException 会漏掉签名错误。
-            throw AuthFailException.of(BaseI18nKey.AUTH_TOKEN_INVALID);
         }
+        // 其余无效令牌（签名错误、格式非法、已被篡改等）由 validateToken 直接抛
+        // AuthFailException（401 + 401001），这里不再二次包装
         // access token 不能拿来刷新，避免长短期凭据混用
         if (!jwtTokenProvider.isRefreshToken(claims)) {
             throw AuthFailException.of(BaseI18nKey.AUTH_TOKEN_INVALID);

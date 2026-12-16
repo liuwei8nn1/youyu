@@ -37,6 +37,7 @@ import java.util.*;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import com.youyu.common.exception.BusinessFaultException;
+import com.youyu.common.exception.PermissionException;
 import com.youyu.common.i18n.AssertBusiness;
 
 /**
@@ -149,8 +150,9 @@ public class MenuApplicationService {
         Role role = roleRepository.findById(roleId)
                 .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, AuthI18nKey.AUTH_ROLE_NOT_FOUND, roleId));
         Long currentMerchantId = UserContextHolder.getMerchantId();
-        AssertBusiness.assertTrue(currentMerchantId == null || role.belongsTo(currentMerchantId),
-                AuthI18nKey.AUTH_ROLE_VIEW_OTHER_MERCHANT, role.getRoleCode());
+        if (currentMerchantId != null && !role.belongsTo(currentMerchantId)) {
+            throw PermissionException.of(AuthI18nKey.AUTH_ROLE_VIEW_OTHER_MERCHANT, role.getRoleCode());
+        }
 
         List<Long> menuIds = roleMenuRepository.findMenuIdsByRoleId(roleId);
 

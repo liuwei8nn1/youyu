@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
 import com.youyu.common.exception.ClientFaultException;
+import com.youyu.common.exception.PermissionException;
 import com.youyu.common.i18n.AssertParam;
 import com.youyu.common.exception.BusinessFaultException;
 
@@ -143,7 +144,7 @@ public class UserRoleApplicationService {
             Long targetMerchantId = identity.getMerchantId() == null
                     ? MerchantScoped.PLATFORM_MERCHANT_ID : identity.getMerchantId();
             if (!Objects.equals(targetMerchantId, currentMerchantId)) {
-                throw ClientFaultException.of(AuthI18nKey.AUTH_USER_ROLE_VIEW_OTHER_MERCHANT,  userIdentityId);
+                throw PermissionException.of(AuthI18nKey.AUTH_USER_ROLE_VIEW_OTHER_MERCHANT,  userIdentityId);
             }
         }
         return getUserRoleIds(userIdentityId);
@@ -204,7 +205,7 @@ public class UserRoleApplicationService {
         Role role = roleRepository.findById(roleId)
                 .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, AuthI18nKey.AUTH_ROLE_NOT_FOUND, roleId));
         if (!role.belongsTo(currentMerchantId)) {
-            throw ClientFaultException.of(AuthI18nKey.AUTH_ROLE_VIEW_OTHER_MERCHANT,  role.getRoleCode());
+            throw PermissionException.of(AuthI18nKey.AUTH_ROLE_VIEW_OTHER_MERCHANT,  role.getRoleCode());
         }
     }
 
@@ -237,7 +238,7 @@ public class UserRoleApplicationService {
         Integer currentUserType = UserContextHolder.getUserInfo().getUserType();
         if (Objects.equals(currentUserId, identity.getUserId())
                 && Objects.equals(currentUserType, identity.getUserType())) {
-            throw ClientFaultException.of(AuthI18nKey.AUTH_ROLE_SELF_MODIFY_FORBIDDEN);
+            throw PermissionException.of(AuthI18nKey.AUTH_ROLE_SELF_MODIFY_FORBIDDEN);
         }
     }
 

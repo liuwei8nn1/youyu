@@ -10,7 +10,7 @@ import io.jsonwebtoken.*;
 import io.jsonwebtoken.security.Keys;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
-import com.youyu.common.exception.ClientFaultException;
+import com.youyu.common.exception.AuthFailException;
 
 /**
  * JWT Token提供者 - 负责Token的生成与验证
@@ -155,7 +155,8 @@ public class JwtTokenProvider {
             throw e;
         } catch (Exception e) {
             log.error("JWT Token验证失败: {}", e.getMessage(), e);
-            throw ClientFaultException.of(BaseI18nKey.AUTH_TOKEN_INVALID);
+            // 无效令牌属于认证失败：401 + 401001（不能归成 ClientFault 的 400 参数不合法）
+            throw AuthFailException.of(BaseI18nKey.AUTH_TOKEN_INVALID);
         }
     }
 

@@ -3,6 +3,7 @@ package com.youyu.auth.infrastructure.security;
 import com.youyu.auth.api.JwtTokenProvider;
 import com.youyu.common.context.UserInfo;
 import com.youyu.common.context.UserType;
+import com.youyu.common.exception.AuthFailException;
 import org.junit.Assert;
 import org.junit.Test;
 
@@ -62,5 +63,19 @@ public class JwtTokenProviderTest {
 		Assert.assertEquals(Long.valueOf(10L), parsed.getMerchantId());
 		Assert.assertTrue("商户主账号应保留 isOwner", parsed.isOwnerAccount());
 		Assert.assertTrue("商户员工应识别为商户员工", parsed.isMerchantStaff());
+	}
+
+	@Test
+	public void testInvalidTokenShouldBeAuthFail401() {
+		JwtTokenProvider jwtTokenProvider = new JwtTokenProvider(
+				"this-is-a-secure-jwt-secret-key-for-testing-purpose", 3600, 86400);
+		try {
+			jwtTokenProvider.validateToken("not-a-valid-jwt");
+			Assert.fail("expected AuthFailException");
+		} catch (AuthFailException e) {
+			// 无效令牌是认证失败（401 + 401001），不是 ClientFault 的 400 参数不合法
+			Assert.assertEquals("401001", e.code());
+			Assert.assertEquals(401, e.httpStatus());
+		}
 	}
 }

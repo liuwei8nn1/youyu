@@ -5,6 +5,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
 import com.youyu.common.constant.BaseI18nKey;
+import com.youyu.common.exception.ErrorCode;
+import com.youyu.common.exception.GenericErrorCode;
 import com.youyu.common.i18n.I18N;
 import com.youyu.common.model.Result;
 import com.youyu.common.util.JsonUtil;
@@ -15,7 +17,6 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.HttpStatus;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
@@ -47,9 +48,6 @@ public class RequestDigestFilter extends OncePerRequestFilter {
 
     /** 摘要头固定值：网关签名串写死此头，改名字两端必须同步，不做配置 */
     private static final String DIGEST_HEADER = "YY-Digest";
-
-    private static final String ERROR_CODE_MISMATCH = "DIGEST_ERROR";
-    private static final String ERROR_CODE_REQUIRED = "DIGEST_REQUIRED";
 
     private final RequestDigestProperties properties;
 
@@ -92,8 +90,7 @@ public class RequestDigestFilter extends OncePerRequestFilter {
             // 到这里的一定是有 body 的请求（无 body 不会被包装），
             // 开了摘要校验就是必验，缺头直接拒绝
             log.warn("请求缺少摘要: path={}, ip={}", path, request.getRemoteAddr());
-            writeError(response, HttpStatus.BAD_REQUEST, ERROR_CODE_REQUIRED,
-                    I18N.msg(BaseI18nKey.DIGEST_REQUIRED));
+            writeError(response, BaseI18nKey.DIGEST_REQUIRED);
             return;
         }
 
@@ -101,8 +98,7 @@ public class RequestDigestFilter extends OncePerRequestFilter {
             // 只记录摘要值，不记录请求体，避免把敏感参数写进日志
             log.warn("请求摘要校验失败: path={}, size={}B, declared={}, actual={}",
                     path, cached.getCachedBody().length, digest, RequestDigest.compute(cached.getCachedBody()));
-            writeError(response, HttpStatus.BAD_REQUEST, ERROR_CODE_MISMATCH,
-                    I18N.msg(BaseI18nKey.DIGEST_MISMATCH));
+            writeError(response, BaseI18nKey.DIGEST_MISMATCH);
             return;
         }
 
@@ -125,8 +121,7 @@ public class RequestDigestFilter extends OncePerRequestFilter {
                 return;
             }
             log.warn("表单请求缺少摘要: path={}, ip={}", path, request.getRemoteAddr());
-            writeError(response, HttpStatus.BAD_REQUEST, ERROR_CODE_REQUIRED,
-                    I18N.msg(BaseI18nKey.DIGEST_REQUIRED));
+            writeError(response, BaseI18nKey.DIGEST_REQUIRED);
             return;
         }
 
@@ -137,8 +132,7 @@ public class RequestDigestFilter extends OncePerRequestFilter {
         if (!ParamDigest.matches(declared, params)) {
             log.warn("表单参数摘要校验失败: path={}, params={}, declared={}, actual={}",
                     path, params.size(), declared, ParamDigest.compute(params));
-            writeError(response, HttpStatus.BAD_REQUEST, ERROR_CODE_MISMATCH,
-                    I18N.msg(BaseI18nKey.DIGEST_MISMATCH));
+            writeError(response, BaseI18nKey.DIGEST_MISMATCH);
             return;
         }
 
@@ -165,13 +159,14 @@ public class RequestDigestFilter extends OncePerRequestFilter {
     }
 
     /**
-     * 输出统一错误响应
+     * 输出统一错误响应：码与 HTTP 状态都取自 {@link ErrorCode} 码表（摘要类错误归入
+     * {@link GenericErrorCode#PARAM_INVALID}，HTTP 400），文案用调用点给的具体 key。
      */
-    private void writeError(HttpServletResponse response, HttpStatus status, String code, String message)
-            throws IOException {
-        response.setStatus(status.value());
+    private void writeError(HttpServletResponse response, String msgKey) throws IOException {
+        ErrorCode code = GenericErrorCode.PARAM_INVALID;
+        response.setStatus(code.httpStatus());
         response.setContentType("application/json;charset=UTF-8");
-        Result<Void> body = Result.error(code, message);
+        Result<Void> body = Result.error(code.code(), I18N.msg(msgKey));
         response.getWriter().write(JsonUtil.toJson(body));
     }
 }

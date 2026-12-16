@@ -45,6 +45,8 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import com.youyu.common.exception.BusinessFaultException;
 import com.youyu.common.exception.ClientFaultException;
+import com.youyu.common.exception.PermissionException;
+import com.youyu.common.exception.YouyuException;
 import com.youyu.common.i18n.AssertParam;
 import com.youyu.common.i18n.AssertBusiness;
 
@@ -242,7 +244,7 @@ public class RoleApplicationService {
             throw ClientFaultException.of(AuthI18nKey.AUTH_ROLE_ASSIGN_STAFF_ONLY,  role.getRoleCode());
         }
         if (!role.belongsTo(targetMerchantId)) {
-            throw ClientFaultException.of(AuthI18nKey.AUTH_ROLE_ASSIGN_OTHER_MERCHANT,  role.getRoleCode());
+            throw PermissionException.of(AuthI18nKey.AUTH_ROLE_ASSIGN_OTHER_MERCHANT,  role.getRoleCode());
         }
         // 无条件拦截：开通流程不发这条路径（它直接落 yy_user_role）。
         // 不依赖登录上下文判断——员工账号创建走 MQ 线程，那里没有登录信息，
@@ -255,7 +257,7 @@ public class RoleApplicationService {
             Set<String> missing = new HashSet<>(permissionCodesOfRole(role));
             missing.removeAll(callerPermissions);
             if (!missing.isEmpty()) {
-                throw ClientFaultException.of(AuthI18nKey.AUTH_ROLE_ASSIGN_BEYOND_SELF,  role.getRoleCode(),  missing);
+                throw PermissionException.of(AuthI18nKey.AUTH_ROLE_ASSIGN_BEYOND_SELF,  role.getRoleCode(),  missing);
             }
         }
     }
@@ -267,7 +269,9 @@ public class RoleApplicationService {
         try {
             assertAssignable(role, targetMerchantId);
             return true;
-        } catch (IllegalArgumentException e) {
+        } catch (YouyuException e) {
+            // assertAssignable 抛的是统一异常体系（ClientFaultException / BusinessFaultException），
+            // 不再是 IllegalArgumentException；接不住会让「可分配角色」列表接口整体报错
             return false;
         }
     }
@@ -405,7 +409,7 @@ public class RoleApplicationService {
             Set<String> granting = permissionCodesOfMenus(new HashSet<>(targetMenuIds), role.getUserType());
             granting.removeAll(callerPermissions);
             if (!granting.isEmpty()) {
-                throw ClientFaultException.of(AuthI18nKey.AUTH_ROLE_MENU_NOT_OWNED,  granting);
+                throw PermissionException.of(AuthI18nKey.AUTH_ROLE_MENU_NOT_OWNED,  granting);
             }
         }
 
@@ -433,7 +437,7 @@ public class RoleApplicationService {
      */
     private void assertOperable(Role role) {
         if (!role.belongsTo(currentMerchantIdOrThrow())) {
-            throw ClientFaultException.of(AuthI18nKey.AUTH_ROLE_FORBIDDEN_OTHER_MERCHANT,  role.getRoleCode());
+            throw PermissionException.of(AuthI18nKey.AUTH_ROLE_FORBIDDEN_OTHER_MERCHANT,  role.getRoleCode());
         }
     }
 
@@ -461,7 +465,8 @@ public class RoleApplicationService {
     public Long initializeMerchantRoles(Long merchantId, Long ownerIdentityId) {
         AssertParam.assertTrue(merchantId != null && merchantId != MerchantScoped.PLATFORM_MERCHANT_ID, AuthI18nKey.AUTH_ROLE_MERCHANT_ID_INVALID,  merchantId);
         UserIdentity owner = userIdentityRepository.findById(ownerIdentityId)
-                .orElseThrow(() -> ClientFaultException.of(AuthI18nKey.AUTH_ROLE_OWNER_IDENTITY_NOT_FOUND,  ownerIdentityId));
+                .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND,
+                        AuthI18nKey.AUTH_ROLE_OWNER_IDENTITY_NOT_FOUND, ownerIdentityId));
         // 身份与商户必须对得上：这是内部接口，没有登录上下文可依，传错就是跨租户把主账号角色授出去
         AssertParam.assertTrue(owner.isStaff() && Objects.equals(owner.getMerchantId(), merchantId), AuthI18nKey.AUTH_ROLE_OWNER_MERCHANT_MISMATCH,  ownerIdentityId,  merchantId,  owner.getMerchantId());
 
