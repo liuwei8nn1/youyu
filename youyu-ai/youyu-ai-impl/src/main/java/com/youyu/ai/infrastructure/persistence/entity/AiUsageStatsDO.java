@@ -15,13 +15,13 @@ import java.time.LocalDate;
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
-@TableName(AiUsageStatsDO.TABLE)
+@TableName("yy_ai_usage_stats")
 public class AiUsageStatsDO extends BaseDO {
+
+    public static final String STAT_DATE = "stat_date";
 
     @Serial
     private static final long serialVersionUID = 1L;
-
-    public static final String TABLE = "yy_ai_usage_stats";
 
     /** 用户 ID，0 = 匿名 */
     private Long userId;

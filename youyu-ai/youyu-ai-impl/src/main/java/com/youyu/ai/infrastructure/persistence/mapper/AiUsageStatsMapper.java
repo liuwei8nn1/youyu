@@ -1,9 +1,7 @@
 package com.youyu.ai.infrastructure.persistence.mapper;
 
-import com.youyu.ai.infrastructure.persistence.entity.AiCallRecordDO;
 import com.youyu.ai.infrastructure.persistence.entity.AiUsageStatsDO;
 import com.youyu.framework.datasource.mybatis.BaseDao;
-import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -19,10 +17,6 @@ import java.time.LocalDate;
 @Mapper
 public interface AiUsageStatsMapper extends BaseDao<AiUsageStatsDO> {
 
-    /** 删除某天的聚合结果（派生数据物理删除，重算即重建） */
-    @Delete("DELETE FROM " + AiUsageStatsDO.TABLE + " WHERE stat_date = #{date}")
-    int deleteByDate(@Param("date") LocalDate date);
-
     /**
      * 按 user × scene 重算某天。
      * <p>
@@ -33,24 +27,23 @@ public interface AiUsageStatsMapper extends BaseDao<AiUsageStatsDO> {
      * 因此「总数 ≥ 成功 + 失败」，差额是部分成功（有产出但被中断）——这是刻意保留的三段关系。
      */
     @Insert("""
-            INSERT INTO """ + AiUsageStatsDO.TABLE + """
+            INSERT INTO yy_ai_usage_stats
                 (user_id, scene_code, stat_date, call_count, success_count, fail_count,
                  prompt_tokens, completion_tokens, total_tokens, cost_micros, total_processing_time_ms,
                  create_time, update_time, create_by, update_by)
-            SELECT user_id, scene_code, #{date},
-                   COALESCE(SUM(status IN (0, 1, 3)), 0),
-                   COALESCE(SUM(status = 1), 0),
-                   COALESCE(SUM(status = 0), 0),
-                   COALESCE(SUM(prompt_tokens), 0),
-                   COALESCE(SUM(completion_tokens), 0),
-                   COALESCE(SUM(total_tokens), 0),
-                   COALESCE(SUM(cost_micros), 0),
-                   COALESCE(SUM(processing_time_ms), 0),
+            SELECT t.user_id, t.scene_code, #{date},
+                   COALESCE(SUM(t.status IN (0, 1, 3)), 0),
+                   COALESCE(SUM(t.status = 1), 0),
+                   COALESCE(SUM(t.status = 0), 0),
+                   COALESCE(SUM(t.prompt_tokens), 0),
+                   COALESCE(SUM(t.completion_tokens), 0),
+                   COALESCE(SUM(t.total_tokens), 0),
+                   COALESCE(SUM(t.cost_micros), 0),
+                   COALESCE(SUM(t.processing_time_ms), 0),
                    NOW(), NOW(), 0, 0
-            FROM """ + AiCallRecordDO.TABLE + """
-            WHERE create_time >= #{date}
-              AND create_time < DATE_ADD(#{date}, INTERVAL 1 DAY)
-            GROUP BY user_id, scene_code
+            FROM yy_ai_call_record t
+            WHERE t.create_time >= #{date} AND t.create_time < DATE_ADD(#{date}, INTERVAL 1 DAY)
+            GROUP BY t.user_id, t.scene_code
             """)
     int rebuildByDate(@Param("date") LocalDate date);
 }

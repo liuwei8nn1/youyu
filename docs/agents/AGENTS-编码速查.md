@@ -109,6 +109,11 @@ remove(new SmartQueryWrapper<FileDO>().eq(FileDO.FILE_ID, fileId));
 remove(Wrappers.<FileDO>lambdaQuery().eq(FileDO::getFileId, fileId));
 ```
 
+**注解 SQL 约定**：
+- 简单增删改查能用 `SmartQueryWrapper` / `UpdateWrapper` / `BaseDao` 实现的，**不要**写 `@Select` / `@Update` 注解 SQL（例如按条件结算、置空字段、批量 `IN` 更新）。
+- 复杂 SQL（聚合、统计、跨表等）才用注解，且必须用 Java 文本块 `"""` 直接写完整 SQL；表名写死，**禁止** `"UPDATE " + XxxDO.TABLE + ...` 这类字符串/常量拼接。
+- 默认主表别名统一用 `t`，全字段查询直接 `t.*`，多表字段带别名，SQL 可直接复制到客户端排查。
+
 ### 6. MapStruct：同名字段自动映射，不同名字段显式 @Mapping → 详见 `docs/规范/开发规范.md#对象转换规范`
 
 **≥3 个同名字段**的同构转换一律用 MapStruct 生成，禁止手写逐字段 getter/setter；生成的是普通 getter/setter 调用，无反射。

@@ -4,6 +4,7 @@ import com.youyu.ai.domain.repository.AiUsageStatsRepository;
 import com.youyu.ai.infrastructure.persistence.entity.AiUsageStatsDO;
 import com.youyu.ai.infrastructure.persistence.mapper.AiUsageStatsMapper;
 import com.youyu.framework.datasource.mybatis.BaseRepositoryImpl;
+import com.youyu.framework.datasource.mybatis.SmartQueryWrapper;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,7 +21,8 @@ public class AiUsageStatsRepositoryImpl
     @Override
     @Transactional
     public void rebuildDaily(LocalDate date) {
-        baseDao.deleteByDate(date);
+        baseDao.delete(new SmartQueryWrapper<AiUsageStatsDO>()
+                .eq(AiUsageStatsDO.STAT_DATE, date));
         baseDao.rebuildByDate(date);
     }
 }

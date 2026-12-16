@@ -17,7 +17,18 @@ import java.io.Serial;
 @TableName("yy_ai_call_record")
 public class AiCallRecordDO extends BaseDO {
 
-    public static final String TABLE = "yy_ai_call_record";
+    public static final String REQUEST_ID = "request_id";
+    public static final String STATUS = "status";
+    public static final String ERROR_CODE = "error_code";
+    public static final String PROMPT_TOKENS = "prompt_tokens";
+    public static final String COMPLETION_TOKENS = "completion_tokens";
+    public static final String TOTAL_TOKENS = "total_tokens";
+    public static final String COST_MICROS = "cost_micros";
+    public static final String PROCESSING_TIME_MS = "processing_time_ms";
+    public static final String PROVIDER_CODE = "provider_code";
+    public static final String MODEL = "model";
+    public static final String REQUEST_CONTENT = "request_content";
+    public static final String RESPONSE_CONTENT = "response_content";
 
     @Serial
     private static final long serialVersionUID = 1L;

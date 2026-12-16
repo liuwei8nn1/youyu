@@ -1,11 +1,9 @@
 package com.youyu.ai.infrastructure.persistence.mapper;
 
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.youyu.ai.infrastructure.persistence.entity.ChatMessageDO;
 import com.youyu.framework.datasource.mybatis.BaseDao;
+import com.youyu.framework.datasource.mybatis.SmartQueryWrapper;
 import org.apache.ibatis.annotations.Mapper;
-import org.apache.ibatis.annotations.Param;
-import org.apache.ibatis.annotations.Select;
 
 import java.util.List;
 
@@ -17,9 +15,9 @@ public interface ChatMessageMapper extends BaseDao<ChatMessageDO> {
 
     /** 完整消息流，按 id 升序 */
     default List<ChatMessageDO> listByConversation(Long conversationId) {
-        return selectList(new QueryWrapper<ChatMessageDO>()
-                .eq("conversation_id", conversationId)
-                .orderByAsc("id"));
+        return selectList(new SmartQueryWrapper<ChatMessageDO>()
+                .eq(ChatMessageDO.CONVERSATION_ID, conversationId)
+                .orderByAsc(ChatMessageDO.ID));
     }
 
     /**
@@ -29,18 +27,22 @@ public interface ChatMessageMapper extends BaseDao<ChatMessageDO> {
      * 顺序错了模型会先看到最新一轮再看更早的，多轮对话直接歪。
      */
     default List<ChatMessageDO> listRecent(Long conversationId, int limit) {
-        return selectList(new QueryWrapper<ChatMessageDO>()
-                .eq("conversation_id", conversationId)
-                .orderByDesc("id")
+        return selectList(new SmartQueryWrapper<ChatMessageDO>()
+                .eq(ChatMessageDO.CONVERSATION_ID, conversationId)
+                .orderByDesc(ChatMessageDO.ID)
                 .last("LIMIT " + limit)).reversed();
     }
 
     /** 会话涉及的调用 request_id（去重、跳过空值） */
-    @Select("""
-            SELECT DISTINCT request_id FROM """ + ChatMessageDO.TABLE + """
-            WHERE conversation_id = #{conversationId}
-              AND request_id IS NOT NULL
-              AND request_id <> ''
-            """)
-    List<String> listRequestIds(@Param("conversationId") Long conversationId);
+    default List<String> listRequestIds(Long conversationId) {
+        return selectList(new SmartQueryWrapper<ChatMessageDO>()
+                .select(ChatMessageDO.REQUEST_ID)
+                .eq(ChatMessageDO.CONVERSATION_ID, conversationId)
+                .isNotNull(ChatMessageDO.REQUEST_ID)
+                .ne(ChatMessageDO.REQUEST_ID, ""))
+                .stream()
+                .map(ChatMessageDO::getRequestId)
+                .distinct()
+                .toList();
+    }
 }

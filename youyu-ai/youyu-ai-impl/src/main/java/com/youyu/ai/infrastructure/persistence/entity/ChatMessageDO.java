@@ -17,7 +17,8 @@ import java.io.Serial;
 @TableName("yy_ai_message")
 public class ChatMessageDO extends BaseDO {
 
-    public static final String TABLE = "yy_ai_message";
+    public static final String CONVERSATION_ID = "conversation_id";
+    public static final String REQUEST_ID = "request_id";
 
     @Serial
     private static final long serialVersionUID = 1L;
