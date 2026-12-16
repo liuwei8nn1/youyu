@@ -2,7 +2,6 @@ package com.youyu.auth.infrastructure.persistence.repository;
 
 import java.util.*;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.youyu.auth.domain.model.Menu;
 import com.youyu.auth.domain.repository.MenuRepository;
 import com.youyu.auth.infrastructure.persistence.converter.MenuConverter;
@@ -110,9 +109,8 @@ public class MenuRepositoryImpl extends BaseRepositoryImpl<MenuDO, MenuMapper, L
 
     @Override
     public boolean hasChildren(Long parentId) {
-        LambdaQueryWrapper<MenuDO> wrapper = new LambdaQueryWrapper<MenuDO>()
-                .eq(MenuDO::getParentId, parentId);
-        return baseDao.selectCount(wrapper) > 0;
+        return baseDao.selectCount(new SmartQueryWrapper<MenuDO>()
+                .eq(MenuDO.PARENT_ID, parentId)) > 0;
     }
 
     @Override

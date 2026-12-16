@@ -29,4 +29,7 @@ public class AddressDO extends BaseDO {
     private String zipCode;
     private Integer isDefault;
     private String label;
+
+    public static final String USER_ID = "user_id";
+    public static final String IS_DEFAULT = "is_default";
 }

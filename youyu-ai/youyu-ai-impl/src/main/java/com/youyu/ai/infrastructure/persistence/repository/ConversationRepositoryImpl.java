@@ -1,6 +1,5 @@
 package com.youyu.ai.infrastructure.persistence.repository;
 
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.youyu.ai.domain.model.Conversation;
 import com.youyu.ai.domain.repository.ConversationRepository;
@@ -8,6 +7,7 @@ import com.youyu.ai.infrastructure.persistence.converter.ConversationConverter;
 import com.youyu.ai.infrastructure.persistence.entity.ConversationDO;
 import com.youyu.ai.infrastructure.persistence.mapper.ConversationMapper;
 import com.youyu.framework.datasource.mybatis.BaseRepositoryImpl;
+import com.youyu.framework.datasource.mybatis.SmartQueryWrapper;
 import jakarta.annotation.Resource;
 import org.springframework.stereotype.Repository;
 
@@ -39,10 +39,10 @@ public class ConversationRepositoryImpl
         if (id == null) {
             return Optional.empty();
         }
-        ConversationDO entity = conversationMapper.selectOne(new QueryWrapper<ConversationDO>()
-                .eq("id", id)
-                .eq("user_id", userId)
-                .eq("status", Conversation.STATUS_ACTIVE));
+        ConversationDO entity = conversationMapper.selectOne(new SmartQueryWrapper<ConversationDO>()
+                .eq(ConversationDO.ID, id)
+                .eq(ConversationDO.USER_ID, userId)
+                .eq(ConversationDO.STATUS, Conversation.STATUS_ACTIVE));
         return Optional.ofNullable(ConversationConverter.toDomain(entity));
     }
 
@@ -55,31 +55,31 @@ public class ConversationRepositoryImpl
 
     @Override
     public void softDelete(Long id, Long userId) {
-        ConversationDO update = new ConversationDO();
-        update.setStatus(Conversation.STATUS_DELETED);
-        conversationMapper.update(update, new UpdateWrapper<ConversationDO>()
-                .eq("id", id)
-                .eq("user_id", userId)
-                .eq("status", Conversation.STATUS_ACTIVE));
+        conversationMapper.update(null, new UpdateWrapper<ConversationDO>()
+                .set(ConversationDO.STATUS, Conversation.STATUS_DELETED)
+                .set(ConversationDO.UPDATE_TIME, LocalDateTime.now())
+                .eq(ConversationDO.ID, id)
+                .eq(ConversationDO.USER_ID, userId)
+                .eq(ConversationDO.STATUS, Conversation.STATUS_ACTIVE));
     }
 
     @Override
     public void touchAfterMessage(Long id, Long userId) {
         conversationMapper.update(null, new UpdateWrapper<ConversationDO>()
                 .setSql("turn_count = turn_count + 1")
-                .set("last_message_at", LocalDateTime.now())
-                .eq("id", id)
-                .eq("user_id", userId)
-                .eq("status", Conversation.STATUS_ACTIVE));
+                .set(ConversationDO.LAST_MESSAGE_AT, LocalDateTime.now())
+                .eq(ConversationDO.ID, id)
+                .eq(ConversationDO.USER_ID, userId)
+                .eq(ConversationDO.STATUS, Conversation.STATUS_ACTIVE));
     }
 
     @Override
     public void updateSummary(Long id, Long userId, String summary) {
-        ConversationDO update = new ConversationDO();
-        update.setSummary(summary);
-        conversationMapper.update(update, new UpdateWrapper<ConversationDO>()
-                .eq("id", id)
-                .eq("user_id", userId)
-                .eq("status", Conversation.STATUS_ACTIVE));
+        conversationMapper.update(null, new UpdateWrapper<ConversationDO>()
+                .set(ConversationDO.SUMMARY, summary)
+                .set(ConversationDO.UPDATE_TIME, LocalDateTime.now())
+                .eq(ConversationDO.ID, id)
+                .eq(ConversationDO.USER_ID, userId)
+                .eq(ConversationDO.STATUS, Conversation.STATUS_ACTIVE));
     }
 }

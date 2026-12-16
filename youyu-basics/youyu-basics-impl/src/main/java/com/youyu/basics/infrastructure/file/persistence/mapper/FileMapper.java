@@ -21,8 +21,13 @@ public interface FileMapper extends BaseDao<FileDO> {
      * 必须走原生 SQL：实体上的 {@code @TableLogic} 会给所有 MP 方法自动追加
      * {@code delete_time = 0}，恰好把要清理的记录排除掉。
      */
-    @Select("SELECT * FROM yy_file WHERE delete_time <> 0 AND delete_time < #{deleteBefore} "
-            + "ORDER BY delete_time LIMIT #{limit}")
+    @Select("""
+            SELECT t.*
+            FROM yy_file t
+            WHERE t.delete_time <> 0 AND t.delete_time < #{deleteBefore}
+            ORDER BY t.delete_time
+            LIMIT #{limit}
+            """)
     List<FileDO> selectDeletedBefore(@Param("deleteBefore") long deleteBefore, @Param("limit") int limit);
 
     /**
@@ -32,8 +37,13 @@ public interface FileMapper extends BaseDao<FileDO> {
      * 把用户全部文件记录查回应用层求和，文件多了就是一次无谓的大查询。
      * 索引 {@code idx_owner_state_expire(owner_user_id, state, expire_at)} 的前两列正好命中。
      */
-    @Select("SELECT COALESCE(SUM(file_size), 0) FROM yy_file "
-            + "WHERE owner_user_id = #{ownerUserId} AND state = 'PUBLISHED' AND delete_time = 0")
+    @Select("""
+            SELECT COALESCE(SUM(t.file_size), 0)
+            FROM yy_file t
+            WHERE t.owner_user_id = #{ownerUserId}
+              AND t.state = 'PUBLISHED'
+              AND t.delete_time = 0
+            """)
     long selectPublishedBytes(@Param("ownerUserId") Long ownerUserId);
 
     /**
@@ -42,6 +52,9 @@ public interface FileMapper extends BaseDao<FileDO> {
      * 同样必须走原生 SQL：{@code deleteById} 会被 {@code @TableLogic} 拦成逻辑删除，
      * 而 PENDING 垃圾记录没有保留价值，需要真正删掉（否则清理任务永远扫不完）。
      */
-    @Delete("DELETE FROM yy_file WHERE id = #{id}")
+    @Delete("""
+            DELETE FROM yy_file
+            WHERE id = #{id}
+            """)
     int deletePhysically(@Param("id") Long id);
 }

@@ -39,7 +39,7 @@ public interface ChatMessageMapper extends BaseDao<ChatMessageDO> {
                 .select(ChatMessageDO.REQUEST_ID)
                 .eq(ChatMessageDO.CONVERSATION_ID, conversationId)
                 .isNotNull(ChatMessageDO.REQUEST_ID)
-                .ne(ChatMessageDO.REQUEST_ID, ""))
+                .apply("request_id <> ''"))
                 .stream()
                 .map(ChatMessageDO::getRequestId)
                 .distinct()

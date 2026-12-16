@@ -1,6 +1,5 @@
 package com.youyu.basics.infrastructure.message.persistence.repository;
 
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.youyu.basics.domain.message.model.MessageAudience;
 import com.youyu.basics.domain.message.repository.MessageAudienceRepository;
 import com.youyu.basics.infrastructure.message.persistence.converter.MessageAudienceDOConverter;
@@ -44,7 +43,7 @@ public class MessageAudienceRepositoryImpl
 
     @Override
     public void deleteByMessageId(Long messageId) {
-        baseDao.delete(new QueryWrapper<MessageAudienceDO>()
+        baseDao.delete(new SmartQueryWrapper<MessageAudienceDO>()
                 .eq(MessageAudienceDO.MESSAGE_ID, messageId));
     }
 }

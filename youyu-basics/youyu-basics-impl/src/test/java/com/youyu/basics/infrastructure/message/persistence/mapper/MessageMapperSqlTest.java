@@ -13,6 +13,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 /**
@@ -64,9 +65,10 @@ public class MessageMapperSqlTest {
         params.put("category", null);
 
         BoundSql boundSql = sqlSource.getBoundSql(params);
-        assertTrue(boundSql.getSql().contains("m.audience_type = 2"));
+        assertFalse(boundSql.getSql().contains("WHEREt."));
+        assertTrue(boundSql.getSql().contains("t.audience_type = 2"));
         assertTrue(boundSql.getSql().contains("JSON_CONTAINS"));
-        assertTrue(boundSql.getSql().contains("m.publish_time <= NOW()"));
+        assertTrue(boundSql.getSql().contains("t.publish_time <= NOW()"));
     }
 
     private void assertParsable(String methodName, Class<?>... parameterTypes) throws Exception {

@@ -90,7 +90,7 @@ public class ProductRepositoryImpl extends BaseRepositoryImpl<ProductDO, Product
     public Optional<Product> findPublicById(Long productId) {
         // C 端公开数据：显式不带商户条件，只认「上架」状态
         SmartQueryWrapper<ProductDO> wrapper = new SmartQueryWrapper<ProductDO>()
-                .eq("id", productId)
+                .eq(BaseDO.ID, productId)
                 .eq(ProductDO.STATUS, 1);
         return Optional.ofNullable(ProductConverter.INSTANCE.toProduct(
                 MerchantScopeIgnore.call(() -> baseDao.selectOne(wrapper))));

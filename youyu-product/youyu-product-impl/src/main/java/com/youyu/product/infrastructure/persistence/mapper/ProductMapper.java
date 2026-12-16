@@ -22,8 +22,11 @@ public interface ProductMapper extends BaseDao<ProductDO> {
      * @param quantity  扣减数量
      * @return 影响行数
      */
-    @Update("UPDATE yy_product SET stock = stock - #{quantity} " +
-            "WHERE id = #{productId} AND stock >= #{quantity}")
+    @Update("""
+            UPDATE yy_product
+            SET stock = stock - #{quantity}
+            WHERE id = #{productId} AND stock >= #{quantity}
+            """)
     int deductStock(@Param("productId") Long productId, @Param("quantity") Integer quantity);
 
     /**
@@ -35,7 +38,10 @@ public interface ProductMapper extends BaseDao<ProductDO> {
      * @param quantity  回滚数量
      * @return 影响行数
      */
-    @Update("UPDATE yy_product SET stock = stock + #{quantity} " +
-            "WHERE id = #{productId}")
+    @Update("""
+            UPDATE yy_product
+            SET stock = stock + #{quantity}
+            WHERE id = #{productId}
+            """)
     int rollbackStock(@Param("productId") Long productId, @Param("quantity") Integer quantity);
 }

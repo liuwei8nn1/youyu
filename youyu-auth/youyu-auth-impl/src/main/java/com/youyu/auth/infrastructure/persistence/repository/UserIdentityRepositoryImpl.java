@@ -44,8 +44,8 @@ public class UserIdentityRepositoryImpl extends BaseRepositoryImpl<UserIdentityD
     @Override
     public Optional<UserIdentity> findByUserIdAndType(Long id, Integer userType) {
         SmartQueryWrapper<UserIdentityDO> queryWrapper = new SmartQueryWrapper<UserIdentityDO>()
-                .eq(UserIdentity.USER_ID, id)
-                .eq(UserIdentity.USER_TYPE, userType);
+                .eq(UserIdentityDO.USER_ID, id)
+                .eq(UserIdentityDO.USER_TYPE, userType);
         UserIdentityDO userIdentityDO = baseDao.selectOne(queryWrapper);
         return Optional.ofNullable(userIdentityDO)
                 .map(converter::toDomain);
@@ -59,16 +59,16 @@ public class UserIdentityRepositoryImpl extends BaseRepositoryImpl<UserIdentityD
     @Override
     public boolean existsByUsername(String username, Integer userType) {
         SmartQueryWrapper<UserIdentityDO> queryWrapper = new SmartQueryWrapper<UserIdentityDO>()
-                .eq("username", username)
-                .eq("user_type", userType);
+                .eq(UserIdentityDO.USERNAME, username)
+                .eq(UserIdentityDO.USER_TYPE, userType);
         return baseDao.selectCount(queryWrapper) > 0;
     }
 
     @Override
     public Optional<UserIdentity> findByUsernameAndType(String username, Integer userType) {
         SmartQueryWrapper<UserIdentityDO> queryWrapper = new SmartQueryWrapper<UserIdentityDO>()
-                .eq("username", username)
-                .eq("user_type", userType);
+                .eq(UserIdentityDO.USERNAME, username)
+                .eq(UserIdentityDO.USER_TYPE, userType);
         UserIdentityDO userIdentityDO = baseDao.selectOne(queryWrapper);
         return Optional.ofNullable(userIdentityDO)
                 .map(converter::toDomain);

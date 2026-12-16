@@ -18,7 +18,11 @@ import java.time.LocalDateTime;
 @TableName("yy_ai_conversation")
 public class ConversationDO extends BaseDO {
 
-    public static final String TABLE = "yy_ai_conversation";
+    public static final String USER_ID = "user_id";
+    public static final String STATUS = "status";
+    public static final String TURN_COUNT = "turn_count";
+    public static final String SUMMARY = "summary";
+    public static final String LAST_MESSAGE_AT = "last_message_at";
 
     @Serial
     private static final long serialVersionUID = 1L;

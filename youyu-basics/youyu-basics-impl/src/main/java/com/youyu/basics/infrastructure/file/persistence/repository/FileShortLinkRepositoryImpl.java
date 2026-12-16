@@ -49,7 +49,7 @@ public class FileShortLinkRepositoryImpl extends BaseRepositoryImpl<FileShortLin
         update(new UpdateWrapper<FileShortLinkDO>()
                 .eq(FileShortLinkDO.ID, id)
                 // 用 SQL 自增而不是「读出来 +1 再写回」，避免并发丢计数
-                .setSql(FileShortLinkDO.ACCESS_COUNT + " = " + FileShortLinkDO.ACCESS_COUNT + " + 1")
+                .setSql("access_count = access_count + 1")
                 .set(FileShortLinkDO.LAST_ACCESS_TIME, LocalDateTime.now()));
     }
 }

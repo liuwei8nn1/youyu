@@ -15,8 +15,10 @@ public interface MessageUserStateMapper extends BaseDao<MessageUserStateDO> {
     /**
      * 标记单条已读（幂等：唯一键 message_id + identity_id 冲突时忽略）。
      */
-    @Insert("INSERT IGNORE INTO yy_message_user_state (message_id, identity_id, user_type, read_time) "
-            + "VALUES (#{messageId}, #{identityId}, #{userType}, NOW())")
+    @Insert("""
+            INSERT IGNORE INTO yy_message_user_state (message_id, identity_id, user_type, read_time)
+            VALUES (#{messageId}, #{identityId}, #{userType}, NOW())
+            """)
     int markRead(@Param("messageId") Long messageId,
                  @Param("identityId") Long identityId,
                  @Param("userType") Integer userType);

@@ -26,7 +26,7 @@ public class RoleMenuRepositoryImpl extends BaseRepositoryImpl<RoleMenuDO, RoleM
     @Override
     public List<Long> findMenuIdsByRoleId(Long roleId) {
         SmartQueryWrapper<RoleMenuDO> wrapper = new SmartQueryWrapper<RoleMenuDO>()
-                .eq("role_id", roleId);
+                .eq(RoleMenuDO.ROLE_ID, roleId);
         List<RoleMenuDO> roleMenus = baseDao.selectList(wrapper);
         return CollectionUtil.toList(roleMenus, RoleMenuDO::getMenuId);
     }
@@ -37,7 +37,7 @@ public class RoleMenuRepositoryImpl extends BaseRepositoryImpl<RoleMenuDO, RoleM
             return new ArrayList<>();
         }
         SmartQueryWrapper<RoleMenuDO> wrapper = new SmartQueryWrapper<RoleMenuDO>()
-                .in("role_id", roleIds);
+                .in(RoleMenuDO.ROLE_ID, roleIds);
         List<RoleMenuDO> roleMenus = baseDao.selectList(wrapper);
         // 去重
         Set<Long> menuIdSet = new HashSet<>();
@@ -51,7 +51,7 @@ public class RoleMenuRepositoryImpl extends BaseRepositoryImpl<RoleMenuDO, RoleM
     @Transactional
     public void deleteByRoleId(Long roleId) {
         SmartQueryWrapper<RoleMenuDO> wrapper = new SmartQueryWrapper<RoleMenuDO>()
-                .eq("role_id", roleId);
+                .eq(RoleMenuDO.ROLE_ID, roleId);
         baseDao.delete(wrapper);
         log.info("删除角色菜单关联成功，roleId: {}", roleId);
     }
@@ -60,7 +60,7 @@ public class RoleMenuRepositoryImpl extends BaseRepositoryImpl<RoleMenuDO, RoleM
     @Transactional
     public int deleteByMenuId(Long menuId) {
         SmartQueryWrapper<RoleMenuDO> wrapper = new SmartQueryWrapper<RoleMenuDO>()
-                .eq("menu_id", menuId);
+                .eq(RoleMenuDO.MENU_ID, menuId);
         int deleted = baseDao.delete(wrapper);
         log.info("删除菜单的角色关联，menuId: {}, 行数: {}", menuId, deleted);
         return deleted;

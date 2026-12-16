@@ -17,7 +17,10 @@ public interface StockFlowMapper extends BaseDao<StockFlowDO> {
      *
      * @return 1-本次标记成功；0-没有可标记的记录
      */
-    @Update("UPDATE yy_stock_flow SET revert_time = #{revertTime}, update_time = NOW() "
-            + "WHERE order_no = #{orderNo} AND flow_type = 'OUT' AND revert_time = 0 AND delete_time = 0")
+    @Update("""
+            UPDATE yy_stock_flow
+            SET revert_time = #{revertTime}, update_time = NOW()
+            WHERE order_no = #{orderNo} AND flow_type = 'OUT' AND revert_time = 0 AND delete_time = 0
+            """)
     int revertByOrderNo(@Param("orderNo") String orderNo, @Param("revertTime") Long revertTime);
 }

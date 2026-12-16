@@ -1,12 +1,10 @@
 package com.youyu.user.infrastructure.persistence.repository;
 
-import com.youyu.common.exception.GenericErrorCode;
-
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.youyu.common.constant.BaseI18nKey;
 import com.youyu.common.i18n.AssertBusiness;
-import com.youyu.common.model.Result;
+import com.youyu.common.exception.GenericErrorCode;
+import com.youyu.framework.datasource.mybatis.SmartQueryWrapper;
 import com.youyu.user.domain.model.Address;
 import com.youyu.user.domain.repository.AddressRepository;
 import com.youyu.user.infrastructure.persistence.entity.AddressDO;
@@ -46,11 +44,10 @@ public class AddressRepositoryImpl implements AddressRepository {
 
     @Override
     public List<Address> findByUserId(Long userId) {
-        LambdaQueryWrapper<AddressDO> wrapper = new LambdaQueryWrapper<>();
-        wrapper.eq(AddressDO::getUserId, userId)
-               .orderByDesc(AddressDO::getIsDefault)
-               .orderByDesc(AddressDO::getCreateTime);
-        List<AddressDO> poList = addressMapper.selectList(wrapper);
+        List<AddressDO> poList = addressMapper.selectList(new SmartQueryWrapper<AddressDO>()
+                .eq(AddressDO.USER_ID, userId)
+                .orderByDesc(AddressDO.IS_DEFAULT)
+                .orderByDesc(AddressDO.CREATE_TIME));
         return poList.stream()
                 .map(this::convertToDomain)
                 .collect(Collectors.toList());
@@ -74,19 +71,17 @@ public class AddressRepositoryImpl implements AddressRepository {
 
     @Override
     public void cancelAllDefaultByUserId(Long userId) {
-        LambdaUpdateWrapper<AddressDO> wrapper = new LambdaUpdateWrapper<>();
-        wrapper.eq(AddressDO::getUserId, userId)
-               .set(AddressDO::getIsDefault, 0);
-        addressMapper.update(null, wrapper);
+        addressMapper.update(null, new UpdateWrapper<AddressDO>()
+                .set(AddressDO.IS_DEFAULT, 0)
+                .eq(AddressDO.USER_ID, userId));
     }
 
     @Override
     public Optional<Address> findDefaultByUserId(Long userId) {
-        LambdaQueryWrapper<AddressDO> wrapper = new LambdaQueryWrapper<>();
-        wrapper.eq(AddressDO::getUserId, userId)
-               .eq(AddressDO::getIsDefault, 1)
-               .last("LIMIT 1");
-        AddressDO po = addressMapper.selectOne(wrapper);
+        AddressDO po = addressMapper.selectOne(new SmartQueryWrapper<AddressDO>()
+                .eq(AddressDO.USER_ID, userId)
+                .eq(AddressDO.IS_DEFAULT, 1)
+                .last("LIMIT 1"));
         return Optional.ofNullable(po).map(this::convertToDomain);
     }
 

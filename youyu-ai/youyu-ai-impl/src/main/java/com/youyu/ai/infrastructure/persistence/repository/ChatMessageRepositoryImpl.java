@@ -1,12 +1,12 @@
 package com.youyu.ai.infrastructure.persistence.repository;
 
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.youyu.ai.domain.model.ChatMessage;
 import com.youyu.ai.domain.repository.ChatMessageRepository;
 import com.youyu.ai.infrastructure.persistence.converter.ChatMessageConverter;
 import com.youyu.ai.infrastructure.persistence.entity.ChatMessageDO;
 import com.youyu.ai.infrastructure.persistence.mapper.ChatMessageMapper;
 import com.youyu.framework.datasource.mybatis.BaseRepositoryImpl;
+import com.youyu.framework.datasource.mybatis.SmartQueryWrapper;
 import jakarta.annotation.Resource;
 import org.springframework.stereotype.Repository;
 
@@ -41,7 +41,8 @@ public class ChatMessageRepositoryImpl
 
     @Override
     public void deleteByConversation(Long conversationId) {
-        chatMessageMapper.delete(new QueryWrapper<ChatMessageDO>().eq("conversation_id", conversationId));
+        chatMessageMapper.delete(new SmartQueryWrapper<ChatMessageDO>()
+                .eq(ChatMessageDO.CONVERSATION_ID, conversationId));
     }
 
     @Override

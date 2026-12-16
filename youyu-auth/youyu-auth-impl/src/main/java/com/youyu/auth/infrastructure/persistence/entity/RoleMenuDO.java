@@ -21,4 +21,7 @@ public class RoleMenuDO extends BaseDO {
 
     private Long roleId;
     private Long menuId;
+
+    public static final String ROLE_ID = "role_id";
+    public static final String MENU_ID = "menu_id";
 }

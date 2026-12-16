@@ -84,7 +84,7 @@ public class AiCallRecordRepositoryImpl
                 .eq(AiCallRecordDO.STATUS, AiCallRecord.STATUS_RUNNING)
                 .lt(BaseDO.CREATE_TIME, staleThreshold(olderThanMs))
                 .isNotNull(AiCallRecordDO.REQUEST_ID)
-                .ne(AiCallRecordDO.REQUEST_ID, ""))
+                .apply("request_id <> ''"))
                 .stream()
                 .map(AiCallRecordDO::getRequestId)
                 .toList();

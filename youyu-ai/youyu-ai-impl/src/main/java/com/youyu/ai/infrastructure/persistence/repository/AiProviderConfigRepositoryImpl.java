@@ -73,7 +73,7 @@ public class AiProviderConfigRepositoryImpl
 
     @Override
     public void updateHealth(Long id, String healthStatus, LocalDateTime checkTime) {
-        update(updateWrapper().eq("id", id)
+        update(updateWrapper().eq(AiProviderConfigDO.ID, id)
                 .set(AiProviderConfigDO.HEALTH_STATUS, healthStatus)
                 .set(AiProviderConfigDO.LAST_CHECK_TIME, checkTime));
     }

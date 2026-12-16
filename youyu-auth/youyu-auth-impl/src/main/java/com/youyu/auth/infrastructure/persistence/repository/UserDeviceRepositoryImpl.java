@@ -5,7 +5,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.youyu.auth.domain.model.UserDevice;
 import com.youyu.auth.domain.repository.UserDeviceRepository;
@@ -55,10 +54,9 @@ public class UserDeviceRepositoryImpl implements UserDeviceRepository {
 
     @Override
     public List<UserDevice> findByIdentityIdOrderByLoginTimeDesc(Long identityId) {
-        LambdaQueryWrapper<UserDeviceDO> wrapper = new LambdaQueryWrapper<>();
-        wrapper.eq(UserDeviceDO::getIdentityId, identityId)
-                .orderByDesc(UserDeviceDO::getLoginTime);
-        List<UserDeviceDO> entities = userDeviceMapper.selectList(wrapper);
+        List<UserDeviceDO> entities = userDeviceMapper.selectList(new SmartQueryWrapper<UserDeviceDO>()
+                .eq(UserDeviceDO.IDENTITY_ID, identityId)
+                .orderByDesc(UserDeviceDO.LOGIN_TIME));
         return entities.stream()
                 .map(UserDeviceConverter::toDomain)
                 .collect(Collectors.toList());
