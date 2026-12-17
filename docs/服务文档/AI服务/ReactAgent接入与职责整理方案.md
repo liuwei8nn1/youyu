@@ -7,7 +7,7 @@
 - 模型参数（model/temperature/maxTokens）与系统提示一起由 `RequestContextInterceptor` 按轮通过 `ModelRequest` 注入，不使用 `Builder.chatOptions`；`AiChatClientRegistry` 无需新增暴露 ChatModel 的方法，适配器直接复用 `clientOf(config)` 返回的 ChatClient。
 - 吐字后中断的状态修复在适配器内当场完成：`updateState + ReplaceAllWith` 写回「本轮提问 + 半截回答」，下一轮上下文直接一致，无需再从业务消息表补录。
 - MySQL 定向清理先 `release`（清 latest-checkpoint 缓存；该缓存框架默认关闭）再 `DELETE FROM GRAPH_THREAD WHERE thread_name = ?`（检查点外键级联删除）；检查点必须使用 MySQL，配置或初始化失败直接启动失败，禁止静默降级到内存。
-- 同会话在途互斥同时保护删除会话（生成中删除返回 `AI_CONVERSATION_BUSY`）；多实例用 `DistributedLock`，删除事务提交后才释放锁。
+- 同会话在途互斥同时保护删除会话（生成中删除返回 `AI_CONVERSATION_BUSY`）；多实例用 `RedisUtil.attemptInWatchdogLock`，删除事务提交后才释放锁。
 
 ## 一、目标与范围
 
@@ -38,7 +38,7 @@
 
 ### 轮数口径
 
-> **2026-12-17 更新**：按业务口径已移除会话 20 轮硬限制（长会话上下文由摘要压缩控制），同时补上多实例同会话 `DistributedLock`。下文保留最初的方案记录供对照。
+> **2026-12-17 更新**：按业务口径已移除会话 20 轮硬限制（长会话上下文由摘要压缩控制），同时补上多实例同会话互斥锁（`RedisUtil.attemptInWatchdogLock`）。下文保留最初的方案记录供对照。
 
 [AI产品功能规划](./AI产品功能规划.md) 的 F-A2 曾写会话轮数上限暂定 20；现已取消。
 
@@ -82,7 +82,7 @@ flowchart LR
 | 层 | 负责的内容 |
 | --- | --- |
 | interfaces | 登录身份、入参校验、SSE 编码、最终错误事件 |
-| application | 会话归属、会话创建、同会话互斥（`DistributedLock`）、目标解析、路由选择、调用 Agent、业务记录和事务边界 |
+| application | 会话归属、会话创建、同会话互斥（`RedisUtil.attemptInWatchdogLock`）、目标解析、路由选择、调用 Agent、业务记录和事务边界 |
 | domain | 会话是否允许继续、场景回落、提供商可用性、成本计算、Repository 与会话执行端口 |
 | infrastructure | ReactAgent 装配、拦截器、模型参数、流事件转换、saver 与定向清理实现 |
 

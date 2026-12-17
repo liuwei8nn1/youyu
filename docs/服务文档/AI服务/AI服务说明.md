@@ -200,7 +200,7 @@ Content-Type: application/json
   `productId` 按消息携带，同一会话不同消息可指向不同商品，系统提示按轮注入。
 - **执行**：`ReactAgentConversationAdapter` 内部装配 Spring AI Alibaba `ReactAgent`（工具等后续按需启用），
   首段输出前允许一次提供商降级（降级前恢复状态，避免重复追加提问）；检查点每轮只保留最近 `youyu.ai.conversation.checkpoints-retained`（默认 1）条。
-- **同会话互斥**：同一会话已有回答在生成时，再发消息返回 `AI_CONVERSATION_BUSY`（删除会话同理）；多实例用 `DistributedLock` 按会话加锁，锁覆盖整个流式执行 / 删除首次提交之后。会话**不限制轮数**，`turn_count` 仅做展示计数，长会话上下文交给摘要压缩。
+- **同会话互斥**：同一会话已有回答在生成时，再发消息返回 `AI_CONVERSATION_BUSY`（删除会话同理）；多实例用 `RedisUtil.attemptInWatchdogLock` 按会话加锁（watchdog 自动续期），锁覆盖整个流式执行 / 删除首次提交之后。会话**不限制轮数**，`turn_count` 仅做展示计数，长会话上下文交给摘要压缩。
 - **SSE 事件**：`delta`（增量文本）/ `sources`（引用来源，阶段 A 空数组）/ `done`（完整回答）/ `error`（用户可见提示）。
 - **账本两段写**：开流前 `RUNNING` → `SUCCESS`；首 token 后中断 `PARTIAL`（并保留半截回答）；首 token 前失败 `FAIL`。降级成功时账本回填实际 `provider_code` / `model` 与对应单价、用量。
 - **正文口径**：聊天消息存原文；账本正文默认不存（`youyu.ai.call-log.content-enabled=false`）。删会话会抹掉账本里这些调用的正文，并在事务提交后定向删除该会话的 Agent 检查点。

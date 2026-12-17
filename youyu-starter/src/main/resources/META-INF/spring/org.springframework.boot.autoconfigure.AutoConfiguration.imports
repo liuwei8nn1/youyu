@@ -45,8 +45,6 @@ com.youyu.starter.autoconfigure.idempotent.IdempotentAutoConfiguration
 com.youyu.starter.autoconfigure.cache.CacheAutoConfiguration
 # 热 key 检测自动配置
 com.youyu.starter.autoconfigure.hotkey.HotKeyAutoConfiguration
-# 分布式锁自动配置
-com.youyu.starter.autoconfigure.lock.LockAutoConfiguration
 # MQ 组件自动配置
 com.youyu.starter.autoconfigure.mq.YouYuMqAutoConfiguration
 # MQ 补偿机制自动配置

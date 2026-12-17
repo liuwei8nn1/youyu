@@ -24,7 +24,7 @@ class DelayMessageDispatcherTest {
     private final MqBacklogMetrics metrics = mock(MqBacklogMetrics.class);
     private final ZSetOperations<String, String> index = mock(ZSetOperations.class);
     private final String key = RedisKeys.calcMqDelayedKey("log_only", "orders");
-    private final DelayMessageDispatcher dispatcher = new DelayMessageDispatcher(redis, null,
+    private final DelayMessageDispatcher dispatcher = new DelayMessageDispatcher(redis,
             new YouYuMqProperties(), mock(ObjectProvider.class), metrics, mock(ObjectProvider.class));
 
     @Test
@@ -67,7 +67,7 @@ class DelayMessageDispatcherTest {
         when(redis.opsForSet()).thenReturn(mock(SetOperations.class));
         when(redis.opsForHash()).thenReturn(mock(HashOperations.class));
 
-        DelayMessageDispatcher d = new DelayMessageDispatcher(redis, null, props,
+        DelayMessageDispatcher d = new DelayMessageDispatcher(redis, props,
                 mock(ObjectProvider.class), metrics, dlqProvider);
         d.registerDeliverer(key, "orders", (details, topic) -> {
             throw new RuntimeException("send fail");
@@ -101,7 +101,7 @@ class DelayMessageDispatcherTest {
         when(redis.opsForSet()).thenReturn(mock(SetOperations.class));
         when(redis.opsForHash()).thenReturn(mock(HashOperations.class));
 
-        DelayMessageDispatcher d = new DelayMessageDispatcher(redis, null, props,
+        DelayMessageDispatcher d = new DelayMessageDispatcher(redis, props,
                 mock(ObjectProvider.class), metrics, dlqProvider);
         d.registerDeliverer(key, "orders", (details, topic) -> {
             throw new RuntimeException("send fail");
@@ -128,7 +128,7 @@ class DelayMessageDispatcherTest {
         when(redis.opsForZSet()).thenReturn(index);
         when(redis.opsForSet()).thenReturn(mock(SetOperations.class));
 
-        DelayMessageDispatcher d = new DelayMessageDispatcher(redis, null, new YouYuMqProperties(),
+        DelayMessageDispatcher d = new DelayMessageDispatcher(redis, new YouYuMqProperties(),
                 mock(ObjectProvider.class), metrics, dlqProvider);
         d.registerDeliverer(key, "orders", (details, topic) -> { });
 

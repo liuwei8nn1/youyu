@@ -32,13 +32,11 @@ import com.youyu.common.exception.GenericErrorCode;
 import com.youyu.common.exception.YouyuException;
 import com.youyu.common.util.JacksonJsonUtil;
 import com.youyu.common.util.StringUtil;
-import com.youyu.framework.cache.lock.DistributedLock;
 import com.youyu.framework.cache.redis.RedisUtil;
 import com.youyu.framework.context.web.util.TraceIdGenerator;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -46,9 +44,7 @@ import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 
 /**
@@ -108,13 +104,6 @@ public class AiChatApplicationService {
     @Resource
     private TransactionTemplate transactionTemplate;
 
-    /** 正在生成中的会话：同一会话不允许并发两路流式回答或同时删除，避免状态互相覆盖 */
-    private final Set<Long> activeConversations = ConcurrentHashMap.newKeySet();
-
-    /** 分布式锁提供者；无 Redis/单测环境退化为进程内 activeConversations */
-    @Resource
-    private ObjectProvider<DistributedLock> distributedLockProvider;
-
     @Value("${youyu.ai.call-log.content-enabled:false}")
     private boolean logContent;
 
@@ -143,11 +132,8 @@ public class AiChatApplicationService {
      */
     public void deleteConversation(Long userId, Long conversationId) {
         String lockKey = conversationLockKey(conversationId);
-        ConversationLock lock = tryAcquire(conversationId, lockKey);
-        if (lock == null) {
-            throw BusinessFaultException.withKey(GenericErrorCode.STATE_NOT_ALLOWED, AiI18nKey.AI_CONVERSATION_BUSY);
-        }
-        try {
+        // 与发消息共用会话锁（watchdog 续期，覆盖到事务提交及状态清理完成）；抢不到锁说明同会话正在生成或删除
+        Boolean acquired = RedisUtil.attemptInWatchdogLock(lockKey, () -> {
             requireOwned(userId, conversationId);
             List<String> requestIds = chatMessageRepository.listRequestIds(conversationId);
             transactionTemplate.executeWithoutResult(status -> {
@@ -161,8 +147,10 @@ public class AiChatApplicationService {
             } catch (Exception e) {
                 log.warn("清理 AI 会话状态失败: threadId={}", threadId, e);
             }
-        } finally {
-            release(lock, conversationId, lockKey);
+            return Boolean.TRUE;
+        }, () -> Boolean.FALSE);
+        if (!Boolean.TRUE.equals(acquired)) {
+            throw BusinessFaultException.withKey(GenericErrorCode.STATE_NOT_ALLOWED, AiI18nKey.AI_CONVERSATION_BUSY);
         }
     }
 
@@ -197,45 +185,21 @@ public class AiChatApplicationService {
                 : conversationRepository.save(Conversation.create(userId,
                         StringUtil.truncate(request.getText(), TITLE_MAX_LENGTH)));
         String lockKey = conversationLockKey(conversationId);
-        ConversationLock lock = tryAcquire(conversationId, lockKey);
-        if (lock == null) {
-            throw BusinessFaultException.withKey(GenericErrorCode.STATE_NOT_ALLOWED, AiI18nKey.AI_CONVERSATION_BUSY);
-        }
-        try {
+        // 同会话互斥：watchdog 续期覆盖整条流式回答（模型耗时不可预估）；抢不到锁直接拒绝
+        Boolean acquired = RedisUtil.attemptInWatchdogLock(lockKey, () -> {
             if (existingId != null) {
                 requireOwned(userId, conversationId);
             }
             doStreamMessage(userId, conversationId, request, resolved, onEvent);
-        } finally {
-            release(lock, conversationId, lockKey);
+            return Boolean.TRUE;
+        }, () -> Boolean.FALSE);
+        if (!Boolean.TRUE.equals(acquired)) {
+            throw BusinessFaultException.withKey(GenericErrorCode.STATE_NOT_ALLOWED, AiI18nKey.AI_CONVERSATION_BUSY);
         }
     }
 
     private String conversationLockKey(Long conversationId) {
         return CONVERSATION_LOCK_PREFIX + conversationId;
-    }
-
-    /** 同会话互斥：优先用 DistributedLock（多实例）；无锁实现时退化到本机 activeConversations */
-    private ConversationLock tryAcquire(Long conversationId, String lockKey) {
-        DistributedLock distributedLock = distributedLockProvider == null
-                ? null : distributedLockProvider.getIfUnique();
-        if (distributedLock == null) {
-            return activeConversations.add(conversationId) ? new ConversationLock(null) : null;
-        }
-        try {
-            return distributedLock.tryLock(lockKey, 0) ? new ConversationLock(distributedLock) : null;
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            return null;
-        }
-    }
-
-    private void release(ConversationLock lock, Long conversationId, String lockKey) {
-        if (lock.distributedLock() == null) {
-            activeConversations.remove(conversationId);
-            return;
-        }
-        lock.distributedLock().unlock(lockKey);
     }
 
     private void doStreamMessage(Long userId, Long conversationId, ChatSendRequest request,
@@ -364,10 +328,6 @@ public class AiChatApplicationService {
 
     /** 解析结果：目标参数 + 提供商配置 + 模型级策略 */
     private record ResolvedTarget(ChatTarget target, AiProviderConfig provider, ConversationPolicy policy) {
-    }
-
-    /** 当前持有的会话锁：distributedLock 为 null 表示使用本机 activeConversations 兜底 */
-    private record ConversationLock(DistributedLock distributedLock) {
     }
 
     /** 助手消息落库 + 会话轮数递增：同一短事务，整个流式调用不持有数据库事务 */

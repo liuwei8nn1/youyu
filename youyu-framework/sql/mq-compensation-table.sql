@@ -4,7 +4,7 @@
 -- 说明：
 -- 1. 此表用于存储发送失败的 MQ 消息
 -- 2. 重发由框架提供的定时任务 MqCompensationTask 扫描执行，但它**默认不装配**：
---    需显式配置 mq.compensation.schedule.enabled=true（多实例部署要有 Redis 提供 DistributedLock），
+--    需显式配置 mq.compensation.schedule.enabled=true（依赖 Redis 分布式锁抢占，Redis 为服务标配），
 --    或自己注入 MessageCompensationService.execute() 交给 XXL-Job 等分布式调度
 --    （触发方式详见 docs/框架组件/MQ消息补偿.md，不需要业务自己写任务类）
 -- 3. 框架不内置任何 HTTP 运维入口：统计/明细/重置请注入 MessageCompensationAdminRepository 自己包 Controller

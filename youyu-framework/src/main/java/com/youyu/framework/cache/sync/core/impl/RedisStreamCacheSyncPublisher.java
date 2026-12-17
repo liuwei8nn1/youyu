@@ -5,7 +5,7 @@ import java.util.*;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.*;
 
-import com.youyu.framework.cache.lock.DistributedLock;
+import com.youyu.framework.cache.redis.RedisUtil;
 import com.youyu.framework.cache.sync.alert.*;
 import com.youyu.framework.cache.sync.config.CacheSyncProperties;
 import com.youyu.framework.cache.redis.RedisKeys;
@@ -27,8 +27,6 @@ public class RedisStreamCacheSyncPublisher implements CacheSyncPublisher, Dispos
 	private final CacheSyncProperties properties;
 	private final CacheSyncMetrics metrics;
 	private final CacheSyncAlertHandler alertHandler;
-	// 分布式锁（可能为 null，无锁环境退化为不加锁直接处理）
-	private final DistributedLock distributedLock;
 
 	// 用于批量裁剪的计数器
 	private final AtomicLong messageCount = new AtomicLong();
@@ -50,13 +48,11 @@ public class RedisStreamCacheSyncPublisher implements CacheSyncPublisher, Dispos
 	public RedisStreamCacheSyncPublisher(StringRedisTemplate stringRedisTemplate,
 	                                     CacheSyncProperties properties,
 	                                     CacheSyncMetrics metrics,
-	                                     CacheSyncAlertHandler alertHandler,
-	                                     DistributedLock distributedLock) {
+	                                     CacheSyncAlertHandler alertHandler) {
 		this.stringRedisTemplate = stringRedisTemplate;
 		this.properties = properties;
 		this.metrics = metrics;
 		this.alertHandler = alertHandler;
-		this.distributedLock = distributedLock;
 		if(properties.isEnableDelayedHandler()){
 			// 启动延时消息处理线程
 			startDelayedMessageProcessor(properties.getDelayedHandlerTimeoutMs());
@@ -222,42 +218,18 @@ public class RedisStreamCacheSyncPublisher implements CacheSyncPublisher, Dispos
 		}
 
 		String batchLockKey = delayedKey + ":lock";
-		boolean locked = tryAcquireBatchLock(batchLockKey);
-		if (!locked) {
-			return false;
-		}
-		try {
-			Set<String> messageIds = stringRedisTemplate.opsForZSet()
-					.rangeByScore(delayedKey, -Double.MAX_VALUE, (double) currentTime, 0, DELAYED_BATCH_SIZE);
-			if (messageIds == null || messageIds.isEmpty()) {
-				return false;
-			}
-			for (String messageId : messageIds) {
-				processSingleDelayedMessage(messageId, delayedKey);
-			}
-			return true;
-		} finally {
-			releaseBatchLock(batchLockKey);
-		}
-	}
-
-	private boolean tryAcquireBatchLock(String batchLockKey) {
-		if (distributedLock == null) {
-			// 无锁环境，退化为直接处理
-			return true;
-		}
-		try {
-			return distributedLock.tryLock(batchLockKey, 0, properties.getDelayedLockTimeoutSeconds());
-		} catch (InterruptedException e) {
-			Thread.currentThread().interrupt();
-			return false;
-		}
-	}
-
-	private void releaseBatchLock(String batchLockKey) {
-		if (distributedLock != null) {
-			distributedLock.unlock(batchLockKey);
-		}
+		return Boolean.TRUE.equals(RedisUtil.attemptInLock(batchLockKey, 0,
+				properties.getDelayedLockTimeoutSeconds() * 1000L, () -> {
+					Set<String> messageIds = stringRedisTemplate.opsForZSet()
+							.rangeByScore(delayedKey, -Double.MAX_VALUE, (double) currentTime, 0, DELAYED_BATCH_SIZE);
+					if (messageIds == null || messageIds.isEmpty()) {
+						return Boolean.FALSE;
+					}
+					for (String messageId : messageIds) {
+						processSingleDelayedMessage(messageId, delayedKey);
+					}
+					return Boolean.TRUE;
+				}, () -> Boolean.FALSE));
 	}
 
 	/**

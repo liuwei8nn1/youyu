@@ -1,14 +1,19 @@
 package com.youyu.framework.mq.compensation.infrastructure.task;
 
-import com.youyu.framework.cache.lock.DistributedLock;
+import com.youyu.framework.cache.redis.RedisUtil;
 import com.youyu.framework.mq.compensation.application.service.MessageCompensationService;
 import com.youyu.framework.mq.compensation.config.MqCompensationProperties;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.ObjectProvider;
+import org.redisson.api.RLock;
+import org.redisson.api.RedissonClient;
+
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -30,88 +35,77 @@ class MqCompensationTaskTest {
 
 	private MessageCompensationService compensationService;
 	private MqCompensationProperties properties;
-	private DistributedLock distributedLock;
-	private ObjectProvider<DistributedLock> lockProvider;
+	private RLock lock;
 	private MqCompensationTask task;
 
-	@SuppressWarnings("unchecked")
 	@BeforeEach
 	void setUp() {
 		compensationService = mock(MessageCompensationService.class);
 		properties = new MqCompensationProperties();
 		properties.getSchedule().setLockLeaseSeconds(300);
-		distributedLock = mock(DistributedLock.class);
-		lockProvider = mock(ObjectProvider.class);
-		task = new MqCompensationTask(compensationService, properties, lockProvider, LOCK_KEY);
+		lock = mock(RLock.class);
+		RedissonClient redissonClient = mock(RedissonClient.class);
+		when(redissonClient.getLock(anyString())).thenReturn(lock);
+		RedisUtil.setClient(redissonClient);
+		task = new MqCompensationTask(compensationService, properties, LOCK_KEY);
 	}
 
-	/** 场景：未引入 Redis（无 DistributedLock Bean）→ 单机模式直接执行 */
-	@Test
-	void executeCompensation_withoutLock_shouldRunDirectly() {
-		when(lockProvider.getIfUnique()).thenReturn(null);
-
-		task.executeCompensation();
-
-		verify(compensationService).execute();
+	@AfterEach
+	void tearDown() {
+		RedisUtil.setClient(null);
 	}
 
-	/** 场景：抢到锁 → 执行补偿并释放锁 */
+	/** 场景：配了固定租约且抢到锁 → 执行补偿并释放锁 */
 	@Test
 	void executeCompensation_whenLockAcquired_shouldRunAndUnlock() throws InterruptedException {
-		when(lockProvider.getIfUnique()).thenReturn(distributedLock);
-		when(distributedLock.tryLock(eq(LOCK_KEY), eq(0L), anyLong())).thenReturn(true);
+		when(lock.tryLock(eq(0L), eq(300_000L), eq(TimeUnit.MILLISECONDS))).thenReturn(true);
 
 		task.executeCompensation();
 
 		verify(compensationService).execute();
-		verify(distributedLock).unlock(LOCK_KEY);
+		verify(lock).unlock();
 	}
 
-	/** 场景：不配租约（默认 lock-lease-seconds=0）→ 必须走无 leaseTime 的重载，交给 watchdog 自动续期 */
+	/** 场景：不配租约（默认 lock-lease-seconds=0）→ 必须走两参 tryLock，交给 watchdog 自动续期 */
 	@Test
 	void executeCompensation_withoutLeaseConfigured_shouldUseWatchdogOverload() throws InterruptedException {
 		properties.getSchedule().setLockLeaseSeconds(0);
-		when(lockProvider.getIfUnique()).thenReturn(distributedLock);
-		when(distributedLock.tryLock(LOCK_KEY, 0L)).thenReturn(true);
+		when(lock.tryLock(0L, TimeUnit.MILLISECONDS)).thenReturn(true);
 
 		task.executeCompensation();
 
 		verify(compensationService).execute();
-		verify(distributedLock).unlock(LOCK_KEY);
-		verify(distributedLock, never()).tryLock(anyString(), anyLong(), anyLong());
+		verify(lock).unlock();
+		verify(lock, never()).tryLock(anyLong(), anyLong(), any(TimeUnit.class));
 	}
 
-	/** 场景：别的实例正在执行 → 本次必须跳过，不能重复重发 */
+	/** 场景：别的实例正在执行 → 本次必须跳过，不能重复重发，也不能释放别人的锁 */
 	@Test
 	void executeCompensation_whenLockNotAcquired_shouldSkip() throws InterruptedException {
-		when(lockProvider.getIfUnique()).thenReturn(distributedLock);
-		when(distributedLock.tryLock(anyString(), anyLong(), anyLong())).thenReturn(false);
+		when(lock.tryLock(anyLong(), anyLong(), any(TimeUnit.class))).thenReturn(false);
 
 		task.executeCompensation();
 
 		verify(compensationService, never()).execute();
-		// 没抢到锁不能去解锁，否则会释放别人的锁
-		verify(distributedLock, never()).unlock(anyString());
+		verify(lock, never()).unlock();
 	}
 
 	/** 场景：补偿过程抛异常 → 锁必须释放，且异常不能外抛（否则调度线程退出，任务永久停摆） */
 	@Test
 	void executeCompensation_whenServiceThrows_shouldUnlockAndSwallow() throws InterruptedException {
-		when(lockProvider.getIfUnique()).thenReturn(distributedLock);
-		when(distributedLock.tryLock(anyString(), anyLong(), anyLong())).thenReturn(true);
+		when(lock.tryLock(anyLong(), anyLong(), any(TimeUnit.class))).thenReturn(true);
 		doThrow(new RuntimeException("boom")).when(compensationService).execute();
 
 		assertDoesNotThrow(() -> task.executeCompensation());
 
-		verify(distributedLock).unlock(LOCK_KEY);
+		verify(lock).unlock();
 	}
 
 	/** 场景：锁租约到期后已转给其他实例，主动解锁会报错 → 不能影响调度线程 */
 	@Test
 	void executeCompensation_whenUnlockFails_shouldSwallow() throws InterruptedException {
-		when(lockProvider.getIfUnique()).thenReturn(distributedLock);
-		when(distributedLock.tryLock(anyString(), anyLong(), anyLong())).thenReturn(true);
-		doThrow(new IllegalStateException("not locked by current thread")).when(distributedLock).unlock(LOCK_KEY);
+		when(lock.tryLock(anyLong(), anyLong(), any(TimeUnit.class))).thenReturn(true);
+		doThrow(new IllegalStateException("not locked by current thread")).when(lock).unlock();
 
 		assertDoesNotThrow(() -> task.executeCompensation());
 
@@ -121,8 +115,7 @@ class MqCompensationTaskTest {
 	/** 场景：等锁时被中断 → 必须恢复中断标志，否则 JVM 无法正常关闭 */
 	@Test
 	void executeCompensation_whenInterrupted_shouldRestoreInterruptFlag() throws InterruptedException {
-		when(lockProvider.getIfUnique()).thenReturn(distributedLock);
-		when(distributedLock.tryLock(anyString(), anyLong(), anyLong()))
+		when(lock.tryLock(anyLong(), anyLong(), any(TimeUnit.class)))
 				.thenThrow(new InterruptedException("interrupted"));
 
 		assertDoesNotThrow(() -> task.executeCompensation());

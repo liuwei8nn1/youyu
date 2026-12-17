@@ -80,9 +80,8 @@ public class MqCompensationProperties {
         /**
          * 是否装配框架内置的定时补偿任务（默认 <b>false</b>）
          * <p>
-         * 故意默认关闭：内置任务依赖 {@link com.youyu.framework.cache.lock.DistributedLock}
-         * 保证多实例只跑一个，而未引入 Redis 的服务没有这个 Bean，
-         * 一旦默认开启就是“每台实例各自重发”的隐藏风险；
+         * 故意默认关闭：内置任务依赖 Redis 锁抢占执行权，
+         * 交给使用者按部署形态显式决定（或改用 XXL-Job）；
          * 同时开启后才会引入 {@code @EnableScheduling}，默认关也避免替业务打开全局调度。
          * <p>
          * 不开启时的等价做法：自己注入 {@code MessageCompensationService.execute()}

@@ -1,10 +1,9 @@
 package com.youyu.ai.application.service;
 
 import com.youyu.ai.domain.repository.AiUsageStatsRepository;
-import com.youyu.framework.cache.lock.DistributedLock;
+import com.youyu.framework.cache.redis.RedisUtil;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
@@ -29,34 +28,18 @@ public class AiUsageStatsApplicationService {
     @Resource
     private AiUsageStatsRepository repository;
 
-    @Resource
-    private ObjectProvider<DistributedLock> distributedLockProvider;
-
     /**
      * 重算今天与昨天的日聚合。失败直接抛出，由调度器记日志/告警，不在应用层吞异常。
      * <p>
-     * 多实例部署时用分布式锁抢占本轮执行权，抢不到说明其他实例正在重算，直接跳过。
+     * 多实例部署时用 Redis 锁（watchdog 续期）抢占本轮执行权，抢不到说明其他实例正在重算，直接跳过。
      */
     public void rebuildRecent() {
-        DistributedLock lock = distributedLockProvider == null ? null : distributedLockProvider.getIfUnique();
-        if (lock == null) {
+        Boolean ran = RedisUtil.attemptInWatchdogLock(LOCK_KEY, () -> {
             doRebuildRecent();
-            return;
-        }
-        try {
-            if (!lock.tryLock(LOCK_KEY, 0)) {
-                log.debug("其他实例正在重算 AI 用量日聚合，本轮跳过");
-                return;
-            }
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            log.warn("等待 AI 用量日聚合分布式锁被中断，本轮跳过");
-            return;
-        }
-        try {
-            doRebuildRecent();
-        } finally {
-            lock.unlock(LOCK_KEY);
+            return Boolean.TRUE;
+        }, () -> Boolean.FALSE);
+        if (!Boolean.TRUE.equals(ran)) {
+            log.debug("其他实例正在重算 AI 用量日聚合，本轮跳过");
         }
     }
 

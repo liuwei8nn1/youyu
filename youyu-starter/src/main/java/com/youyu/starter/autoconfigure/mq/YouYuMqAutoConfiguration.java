@@ -1,7 +1,6 @@
 package com.youyu.starter.autoconfigure.mq;
 
 import com.youyu.common.util.JacksonJsonUtil;
-import com.youyu.framework.cache.lock.DistributedLock;
 import com.youyu.framework.mq.adapter.MqConsumerAdapter;
 import com.youyu.framework.mq.adapter.MqProducerAdapter;
 import com.youyu.framework.mq.adapter.impl.*;
@@ -98,12 +97,11 @@ public class YouYuMqAutoConfiguration {
     @Bean
     @ConditionalOnBean(StringRedisTemplate.class)
     public DelayMessageDispatcher delayMessageDispatcher(StringRedisTemplate redisTemplate,
-                                                         ObjectProvider<DistributedLock> lockProvider,
                                                          ObjectProvider<MqProducerAdapter> producerProvider,
                                                          YouYuMqProperties properties,
                                                          MqBacklogMetrics metrics,
                                                          ObjectProvider<DeadLetterService> dlqProvider) {
-        return new DelayMessageDispatcher(redisTemplate, lockProvider.getIfAvailable(),
+        return new DelayMessageDispatcher(redisTemplate,
                 properties, producerProvider, metrics, dlqProvider);
     }
 

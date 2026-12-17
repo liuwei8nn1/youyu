@@ -1,7 +1,6 @@
 package com.youyu.starter.autoconfigure.mq;
 
 import com.baomidou.mybatisplus.autoconfigure.MybatisPlusAutoConfiguration;
-import com.youyu.framework.cache.lock.DistributedLock;
 import com.youyu.framework.datasource.mybatis.DynamicTableNameRegistry;
 import com.youyu.framework.mq.compensation.admin.MqCompensationAdminService;
 import com.youyu.framework.mq.compensation.application.service.MessageCompensationService;
@@ -37,8 +36,8 @@ import org.springframework.scheduling.annotation.EnableScheduling;
  * 2. 定时重发任务 {@link MqCompensationTask} 默认不装配，需显式
  *    {@code youyu.mq.compensation.schedule.enabled=true} 才开启（同时才引入 {@link EnableScheduling}）；
  *    检测到 {@code xxl.job.enabled=true} 时不装配，让位给调度中心的 {@code mqCompensationJob}。
- *    为什么要显式开：没引入 Redis（无 {@link DistributedLock}）时，多实例各自跑 {@code @Scheduled}
- *    会重复重发；宁可让人主动选一次，也不要“看不见的定时任务”在生产环境默默跑。
+ *    为什么要显式开：内置任务依赖 Redis 锁抢占执行权，没开 Redis 的服务（或想交给调度中心跑的服务）
+ *    不该被默默挂上一个 {@code @Scheduled}；宁可让人主动选一次，也不要“看不见的定时任务”在生产环境默默跑。
  * 3. 不提供任何 HTTP 入口：统计/分页查询/手动重发/重置都是普通 Bean 方法，
  *    需要管理页面时由业务自己写 Controller 包一层（鉴权、菜单、路由权限均属业务职责）；
  * 4. 业务方已定义的 Bean 优先，允许逐项替换（Repository / Producer / 整体关闭）。
@@ -158,7 +157,6 @@ public class MqCompensationAutoConfiguration {
     public MqCompensationTask mqCompensationTask(
             ObjectProvider<MessageCompensationService> serviceProvider,
             MqCompensationProperties properties,
-            ObjectProvider<DistributedLock> distributedLockProvider,
             Environment environment) {
         MessageCompensationService compensationService = serviceProvider.getIfUnique();
         if (compensationService == null) {
@@ -171,7 +169,7 @@ public class MqCompensationAutoConfiguration {
         // 锁 Key 必须带应用名：多个微服务共用同一个 Redis 时不能互相阻塞
         String applicationName = environment.getProperty("spring.application.name", "youyu");
         String lockKey = "yy:mq:compensation:%s:%s".formatted(applicationName, properties.getTableName());
-        return new MqCompensationTask(compensationService, properties, distributedLockProvider, lockKey);
+        return new MqCompensationTask(compensationService, properties, lockKey);
     }
 
     /**

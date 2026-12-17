@@ -9,7 +9,7 @@
 - 统一走 `RedisUtil` / `StringRedisTemplate`，**key 与 value 都是字符串**；
 - 结构化数据自己转 JSON 再存（`JsonUtil`），**禁止 JDK 序列化**：跨语言不可读、体积大、改类名就废；
 - 不要自己 new `RedisTemplate`、不要改全局序列化器——一处改动会影响所有组件；
-- 需要 Redisson 能力（锁、限流）时用框架封装的 `DistributedLock` / `RedisRateLimiter`，
+- 需要 Redisson 能力（锁、限流）时用框架封装的 `RedisUtil` / `RedisRateLimiter`，
   不直接操作 `RedissonClient`。
 
 ## 二、Key 规范
@@ -101,14 +101,21 @@ cacheSyncPublisher.publishCacheClean("user", "profile", key);
 
 ## 六、分布式锁
 
-用 `DistributedLock`（Redisson 实现），不要自己 `SETNX` 手写锁。
+统一用 `RedisUtil` 的锁方法（Redisson 实现），不要自己 `SETNX` 手写锁。
+
+| 方法 | 语义 | 适用 |
+|------|------|------|
+| `attemptInWatchdogLock(key, waitMs, task, defaultVal)` | 不传租约，Redisson watchdog 自动续期（默认 30s 租约、每 10s 续），拿不到返回 `defaultVal` | 耗时不可预估的长任务：AI 流式回答、定时补偿、批处理 |
+| `attemptInLock(key, waitMs, leaseMs, task, defaultVal)` | 固定租约，到点强制失效；拿不到返回 `defaultVal` | 有明确耗时上限的限时临界区 |
+| `fastAttemptInLock(key, task, defaultVal)` | 只等 1ms，固定 30s 租约 | 防并发重复执行（幂等兜底、定时任务防重入） |
+| `loadInLock` / `doInLock` | 阻塞等锁 + 本地 JVM 锁，固定租约 | 缓存击穿回源 |
 
 | 参数 | 规则 |
 |------|------|
 | Key | `yy:lock:{业务}:{粒度ID}`，粒度必须细到「被争抢的那一行」 |
-| `waitTime` | 0 = 拿不到立即失败（接口场景）；有等待需求再给秒数 |
-| `leaseTime` | 有明确耗时上限时传；耗时不可预估用 `tryLock(key, waitTime)`，靠 watchdog 续期 |
-| 释放 | 必须在 `finally` 里 `unlock`，且只释放自己持有的锁 |
+| `waitTimeInMs` | 0 = 拿不到立即失败（接口场景）；有等待需求再给毫秒数 |
+| 租约 | 有明确耗时上限时传 `leaseTime`（`attemptInLock`）；耗时不可预估用 `attemptInWatchdogLock`，靠 watchdog 续期 |
+| 释放 | 由 `task` 模板自动 `finally` 释放，且只释放自己持有的锁；任务抛异常时照常释放并向上抛 |
 
 必须遵守：
 

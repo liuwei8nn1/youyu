@@ -1,8 +1,9 @@
 package com.youyu.framework.cache.sync.core.impl;
 
 import java.util.*;
+import java.util.concurrent.TimeUnit;
 
-import com.youyu.framework.cache.lock.DistributedLock;
+import com.youyu.framework.cache.redis.RedisUtil;
 import com.youyu.framework.cache.sync.alert.CacheSyncAlertHandler;
 import com.youyu.framework.cache.sync.config.CacheSyncProperties;
 import com.youyu.framework.cache.sync.core.InternalMessage;
@@ -10,11 +11,18 @@ import com.youyu.framework.cache.sync.metrics.CacheSyncMetrics;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.redisson.api.RLock;
+import org.redisson.api.RedissonClient;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.connection.stream.*;
 import org.springframework.data.redis.core.StringRedisTemplate;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * RedisStreamCacheSyncPublisher 集成测试（连接真实 Redis 127.0.0.1:6379）
@@ -45,13 +53,24 @@ class RedisStreamCacheSyncPublisherTest {
 
 		CacheSyncMetrics metrics = new CacheSyncMetrics();
 		CacheSyncAlertHandler alertHandler = event -> System.out.println("[ALERT] " + event.getMessage());
-		DistributedLock distributedLock = null;
 
-		publisher = new RedisStreamCacheSyncPublisher(stringRedisTemplate, properties, metrics, alertHandler, distributedLock);
+		// 延时消息处理用 RedisUtil 抢批量锁：这里给一个总是加锁成功的桩，锁本身不在此测试范围
+		RedissonClient redissonClient = mock(RedissonClient.class);
+		RLock lock = mock(RLock.class);
+		when(redissonClient.getLock(anyString())).thenReturn(lock);
+		try {
+			when(lock.tryLock(anyLong(), anyLong(), any(TimeUnit.class))).thenReturn(true);
+		} catch (InterruptedException e) {
+			throw new IllegalStateException(e);
+		}
+		RedisUtil.setClient(redissonClient);
+
+		publisher = new RedisStreamCacheSyncPublisher(stringRedisTemplate, properties, metrics, alertHandler);
 	}
 
 	@AfterEach
 	void tearDown() {
+		RedisUtil.setClient(null);
 		// 测试完成后不清理数据，方便观察 Redis 中的实际状态
 		// stringRedisTemplate.delete(STREAM_KEY);
 		// stringRedisTemplate.delete(DELAYED_KEY);

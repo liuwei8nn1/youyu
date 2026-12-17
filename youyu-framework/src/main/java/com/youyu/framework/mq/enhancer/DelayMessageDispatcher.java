@@ -1,7 +1,7 @@
 package com.youyu.framework.mq.enhancer;
 
-import com.youyu.framework.cache.lock.DistributedLock;
 import com.youyu.framework.cache.redis.RedisKeys;
+import com.youyu.framework.cache.redis.RedisUtil;
 import com.youyu.framework.mq.adapter.MqProducerAdapter;
 import com.youyu.framework.mq.config.YouYuMqProperties;
 import com.youyu.framework.mq.core.MqBackend;
@@ -57,7 +57,6 @@ public class DelayMessageDispatcher implements DisposableBean {
     static final String HEADER_DLQ_RECORD_ID = "__dlq_record_id__";
 
     private final StringRedisTemplate stringRedisTemplate;
-    private final DistributedLock distributedLock;
     private final YouYuMqProperties properties;
     private final MqBackend backend;
     private final MqBacklogMetrics metrics;
@@ -77,14 +76,12 @@ public class DelayMessageDispatcher implements DisposableBean {
     private Thread dispatcherThread;
 
     public DelayMessageDispatcher(StringRedisTemplate stringRedisTemplate,
-                                   DistributedLock distributedLock,
                                    YouYuMqProperties properties,
                                    ObjectProvider<MqProducerAdapter> producerAdapterProvider,
                                    MqBacklogMetrics metrics,
                                    ObjectProvider<DeadLetterService> deadLetterServiceProvider) {
         this.metrics = metrics;
         this.stringRedisTemplate = stringRedisTemplate;
-        this.distributedLock = distributedLock;
         this.properties = properties;
         this.backend = properties.getBackend();
         this.producerAdapterProvider = producerAdapterProvider;
@@ -252,6 +249,9 @@ public class DelayMessageDispatcher implements DisposableBean {
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                     break;
+                } catch (IllegalThreadStateException e) {
+                    // RedisUtil 抢锁时被中断：已恢复中断标志，直接结束调度循环
+                    break;
                 } catch (Exception e) {
                     metrics.delayedDeliveryFailed("poll");
                     log.error("延时消息调度器异常", e);
@@ -299,32 +299,16 @@ public class DelayMessageDispatcher implements DisposableBean {
             String topic = parseTopic(zsetKey);
             if (topic == null) continue;
             String lockKey = RedisKeys.calcMqDelayedLockKey(backend.name().toLowerCase(), topic);
-            if (!tryLock(lockKey)) continue;
-
-            try {
-                processExpiredBatch(zsetKey, expired);
-                anyProcessed = true;
-            } finally {
-                unlock(lockKey);
-            }
+            Boolean processed = RedisUtil.attemptInLock(lockKey, 0,
+                    properties.getDelay().getLockTimeoutSeconds() * 1000L,
+                    () -> {
+                        processExpiredBatch(zsetKey, expired);
+                        return Boolean.TRUE;
+                    }, () -> Boolean.FALSE);
+            if (!Boolean.TRUE.equals(processed)) continue;
+            anyProcessed = true;
         }
         return anyProcessed;
-    }
-
-    private boolean tryLock(String lockKey) {
-        if (distributedLock == null) return true;
-        try {
-            return distributedLock.tryLock(lockKey, 0, properties.getDelay().getLockTimeoutSeconds());
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            return false;
-        }
-    }
-
-    private void unlock(String lockKey) {
-        if (distributedLock != null) {
-            distributedLock.unlock(lockKey);
-        }
     }
 
     /** 仅删除成功投递的内容。失败时延长内容有效期并推迟下一次投递，避免坏消息阻塞后续批次。 */

@@ -3,8 +3,6 @@ package com.youyu.basics.infrastructure.file;
 import com.youyu.basics.domain.file.FileStorageGateway;
 import com.youyu.basics.domain.file.repository.FileRepository;
 import com.youyu.basics.infrastructure.file.task.FileCleanupTask;
-import com.youyu.framework.cache.lock.DistributedLock;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -30,9 +28,8 @@ public class FileCleanupConfig {
     @Bean
     public FileCleanupTask fileCleanupTask(FileRepository fileRepository,
                                            FileStorageGateway fileStorageGateway,
-                                           FileStorageProperties properties,
-                                           ObjectProvider<DistributedLock> distributedLockProvider) {
-        return new FileCleanupTask(fileRepository, fileStorageGateway, properties, distributedLockProvider);
+                                           FileStorageProperties properties) {
+        return new FileCleanupTask(fileRepository, fileStorageGateway, properties);
     }
 
     /**

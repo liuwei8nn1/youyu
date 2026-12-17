@@ -24,9 +24,14 @@ import com.youyu.ai.domain.service.ProviderCatalog;
 import com.youyu.ai.domain.service.SceneRouteCatalog;
 import com.youyu.ai.application.dto.ModelOption;
 import com.youyu.common.exception.BusinessFaultException;
+import com.youyu.framework.cache.redis.RedisUtil;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.redisson.api.RLock;
+import org.redisson.api.RedissonClient;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
@@ -41,6 +46,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -49,8 +55,10 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -69,6 +77,29 @@ class AiChatApplicationServiceTest {
     private static final long OTHER_USER = 9999L;
     private static final long CONVERSATION_ID = 55L;
     private static final long PRODUCT_ID = 888L;
+
+    /**
+     * 会话锁用内存桩实现（同一时刻只允许一个持有者）：走的是 RedisUtil 真实调用链，
+     * 只是把 Redisson 换成不依赖 Redis 的锁状态机。
+     */
+    @BeforeEach
+    void stubRedisLock() throws InterruptedException {
+        RLock lock = mock(RLock.class);
+        AtomicBoolean held = new AtomicBoolean(false);
+        RedissonClient redissonClient = mock(RedissonClient.class);
+        when(redissonClient.getLock(anyString())).thenReturn(lock);
+        when(lock.tryLock(anyLong(), any(TimeUnit.class))).thenAnswer(inv -> held.compareAndSet(false, true));
+        doAnswer(inv -> {
+            held.set(false);
+            return null;
+        }).when(lock).unlock();
+        RedisUtil.setClient(redissonClient);
+    }
+
+    @AfterEach
+    void clearRedisLock() {
+        RedisUtil.setClient(null);
+    }
 
     @Test
     @DisplayName("非本人会话被拒绝")

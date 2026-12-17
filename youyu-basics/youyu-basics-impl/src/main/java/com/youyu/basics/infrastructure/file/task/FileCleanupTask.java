@@ -4,10 +4,9 @@ import com.youyu.basics.domain.file.FileStorageGateway;
 import com.youyu.basics.domain.file.model.File;
 import com.youyu.basics.domain.file.repository.FileRepository;
 import com.youyu.basics.infrastructure.file.FileStorageProperties;
-import com.youyu.framework.cache.lock.DistributedLock;
+import com.youyu.framework.cache.redis.RedisUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.ObjectProvider;
 
 import java.util.List;
 
@@ -39,31 +38,28 @@ public class FileCleanupTask {
     private final FileRepository fileRepository;
     private final FileStorageGateway fileStorageGateway;
     private final FileStorageProperties properties;
-    private final ObjectProvider<DistributedLock> distributedLockProvider;
 
     /**
      * 执行一轮清理。
      * <p>
-     * 由 {@code @Scheduled} 触发；多实例部署时用分布式锁抢占，避免同一批记录被重复处理
-     * （处理本身是幂等的，锁只是减少白耗）。没有分布式锁时退化为每台各自跑。
+     * 由 {@code @Scheduled} 触发；多实例部署时用 Redis 锁抢占（watchdog 续期），
+     * 避免同一批记录被重复处理（处理本身是幂等的，锁只是减少白耗）；抢不到锁说明其他实例正在清理，本轮跳过。
      */
     public void cleanup() {
         FileStorageProperties.Cleanup config = properties.getCleanup();
         if (!config.isEnabled()) {
             return;
         }
-        DistributedLock lock = distributedLockProvider.getIfAvailable();
-        if (lock == null) {
-            doCleanup(config);
-            return;
-        }
         try {
-            lock.executeWithLock(LOCK_KEY, () -> {
+            Boolean ran = RedisUtil.attemptInWatchdogLock(LOCK_KEY, () -> {
                 doCleanup(config);
-                return null;
-            });
+                return Boolean.TRUE;
+            }, () -> Boolean.FALSE);
+            if (!Boolean.TRUE.equals(ran)) {
+                log.debug("其他实例正在执行文件清理，本轮跳过");
+            }
         } catch (RuntimeException e) {
-            // Redis 抖动、锁竞争、数据库查询失败都不该让调度线程持续报错：
+            // Redis 抖动、数据库查询失败都不该让调度线程持续报错：
             // 清理是幂等的，本轮跳过，下一轮会重新扫到同一批记录。
             log.warn("文件清理任务执行失败，本轮跳过: {}", e.getMessage());
         }

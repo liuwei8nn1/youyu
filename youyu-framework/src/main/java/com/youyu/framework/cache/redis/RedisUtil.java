@@ -45,7 +45,9 @@ import org.springframework.data.redis.serializer.RedisSerializer;
  * - RedisUtil: 静态工具类，功能强大，适合企业级复杂场景
  * <p>
  * 典型使用场景：
- * - 分布式锁：{@link #loadInLock(String, Supplier)}
+ * - 分布式锁（固定租约）：{@link #attemptInLock(String, long, long, Supplier, Supplier)}
+ * - 分布式锁（watchdog 自动续期）：{@link #attemptInWatchdogLock(String, long, Supplier, Supplier)}
+ * - 缓存回源：{@link #loadInLock(String, Supplier)}
  * - 限流防重：{@link #limitCombo(String, Supplier)}
  * - 布隆过滤器：{@link #getBloomFilter(String, long, double)}
  * - Stream 消息队列：{@link #pollMessages(String, String, int)}
@@ -183,8 +185,16 @@ public abstract class RedisUtil {
 	}
 
 	/**
-	 * @param lockTimeInMs 默认加锁时间
-	 * @param unlockSilently 是否静默解锁
+	 * 在分布式锁中加载数据（阻塞式，自定义锁超时）
+	 * <p>
+	 * 本地 JVM 锁 + Redis 锁双重保障；任务抛异常时也会释放锁。
+	 *
+	 * @param key              锁的 Key
+	 * @param lockTimeInMs     锁自动过期时间（毫秒）：持锁方异常未解锁时的兜底，防止死锁
+	 * @param task             拿到锁后执行的任务
+	 * @param unlockSilently   是否静默解锁（true：锁已失效等释放异常只记日志不向上抛）
+	 * @param <T>              返回值类型
+	 * @return 任务执行结果
 	 */
 	public static <T> T loadInLock(String key, long lockTimeInMs, Supplier<T> task, final boolean unlockSilently) {
 		final String sharedLocalKey = localLockCache.get(key, Function.identity());
@@ -375,10 +385,18 @@ public abstract class RedisUtil {
 	}
 
 	/**
-	 * 尝试获取分布式锁并执行任务（等待 waitTime 毫秒仍拿不到则返回默认值）
+	 * 尝试获取固定租约分布式锁并执行任务（等待 waitTime 毫秒仍拿不到则返回默认值）
+	 * <p>
+	 * 与 {@link #attemptInWatchdogLock} 的区别：本方法锁会在 {@code expireTimeInMs} 后强制过期、不续期，
+	 * 适用于「无论如何到点释锁」的限时临界区；耗时不可预估的长任务请用 watchdog 版本。
 	 *
-	 * @param waitTime       等待锁的时间（毫秒）
+	 * @param key            锁的 Key
+	 * @param waitTime       等待锁的时间（毫秒），0 表示拿不到立即返回默认值
 	 * @param expireTimeInMs 锁自动过期时间（毫秒），防止持锁方异常导致死锁
+	 * @param task           拿到锁后执行的任务
+	 * @param defaultVal     拿不到锁时的默认值提供者（null 则返回 null）
+	 * @param <T>            返回值类型
+	 * @return 任务执行结果或默认值
 	 */
 	public static <T> T attemptInLock(String key, long waitTime, long expireTimeInMs, Supplier<T> task, @Nullable Supplier<T> defaultVal) {
 		return attemptInLock(key, waitTime, expireTimeInMs, task, true, defaultVal);
@@ -387,6 +405,8 @@ public abstract class RedisUtil {
 	/**
 	 * 释放分布式锁
 	 *
+	 * @param lock           当前线程持有的锁对象
+	 * @param key            锁的 Key（仅用于日志）
 	 * @param unlockSilently true：锁已过期失效（被 Redis 自动释放）等异常只记 warn 日志，不向上抛
 	 */
 	public static void unlock(RLock lock, String key, boolean unlockSilently) {
@@ -401,12 +421,84 @@ public abstract class RedisUtil {
 		}
 	}
 
+	/**
+	 * 尝试获取固定租约分布式锁并执行任务（最多等 100 毫秒，拿不到返回默认值）
+	 *
+	 * @param key            锁的 Key
+	 * @param expireTimeInMs 锁自动过期时间（毫秒）
+	 * @param task           拿到锁后执行的任务
+	 * @param defaultVal     拿不到锁时的默认值提供者（null 则返回 null）
+	 * @param <T>            返回值类型
+	 * @return 任务执行结果或默认值
+	 */
 	public static <T> T attemptInLock(String key, long expireTimeInMs, Supplier<T> task, @Nullable Supplier<T> defaultVal) {
 		return attemptInLock(key, 100, expireTimeInMs, task, defaultVal);
 	}
 
+	/**
+	 * 尝试获取固定租约分布式锁并执行任务（最多等 100 毫秒，拿不到返回 null）
+	 *
+	 * @param key            锁的 Key
+	 * @param expireTimeInMs 锁自动过期时间（毫秒）
+	 * @param task           拿到锁后执行的任务
+	 * @param <T>            返回值类型
+	 * @return 任务执行结果；拿不到锁时返回 null
+	 */
 	public static <T> T attemptInLock(String key, long expireTimeInMs, Supplier<T> task) {
 		return attemptInLock(key, 100, expireTimeInMs, task, null);
+	}
+
+	/**
+	 * 尝试获取「watchdog 自动续期」分布式锁并执行任务（拿不到锁立即返回默认值，不排队）
+	 * <p>
+	 * 与 {@link #attemptInLock(String, long, long, Supplier, Supplier)} 的区别：本方法<b>不传租约</b>，
+	 * 由 Redisson watchdog 自动续期（默认 30 秒租约、每 10 秒续一次）：
+	 * 持锁期间不会因为任务耗时超过某个固定值而中途丢锁；进程崩溃或被杀后 watchdog 停止续期，锁自然释放。
+	 * <p>
+	 * 适用：单轮耗时不可预估的长任务（AI 流式回答、定时补偿、批处理）。
+	 * 需要「无论任务跑多久到点必须释锁」的限时临界区请用固定租约的 {@link #attemptInLock}。
+	 * <p>
+	 * 中断处理：等待锁被中断时恢复线程中断标志并返回默认值（不抛异常）。
+	 *
+	 * @param key          锁的 Key
+	 * @param waitTimeInMs 等待锁的时间（毫秒），0 表示拿不到立即返回默认值
+	 * @param task         拿到锁后执行的任务，抛出的异常原样向上抛
+	 * @param defaultVal   拿不到锁时的默认值提供者（null 则返回 null）
+	 * @param <T>          返回值类型
+	 * @return 任务执行结果或默认值
+	 */
+	public static <T> T attemptInWatchdogLock(String key, long waitTimeInMs, Supplier<T> task, @Nullable Supplier<T> defaultVal) {
+		final RLock lock = client.getLock(key);
+		boolean locked = false;
+		try {
+			// 两参 tryLock 不传 leaseTime：Redisson 走 watchdog 自动续期
+			locked = lock.tryLock(waitTimeInMs, TimeUnit.MILLISECONDS);
+			if (locked) {
+				return task.get();
+			}
+			return defaultVal == null ? null : defaultVal.get();
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			return defaultVal == null ? null : defaultVal.get();
+		} finally {
+			if (locked) {
+				unlock(lock, key, true);
+			}
+		}
+	}
+
+	/**
+	 * 尝试获取「watchdog 自动续期」分布式锁并执行任务（拿不到锁立即返回默认值，不排队）
+	 *
+	 * @param key        锁的 Key
+	 * @param task       拿到锁后执行的任务
+	 * @param defaultVal 拿不到锁时的默认值提供者（null 则返回 null）
+	 * @param <T>        返回值类型
+	 * @return 任务执行结果或默认值
+	 * @see #attemptInWatchdogLock(String, long, Supplier, Supplier)
+	 */
+	public static <T> T attemptInWatchdogLock(String key, Supplier<T> task, @Nullable Supplier<T> defaultVal) {
+		return attemptInWatchdogLock(key, 0, task, defaultVal);
 	}
 
 	/**
@@ -429,16 +521,44 @@ public abstract class RedisUtil {
 		RedisUtil.defaultValueLoader = defaultValueLoader;
 	}
 
+	/**
+	 * 快速失败分布式锁（固定 30 秒租约）：拿不到锁返回统一的忙响应（默认 {@code Result.error("busy")}，
+	 * 由全局异常体系接管翻译成业务错误码），成功则返回任务结果
+	 *
+	 * @param key   锁的 Key
+	 * @param task  拿到锁后执行的任务
+	 * @param <T>   返回值类型
+	 * @return 任务执行结果；拿不到锁时返回统一忙响应
+	 */
 	public static <T> Result<T> fastAttemptInLock(String key, Supplier<Result<T>> task) {
 		@SuppressWarnings("unchecked")
 		Supplier<Result<T>> defaultLoader = (Supplier<Result<T>>) (Supplier<?>) defaultValueLoader;
 		return attemptInLock(key, 1, 30_000L, task, defaultLoader);
 	}
 
+	/**
+	 * 快速失败分布式锁（自定义租约）：拿不到锁返回默认值
+	 *
+	 * @param key            锁的 Key
+	 * @param expireTimeInMs 锁自动过期时间（毫秒）
+	 * @param task           拿到锁后执行的任务
+	 * @param defaultVal     拿不到锁时的默认值提供者（null 则返回 null）
+	 * @param <T>            返回值类型
+	 * @return 任务执行结果或默认值
+	 */
 	public static <T> T fastAttemptInLock(String key, long expireTimeInMs, Supplier<T> task, @Nullable Supplier<T> defaultVal) {
 		return attemptInLock(key, 1, expireTimeInMs, task, defaultVal);
 	}
 
+	/**
+	 * 快速失败分布式锁（自定义租约）：拿不到锁返回 null
+	 *
+	 * @param key            锁的 Key
+	 * @param expireTimeInMs 锁自动过期时间（毫秒）
+	 * @param task           拿到锁后执行的任务
+	 * @param <T>            返回值类型
+	 * @return 任务执行结果；拿不到锁时返回 null
+	 */
 	public static <T> T fastAttemptInLock(String key, long expireTimeInMs, Supplier<T> task) {
 		return attemptInLock(key, 1, expireTimeInMs, task, null);
 	}
@@ -460,7 +580,16 @@ public abstract class RedisUtil {
 	}
 
 	/**
-	 * 拥有指定独占期的快速失败分布式独占锁
+	 * 拥有指定独占期的快速失败分布式独占锁（拿不到返回 null）
+	 * <p>
+	 * 【使用陷阱】不是可重入锁，也没有解锁动作；任务耗时可能超过独占期时请改用
+	 * {@link #attemptInWatchdogLock(String, Supplier, Supplier)} 或 {@link #doInLock(String, Runnable)}。
+	 *
+	 * @param key                 锁的 Key
+	 * @param exclusivePeriodInMs 独占期时长（毫秒）
+	 * @param task                拿到锁后执行的任务
+	 * @param <T>                 返回值类型
+	 * @return 任务执行结果；独占期内已被占用时返回 null
 	 */
 	public static <T> T fastAttemptInExclusivePeriod(String key, long exclusivePeriodInMs, Supplier<T> task) {
 		return fastAttemptInExclusivePeriod(key, exclusivePeriodInMs, task, null);

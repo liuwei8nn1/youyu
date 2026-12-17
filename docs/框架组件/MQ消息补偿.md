@@ -19,7 +19,7 @@ MQ 消息补偿机制用于保证消息的最终一致性：当 MQ 消息**发�
 | 发送失败自动落补偿表 | `YouYuMqTemplate`（framework） | ✅ 是 | 注入即用，无需额外配置 |
 | 定时扫描并重发 | `MqCompensationJobHandler`（starter，XXL-Job）+ `MqCompensationTask`（可选内置任务） | ⚠️ 生产需启用 XXL-Job | 生产：导入 `common-xxl-job.yaml` 后由调度中心触发 Handler `mqCompensationJob`；本地想自动重发时显式开 `schedule.enabled=true` 用内置任务（检测到 `xxl.job.enabled=true` 时自动跳过） |
 | 多次重试 + 指数退避 | `MessageCompensationService` | ✅ 是 | 重发失败留在 `status=0` 并退避（60s→120s→240s），达上限才转 `3` |
-| 多实例不重复重发 | XXL-Job 单实例调度 / `DistributedLock` + 逐条 CAS 抢占 | ✅ 是 | XXL-Job 由调度中心保证单实例；内置任务用 `DistributedLock` 决定“谁来跑这一轮”，每条记录处理前还会用 `UPDATE ... WHERE id = ? AND status = ?` 抢一次 |
+| 多实例不重复重发 | XXL-Job 单实例调度 / `RedisUtil` 锁 + 逐条 CAS 抢占 | ✅ 是 | XXL-Job 由调度中心保证单实例；内置任务用 `RedisUtil.attemptInWatchdogLock` 决定“谁来跑这一轮”，每条记录处理前还会用 `UPDATE ... WHERE id = ? AND status = ?` 抢一次 |
 | "处理中"崩溃回收 | 扫描 SQL + `processing-timeout-seconds` | ✅ 是 | 默认 300s 未结束的 `status=1` 重新纳入扫描 |
 | 总开关 | `youyu.mq.compensation.enabled`（默认 true） | ✅ 是 | 置 false 后 Repository/Service/Producer/任务全部不装配 |
 | 运维能力（统计 / 分页查询 / 手动补偿 / 重置） | `MqCompensationAdminService`（starter 装配）+ `MessageCompensationService.execute()` | ✅ 是 | 按 `spring.application.name` 自动隔离；业务只需继承 `AbstractMqCompensationController`（见「二.5 方式3」），重放动作写操作日志 |
@@ -173,7 +173,7 @@ public class OrderService {
 
 为什么不做成"开箱即自动重发"：
 
-1. **并发风险**：内置任务靠 `DistributedLock` 保证多实例只跑一个，而未引入 Redis 的服务根本没这个 Bean。
+1. **并发风险**：内置任务靠 Redis 锁（`RedisUtil.attemptInWatchdogLock`）保证多实例只跑一个，
    默认开启就等于默认允许"N 个实例去抢同一批消息"（白耗扫描与数据库写），这是很阴的坑；
 2. **偷开全局调度**：`@Scheduled` 必须配合 `@EnableScheduling` 才生效。框架默认开启就意味着替每个服务打开了
    全局调度能力，会把业务里其它 `@Scheduled` 方法一并激活；
@@ -183,7 +183,7 @@ public class OrderService {
 内置任务（开启后）负责四件容易出错的事：
 
 1. **调度开关**：由自动配置类内部的 `@EnableScheduling` 统一开启，不再依赖各启动类自觉（且只在 `schedule.enabled=true` 时引入）；
-2. **多实例防重**：存在 `DistributedLock` Bean（引入 Redis 即有）时，以 `waitTime=0` 抢锁，抢不到就跳过本轮；锁 Key 为 `yy:mq:compensation:{spring.application.name}:{table-name}`，含应用名因此共用 Redis 的不同服务不会互相阻塞；**没有 `DistributedLock`（或存在多个实现无法定唯一）时首次执行会打一条 warn**提醒多实例风险；
+2. **多实例防重**：以 `waitTime=0` 抢 Redis 分布式锁，抢不到就跳过本轮；锁 Key 为 `yy:mq:compensation:{spring.application.name}:{table-name}`，含应用名因此共用 Redis 的不同服务不会互相阻塞；
 3. **异常隔离**：一周期内抛出的异常全部兜住并记日志，避免调度线程因一次异常退出后**永久不再执行**；等锁被中断时会**恢复中断标志**，不屏蔽停机信号；
 4. **锁不会中途失效**：默认不传租约，由 Redisson watchdog 自动续期，单轮补偿跑多久锁就持多久（进程崩了 watchdog 停续，锁在 30s 后自然释放）；只有显式配了 `lock-lease-seconds > 0` 才用固定租约，此时单轮耗时达到租约会打一条 warn。
 
@@ -458,12 +458,12 @@ public class PaymentService {
 开启后有三层保障，无需业务写代码：
 
 - 单机：`MessageCompensationService.execute()` 用 `synchronized` 保证同一进程内不并发；
-- 多实例：内置 `MqCompensationTask` 使用框架的 `DistributedLock`（有 Redis 即存在）抢锁，`waitTime=0`——抢不到直接放弃本轮而不是排队；不传租约，由 **watchdog 自动续期**（`schedule.lock-lease-seconds` 默认 0），因此不存在“任务还在跑、锁先过期”；
+- 多实例：内置 `MqCompensationTask` 使用 `RedisUtil` 抢锁，`waitTime=0`——抢不到直接放弃本轮而不是排队；默认走 `attemptInWatchdogLock`，由 **watchdog 自动续期**（`schedule.lock-lease-seconds` 默认 0），因此不存在“任务还在跑、锁先过期”；
 - 逐条抢占：真正处理每条记录前，先执行一条 `UPDATE ... SET status = 1 WHERE id = ? AND status = ?`，**影响行数为 0 就跳过**。有锁为什么还要这层？锁只能保证“正常情况下只有一个实例在跑”，一旦出现人为并发（多个调度入口、锁被外部释放、显式配了固定租约且已到期），仍靠这个状态条件保证一条记录只重发一次。
 
 三个边角情况：
 
-1. **未引入 Redis**（无 `DistributedLock` Bean）时退化为“每台实例各自扫描”：同一条记录只会被抢到 CAS 的那个实例重发，其余跳过，代价是重复扫描与多一次失败 UPDATE；仍不能保证 0 重复（见「五、能力边界」的回写失败路径），所以**消费端依旧要幂等**。首次执行会打一条 warn 日志提醒。多实例又没 Redis 时，请不要开内置任务，改用方式2 的分布式调度。
+1. **锁被外部释放**：锁只能保证“正常情况下只有一个实例在跑”（同一条记录仍由逐条抢占拦住重复重发，见「五、能力边界」的回写失败路径），所以**消费端依旧要幂等**。
 2. **默认不固定租约（watchdog 续期）**，所以不用猜“单轮要跑多久”；但如果把 `lock-lease-seconds` 配成了正数，它必须大于单轮最坏耗时（约 `batch-size × 发送超时`），否则锁会提前失效、其他实例进入（重复重发仍被逐条抢占拦住，代价是白跑一轮扫描）。
    watchdog 的反面代价：进程“僵而不死”（长 GC 停顿、卡在 socket 读）时会一直续期，锁可能长期被占——真担心这种情况再改回固定租约。
 3. 如果改用 **XXL-Job** 等分布式调度（保持 `schedule.enabled=false`），由其保证单实例执行，不必再加锁；逐条抢占依旧生效。
@@ -495,8 +495,6 @@ public class PaymentService {
 3. **自定义调度时**：`execute()` 返回 `CompensationResult`，可直接推给监控。
 
 建议告警规则：`status=3` 数量 > 0 立即告警；`abandoned`（本轮新增人工介入数）> 0 告警；补偿记录总数持续上涨说明 MQ 长期不可用。
-
-另补一条：**开内置任务后，日志里出现"未检测到唯一的 DistributedLock…每台实例都会扫同一批记录"的 warn 就是一个待处理项**（说明该服务多实例部署却没 Redis）。
 
 当出现大量补偿失败时，先确认 MQ 恢复，再调 `requeueFailed(limit)` 或用 SQL 重置这些记录。
 
@@ -611,7 +609,7 @@ Spring Boot 启动
         │     → 装配 MqCompensationTask + @EnableScheduling
         │     → 任务依赖的 MessageCompensationService 用 ObjectProvider 取（不押在 @Bean 声明顺序上）；
         │       取不到则不装配任务并打 warn
-        │     → 锁 Key：yy:mq:compensation:{应用名}:{表名}；无 DistributedLock（或多个实现无法定唯一）时单机执行并打 warn
+        │     → 锁 Key：yy:mq:compensation:{应用名}:{表名}；RedisUtil.attemptInWatchdogLock（默认）或 attemptInLock（配了固定租约）抢占，抢不到跳过本轮
         │
         └─ schedule.enabled = false（默认）
               → 不装配任何定时入口；需要重发请自己接 XXL-Job 或调 execute()
