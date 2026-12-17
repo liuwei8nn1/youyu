@@ -5,7 +5,7 @@ package com.youyu.ai.constant;
  * <p>
  * 配置存在 DB，各实例读入内存快照；DB 变更后由写入方（AI-07 管理端）通过
  * {@code CacheSyncPublisher} 发一条本类型的失效消息，持有快照的
- * {@code ProviderCatalog} 与 {@code SceneRouteCatalog} 各自失效本地 Caffeine，
+ * {@code ProviderCatalog}、{@code SceneRouteCatalog} 与 {@code ModelCatalog} 各自失效本地 Caffeine，
  * 服务内不再自建发布订阅或轮询。
  */
 public final class AiCacheSync {

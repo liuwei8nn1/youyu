@@ -21,7 +21,6 @@ public class ConversationDO extends BaseDO {
     public static final String USER_ID = "user_id";
     public static final String STATUS = "status";
     public static final String TURN_COUNT = "turn_count";
-    public static final String SUMMARY = "summary";
     public static final String LAST_MESSAGE_AT = "last_message_at";
 
     @Serial
@@ -31,6 +30,5 @@ public class ConversationDO extends BaseDO {
     private String title;
     private Integer status;
     private Integer turnCount;
-    private String summary;
     private LocalDateTime lastMessageAt;
 }

@@ -116,7 +116,7 @@ return Result.success(service.doIt());
 | 类 | 语义 | 抛出 | 全局处理器行为 |
 |---|---|---|---|
 | `AssertParam` | 调用方的参数不合法（DTO validate、边界入参校验） | `ClientFaultException` | **HTTP 400**（与 Spring 绑定类 400 同口径，4xx 面板 = 契约违约率） |
-| `AssertBusiness` | 业务规则没满足（服务端状态不满足：轮数上限、编码重复、库存不足） | `BusinessFaultException` | **HTTP 200 + 业务码** + `youyu_api_errors_total{fault,uri}` |
+| `AssertBusiness` | 业务规则没满足（服务端状态不满足：会话忙、编码重复、库存不足） | `BusinessFaultException` | **HTTP 200 + 业务码** + `youyu_api_errors_total{fault,uri}` |
 
 ```java
 // ❌ 三行说一件事（参数校验），且在断言处就把 key 解成了译文
@@ -130,7 +130,7 @@ AssertParam.assertTrue(maxTokens == null || (maxTokens >= MIN && maxTokens <= MA
         AiI18nKey.AI_MAX_TOKENS_INVALID, MIN, MAX);
 
 // ✅ 业务规则（不是参数错了，是状态不允许）：走 AssertBusiness，别混进 AssertParam
-AssertBusiness.assertTrue(turnCount < turnLimit, AiI18nKey.AI_CONVERSATION_TURN_LIMIT);
+AssertBusiness.assertTrue(lockAcquired, AiI18nKey.AI_CONVERSATION_BUSY);
 
 // ✅ 需要指定业务码（409001 冲突）：码必须显式给，否则进不了 business_errors{code} 下钻
 AssertBusiness.assertTrueWithCode(versionMatches, GenericErrorCode.CONFLICT, BaseI18nKey.COMMON_CONCURRENT_CONFLICT);

@@ -29,7 +29,4 @@ public interface ConversationRepository {
      * 同一会话并发两条消息时，读-改-写会把轮数算少。
      */
     void touchAfterMessage(Long id, Long userId);
-
-    /** 更新摘要（阶段 D 使用） */
-    void updateSummary(Long id, Long userId, String summary);
 }

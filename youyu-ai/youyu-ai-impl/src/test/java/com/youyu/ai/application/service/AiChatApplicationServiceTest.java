@@ -60,7 +60,7 @@ import static org.mockito.Mockito.when;
 /**
  * 商城 AI 助理用例编排（不联网、不落库，模型执行端口用 mock）。
  * <p>
- * 重点：会话归属与轮数上限、同会话互斥、事件序列、用户消息带 requestId、账本两段写、
+ * 重点：会话归属、同会话互斥、事件序列、用户消息带 requestId、账本两段写、
  * 模型成功后的保存异常不进入断流分支、删除会话后的状态清理；会话上下文连续性在适配器测试里覆盖。
  */
 class AiChatApplicationServiceTest {
@@ -118,19 +118,45 @@ class AiChatApplicationServiceTest {
     }
 
     @Test
-    @DisplayName("轮数达上限时拒绝续聊")
-    void rejectWhenTurnLimitReached() {
+    @DisplayName("历史会话轮数很大仍可继续对话（不设会话轮数上限，上下文交给摘要压缩）")
+    void longConversationCanContinue() {
         ConversationRepository conversations = mock(ConversationRepository.class);
         when(conversations.findByIdAndUser(CONVERSATION_ID, USER))
-                .thenReturn(Optional.of(conversation(USER, 20)));
-        ConversationAgent agent = mock(ConversationAgent.class);
-        AiChatApplicationService service = service(conversations, mock(ChatMessageRepository.class),
-                mock(AiCallRecordRepository.class), agent);
+                .thenReturn(Optional.of(conversation(USER, 50)));
+        ChatMessageRepository messages = mock(ChatMessageRepository.class);
+        AiCallRecordRepository ledger = mock(AiCallRecordRepository.class);
+        ConversationAgent agent = streamingAgent(List.of("继续答"), result("mock", "base-model", 1, 1));
+        AiChatApplicationService service = service(conversations, messages, ledger, agent);
 
-        ChatSendRequest request = sendRequest(CONVERSATION_ID, "继续问", null);
+        List<ChatStreamEvent> events = new ArrayList<>();
+        service.streamMessage(USER, sendRequest(CONVERSATION_ID, "继续问", null), events::add);
+
+        verify(agent).stream(any(), any());
+        assertEquals(ChatStreamEvent.TYPE_DONE, events.get(events.size() - 1).type());
+    }
+
+    @Test
+    @DisplayName("新会话指定不可用模型：解析失败直接拒绝，不创建会话、不保存消息、不发 meta")
+    void selectedModelUnavailableDoesNotCreateConversation() {
+        ConversationRepository conversations = mock(ConversationRepository.class);
+        ChatMessageRepository messages = mock(ChatMessageRepository.class);
+        AiCallRecordRepository ledger = mock(AiCallRecordRepository.class);
+        ConversationAgent agent = mock(ConversationAgent.class);
+        AiChatApplicationService service = service(conversations, messages, ledger, agent);
+        ModelCatalog models = (ModelCatalog) ReflectionTestUtils.getField(service, "modelCatalog");
+        when(models.findEnabled(99L)).thenReturn(Optional.empty());
+
+        ChatSendRequest request = sendRequest(null, "问题", null);
+        request.setModelId(99L);
+        List<ChatStreamEvent> events = new ArrayList<>();
         assertThrows(BusinessFaultException.class,
-                () -> service.streamMessage(USER, request, event -> { }));
+                () -> service.streamMessage(USER, request, events::add));
+
+        verify(conversations, never()).save(any());
+        verify(messages, never()).save(any());
+        verify(ledger, never()).save(any());
         verify(agent, never()).stream(any(), any());
+        assertTrue(events.isEmpty(), "目标解析失败前不应发出任何事件");
     }
 
     @Test
@@ -442,6 +468,8 @@ class AiChatApplicationServiceTest {
                 () -> service.streamMessage(USER, request, event -> { }));
         verify(agent, never()).stream(any(), any());
         verify(ledger, never()).save(any());
+        verify(messages, never()).save(any());
+        verify(conversations, never()).save(any());
     }
 
     @Test
@@ -494,7 +522,7 @@ class AiChatApplicationServiceTest {
 
     private Conversation conversation(Long userId, int turnCount) {
         return new Conversation(CONVERSATION_ID, userId, "会话", Conversation.STATUS_ACTIVE, turnCount,
-                null, LocalDateTime.now(), LocalDateTime.now(), LocalDateTime.now());
+                LocalDateTime.now(), LocalDateTime.now(), LocalDateTime.now());
     }
 
     private ChatSendRequest sendRequest(Long conversationId, String text, Long productId) {
@@ -573,7 +601,6 @@ class AiChatApplicationServiceTest {
         ReflectionTestUtils.setField(service, "conversationAgent", agent);
         ReflectionTestUtils.setField(service, "conversationStateStore", stateStore);
         ReflectionTestUtils.setField(service, "transactionTemplate", new TransactionTemplate(txManager));
-        ReflectionTestUtils.setField(service, "turnLimit", 20);
         ReflectionTestUtils.setField(service, "logContent", false);
         ReflectionTestUtils.setField(service, "contentMaxLength", 2000);
         return service;
@@ -581,10 +608,10 @@ class AiChatApplicationServiceTest {
 
     private AiProviderConfig config(String code) {
         if ("backup".equals(code)) {
-            return AiProviderConfig.restore("backup", "Backup", "https://example.com/v1", "backup-model",
+            return AiProviderConfig.create("backup", "Backup", "https://example.com/v1", "backup-model",
                     "sk-backup123456", true, false, 30_000, 2, 120, 500, 1L);
         }
-        return AiProviderConfig.restore("mock", "Mock", "https://example.com/v1", "base-model",
+        return AiProviderConfig.create("mock", "Mock", "https://example.com/v1", "base-model",
                 "sk-1234567890", true, true, 30_000, 2, 150, 600, 1L);
     }
 }

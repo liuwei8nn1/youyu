@@ -62,7 +62,7 @@ public class ReactAgentConversationAdapter implements ConversationAgent {
 
     private static final String AGENT_NAME = "youyu-ai-chat";
 
-    /** 单次用户提问最多允许的模型调用次数：当前无工具，一轮一次；接入工具后按需调大 */
+    /** 单次用户提问内最多允许的模型迭代次数：当前无工具，一轮一次；接入工具后按需调大（不是会话轮数上限） */
     private static final int MAX_MODEL_CALLS_PER_RUN = 1;
 
     private static final String STATE_MESSAGES_KEY = "messages";
@@ -139,10 +139,14 @@ public class ReactAgentConversationAdapter implements ConversationAgent {
         AttemptCapture capture = new AttemptCapture(onEvent);
         try {
             Flux<NodeOutput> outputs = agent.stream(List.of(new UserMessage(request.question())), runConfig);
+            // Reactor timeout 是相邻信号之间的超时（以及首信号超时），不是整次调用总时长；
+            // 整体请求超时由 ClientOptions.timeout(Duration) 设置为 Timeout.request 保证。
             outputs.timeout(Duration.ofMillis(config.getTimeoutMs()))
                     .doOnNext(capture::accept)
                     .blockLast();
         } catch (GraphRunnerException e) {
+            // 仅兜底 agent.stream 同步初始化异常；当前 SAA 实现返回 Flux 前不会抛该异常，
+            // 同步抛出时尚未进入模型输出，capture 必为空。
             restoreState(graph, runConfig, messagesBeforeTurn, null, null);
             throw new IllegalStateException("AI 会话执行失败: " + e.getMessage(), e);
         } catch (RuntimeException e) {

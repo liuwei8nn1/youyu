@@ -34,12 +34,6 @@ public class ChatMessageRepositoryImpl
     }
 
     @Override
-    public List<ChatMessage> listRecent(Long conversationId, int limit) {
-        // mapper 保证「最近 limit 条、按 id 升序」，这里不再调整顺序（反转两次会变回倒序）
-        return ChatMessageConverter.toDomain(chatMessageMapper.listRecent(conversationId, limit));
-    }
-
-    @Override
     public void deleteByConversation(Long conversationId) {
         chatMessageMapper.delete(new SmartQueryWrapper<ChatMessageDO>()
                 .eq(ChatMessageDO.CONVERSATION_ID, conversationId));

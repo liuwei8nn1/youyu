@@ -34,13 +34,14 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import com.youyu.common.exception.BusinessFaultException;
 
 /**
  * AI 配置管理应用服务（管理端读写）
@@ -49,8 +50,8 @@ import com.youyu.common.exception.BusinessFaultException;
  * <ul>
  *   <li>密钥只在写入时出现明文，落库由 {@code @EncryptedField} 加密，读接口只回掩码；</li>
  *   <li>任何影响客户端构建的变更都会让 {@code config_version} +1，
- *       {@link ProviderCatalog} / {@link SceneRouteCatalog} 收到 {@code ai:config} 广播后重载快照；</li>
- *   <li>缓存同步未启用时（本地关掉 Redis Stream 的场景）退化为直接刷新本机注册表，
+ *       {@link ProviderCatalog} / {@link SceneRouteCatalog} / {@link com.youyu.ai.domain.service.ModelCatalog} 收到 {@code ai:config} 广播后重载快照；</li>
+ *   <li>缓存同步未启用时（本地关掉 Redis Stream 的场景）退化为提交后直接刷新本机注册表，
  *       保证「管理端改完立刻生效」这件事不依赖中间件可用性。</li>
  * </ul>
  */
@@ -113,12 +114,15 @@ public class AiConfigApplicationService {
         AssertBusiness.assertFalseWithCode(providerConfigRepository.existsByCode(code), GenericErrorCode.RESOURCE_ALREADY_EXISTS,
                 AiI18nKey.AI_PROVIDER_CODE_EXISTS, code);
         boolean asDefault = Boolean.TRUE.equals(request.getDefaultProvider());
+        boolean enabled = !Boolean.FALSE.equals(request.getEnabled());
+        AssertBusiness.assertTrueWithCode(!asDefault || enabled, GenericErrorCode.STATE_NOT_ALLOWED,
+                AiI18nKey.AI_PROVIDER_DEFAULT_MUST_ENABLED);
         if (asDefault) {
             providerConfigRepository.clearDefault();
         }
         AiProviderConfig config = AiProviderConfig.create(code, request.getDisplayName(), request.getBaseUrl(),
                 request.getModel(), request.getApiKey(),
-                !Boolean.FALSE.equals(request.getEnabled()), asDefault,
+                enabled, asDefault,
                 intOrDefault(request.getTimeoutMs(), DEFAULT_TIMEOUT_MS),
                 intOrDefault(request.getMaxRetries(), DEFAULT_MAX_RETRIES),
                 intOrDefault(request.getInputPricePer1k(), 0),
@@ -137,12 +141,18 @@ public class AiConfigApplicationService {
     @Transactional
     public void updateProvider(AiProviderUpdateRequest request) {
         AiProviderConfig config = requireProvider(request.getId());
-        boolean wantDefault = Boolean.TRUE.equals(request.getDefaultProvider());
+        boolean enabled = request.getEnabled() == null ? config.isEnabled() : request.getEnabled();
+        boolean wantDefault = request.getDefaultProvider() == null
+                ? config.isDefaultProvider() : request.getDefaultProvider();
+        AssertBusiness.assertTrueWithCode(!wantDefault || enabled, GenericErrorCode.STATE_NOT_ALLOWED,
+                AiI18nKey.AI_PROVIDER_DEFAULT_MUST_ENABLED);
+        AssertBusiness.assertTrueWithCode(!config.isDefaultProvider() || (enabled && wantDefault),
+                GenericErrorCode.STATE_NOT_ALLOWED, AiI18nKey.AI_PROVIDER_DEFAULT_CANNOT_DISABLE);
         if (wantDefault && !config.isDefaultProvider()) {
             providerConfigRepository.clearDefault();
         }
         config.updateInfo(request.getDisplayName(), request.getBaseUrl(), request.getModel(), request.getApiKey(),
-                !Boolean.FALSE.equals(request.getEnabled()),
+                enabled,
                 intOrDefault(request.getTimeoutMs(), config.getTimeoutMs()),
                 intOrDefault(request.getMaxRetries(), config.getMaxRetries()),
                 intOrDefault(request.getInputPricePer1k(), config.getInputPricePer1k()),
@@ -199,28 +209,26 @@ public class AiConfigApplicationService {
     /**
      * 连通性测试：用库里这套配置真打一次模型，只回 1 个 token。
      * <p>
-     * 结果写回 {@code health_status} / {@code last_check_time}（纯展示，不动 config_version），
-     * 失败不抛异常 —— 页面要展示失败原因，而不是弹一个 500。
+     * 结果写回 {@code health_status} / {@code last_check_time}（纯展示，不动 config_version）；
+     * 失败会落 FAIL 状态并抛业务异常（HTTP 200 + 业务码），第三方异常原文只进服务端日志，不回传前端。
      */
     public AiProviderVO testProvider(Long id) {
         AiProviderConfig config = requireProvider(id);
-        String health;
-        String failReason = null;
+        boolean success;
         try {
             chatClientRegistry.ping(config);
+            success = true;
             log.info("AI 提供商连通性测试成功: code={}", config.getProviderCode());
-            health = AiProviderConfig.HealthStatus.OK;
         } catch (RuntimeException e) {
-            health = AiProviderConfig.HealthStatus.FAIL;
-            failReason = e.getMessage();
+            success = false;
             log.warn("AI 提供商连通性测试失败: code={}", config.getProviderCode(), e);
         }
+        String health = success ? AiProviderConfig.HealthStatus.OK : AiProviderConfig.HealthStatus.FAIL;
         config.markHealth(health, LocalDateTime.now());
         providerConfigRepository.updateHealth(config.getId(), health, config.getLastCheckTime());
         publishAudit("测试 AI 提供商连通性", Map.of("providerId", id, "providerCode", config.getProviderCode(),
                 "health", health));
-        AssertBusiness.assertTrue(failReason == null,
-                AiI18nKey.AI_PROVIDER_TEST_FAILED, failReason);
+        AssertBusiness.assertTrue(success, AiI18nKey.AI_PROVIDER_TEST_FAILED);
         return AiConfigConverter.INSTANCE.toProviderVO(config);
     }
 
@@ -388,15 +396,31 @@ public class AiConfigApplicationService {
     }
 
     /**
-     * 配置已落库：广播给所有实例；广播通道不可用时退化为只刷本机，避免改完不生效。
+     * 配置已落库：通知所有实例刷新缓存。
+     * <p>
+     * 正式路径交给 {@link CacheSyncPublisher#publishCacheClean}：它默认 {@code afterTransaction=true}，
+     * 存在事务同步时注册 {@code afterCommit} 才写 Stream，不会在事务提交前让其他实例回源读到旧值。
+     * 没有 publisher 的兜底路径同样要等当前事务提交后再失效本机缓存，避免并发读回源把旧值写回 Caffeine。
      */
     private void refreshConfig(String action) {
         CacheSyncPublisher publisher = cacheSyncPublisherProvider.getIfAvailable();
         if (publisher == null) {
-            providerCatalog.refresh();
-            sceneRouteCatalog.refresh();
-            modelCatalog.refresh();
-            log.info("缓存同步未启用，已直接刷新本机 AI 配置: {}", action);
+            Runnable localRefresh = () -> {
+                providerCatalog.refresh();
+                sceneRouteCatalog.refresh();
+                modelCatalog.refresh();
+                log.info("缓存同步未启用，已刷新本机 AI 配置: {}", action);
+            };
+            if (TransactionSynchronizationManager.isSynchronizationActive()) {
+                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                    @Override
+                    public void afterCommit() {
+                        localRefresh.run();
+                    }
+                });
+            } else {
+                localRefresh.run();
+            }
             return;
         }
         publisher.publishCacheClean(AiCacheSync.TYPE, AiCacheSync.SUB_TYPE, AiCacheSync.CACHE_KEY);

@@ -58,7 +58,7 @@ spring:
 
   # 字段加密：yy_ai_provider_config.api_key 落库为密文
 youyu:
-  # 缓存同步：接收 AI 配置变更广播（ProviderCatalog / SceneRouteCatalog 各自实现 CacheCleanHandler），
+  # 缓存同步：接收 AI 配置变更广播（ProviderCatalog / SceneRouteCatalog / ModelCatalog 各自实现 CacheCleanHandler），
   # 不开则两个 Handler 收不到消息，配置改了只能重启进程
   cache-sync:
     enabled: true

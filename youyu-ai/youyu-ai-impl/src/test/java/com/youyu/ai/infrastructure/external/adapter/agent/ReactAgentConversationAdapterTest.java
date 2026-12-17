@@ -382,11 +382,11 @@ class ReactAgentConversationAdapterTest {
     /** primary 固定 mock 提供商；fallback 编码 backup；extra 编码 extra（用于"换可用提供商重试"） */
     private ReactAgentConversationAdapter buildMulti(int windowSize, MemorySaver saver, MockChatModel primary,
                                                      MockChatModel fallback, MockChatModel extra) {
-        AiProviderConfig mockConfig = AiProviderConfig.restore("mock", "Mock", "https://example.com/v1",
+        AiProviderConfig mockConfig = AiProviderConfig.create("mock", "Mock", "https://example.com/v1",
                 "base-model", "sk-1234567890", true, true, 30_000, 2, 150, 600, 1L);
-        AiProviderConfig backupConfig = AiProviderConfig.restore("backup", "Backup", "https://example.com/v1",
+        AiProviderConfig backupConfig = AiProviderConfig.create("backup", "Backup", "https://example.com/v1",
                 "backup-model", "sk-backup123456", true, false, 30_000, 2, 120, 500, 1L);
-        AiProviderConfig extraConfig = AiProviderConfig.restore("extra", "Extra", "https://example.com/v1",
+        AiProviderConfig extraConfig = AiProviderConfig.create("extra", "Extra", "https://example.com/v1",
                 "extra-model", "sk-extra123456", true, false, 30_000, 2, 100, 400, 1L);
 
         ProviderCatalog providers = mock(ProviderCatalog.class);

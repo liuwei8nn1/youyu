@@ -17,7 +17,7 @@
 | 调用记录 | `yy_ai_call_record` / `yy_ai_usage_stats` 已建表并有写入：`AiTextApplicationService` 每次调用落账（成功失败都记），`AiUsageStatsTask` 定时重算聚合 | 成本与效果可度量，是各阶段的验证依据 |
 | Token 计量 | 取模型返回的真实 `Usage`（prompt / completion），`estimateTokens()` 已删除；成本按「分/千 token」整数微元计 | 成本账准，可做配额与报价 |
 | 默认模型 | `ProviderCatalog` 只认 DB 中 `is_default=1` 的那一个；仅一个可用时它就是默认；多个启用却没设默认直接报配置错误 | 已消除「取 Map 第一个」的不确定性 |
-| 配置机制 | `yy_ai_provider_config` / `yy_ai_scene_route` 落库，`ProviderCatalog` + `SceneRouteCatalog` 内存快照，变更走框架 CacheSync 广播（`ai` / `config`，Redis Stream 可靠投递）触发重建 | 启动不需要 key，改配置不重启 |
+| 配置机制 | `yy_ai_provider_config` / `yy_ai_model_config` / `yy_ai_scene_route` 落库，`ProviderCatalog` + `ModelCatalog` + `SceneRouteCatalog` 内存快照，变更走框架 CacheSync 广播（`ai` / `config`，Redis Stream 可靠投递）触发重建 | 启动不需要 key，改配置不重启 |
 | 能力面 | 仅 polish / generate 两个同步文本接口，**无会话、无状态** | 这是本期的核心缺口：没有会话就没有压缩、工具、检索溯源的挂载点 |
 | 订单内部契约 | `OrderFeignClient` 只有 `countUnfinishedByProduct`（商品删除前校验）；`InternalOrderController` 无登录上下文，靠网关不路由 `/internal/**` 隔离 | 「我的订单」需新增契约，归属靠显式传已认证 userId + 订单侧数据过滤 |
 | 数据源 | 与主库同库 `youyu_db`（`application-dev.yml`）；`youyu_ai` 库已废弃 | 单库运维，AI 表可与业务表关联 |
@@ -125,7 +125,7 @@
 ### 3.4 生效机制（已落地）
 
 1. 管理端保存 → 写库（`api_key` 加密）→ `config_version + 1`。
-2. 调 `CacheSyncPublisher.publishCacheClean("ai", "config", "ai:config")` 发一条缓存同步消息；框架的 CacheSync 消费者（Redis Stream + 消费者组 + ACK/重试）投递到本服务，`ProviderCatalog` 与 `SceneRouteCatalog` 各自实现 `CacheCleanHandler`，收到后失效自己的 Caffeine 快照（下次访问回源）；客户端由 `AiChatClientRegistry` 按版本惰性重建，未变的 provider 不重建。
+2. 调 `CacheSyncPublisher.publishCacheClean("ai", "config", "ai:config")` 发一条缓存同步消息；框架的 CacheSync 消费者（Redis Stream + 消费者组 + ACK/重试）投递到本服务，`ProviderCatalog`、`ModelCatalog` 与 `SceneRouteCatalog` 各自实现 `CacheCleanHandler`，收到后失效自己的 Caffeine 快照（下次访问回源）；客户端由 `AiChatClientRegistry` 按版本惰性重建，未变的 provider 不重建。
 3. 不再自建 Redis 发布订阅、不再有 60s 轮询兜底——可靠性由 CacheSync 组件负责；也不针对 Redis 宕机做额外降级，Redis 挂了业务整体不可用，AI 不是特例。
 4. 本机实测（2026-12-13）：启动日志可见 3 个 `CacheCleanHandler`（含 `providerCatalogImpl` / `sceneRouteCatalogImpl`，`ai:config`）；`XADD cache:sync:stream` 发一条 `__type=ai __subType=config` → 日志同一秒出现「收到缓存同步消息 [ai:config]」并完成两个快照重载。目标「10 秒内生效、不重启」达成。
 
@@ -207,11 +207,11 @@ GET    /usage?from=&to=                  用量与成本汇总（未做，属 AI
 #### [x] AI-16 会话与消息存储（含历史删除）　`2026-12-13 完成`
 - **目标**：登录用户能新建会话、续聊、翻历史、删会话；消息可选携带 `productId`，商品上下文按消息生效。
 - **改动**：
-  - 会话表（`yy_ai_conversation`）：用户、状态、轮数、摘要、最后消息时间；消息表（`yy_ai_message`）：会话 ID、角色、内容、来源、`productId`、`token`、耗时、`request_id`。**会话与消息都带 `user_id`，且以登录态为准，接口不接收客户端传入的 `userId`**。
-  - 能力：新建、续聊、历史列表（按更新时间倒序）、详情（完整消息流）、**删除会话（一并删消息与摘要）**。
+  - 会话表（`yy_ai_conversation`）：用户、状态、轮数、最后消息时间；消息表（`yy_ai_message`）：会话 ID、角色、内容、来源、`productId`、`token`、耗时、`request_id`。**会话与消息都带 `user_id`，且以登录态为准，接口不接收客户端传入的 `userId`**。
+  - 能力：新建、续聊、历史列表（按更新时间倒序）、详情（完整消息流）、**删除会话（一并删消息、清理 Agent 检查点）**。
   - **正文口径**：聊天消息存**原文**（聊天记录是业务数据，不受「调用日志正文」开关影响）；只有调用账本的 `request_content` / `response_content` 受开关控制，默认不存。
   - **删除账本口径**：删会话时按会话内消息的 `request_id` 抹掉账本正文（`clear_content`），账本其余元数据（时间、用户标识、场景、模型、token、成本、耗时、状态、错误码、trace_id）保留供统计。
-  - 轮数上限 20（`youyu.ai.conversation.turn-limit`）；轮数用 SQL 原子自增（`turn_count = turn_count + 1`），并发下不丢更新。
+  - 会话不限制轮数（`turn_count` 仅做展示计数）；轮数用 SQL 原子自增（`turn_count = turn_count + 1`），并发下不丢更新。长会话上下文由模型级摘要压缩控制。
   - 会话标题：新建时用入参 `title`，没给则用默认文案（`ai.conversation.default.title`）；**「首条消息自动命名」后置**，首版列表里未命名的会话都显示默认标题。
 - **验收**：关页再进能接着聊；A 用户拿 B 的会话 ID 查 / 删被拒；删除会话后消息不可查、账本正文被抹掉但统计仍在；默认配置（不记正文）下历史消息内容完整非空。
 - **依赖**：AI-01 · **预估**：2 人日
@@ -228,13 +228,13 @@ GET    /usage?from=&to=                  用量与成本汇总（未做，属 AI
                                                 meta 事件把真实 id 推回；没有独立的新建会话接口）
     GET  /api/ai/conversation/list              历史会话列表
     GET  /api/ai/conversation/detail?id=        会话详情（完整消息流）
-    POST /api/ai/conversation/delete?id=        删除会话（含消息与摘要、抹账本正文）
-    GET  /api/ai/conversation/bootstrap         入口可用性、轮数上限、预置问题
+    POST /api/ai/conversation/delete?id=        删除会话（含消息、Agent 检查点、账本正文）
+    GET  /api/ai/conversation/bootstrap         入口可用性、预置问题、可选模型
     ```
   - **用户端发消息走 SSE**（F-A4 / AI-14，见下）；管理端接口一律 JSON 同步，不流式。
   - `productId` 来自消息入参（可选）：商品页入口带当前商品，首页入口不带；首版仅把商品 ID 写进系统提示，商品事实由阶段 C 的只读工具注入。
-  - **上下文构成（阶段 A）**：系统提示 + 可选商品锚点 + 最近 10 条历史消息 + 本条提问。历史用 `listRecent` 在落库当前消息**之前**取，避免把本条重复拼两次；阶段 D 再换成「摘要 + 滑窗 + 阈值控制」（AI-21）。
-  - SSE 帧的 `data` 由 Jackson 序列化（`JacksonJsonUtil`），不手拼 JSON；业务异常（会话无权 / 轮数上限）透传自身文案，技术异常统一 `ai.unavailable`。
+  - **上下文构成（已接入 ReactAgent + 摘要压缩）**：系统提示 + 可选商品锚点 + ReactAgent 检查点内的状态消息；状态消息累计估算 token 达模型阈值时由 `ConversationSummaryHook` 将早期对话压成摘要，保留首条提问与最近几轮；请求级 `context_messages` 作兜底窗口，首个提问与摘要始终保留。
+  - SSE 帧的 `data` 由 Jackson 序列化（`JacksonJsonUtil`），不手拼 JSON；业务异常（会话无权 / 同会话忙）透传自身文案，技术异常统一 `ai.unavailable`。
   - **已知技术债（阶段 B 一并改）**：`MessageVO.sources` 与消息表的 `sources` 列目前是 JSON 文本，前端要自己 parse；阶段 B 引入真实来源时改为结构化 VO。
   - 网关要求登录态、C 端与管理端限流分离；入口可用性由后端下发，前端不硬编码。
 - **验收**：未登录调用被拒并引导登录；不可用 bootstrap 返回不可用、前端隐藏入口；商品页消息带 `productId`、首页消息不带；SSE 逐片输出且带来源事件（阶段 A 为空列表）。
@@ -253,7 +253,7 @@ GET    /usage?from=&to=                  用量与成本汇总（未做，属 AI
   - **降级时账本要跟着改**：`settle` 同时回填实际使用的 `provider_code` / `model`，否则成本（按降级单价算）和提供商（记的是主提供商）互相矛盾。
   - **孤儿收尾**：默认阈值 35 分钟（= SSE 超时 30 分钟 + 5 分钟缓冲），每 5 分钟扫一次；阈值必须大于 SSE 超时，否则正常长回答会被误判。配置项 `youyu.ai.stream.orphan-timeout-ms` / `reap-interval-ms` / `reap-initial-delay-ms`。
 - **验收**：真实模型下首字可感知地快于整段返回；已吐字后断流落 `PARTIAL` 且历史保留半截；未吐字失败落 `FAIL`；进程 kill 后孤儿记录被收掉；网关不缓冲整包。
-- **测试**：`AiChatApplicationServiceTest` 覆盖归属拒绝、轮数上限、事件序列、正文非空落库、账本两段写、断流 PARTIAL。
+- **测试**：`AiChatApplicationServiceTest` 覆盖归属拒绝、同会话互斥、事件序列、正文非空落库、账本两段写、断流 PARTIAL；`ReactAgentConversationAdapterTest` 覆盖多轮状态、摘要压缩与降级恢复。
 
 ---
 
@@ -301,12 +301,12 @@ GET    /usage?from=&to=                  用量与成本汇总（未做，属 AI
 
 ### Phase D · 上下文压缩与润色接入（AI-21 / AI-08）
 
-#### [ ] AI-21 上下文压缩（C 端核心）
-- **目标**：20 轮后仍记得当前商品与用户说过的话，成本不随轮数线性增长。
-- **改动（三段式，不做向量记忆）**：① 系统提示 + 商品锚点 `productId`（永不压缩）；② 会话摘要（早期轮次 ≤ 200 字，增量更新，存会话表）；③ 最近 K 轮原文（默认 6，可配）。触发：消息数超阈值或估算 token 超预算时把最早一批轮次并入摘要；摘要超长则二次压缩。
-- **规则**：压缩只影响发给模型的内容，不影响用户可见消息；**摘要失败退化为滑窗，对话继续**；摘要走独立 scene（便于单独控成本），scene_code `SUMMARIZE`。
-- **验收**：20 轮后能答「刚才那件商品的尺寸」；第 20 轮 token ≤ 第 1 轮 2 倍；摘要失败时对话不中断。
-- **依赖**：AI-16（需真实长会话调阈值） · **预估**：1.5–2 人日
+#### [x] AI-21 上下文压缩（C 端核心，已落地摘要方案）
+- **目标**：长会话仍记得当前商品与用户说过的话，成本不随轮数线性增长。
+- **改动（已实施）**：① 系统提示 + 商品锚点 `productId`（永不压缩）；② 状态级摘要 `SystemMessage`（模型级阈值触发，保留首条提问 + 摘要 + 最近 K 条完整问答，写回 MySQL 检查点，不存会话表）；③ 请求级 `context_messages` 兜底窗口。
+- **规则**：压缩只影响发给模型的内容，不影响用户可见消息；**摘要失败保持原历史不压缩，对话继续**；摘要调用复用会话所选模型（累加 usage 入账），不再单独设置 `SUMMARIZE` 场景路由。
+- **验收**：长会话（20 轮以上）仍能回答「刚才那件商品的尺寸」；摘要失败时对话不中断。
+- **依赖**：AI-16 · **状态**：已随 ReactAgent 接入实现（`ConversationSummaryHook` + `SummarizationHook`）
 
 #### [ ] AI-08 商品描述润色接入（预览 / 应用 / 保存）
 > **2026-12-13 调整**：从「文案生成闭环 / RAG 语料生产」改为「把润色接进商品编辑页」。政策资料库（AI-11）不再依赖商品文案语料。

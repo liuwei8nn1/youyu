@@ -13,9 +13,6 @@ public class BootstrapVO {
     /** AI 入口是否可用（未配置 / provider 全挂时为 false） */
     private boolean available;
 
-    /** 会话轮数上限 */
-    private int turnLimit;
-
     /** 预置问题（首版给通用引导，阶段 B 后可按商品类目定制） */
     private List<String> presetQuestions;
 

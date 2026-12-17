@@ -75,7 +75,7 @@ public class ProviderCatalog implements CacheCleanHandler {
     }
 
     /**
-     * 失效本地快照：下次访问回源 DB（管理端写后本机兜底 / 收到广播时调用）。
+     * 失效本地快照：只清 Caffeine，不查库；下次访问才回源 DB。
      */
     public void refresh() {
         cache.invalidateAll();

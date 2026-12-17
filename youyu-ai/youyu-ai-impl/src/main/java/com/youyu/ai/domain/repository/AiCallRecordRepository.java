@@ -32,13 +32,6 @@ public interface AiCallRecordRepository {
     int failStaleRunning(long olderThanMs);
 
     /**
-     * 列出卡在 RUNNING 超过阈值的孤儿记录的 request_id（收尾前先取，便于连带清理执行现场）。
-     *
-     * @param olderThanMs 只处理创建时间早于「现在 - 该毫秒数」的记录
-     */
-    java.util.List<String> listStaleRunningRequestIds(long olderThanMs);
-
-    /**
      * 清掉指定调用的对话正文（删会话时用）。
      * <p>
      * 账本只保留统计所需的非对话元数据；正文只在「调用日志正文」开关打开时才存在，

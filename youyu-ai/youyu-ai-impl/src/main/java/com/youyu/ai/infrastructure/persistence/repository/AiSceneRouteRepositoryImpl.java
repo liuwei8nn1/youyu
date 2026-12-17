@@ -7,7 +7,6 @@ import com.youyu.ai.infrastructure.persistence.entity.AiSceneRouteDO;
 import com.youyu.ai.infrastructure.persistence.mapper.AiSceneRouteMapper;
 import com.youyu.common.util.CollectionUtil;
 import com.youyu.framework.datasource.mybatis.BaseRepositoryImpl;
-import com.youyu.framework.datasource.mybatis.SmartQueryWrapper;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -34,14 +33,6 @@ public class AiSceneRouteRepositoryImpl
     @Override
     public boolean existsBySceneCode(String sceneCode) {
         return exists(AiSceneRouteDO.SCENE_CODE, sceneCode);
-    }
-
-    @Override
-    public List<AiSceneRoute> findByProviderCode(String providerCode) {
-        return CollectionUtil.toList(
-                selectList(new SmartQueryWrapper<AiSceneRouteDO>()
-                        .eq(AiSceneRouteDO.PROVIDER_CODE, providerCode)),
-                AiSceneRouteConverter::toModel);
     }
 
     @Override

@@ -57,6 +57,15 @@ public class AiI18nKey extends BaseI18nKey {
     /** 目标语言超过长度上限: {0} */
     public static final String AI_TARGET_LANGUAGE_TOO_LONG = "ai.target.language.too.long";
 
+    /** 通用字段长度超限: {0} */
+    public static final String AI_FIELD_TOO_LONG = "ai.field.too.long";
+
+    /** 默认提供商必须处于启用状态 */
+    public static final String AI_PROVIDER_DEFAULT_MUST_ENABLED = "ai.provider.default.must.enabled";
+
+    /** 默认提供商不能直接停用或取消默认，请先切换默认 */
+    public static final String AI_PROVIDER_DEFAULT_CANNOT_DISABLE = "ai.provider.default.cannot.disable";
+
     // ==================== 管理端：提供商配置 ====================
 
     /** 提供商不存在 */
@@ -98,7 +107,7 @@ public class AiI18nKey extends BaseI18nKey {
     /** 提供商仍被场景路由引用: {0} */
     public static final String AI_PROVIDER_IN_USE = "ai.provider.in.use";
 
-    /** 连通性测试失败: {0} */
+    /** 连通性测试失败 */
     public static final String AI_PROVIDER_TEST_FAILED = "ai.provider.test.failed";
 
     // ==================== 管理端：模型配置 ====================
@@ -184,9 +193,6 @@ public class AiI18nKey extends BaseI18nKey {
 
     /** 会话不存在或无权访问 */
     public static final String AI_CONVERSATION_FORBIDDEN = "ai.conversation.forbidden";
-
-    /** 会话轮数已达上限，请开启新会话 */
-    public static final String AI_CONVERSATION_TURN_LIMIT = "ai.conversation.turn.limit";
 
     /** 会话正在生成回答或删除中，请稍后再试 */
     public static final String AI_CONVERSATION_BUSY = "ai.conversation.busy";

@@ -91,7 +91,7 @@ class AiChatClientRegistryTest {
     }
 
     private AiProviderConfig config(long version) {
-        return AiProviderConfig.restore("mock", "Mock", "https://example.com/v1", "base-model",
+        return AiProviderConfig.create("mock", "Mock", "https://example.com/v1", "base-model",
                 "sk-1234567890", true, true, 30_000, 2, 150, 600, version);
     }
 }

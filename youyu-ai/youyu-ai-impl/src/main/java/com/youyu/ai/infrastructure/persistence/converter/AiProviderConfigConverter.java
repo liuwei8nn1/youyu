@@ -21,7 +21,7 @@ public final class AiProviderConfigConverter {
         if (configDO == null) {
             return null;
         }
-        AiProviderConfig config = AiProviderConfig.restore(
+        AiProviderConfig config = AiProviderConfig.create(
                 configDO.getProviderCode(),
                 configDO.getDisplayName(),
                 configDO.getBaseUrl(),

@@ -1,8 +1,11 @@
 package com.youyu.ai.domain.model;
 
+import io.lettuce.core.failover.health.HealthStatus;
 import lombok.Getter;
+import lombok.Setter;
 
 import java.time.LocalDateTime;
+import java.util.Objects;
 
 /**
  * AI 提供商实例（领域模型）。
@@ -16,7 +19,12 @@ import java.time.LocalDateTime;
 @Getter
 public class AiProviderConfig {
 
-    private Long id;
+	/**
+	 * -- SETTER --
+	 *  回填主键（持久化层用）。
+	 */
+	@Setter
+	private Long id;
     private String providerCode;
     private String displayName;
     private String baseUrl;
@@ -36,12 +44,28 @@ public class AiProviderConfig {
     private AiProviderConfig() {
     }
 
+    public static AiProviderConfig create(String providerCode, String displayName, String baseUrl, String model,
+                                          String apiKey, boolean enabled, boolean defaultProvider, int timeoutMs,
+                                          int maxRetries, int inputPricePer1k, int outputPricePer1k,
+                                          long configVersion) {
+        return create(providerCode, displayName, baseUrl, model, apiKey, enabled, defaultProvider, timeoutMs, maxRetries,
+                inputPricePer1k, outputPricePer1k, null, configVersion);
+    }
+    public static AiProviderConfig create(String providerCode, String displayName, String baseUrl, String model,
+                                          String apiKey, boolean enabled, boolean defaultProvider, int timeoutMs,
+                                          int maxRetries, int inputPricePer1k, int outputPricePer1k,
+                                          String remark) {
+        return create(providerCode, displayName, baseUrl, model, apiKey, enabled, defaultProvider, timeoutMs, maxRetries,
+                inputPricePer1k, outputPricePer1k, remark, 1L);
+    }
+
     /**
      * 新建提供商：版本从 1 开始，健康状态未知。
      */
     public static AiProviderConfig create(String providerCode, String displayName, String baseUrl, String model,
                                           String apiKey, boolean enabled, boolean defaultProvider, int timeoutMs,
-                                          int maxRetries, int inputPricePer1k, int outputPricePer1k, String remark) {
+                                          int maxRetries, int inputPricePer1k, int outputPricePer1k, String remark,
+                                          long configVersion) {
         AiProviderConfig config = new AiProviderConfig();
         config.providerCode = providerCode;
         config.displayName = displayName;
@@ -55,55 +79,29 @@ public class AiProviderConfig {
         config.inputPricePer1k = inputPricePer1k;
         config.outputPricePer1k = outputPricePer1k;
         config.healthStatus = HealthStatus.UNKNOWN;
-        config.configVersion = 1L;
+        config.configVersion = configVersion;
         config.remark = remark;
         return config;
     }
 
-    /**
-     * 从持久化状态还原。
-     */
-    public static AiProviderConfig restore(String providerCode, String displayName, String baseUrl, String model,
-                                           String apiKey, boolean enabled, boolean defaultProvider, int timeoutMs,
-                                           int maxRetries, int inputPricePer1k, int outputPricePer1k,
-                                           long configVersion) {
-        AiProviderConfig config = new AiProviderConfig();
-        config.providerCode = providerCode;
-        config.displayName = displayName;
-        config.baseUrl = baseUrl;
-        config.model = model;
-        config.apiKey = apiKey;
-        config.enabled = enabled;
-        config.defaultProvider = defaultProvider;
-        config.timeoutMs = timeoutMs;
-        config.maxRetries = maxRetries;
-        config.inputPricePer1k = inputPricePer1k;
-        config.outputPricePer1k = outputPricePer1k;
-        config.configVersion = configVersion;
-        return config;
-    }
-
-    /**
-     * 回填主键（持久化层用）。
-     */
-    public void setId(Long id) {
-        this.id = id;
-    }
-
-    /**
+	/**
      * 管理端编辑：{@code apiKey} 为 {@code null} 或空白表示不改密钥（页面不回显明文，留空即保持原值）。
      * <p>
+     * 只要密钥、接口地址或默认模型发生变化，旧的连通性结论就作废，统一重置为 UNKNOWN 并清空检测时间；
      * 任何字段变更都把 {@code configVersion} +1，让注册表知道要重建客户端。
      */
     public void updateInfo(String displayName, String baseUrl, String model, String apiKey, boolean enabled,
                            int timeoutMs, int maxRetries, int inputPricePer1k, int outputPricePer1k,
                            String remark) {
+        boolean connectionChanged = !Objects.equals(this.baseUrl, baseUrl) || !Objects.equals(this.model, model);
+        if (apiKey != null && !apiKey.isBlank() && !apiKey.equals(this.apiKey)) {
+            this.apiKey = apiKey;
+            connectionChanged = true;
+        }
         this.displayName = displayName;
         this.baseUrl = baseUrl;
         this.model = model;
-        if (apiKey != null && !apiKey.isBlank()) {
-            this.apiKey = apiKey;
-            // 换了密钥，原来的连通性结论作废
+        if (connectionChanged) {
             this.healthStatus = HealthStatus.UNKNOWN;
             this.lastCheckTime = null;
         }
@@ -161,7 +159,7 @@ public class AiProviderConfig {
         if (apiKey == null || apiKey.isBlank()) {
             return "";
         }
-        if (apiKey.length() <= 8) {
+        if (apiKey.length() <= 12) {
             return "****";
         }
         return apiKey.substring(0, 3) + "****" + apiKey.substring(apiKey.length() - 4);

@@ -72,14 +72,4 @@ public class ConversationRepositoryImpl
                 .eq(ConversationDO.USER_ID, userId)
                 .eq(ConversationDO.STATUS, Conversation.STATUS_ACTIVE));
     }
-
-    @Override
-    public void updateSummary(Long id, Long userId, String summary) {
-        conversationMapper.update(null, new UpdateWrapper<ConversationDO>()
-                .set(ConversationDO.SUMMARY, summary)
-                .set(ConversationDO.UPDATE_TIME, LocalDateTime.now())
-                .eq(ConversationDO.ID, id)
-                .eq(ConversationDO.USER_ID, userId)
-                .eq(ConversationDO.STATUS, Conversation.STATUS_ACTIVE));
-    }
 }

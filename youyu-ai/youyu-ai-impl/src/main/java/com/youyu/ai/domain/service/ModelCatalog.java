@@ -65,6 +65,7 @@ public class ModelCatalog implements CacheCleanHandler {
         return list;
     }
 
+    /** 失效本地快照：只清 Caffeine，不查库；下次访问才回源 DB。 */
     public void refresh() {
         cache.invalidateAll();
     }

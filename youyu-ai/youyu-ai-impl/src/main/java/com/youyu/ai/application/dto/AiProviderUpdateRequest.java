@@ -21,6 +21,12 @@ public class AiProviderUpdateRequest implements Form, Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
+    private static final int DISPLAY_NAME_MAX = 100;
+    private static final int BASE_URL_MAX = 255;
+    private static final int MODEL_MAX = 100;
+    private static final int API_KEY_MAX = 512;
+    private static final int REMARK_MAX = 255;
+
     /** 主键，必填 */
     private Long id;
 
@@ -61,10 +67,20 @@ public class AiProviderUpdateRequest implements Form, Serializable {
     public void validate() {
         AssertParam.assertTrue(id != null, AiI18nKey.AI_PROVIDER_NOT_FOUND);
         AssertParam.assertTrue(displayName != null && !displayName.isBlank(), AiI18nKey.AI_PROVIDER_NAME_REQUIRED);
+        AssertParam.assertTrue(displayName == null || displayName.length() <= DISPLAY_NAME_MAX,
+                AiI18nKey.AI_FIELD_TOO_LONG, DISPLAY_NAME_MAX);
         AssertParam.assertTrue(baseUrl != null && !baseUrl.isBlank(), AiI18nKey.AI_PROVIDER_BASE_URL_REQUIRED);
         AssertParam.assertTrue(baseUrl != null && (baseUrl.startsWith("http://") || baseUrl.startsWith("https://")),
                 AiI18nKey.AI_PROVIDER_BASE_URL_INVALID);
+        AssertParam.assertTrue(baseUrl == null || baseUrl.length() <= BASE_URL_MAX,
+                AiI18nKey.AI_FIELD_TOO_LONG, BASE_URL_MAX);
         AssertParam.assertTrue(model != null && !model.isBlank(), AiI18nKey.AI_PROVIDER_MODEL_REQUIRED);
+        AssertParam.assertTrue(model == null || model.length() <= MODEL_MAX,
+                AiI18nKey.AI_FIELD_TOO_LONG, MODEL_MAX);
+        AssertParam.assertTrue(apiKey == null || apiKey.length() <= API_KEY_MAX,
+                AiI18nKey.AI_FIELD_TOO_LONG, API_KEY_MAX);
+        AssertParam.assertTrue(remark == null || remark.length() <= REMARK_MAX,
+                AiI18nKey.AI_FIELD_TOO_LONG, REMARK_MAX);
         AiProviderLimits.checkNumeric(timeoutMs, maxRetries, inputPricePer1k, outputPricePer1k);
     }
 }

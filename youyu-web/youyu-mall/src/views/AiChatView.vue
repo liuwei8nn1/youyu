@@ -17,7 +17,6 @@ const router = useRouter()
 
 const bootstrap = ref({
   available: false,
-  turnLimit: 20,
   presetQuestions: [],
   models: []
 })
@@ -82,7 +81,6 @@ async function loadBootstrap() {
     const data = await fetchBootstrap()
     bootstrap.value = {
       available: !!data?.available,
-      turnLimit: data?.turnLimit ?? 20,
       presetQuestions: data?.presetQuestions || [],
       models: data?.models || []
     }

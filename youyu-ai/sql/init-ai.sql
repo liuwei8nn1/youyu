@@ -134,7 +134,7 @@ CREATE TABLE IF NOT EXISTS `yy_ai_usage_stats` (
 
 -- ========================================
 -- 阶段 A：C 端会话与消息（AI-16 / AI-18 / AI-14）
--- 会话只归属用户，消息可选携带 productId；删除会话级联删消息与摘要
+-- 会话只归属用户，消息可选携带 productId；删除会话级联删消息、清理 Agent 检查点，不限制会话轮数（上下文由摘要压缩控制）
 -- ========================================
 
 -- AI 会话
@@ -142,16 +142,15 @@ CREATE TABLE IF NOT EXISTS `yy_ai_conversation` (
     `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
     `user_id` BIGINT NOT NULL COMMENT '归属用户ID（登录态，非客户端入参）',
     `title` VARCHAR(200) DEFAULT NULL COMMENT '会话标题（可由首条消息生成）',
-    `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态: 1-正常, 0-已删除',
-    `turn_count` INT NOT NULL DEFAULT 0 COMMENT '轮数（已保存的完整或部分助手回答数），上限由配置控制',
-    `summary` TEXT COMMENT '会话摘要（上下文压缩用，阶段 D 启用）',
+    `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态: 1-正常, 0-已删除（保留软删行，消息与检查点已物理清理，仅留删除标记）',
+    `turn_count` INT NOT NULL DEFAULT 0 COMMENT '轮数（已保存的完整或部分助手回答数，仅展示用，不设上限）',
     `last_message_at` DATETIME DEFAULT NULL COMMENT '最后一条消息时间（历史列表排序）',
     `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     `create_by` BIGINT DEFAULT NULL COMMENT '创建人',
     `update_by` BIGINT DEFAULT NULL COMMENT '更新人',
     PRIMARY KEY (`id`),
-    KEY `idx_user_updated` (`user_id`, `update_time`)
+    KEY `idx_user_status_updated` (`user_id`, `status`, `update_time`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='AI 会话';
 
 -- AI 消息（含角色、可选商品上下文、引用来源、逐条 token）
@@ -181,6 +180,7 @@ CREATE TABLE IF NOT EXISTS `yy_ai_message` (
 --      不是聊天历史（历史仍归 yy_ai_message，删会话时定向删除对应行）。服务端启动时也会 CREATE_IF_NOT_EXISTS 自建，
 --      这里入库只是为了环境初始化不依赖首次调用。
 -- thread_name 是我们的 business threadId（ai-chat/{userId}/{conversationId}），graph 内部另生成 thread_id。
+-- 表名与结构遵循 SAA MysqlSaver，不套用项目表规范（无 create_time / update_time / delete_time 等）。
 -- ========================================
 
 CREATE TABLE IF NOT EXISTS `GRAPH_THREAD` (

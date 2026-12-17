@@ -121,7 +121,7 @@ class ProviderCatalogTest {
     }
 
     private AiProviderConfig config(String code, String apiKey, boolean enabled, boolean isDefault) {
-        return AiProviderConfig.restore(code, code, "https://example.com/v1", "model-" + code, apiKey,
+        return AiProviderConfig.create(code, code, "https://example.com/v1", "model-" + code, apiKey,
                 enabled, isDefault, 30_000, 2, 0, 0, 1L);
     }
 }

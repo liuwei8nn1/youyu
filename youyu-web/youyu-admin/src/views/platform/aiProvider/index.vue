@@ -259,7 +259,8 @@
           <el-input-number v-model="providerForm.timeoutMs" :min="1000" :max="300000" :step="1000" controls-position="right" />
         </el-form-item>
         <el-form-item label="最大重试">
-          <el-input-number v-model="providerForm.maxRetries" :min="0" :max="5" controls-position="right" />
+          <el-input-number v-model="providerForm.maxRetries" :min="0" :max="5" disabled controls-position="right" />
+          <span class="hint inline">预留字段，暂未生效（当前使用 OpenAI SDK 默认重试策略）</span>
         </el-form-item>
         <el-form-item label="输入单价">
           <el-input-number v-model="providerForm.inputPricePer1k" :min="0" controls-position="right" />
@@ -270,12 +271,14 @@
           <span class="hint inline">分 / 千 token</span>
         </el-form-item>
         <el-form-item label="启用">
-          <el-switch v-model="providerForm.enabled" />
-          <span class="hint inline">停用的提供商不参与路由，也不能设为默认</span>
+          <el-switch v-model="providerForm.enabled" :disabled="isEditingDefaultProvider" />
+          <span v-if="isEditingDefaultProvider" class="hint inline">默认提供商不可直接停用，请先把其它提供商设为默认</span>
+          <span v-else class="hint inline">停用的提供商不参与路由，也不能设为默认</span>
         </el-form-item>
         <el-form-item label="设为默认">
-          <el-switch v-model="providerForm.defaultProvider" />
-          <span class="hint inline">开启后其它提供商的默认标记会被清掉</span>
+          <el-switch v-model="providerForm.defaultProvider" :disabled="isEditingDefaultProvider || !providerForm.enabled" />
+          <span v-if="isEditingDefaultProvider" class="hint inline">取消默认请先把其它提供商设为默认</span>
+          <span v-else class="hint inline">默认提供商必须启用；开启后其它提供商的默认标记会被清掉</span>
         </el-form-item>
         <el-form-item label="备注">
           <el-input v-model="providerForm.remark" type="textarea" :rows="2" maxlength="255" show-word-limit />
@@ -304,6 +307,7 @@
         </el-form-item>
         <el-form-item label="上下文窗口（token）" prop="contextWindowTokens">
           <el-input-number v-model="modelForm.contextWindowTokens" :min="1024" :max="2000000" :step="1000" controls-position="right" />
+          <span class="hint inline">用于校验摘要阈值与展示，不按 token 自动截断请求</span>
         </el-form-item>
         <el-form-item label="请求历史条数上限">
           <el-input-number v-model="modelForm.contextMessages" :min="0" :max="200" controls-position="right" />
@@ -371,8 +375,8 @@
           <span class="hint inline">留空用提供商默认</span>
         </el-form-item>
         <el-form-item label="日额度">
-          <el-input-number v-model="routeForm.dailyQuota" :min="0" controls-position="right" />
-          <span class="hint inline">0 表示不限</span>
+          <el-input-number v-model="routeForm.dailyQuota" :min="0" disabled controls-position="right" />
+          <span class="hint inline">预留字段，暂未生效（C 端配额限流后续接入）</span>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -384,7 +388,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import { Edit, Plus, Refresh } from '@element-plus/icons-vue'
 import {
@@ -476,6 +480,12 @@ const emptyProviderForm = () => ({
 })
 
 const providerForm = reactive(emptyProviderForm())
+
+/** 当前编辑的是否为默认提供商：后端禁止直接停用或取消默认，UI 同步锁住两个开关 */
+const isEditingDefaultProvider = computed(() => {
+  const currentDefault = providers.value.find((item) => item.isDefault === 1)
+  return !!providerForm.id && !!currentDefault && currentDefault.id === providerForm.id
+})
 
 /** 新增时必须填密钥；编辑时留空代表不改，所以校验跟着 id 走 */
 const validateApiKey = (_rule: unknown, value: string, callback: (error?: Error) => void) => {

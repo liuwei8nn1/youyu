@@ -8,7 +8,7 @@ spring:
   profiles:
     active: dev
   # 关闭 Spring AI 官方模型自动装配：
-  # 提供商配置来自 DB / youyu.ai.providers，由 AiClientConfig 手工构建，
+  # 提供商 / 模型 / 场景路由配置均来自数据库，由 AiChatClientRegistry 按配置构建客户端，
   # 避免官方 starter 在缺少 api-key 时启动失败，也避免出现两套 ChatModel。
   ai:
     model:

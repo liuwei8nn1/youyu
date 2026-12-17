@@ -6,8 +6,8 @@
 
 - 模型参数（model/temperature/maxTokens）与系统提示一起由 `RequestContextInterceptor` 按轮通过 `ModelRequest` 注入，不使用 `Builder.chatOptions`；`AiChatClientRegistry` 无需新增暴露 ChatModel 的方法，适配器直接复用 `clientOf(config)` 返回的 ChatClient。
 - 吐字后中断的状态修复在适配器内当场完成：`updateState + ReplaceAllWith` 写回「本轮提问 + 半截回答」，下一轮上下文直接一致，无需再从业务消息表补录。
-- MySQL 定向清理先 `release`（清 latest-checkpoint 缓存；该缓存框架默认关闭）再 `DELETE FROM GRAPH_THREAD WHERE thread_name = ?`（检查点外键级联删除）；内存 saver 直接 `release`。
-- 同会话在途互斥同时保护删除会话（生成中删除返回 `AI_CONVERSATION_BUSY`）。
+- MySQL 定向清理先 `release`（清 latest-checkpoint 缓存；该缓存框架默认关闭）再 `DELETE FROM GRAPH_THREAD WHERE thread_name = ?`（检查点外键级联删除）；检查点必须使用 MySQL，配置或初始化失败直接启动失败，禁止静默降级到内存。
+- 同会话在途互斥同时保护删除会话（生成中删除返回 `AI_CONVERSATION_BUSY`）；多实例用 `DistributedLock`，删除事务提交后才释放锁。
 
 ## 一、目标与范围
 
@@ -30,7 +30,7 @@
 | 状态持久化 | MysqlSaver，成功后释放本次运行检查点 | 同一会话跨请求使用 saver，删除会话时清理对应状态 |
 | 聊天记录 | 会话表、消息表保存页面所需数据 | 继续保留完整原文、列表、详情和删除能力 |
 | 调用用量 | RUNNING → SUCCESS / PARTIAL / FAIL | 保留现有统计语义，核对真实模型与 usage |
-| 轮数上限 | 默认 20，保存完整或部分助手回答后递增 | 本次保留，作为独立的会话业务限制 |
+| 轮数上限 | 默认 20，保存完整或部分助手回答后递增 | **后续调整：已移除会话轮数上限**；`turn_count` 仅保留作展示计数 |
 
 核心代码入口可参见 [AiChatApplicationService](../../../youyu-ai/youyu-ai-impl/src/main/java/com/youyu/ai/application/service/AiChatApplicationService.java)、[ConversationAgent](../../../youyu-ai/youyu-ai-impl/src/main/java/com/youyu/ai/domain/service/ConversationAgent.java) 与 [ReactAgentConversationAdapter](../../../youyu-ai/youyu-ai-impl/src/main/java/com/youyu/ai/infrastructure/external/adapter/agent/ReactAgentConversationAdapter.java)（原手写单节点图的 `ConversationGraphFactory` / `AssistantNode` / `GraphKeys` / `StreamSinkRegistry` 已删除）。
 
@@ -38,17 +38,19 @@
 
 ### 轮数口径
 
-[AI产品功能规划](./AI产品功能规划.md) 的 F-A2 已写明会话轮数上限暂定为 20。这个限制有文档依据，本方案保留现有行为。是否取消或调整上限，属于单独的产品决策。
+> **2026-12-17 更新**：按业务口径已移除会话 20 轮硬限制（长会话上下文由摘要压缩控制），同时补上多实例同会话 `DistributedLock`。下文保留最初的方案记录供对照。
 
-| 计数 | 实际含义（2.0.3.0 已核对） | 本次用途 |
+[AI产品功能规划](./AI产品功能规划.md) 的 F-A2 曾写会话轮数上限暂定 20；现已取消。
+
+| 计数 | 实际含义（2.0.3.0 已核对） | 当前用途 |
 | --- | --- | --- |
-| 会话 turnCount | 已保存的完整或部分助手回答数 | 保留当前 20 轮上限，首段输出前失败不增加 |
-| ModelCallLimitHook.runLimit | 单次 Agent 执行（同一个 RunnableConfig 对象）内的模型调用次数 | 用作执行上限，必须显式配 `ExitBehavior.ERROR` |
+| 会话 turnCount | 已保存的完整或部分助手回答数 | 仅展示/统计计数，不做截断；首段输出前失败不增加 |
+| ModelCallLimitHook.runLimit | 单次 Agent 执行（同一个 RunnableConfig 对象）内的模型调用次数 | 固定为 1（常量，暂无外部配置），显式配 `ExitBehavior.ERROR` |
 | ModelCallLimitHook.threadLimit | 与 runLimit 一样记在 `RunnableConfig.context()`，不落检查点，不跨请求累计 | 不配置：2.0.3.0 没有"同一 thread 跨执行累计"语义 |
 
 `ModelCallLimitHook` 默认 `exitBehavior = END`，触发时会往 messages 塞一条 `"Model call limits exceeded: ..."` 的助手文本并正常结束，可能被当成功回答落库。使用时必须显式 `ERROR`。
 
-接入工具后，一次用户提问可能对应多次模型调用，两个计数不能直接互换。上下文窗口也独立于轮数上限，前者控制本次模型输入，后者控制会话是否允许继续。
+接入工具后，一次用户提问可能对应多次模型调用，两个计数不能直接互换。上下文窗口控制本次模型输入，与 `turn_count` 无关。
 
 数据库当前把 turn_count 注释为"用户消息数"，与实际递增位置不同。实施时将注释与代码口径对齐，不改变计数行为。
 
@@ -80,7 +82,7 @@ flowchart LR
 | 层 | 负责的内容 |
 | --- | --- |
 | interfaces | 登录身份、入参校验、SSE 编码、最终错误事件 |
-| application | 会话归属、会话创建、轮数检查、同会话在途互斥、路由选择、调用 Agent、业务记录和事务边界 |
+| application | 会话归属、会话创建、同会话互斥（`DistributedLock`）、目标解析、路由选择、调用 Agent、业务记录和事务边界 |
 | domain | 会话是否允许继续、场景回落、提供商可用性、成本计算、Repository 与会话执行端口 |
 | infrastructure | ReactAgent 装配、拦截器、模型参数、流事件转换、saver 与定向清理实现 |
 
@@ -135,7 +137,7 @@ saver 使用现有 MySQL 能力。同一会话一次回答结束后保留状态�
 
 ### 应用服务主流程
 
-1. 取登录身份，创建会话或校验归属，并检查已有轮数限制；同一 conversationId 有在途生成时拒绝。
+1. 取登录身份，创建会话或校验归属；同一 conversationId 有在途生成时拒绝（多实例用分布式锁）。
 2. 解析场景和提供商配置，生成本次 requestId，发送 meta 事件。
 3. 保存本次用户消息与 RUNNING 记录，用户消息关联 requestId。
 4. 调用会话执行端口，转发增量文本并收集本次实际调用结果。
@@ -194,7 +196,7 @@ SSE 是否停止生成属于单独的产品取舍，本次不改变。PARTIAL �
 | AiChatClientRegistry | 不调整，适配器与文本接口共用 `clientOf(config)` |
 | 新增：会话执行端口与 ReactAgent 适配实现 | `domain/service/ConversationAgent` + `adapter/agent/ReactAgentConversationAdapter`；内含请求态系统提示、上下文窗口、异常文本兜底三个 ModelInterceptor，以及降级前/中断后的状态修复 |
 | 新增：检查点定向清理（基础设施持久层） | `ConversationStateStore` 端口 + `ConversationStateStoreImpl`，按 thread_name 删除 `GRAPH_THREAD`（`GRAPH_CHECKPOINT` 级联删除） |
-| Conversation | 承担已有轮数检查，不承载事务、saver 或框架状态 |
+| Conversation | 承载会话基础属性，不承载轮数检查、事务、saver 或框架状态 |
 | AiStreamReaperTask | 保留 RUNNING 记录收尾，移除按 requestId 释放检查点的逻辑 |
 | sql/init-ai.sql | 只改注释：turn_count 口径、GRAPH 表 thread_name 示例、用户消息 request_id 说明，无 DDL 变更 |
 | AiTextApplicationService、配置管理、日聚合 | 保持现有功能，适配必要的模型构建签名，不扩大重构范围 |
@@ -222,7 +224,7 @@ Graph 仍可作为 ReactAgent 的传递依赖存在。删除对象是项目自�
 | 重建 Agent 与服务重启 | 使用相同 threadId 和 saver 后能读取此前会话状态 |
 | 两个用户、两个会话与商品切换 | 状态互不混用，归属校验先于 Agent 访问，本轮商品锚点准确 |
 | 历史窗口与摘要 | 摘要触发后保留首条提问、摘要与最近几轮完整问答；摘要不会因窗口裁剪丢失；摘要失败不压缩、不丢历史 |
-| 轮数达到上限 | 完整与部分回答计数一致，第 20 轮后续请求被拒绝，首段输出前失败不计数 |
+| 长会话 | 不设会话轮数上限；上下文超阈值时摘要压缩保留最近几轮，历史消息仍完整可查 |
 | 主提供商失败后降级 | 只出现一份回答，Agent 状态只含一条本轮提问，实际提供商、模型、计价配置一致 |
 | 同步异常（如参数非法） | 按失败处理，不落一条 `"Exception: ..."` 的助手回答，不记 SUCCESS |
 | 流式中断与 usage 缺失 | 部分文本仅保存一次，状态 PARTIAL，缺失用量记 0；下一轮上下文补齐该半截回答 |
@@ -251,7 +253,7 @@ mvn -pl youyu-ai/youyu-ai-impl test
 
 | 来源 | 用途 |
 | --- | --- |
-| [AI产品功能规划](./AI产品功能规划.md) | F-A2 的暂定 20 轮、聊天记录、商品上下文和删除语义 |
+| [AI产品功能规划](./AI产品功能规划.md) | F-A2 已取消 20 轮上限、聊天记录、商品上下文和删除语义 |
 | [DDD分层](../../架构/DDD分层.md) | 应用层编排、领域规则、依赖倒置和基础设施职责 |
 | [AI开发规范](../../规范/AI开发规范.md) | 复用框架、按需抽象、避免扩大范围 |
 | [测试规范](../../规范/测试规范.md) | Java 25、模块级验证、默认不启动整套服务 |

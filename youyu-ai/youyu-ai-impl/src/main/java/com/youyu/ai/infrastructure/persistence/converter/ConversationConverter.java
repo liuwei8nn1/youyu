@@ -18,7 +18,6 @@ public final class ConversationConverter {
         entity.setTitle(conversation.getTitle());
         entity.setStatus(conversation.getStatus());
         entity.setTurnCount(conversation.getTurnCount());
-        entity.setSummary(conversation.getSummary());
         entity.setLastMessageAt(conversation.getLastMessageAt());
         return entity;
     }
@@ -28,7 +27,7 @@ public final class ConversationConverter {
             return null;
         }
         return new Conversation(entity.getId(), entity.getUserId(), entity.getTitle(), entity.getStatus(),
-                entity.getTurnCount() == null ? 0 : entity.getTurnCount(), entity.getSummary(),
+                entity.getTurnCount() == null ? 0 : entity.getTurnCount(),
                 entity.getLastMessageAt(), entity.getCreateTime(), entity.getUpdateTime());
     }
 }

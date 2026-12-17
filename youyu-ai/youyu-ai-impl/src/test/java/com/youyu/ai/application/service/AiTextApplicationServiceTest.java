@@ -159,11 +159,6 @@ class AiTextApplicationServiceTest {
             }
 
             @Override
-            public java.util.List<String> listStaleRunningRequestIds(long olderThanMs) {
-                throw new IllegalStateException("db down");
-            }
-
-            @Override
             public int clearContent(java.util.List<String> requestIds) {
                 throw new IllegalStateException("db down");
             }
@@ -218,7 +213,7 @@ class AiTextApplicationServiceTest {
     }
 
     private AiProviderConfig config() {
-        return AiProviderConfig.restore("mock", "Mock", "https://example.com/v1", "base-model",
+        return AiProviderConfig.create("mock", "Mock", "https://example.com/v1", "base-model",
                 "sk-1234567890", true, true, 30_000, 2, INPUT_PRICE_PER_1K, OUTPUT_PRICE_PER_1K, 1L);
     }
 

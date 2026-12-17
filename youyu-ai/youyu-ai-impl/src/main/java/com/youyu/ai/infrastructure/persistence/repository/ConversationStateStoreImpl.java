@@ -2,6 +2,7 @@ package com.youyu.ai.infrastructure.persistence.repository;
 
 import com.alibaba.cloud.ai.graph.RunnableConfig;
 import com.alibaba.cloud.ai.graph.checkpoint.BaseCheckpointSaver;
+import com.alibaba.cloud.ai.graph.checkpoint.savers.mysql.MysqlSaver;
 import com.youyu.ai.domain.service.ConversationStateStore;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -18,7 +19,7 @@ import java.sql.SQLException;
  * <p>
  * SAA 的 MysqlSaver 没有公开删除 API（release 只把线程置为已释放，行和检查点正文都留着），
  * 所以删除会话时在基础设施层用定向 SQL 清理；检查点表外键带 ON DELETE CASCADE，删线程行即级联删检查点。
- * 内存 saver（无 DataSource）走 release 直接移除线程。
+ * 只支持 MySQL 存储，配置不到 MysqlSaver 直接抛错，避免悄悄清理错对象。
  */
 @Slf4j
 @Repository
@@ -34,16 +35,15 @@ public class ConversationStateStoreImpl implements ConversationStateStore {
 
     @Override
     public void clear(String threadId) {
-        RunnableConfig config = RunnableConfig.builder().threadId(threadId).build();
+        if (!(checkpointSaver instanceof MysqlSaver)) {
+            throw new IllegalStateException("AI 会话检查点必须使用 MysqlSaver，当前实现: "
+                    + checkpointSaver.getClass().getSimpleName());
+        }
         DataSource dataSource = dataSourceProvider.getIfAvailable();
         if (dataSource == null) {
-            try {
-                checkpointSaver.release(config);
-            } catch (Exception e) {
-                throw new IllegalStateException("清理 AI 会话内存状态失败: " + threadId, e);
-            }
-            return;
+            throw new IllegalStateException("未配置 DataSource，无法清理 AI 会话检查点");
         }
+        RunnableConfig config = RunnableConfig.builder().threadId(threadId).build();
         // 先软释放：清掉 latest-checkpoint 缓存（若开启）；失败不影响后面的定向删除
         try {
             checkpointSaver.release(config);

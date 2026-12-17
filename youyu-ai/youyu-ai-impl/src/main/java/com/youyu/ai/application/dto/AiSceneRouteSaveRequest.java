@@ -22,6 +22,9 @@ public class AiSceneRouteSaveRequest implements Form, Serializable {
 
     private static final int MAX_TOKENS_MIN = 1;
     private static final int MAX_TOKENS_MAX = 8192;
+    private static final int PROVIDER_CODE_MAX = 64;
+    private static final int FALLBACK_CODE_MAX = 64;
+    private static final int MODEL_OVERRIDE_MAX = 100;
 
     /** 主键；为空表示新建 */
     private Long id;
@@ -52,6 +55,12 @@ public class AiSceneRouteSaveRequest implements Form, Serializable {
         AssertParam.assertTrue(id != null || (sceneCode != null && AiScene.of(sceneCode) != null),
                 AiI18nKey.AI_ROUTE_SCENE_INVALID);
         AssertParam.assertTrue(providerCode != null && !providerCode.isBlank(), AiI18nKey.AI_ROUTE_PROVIDER_REQUIRED);
+        AssertParam.assertTrue(providerCode == null || providerCode.length() <= PROVIDER_CODE_MAX,
+                AiI18nKey.AI_FIELD_TOO_LONG, PROVIDER_CODE_MAX);
+        AssertParam.assertTrue(fallbackCode == null || fallbackCode.length() <= FALLBACK_CODE_MAX,
+                AiI18nKey.AI_FIELD_TOO_LONG, FALLBACK_CODE_MAX);
+        AssertParam.assertTrue(modelOverride == null || modelOverride.length() <= MODEL_OVERRIDE_MAX,
+                AiI18nKey.AI_FIELD_TOO_LONG, MODEL_OVERRIDE_MAX);
         AssertParam.assertTrue(temperature == null || (temperature >= 0 && temperature <= 1),
                 AiI18nKey.AI_ROUTE_TEMPERATURE_INVALID);
         AssertParam.assertTrue(maxTokens == null || (maxTokens >= MAX_TOKENS_MIN && maxTokens <= MAX_TOKENS_MAX),

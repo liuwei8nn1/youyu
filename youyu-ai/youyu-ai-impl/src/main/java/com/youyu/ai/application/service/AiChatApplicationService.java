@@ -30,18 +30,17 @@ import com.youyu.ai.domain.service.SceneRoutePolicy;
 import com.youyu.common.exception.BusinessFaultException;
 import com.youyu.common.exception.GenericErrorCode;
 import com.youyu.common.exception.YouyuException;
-import com.youyu.common.i18n.AssertBusiness;
 import com.youyu.common.util.JacksonJsonUtil;
 import com.youyu.common.util.StringUtil;
+import com.youyu.framework.cache.lock.DistributedLock;
+import com.youyu.framework.cache.redis.RedisUtil;
 import com.youyu.framework.context.web.util.TraceIdGenerator;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
 
@@ -65,11 +64,11 @@ import java.util.function.Consumer;
 @Service
 public class AiChatApplicationService {
 
-    /** 默认会话轮数上限，可由配置覆盖 */
-    private static final int DEFAULT_TURN_LIMIT = 20;
-
     /** 会话标题长度上限 */
     private static final int TITLE_MAX_LENGTH = 200;
+
+    /** 同会话互斥锁 key 前缀 */
+    private static final String CONVERSATION_LOCK_PREFIX = "ai:chat:conversation:";
 
     /** 调用账本里的调用类型 */
     private static final String CALL_TYPE_CHAT = "chat";
@@ -109,11 +108,12 @@ public class AiChatApplicationService {
     @Resource
     private TransactionTemplate transactionTemplate;
 
-    /** 正在生成中的会话：同一会话不允许并发两路流式回答，避免状态互相覆盖 */
+    /** 正在生成中的会话：同一会话不允许并发两路流式回答或同时删除，避免状态互相覆盖 */
     private final Set<Long> activeConversations = ConcurrentHashMap.newKeySet();
 
-    @Value("${youyu.ai.conversation.turn-limit:" + DEFAULT_TURN_LIMIT + "}")
-    private int turnLimit;
+    /** 分布式锁提供者；无 Redis/单测环境退化为进程内 activeConversations */
+    @Resource
+    private ObjectProvider<DistributedLock> distributedLockProvider;
 
     @Value("${youyu.ai.call-log.content-enabled:false}")
     private boolean logContent;
@@ -138,38 +138,40 @@ public class AiChatApplicationService {
      * 删除会话：会话软删 + 消息物理删 + 抹掉账本里的对话正文，同一事务。
      * 账本其余元数据（时间、用户、场景、模型、token、成本、耗时、状态、错误码、trace）保留，供统计。
      * <p>
-     * Agent 状态清理是外部 IO 且不随本事务回滚，放到提交后再做：回滚的删除不该留下已清理的状态。
+     * 与发消息共用会话锁，且锁覆盖到事务提交完成才释放；Agent 状态清理放在提交后执行，
+     * 避免回滚的删除留下已清理的状态。
      */
-    @Transactional(rollbackFor = Exception.class)
     public void deleteConversation(Long userId, Long conversationId) {
-        requireOwned(userId, conversationId);
-        AssertBusiness.assertTrueWithCode(!activeConversations.contains(conversationId),
-                GenericErrorCode.STATE_NOT_ALLOWED, AiI18nKey.AI_CONVERSATION_BUSY);
-        List<String> requestIds = chatMessageRepository.listRequestIds(conversationId);
-        conversationRepository.softDelete(conversationId, userId);
-        chatMessageRepository.deleteByConversation(conversationId);
-        callRecordRepository.clearContent(requestIds);
-        String threadId = ConversationAgent.threadId(userId, conversationId);
-        Runnable clearState = () -> {
+        String lockKey = conversationLockKey(conversationId);
+        ConversationLock lock = tryAcquire(conversationId, lockKey);
+        if (lock == null) {
+            throw BusinessFaultException.withKey(GenericErrorCode.STATE_NOT_ALLOWED, AiI18nKey.AI_CONVERSATION_BUSY);
+        }
+        try {
+            requireOwned(userId, conversationId);
+            List<String> requestIds = chatMessageRepository.listRequestIds(conversationId);
+            transactionTemplate.executeWithoutResult(status -> {
+                conversationRepository.softDelete(conversationId, userId);
+                chatMessageRepository.deleteByConversation(conversationId);
+                callRecordRepository.clearContent(requestIds);
+            });
+            String threadId = ConversationAgent.threadId(userId, conversationId);
             try {
                 conversationStateStore.clear(threadId);
             } catch (Exception e) {
                 log.warn("清理 AI 会话状态失败: threadId={}", threadId, e);
             }
-        };
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    clearState.run();
-                }
-            });
-        } else {
-            // 无事务上下文（单测直调）：同步执行，保证断言可跟随
-            clearState.run();
+        } finally {
+            release(lock, conversationId, lockKey);
         }
     }
 
+    /**
+     * 要求会话归属于用户：不存在或归属于其他用户抛无权。
+     * @param userId 登录用户 ID
+     * @param conversationId 会话 ID
+     * @return 会话实例
+     */
     private Conversation requireOwned(Long userId, Long conversationId) {
         return conversationRepository.findByIdAndUser(conversationId, userId)
                 .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, AiI18nKey.AI_CONVERSATION_FORBIDDEN));
@@ -188,29 +190,56 @@ public class AiChatApplicationService {
      * @param onEvent 事件回调（按到达顺序调用）
      */
     public void streamMessage(Long userId, ChatSendRequest request, Consumer<ChatStreamEvent> onEvent) {
-        Conversation conversation = request.getConversationId() == null
-                ? Conversation.create(userId, StringUtil.truncate(request.getText(), TITLE_MAX_LENGTH))
-                : requireOwned(userId, request.getConversationId());
-        // 轮数上限是业务规则（状态触顶），走 AssertBusiness → HTTP 200 + 业务码；不是参数错误
-        AssertBusiness.assertTrueWithCode(!conversation.reachedTurnLimit(turnLimit),
-                GenericErrorCode.STATE_NOT_ALLOWED, AiI18nKey.AI_CONVERSATION_TURN_LIMIT);
-        // 首条消息隐式建会话：没有「新建会话」接口，前端点"新会话"只是本地状态
-        Long conversationId = conversation.getId() == null
-                ? conversationRepository.save(conversation)
-                : conversation.getId();
-
-        if (!activeConversations.add(conversationId)) {
+        // 先只读解析目标：模型/提供商配置错误时直接失败，不建会话、不落消息、不发 meta
+        ResolvedTarget resolved = resolveTarget(request.getModelId());
+        Long existingId = request.getConversationId();
+        Long conversationId = existingId != null ? existingId
+                : conversationRepository.save(Conversation.create(userId,
+                        StringUtil.truncate(request.getText(), TITLE_MAX_LENGTH)));
+        String lockKey = conversationLockKey(conversationId);
+        ConversationLock lock = tryAcquire(conversationId, lockKey);
+        if (lock == null) {
             throw BusinessFaultException.withKey(GenericErrorCode.STATE_NOT_ALLOWED, AiI18nKey.AI_CONVERSATION_BUSY);
         }
         try {
-            doStreamMessage(userId, conversationId, request, onEvent);
+            if (existingId != null) {
+                requireOwned(userId, conversationId);
+            }
+            doStreamMessage(userId, conversationId, request, resolved, onEvent);
         } finally {
-            activeConversations.remove(conversationId);
+            release(lock, conversationId, lockKey);
         }
     }
 
+    private String conversationLockKey(Long conversationId) {
+        return CONVERSATION_LOCK_PREFIX + conversationId;
+    }
+
+    /** 同会话互斥：优先用 DistributedLock（多实例）；无锁实现时退化到本机 activeConversations */
+    private ConversationLock tryAcquire(Long conversationId, String lockKey) {
+        DistributedLock distributedLock = distributedLockProvider == null
+                ? null : distributedLockProvider.getIfUnique();
+        if (distributedLock == null) {
+            return activeConversations.add(conversationId) ? new ConversationLock(null) : null;
+        }
+        try {
+            return distributedLock.tryLock(lockKey, 0) ? new ConversationLock(distributedLock) : null;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return null;
+        }
+    }
+
+    private void release(ConversationLock lock, Long conversationId, String lockKey) {
+        if (lock.distributedLock() == null) {
+            activeConversations.remove(conversationId);
+            return;
+        }
+        lock.distributedLock().unlock(lockKey);
+    }
+
     private void doStreamMessage(Long userId, Long conversationId, ChatSendRequest request,
-                                 Consumer<ChatStreamEvent> onEvent) {
+                                 ResolvedTarget resolved, Consumer<ChatStreamEvent> onEvent) {
         // 第一个事件先回话身份：新会话的客户端从这里拿真实 id，之后续聊都带它
         onEvent.accept(ChatStreamEvent.meta(conversationId));
 
@@ -223,8 +252,6 @@ public class AiChatApplicationService {
         // 用户消息立即落库并关联本次 requestId（删会话清账本正文时可覆盖首段输出前失败的调用）
         chatMessageRepository.save(ChatMessage.userMessage(conversationId, userId, userText, productId, requestId));
 
-        // 解析目标模型与提供商（指定 modelId 用模型配置；未指定沿用场景路由兜底，未配置属于配置错误，不记账）
-        ResolvedTarget resolved = resolveTarget(request.getModelId());
         ChatTarget target = resolved.target();
         AiProviderConfig primary = resolved.provider();
         String systemPrompt = systemPrompt(productId);
@@ -339,6 +366,10 @@ public class AiChatApplicationService {
     private record ResolvedTarget(ChatTarget target, AiProviderConfig provider, ConversationPolicy policy) {
     }
 
+    /** 当前持有的会话锁：distributedLock 为 null 表示使用本机 activeConversations 兜底 */
+    private record ConversationLock(DistributedLock distributedLock) {
+    }
+
     /** 助手消息落库 + 会话轮数递增：同一短事务，整个流式调用不持有数据库事务 */
     private void saveAssistantMessage(Long conversationId, Long userId, Long productId, String answer,
                                       ChatRunMeta meta, long costTime, String requestId) {
@@ -394,10 +425,6 @@ public class AiChatApplicationService {
         } catch (RuntimeException e) {
             return false;
         }
-    }
-
-    public int turnLimit() {
-        return turnLimit;
     }
 
     /** H5 可选模型列表：只返回启用且所属提供商可用的模型 */

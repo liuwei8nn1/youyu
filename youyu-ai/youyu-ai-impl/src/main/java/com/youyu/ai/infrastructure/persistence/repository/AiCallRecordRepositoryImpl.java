@@ -9,7 +9,6 @@ import com.youyu.ai.infrastructure.persistence.entity.AiCallRecordDO;
 import com.youyu.ai.infrastructure.persistence.mapper.AiCallRecordMapper;
 import com.youyu.framework.datasource.mybatis.BaseDO;
 import com.youyu.framework.datasource.mybatis.BaseRepositoryImpl;
-import com.youyu.framework.datasource.mybatis.SmartQueryWrapper;
 import jakarta.annotation.Resource;
 import org.springframework.stereotype.Repository;
 
@@ -72,22 +71,6 @@ public class AiCallRecordRepositoryImpl
                 .set(AiCallRecordDO.ERROR_CODE, "STREAM_ABANDONED")
                 .eq(AiCallRecordDO.STATUS, AiCallRecord.STATUS_RUNNING)
                 .lt(BaseDO.CREATE_TIME, staleThreshold(olderThanMs)));
-    }
-
-    /**
-     * 列出孤儿记录的 request_id（阈值口径与 {@link #failStaleRunning} 一致）。
-     */
-    @Override
-    public List<String> listStaleRunningRequestIds(long olderThanMs) {
-        return aiCallRecordMapper.selectList(new SmartQueryWrapper<AiCallRecordDO>()
-                .select(AiCallRecordDO.REQUEST_ID)
-                .eq(AiCallRecordDO.STATUS, AiCallRecord.STATUS_RUNNING)
-                .lt(BaseDO.CREATE_TIME, staleThreshold(olderThanMs))
-                .isNotNull(AiCallRecordDO.REQUEST_ID)
-                .apply("request_id <> ''"))
-                .stream()
-                .map(AiCallRecordDO::getRequestId)
-                .toList();
     }
 
     /** 抹掉指定调用的对话正文（删会话时用），统计所需的元数据保留 */

@@ -29,11 +29,6 @@ public interface AiSceneRouteRepository {
     boolean existsBySceneCode(String sceneCode);
 
     /**
-     * 引用了某个 provider 的路由（删除 provider 前做占用检查）。
-     */
-    List<AiSceneRoute> findByProviderCode(String providerCode);
-
-    /**
      * 新建，返回主键。
      */
     Long save(AiSceneRoute route);

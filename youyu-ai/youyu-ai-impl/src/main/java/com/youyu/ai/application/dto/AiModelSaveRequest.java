@@ -31,6 +31,10 @@ public class AiModelSaveRequest implements Form, Serializable {
     private static final int SUMMARY_KEEP_MAX = 100;
     private static final int CHARS_PER_TOKEN_MIN = 1;
     private static final int CHARS_PER_TOKEN_MAX = 10;
+    private static final int PROVIDER_CODE_MAX = 64;
+    private static final int MODEL_CODE_MAX = 100;
+    private static final int DISPLAY_NAME_MAX = 100;
+    private static final int REMARK_MAX = 255;
 
     /** 主键；为空表示新建 */
     private Long id;
@@ -71,8 +75,16 @@ public class AiModelSaveRequest implements Form, Serializable {
     @Override
     public void validate() {
         AssertParam.assertTrue(providerCode != null && !providerCode.isBlank(), AiI18nKey.AI_MODEL_PROVIDER_REQUIRED);
+        AssertParam.assertTrue(providerCode == null || providerCode.length() <= PROVIDER_CODE_MAX,
+                AiI18nKey.AI_FIELD_TOO_LONG, PROVIDER_CODE_MAX);
         AssertParam.assertTrue(modelCode != null && !modelCode.isBlank(), AiI18nKey.AI_MODEL_CODE_REQUIRED);
+        AssertParam.assertTrue(modelCode == null || modelCode.length() <= MODEL_CODE_MAX,
+                AiI18nKey.AI_FIELD_TOO_LONG, MODEL_CODE_MAX);
         AssertParam.assertTrue(displayName != null && !displayName.isBlank(), AiI18nKey.AI_MODEL_NAME_REQUIRED);
+        AssertParam.assertTrue(displayName == null || displayName.length() <= DISPLAY_NAME_MAX,
+                AiI18nKey.AI_FIELD_TOO_LONG, DISPLAY_NAME_MAX);
+        AssertParam.assertTrue(remark == null || remark.length() <= REMARK_MAX,
+                AiI18nKey.AI_FIELD_TOO_LONG, REMARK_MAX);
         AssertParam.assertTrue(contextWindowTokens == null
                         || (contextWindowTokens >= CONTEXT_WINDOW_MIN && contextWindowTokens <= CONTEXT_WINDOW_MAX),
                 AiI18nKey.AI_MODEL_CONTEXT_WINDOW_INVALID, CONTEXT_WINDOW_MIN, CONTEXT_WINDOW_MAX);

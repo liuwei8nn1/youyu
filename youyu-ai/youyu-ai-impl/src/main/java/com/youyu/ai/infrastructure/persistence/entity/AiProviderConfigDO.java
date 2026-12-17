@@ -1,5 +1,6 @@
 package com.youyu.ai.infrastructure.persistence.entity;
 
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.youyu.common.crypto.EncryptedField;
@@ -72,7 +73,8 @@ public class AiProviderConfigDO extends LogicDeleteBaseDO {
     /** 连通性状态：OK / FAIL / UNKNOWN */
     private String healthStatus;
 
-    /** 最近一次连通性测试时间 */
+    /** 最近一次连通性测试时间；显式写回 null（换 key/baseUrl/model 时清空旧检测时间） */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private LocalDateTime lastCheckTime;
 
     /** 配置版本，变更自增，驱动缓存失效 */

@@ -18,12 +18,14 @@ YouYu AI Service 是一个独立的 AI 能力微服务，提供文本润色、�
 
 ```
 youyu-ai/
+├── youyu-ai-api/          # 预留契约骨架（AiI18nKey、润色 / 生成文本 DTO）
 ├── youyu-ai-impl/         # 业务实现（DDD 四层，含对外 REST 接口）
+├── youyu-ai-sdk/          # 预留 SDK 骨架（当前无服务调用）
 └── youyu-ai-bootstrap/    # 启动模块（配置 + 入口）
 ```
 
-**没有 `*-api` / `*-sdk`**：AI 能力由前端经网关直接调用（`/api/ai/**` + LOGIN），不存在服务间契约，
-留一套 Feign Client + SDK 只会多一条没人走的调用链。2026-12-14 已删。
+**当前不提供内部 Feign 提供方**：AI 能力由前端经网关直接调用（`/api/ai/**` + LOGIN），
+`youyu-ai-api` / `youyu-ai-sdk` 仅保留作预留骨架（`InternalAiController` 已删，无服务依赖）。
 
 详细目录树与分层说明见 [模块结构.md](./模块结构.md)。
 
@@ -171,7 +173,7 @@ Content-Type: application/json
 | POST | `/ai/scene-route/save` | `ai:route:update` | 保存：`id` 空即新增，一个场景最多一条；`sceneCode` 不可改 |
 | POST | `/ai/scene-route/delete?id=` | `ai:route:delete` | 删除：删完该场景回落到 `DEFAULT` → 注册表默认提供商 |
 
-业务规则集中在校验层与应用服务里：编码唯一、默认唯一、停用不可设默认、被引用不可删；温度 0–1、`maxTokens` 1–8192、单价 ≥ 0、超时 1000–300000ms、重试 0–5 次。请求 DTO 全部 `@CheckForm` + `implements Form`，文案走 `AiI18nKey`（中英两份）。每个方法显式 `@Permission(value = ..., userType = UserType.STAFF)`——方法级注解一旦存在类级不参与，只写 value 会丢掉员工身份校验。
+业务规则集中在校验层与应用服务里：编码唯一、默认唯一、默认提供商必须启用且不可直接停用/取消默认（需先把其他提供商设为默认）、被引用不可删；字段长度按表列宽校验；温度 0–1、`maxTokens` 1–8192、单价 ≥ 0、超时 1000–300000ms、重试 0–5 次（预留未接线）。请求 DTO 全部 `@CheckForm` + `implements Form`，文案走 `AiI18nKey`（中英两份）。每个方法显式 `@Permission(value = ..., userType = UserType.STAFF)`——方法级注解一旦存在类级不参与，只写 value 会丢掉员工身份校验。
 
 ### 4. 用户端会话与流式问答（C 端）
 
@@ -179,10 +181,10 @@ Content-Type: application/json
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/ai/conversation/bootstrap` | 入口可用性、轮数上限、预置问题 |
+| GET | `/ai/conversation/bootstrap` | 入口可用性、预置问题 |
 | GET | `/ai/conversation/list` | 历史会话列表（按更新时间倒序） |
 | GET | `/ai/conversation/detail?id=` | 会话详情（完整消息流） |
-| POST | `/ai/conversation/delete?id=` | 删除会话（消息 + 摘要 + 账本正文；账单元数据保留） |
+| POST | `/ai/conversation/delete?id=` | 删除会话（消息物理删 + Agent 检查点清理 + 账本正文；账单元数据保留） |
 | POST | `/ai/conversation/chat/stream` | 发送消息，**SSE** 流式返回；`conversationId` 为空 = 新会话（服务端随首条消息创建，标题取首条消息截断，TODO 后续换 LLM 生成），真实 id 从首个 `meta` 事件拿回。没有「新建会话」接口——没发消息就不产生空会话 |
 
 - **上下文**：同一用户同一会话稳定 `threadId`（`ai-chat/{userId}/{conversationId}`），Agent 状态跨轮累积在
@@ -198,7 +200,7 @@ Content-Type: application/json
   `productId` 按消息携带，同一会话不同消息可指向不同商品，系统提示按轮注入。
 - **执行**：`ReactAgentConversationAdapter` 内部装配 Spring AI Alibaba `ReactAgent`（工具等后续按需启用），
   首段输出前允许一次提供商降级（降级前恢复状态，避免重复追加提问）；检查点每轮只保留最近 `youyu.ai.conversation.checkpoints-retained`（默认 1）条。
-- **同会话互斥**：同一会话已有回答在生成时，再发消息返回 `AI_CONVERSATION_BUSY`（删除会话同理）。
+- **同会话互斥**：同一会话已有回答在生成时，再发消息返回 `AI_CONVERSATION_BUSY`（删除会话同理）；多实例用 `DistributedLock` 按会话加锁，锁覆盖整个流式执行 / 删除首次提交之后。会话**不限制轮数**，`turn_count` 仅做展示计数，长会话上下文交给摘要压缩。
 - **SSE 事件**：`delta`（增量文本）/ `sources`（引用来源，阶段 A 空数组）/ `done`（完整回答）/ `error`（用户可见提示）。
 - **账本两段写**：开流前 `RUNNING` → `SUCCESS`；首 token 后中断 `PARTIAL`（并保留半截回答）；首 token 前失败 `FAIL`。降级成功时账本回填实际 `provider_code` / `model` 与对应单价、用量。
 - **正文口径**：聊天消息存原文；账本正文默认不存（`youyu.ai.call-log.content-enabled=false`）。删会话会抹掉账本里这些调用的正文，并在事务提交后定向删除该会话的 Agent 检查点。
@@ -210,8 +212,8 @@ Content-Type: application/json
 
 **前端（管理端 / 商城 H5）**：直接打网关 `POST /api/ai/text/polish`，带登录态与网关签名头（`YY-UserId` / `YY-Digest` 等由前端请求拦截器统一加），不经任何后端服务转发。
 
-**后端服务**：当前仓库内没有服务需要调 AI。真要调，HTTP 打网关（或直连 9010 并补身份头 + `YY-Digest`）就行，
-**不要再为它建 api / sdk 模块**——就一个 POST，一个 `RestClient` 足够。
+**后端服务**：当前仓库内没有服务需要调 AI。真要调，HTTP 打网关（或直连 9010 并补身份头 + `YY-Digest`）即可，
+不要新增内部 Feign 契约——`youyu-ai-api` / `youyu-ai-sdk` 仅作为预留骨架保留。
 
 接入示例见 [商品服务的 AI 集成示例](../商品服务/AI集成示例.md)（前端直调版本）。
 
@@ -238,7 +240,7 @@ VALUES
 
 ### 3. 完善的降级策略
 
-AI 服务不可用时返回友好错误信息，不影响主业务流程，并记录错误日志便于排查。超时默认 30 秒，支持重试（最多 2 次）。
+AI 服务不可用时返回友好错误信息，不影响主业务流程，并记录错误日志便于排查。超时默认 30 秒；当前重试由 OpenAI SDK 默认策略兜底（`max_retries` 预留字段暂未接线）。
 
 ### 4. DDD 架构实践
 
@@ -276,7 +278,7 @@ AI 服务不可用时返回友好错误信息，不影响主业务流程，并�
 
 - 已设置合理的超时时间（默认 30 秒）
 - 失败时返回友好错误信息
-- 可以实现重试机制（最多 2 次）
+- 当前重试由 OpenAI SDK 默认策略兜底（`max_retries` 预留字段暂未接线）
 
 ## 十、后续规划
 

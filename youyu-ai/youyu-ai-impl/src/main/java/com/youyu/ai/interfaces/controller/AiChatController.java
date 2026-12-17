@@ -61,7 +61,6 @@ public class AiChatController {
     public Result<BootstrapVO> bootstrap() {
         BootstrapVO vo = new BootstrapVO();
         vo.setAvailable(aiChatApplicationService.isAvailable());
-        vo.setTurnLimit(aiChatApplicationService.turnLimit());
         vo.setPresetQuestions(List.of(
                 I18N.msg(AiI18nKey.AI_PRESET_QUESTION_PRODUCT),
                 I18N.msg(AiI18nKey.AI_PRESET_QUESTION_SHIPPING),
