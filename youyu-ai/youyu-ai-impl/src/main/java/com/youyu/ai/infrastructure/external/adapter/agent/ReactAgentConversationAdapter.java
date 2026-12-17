@@ -284,11 +284,11 @@ public class ReactAgentConversationAdapter implements ConversationAgent {
             Usage usage = output.tokenUsage();
             if (usage != null) {
                 Integer prompt = usage.getPromptTokens();
-                if (prompt != null && prompt > 0) {
+                if (prompt > 0) {
                     promptTokens = prompt;
                 }
                 Integer completion = usage.getCompletionTokens();
-                if (completion != null && completion > 0) {
+                if (completion > 0) {
                     completionTokens = completion;
                 }
             }
@@ -304,7 +304,7 @@ public class ReactAgentConversationAdapter implements ConversationAgent {
         }
 
         private boolean hasAnswer() {
-            return answer.length() > 0;
+            return !answer.isEmpty();
         }
 
         private String answer() {

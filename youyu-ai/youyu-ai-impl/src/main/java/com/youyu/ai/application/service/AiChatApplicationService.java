@@ -3,30 +3,11 @@ package com.youyu.ai.application.service;
 import com.youyu.ai.api.constant.AiI18nKey;
 import com.youyu.ai.application.dto.ChatSendRequest;
 import com.youyu.ai.application.dto.ModelOption;
-import com.youyu.ai.domain.model.AiCallRecord;
-import com.youyu.ai.domain.model.AiModelConfig;
-import com.youyu.ai.domain.model.AiProviderConfig;
-import com.youyu.ai.domain.model.AiScene;
-import com.youyu.ai.domain.model.AiSceneRoute;
-import com.youyu.ai.domain.model.AiStreamAbortedException;
-import com.youyu.ai.domain.model.CallSettlement;
-import com.youyu.ai.domain.model.ChatMessage;
-import com.youyu.ai.domain.model.ChatRunMeta;
-import com.youyu.ai.domain.model.ChatRunRequest;
-import com.youyu.ai.domain.model.ChatRunResult;
-import com.youyu.ai.domain.model.ChatStreamEvent;
-import com.youyu.ai.domain.model.ChatTarget;
-import com.youyu.ai.domain.model.Conversation;
-import com.youyu.ai.domain.model.ConversationPolicy;
+import com.youyu.ai.domain.model.*;
 import com.youyu.ai.domain.repository.AiCallRecordRepository;
 import com.youyu.ai.domain.repository.ChatMessageRepository;
 import com.youyu.ai.domain.repository.ConversationRepository;
-import com.youyu.ai.domain.service.ConversationAgent;
-import com.youyu.ai.domain.service.ConversationStateStore;
-import com.youyu.ai.domain.service.ModelCatalog;
-import com.youyu.ai.domain.service.ProviderCatalog;
-import com.youyu.ai.domain.service.SceneRouteCatalog;
-import com.youyu.ai.domain.service.SceneRoutePolicy;
+import com.youyu.ai.domain.service.*;
 import com.youyu.common.exception.BusinessFaultException;
 import com.youyu.common.exception.GenericErrorCode;
 import com.youyu.common.exception.YouyuException;
@@ -36,14 +17,15 @@ import com.youyu.framework.cache.redis.RedisUtil;
 import com.youyu.framework.context.web.util.TraceIdGenerator;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
-import org.slf4j.MDC;
+import org.springframework.ai.chat.prompt.PromptTemplate;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
 
@@ -209,7 +191,7 @@ public class AiChatApplicationService {
 
         long startTime = System.currentTimeMillis();
         String requestId = UUID.randomUUID().toString().replace("-", "");
-        String traceId = MDC.get(TraceIdGenerator.TRACE_ID);
+        String traceId = TraceIdGenerator.getCurFullTraceId();
         Long productId = request.getProductId();
         String userText = request.getText();
 
@@ -283,15 +265,23 @@ public class AiChatApplicationService {
      * 会话历史不拼进这里——它在 Agent 状态里作为 user/assistant 消息；
      * 阶段 B/C/D 的检索片段、工具结果、摘要同样走消息列表，不往这段字符串里堆。
      */
+    /** 商品锚点段落模板：{productId} 为商品编号 */
+    private static final String PRODUCT_ANCHOR_SECTION = "\n当前用户询问的商品 ID：%d（只能基于该商品回答，不要切换到别的商品）";
+
+    /** 系统提示词模板：角色定位 + 回答规则，{productAnchor} 为可选商品锚点段落 */
+    private static final PromptTemplate SYSTEM_PROMPT_TEMPLATE = PromptTemplate.builder()
+            .template("""
+                    你是商城的 AI 助理，只回答与本商城商品、平台规则、用户本人订单相关的问题。
+                    不报实时价格、不承诺发货时间、不使用绝对化用语；没有依据就说没查到，不要编造。
+                    {productAnchor}""")
+            .build();
+
     private String systemPrompt(Long productId) {
-        StringBuilder prompt = new StringBuilder();
-        prompt.append("你是商城的 AI 助理，只回答与本商城商品、平台规则、用户本人订单相关的问题。\n");
-        prompt.append("不报实时价格、不承诺发货时间、不使用绝对化用语；没有依据就说没查到，不要编造。");
-        if (productId != null) {
-            prompt.append("\n当前用户询问的商品 ID：").append(productId)
-                    .append("（只能基于该商品回答，不要切换到别的商品）");
-        }
-        return prompt.toString();
+        Map<String, Object> vars = new HashMap<>();
+        vars.put("productAnchor", productId != null
+                ? PRODUCT_ANCHOR_SECTION.formatted(productId)
+                : "");
+        return SYSTEM_PROMPT_TEMPLATE.render(vars);
     }
 
     private ChatTarget resolveTarget() {

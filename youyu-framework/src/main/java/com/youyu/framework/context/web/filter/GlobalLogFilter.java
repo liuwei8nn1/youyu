@@ -69,7 +69,7 @@ public class GlobalLogFilter implements Filter {
 		if (sampleRate < 0.0 || sampleRate > 1.0) {
 			org.slf4j.LoggerFactory.getLogger(getClass())
 					.warn("logging.request.sample-rate={} is out of [0.0, 1.0], clamping to valid range", sampleRate);
-			sampleRate = Math.max(0.0, Math.min(1.0, sampleRate));
+			sampleRate = Math.clamp(sampleRate, 0.0, 1.0);
 		}
 		if (slowThresholdMs < 0) {
 			org.slf4j.LoggerFactory.getLogger(getClass())
