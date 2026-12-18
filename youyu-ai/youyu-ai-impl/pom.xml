@@ -31,6 +31,11 @@
             <groupId>com.youyu</groupId>
             <artifactId>youyu-ai-api</artifactId>
         </dependency>
+        <!-- Order Service API（订单摘要 Feign：OrderFeignClient.listByUser） -->
+        <dependency>
+            <groupId>com.youyu</groupId>
+            <artifactId>youyu-order-api</artifactId>
+        </dependency>
 
         <!-- Spring Boot Web -->
         <dependency>

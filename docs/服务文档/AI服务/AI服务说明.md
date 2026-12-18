@@ -13,11 +13,11 @@ YouYu AI Service 是一个独立的 AI 能力微服务，基于 Spring AI 框架
 | 用例线 | 场景 | 入口 | 有没有历史/上下文 | 是否需要工具 |
 | --- | --- | --- | --- | --- |
 | 一次性文本 | 润色、生成 | `/text/polish`、`/text/generate` | 没有，一次一问一答 | 不需要 |
-| 会话 | C 端流式问答 | `/conversation/chat/stream` | 有，同一会话复用 Agent 状态（状态级摘要压缩 + 模型级请求窗口，默认最近 20 条） | 未来加（ReactAgent tools）；现在没有 |
+| 会话 | C 端流式问答 | `/conversation/chat/stream` | 有，同一会话复用 Agent 状态（状态级摘要压缩 + 模型级请求窗口，默认最近 20 条） | 当前无 Function Calling 工具；订单摘要按轮受控注入系统提示 |
 
 一次性文本是 `ChatClient.prompt().user(...).call()`，纯函数式；会话交给 Spring AI Alibaba 的 `ReactAgent`（`ReactAgentConversationAdapter` 装配，应用层只依赖 `ConversationAgent` 端口），上下文与执行现场在 Agent 状态（saver 检查点）里，系统提示、商品锚点与窗口裁剪在请求级拦截器完成。两条线都只走 `AiChatClientRegistry` 拿 ChatClient（同一家厂商同一配置版本复用同一个客户端）。
 
-**路线（2026-12-17 更新）**：一次性文本、C 端会话（ReactAgent + SSE + 模型级摘要压缩）、商品描述润色接入均已完成。后续按 [AI 模块规划](./AI模块规划.md) 推进：政策资料库 RAG → 应用内只读工具 → MCP 与写操作。
+**路线（2026-12-18 更新）**：一次性文本、C 端会话（ReactAgent + SSE + 模型级摘要压缩）、商品描述润色接入、H5 底部导航 AI 入口与订单摘要受控上下文注入均已完成。后续按 [AI 模块规划](./AI模块规划.md) 与 [RAG与知识库设计](./RAG与知识库设计.md) 推进：政策资料库 RAG 设计定稿/落地 → 应用内只读工具 → MCP 与写操作。
 
 ## 二、模块结构
 
@@ -198,6 +198,7 @@ event: error    data: {"message":"用户可见的提示"}
 - **上下文**：同一用户同一会话稳定 `threadId`（`ai-chat/{userId}/{conversationId}`），Agent 状态跨轮累积在 `GRAPH_THREAD` / `GRAPH_CHECKPOINT`；每轮只把本轮提问交给 `ReactAgent`，历史作为状态消息参与推理。
   **摘要压缩（模型级配置，落库 `yy_ai_model_config`）**：`context_window_tokens`、`context_messages`、`summary_enabled`、`summary_trigger_tokens`、`summary_keep_messages`、`summary_chars_per_token` 均按模型维护；状态内消息累计估算 token 达阈值时，由 `ConversationSummaryHook`（委托 SAA `SummarizationHook`）把较早对话压成摘要 `SystemMessage` 写回状态，保留首条用户提问与最近 `summary_keep_messages`（默认 6 条 ≈ 3 轮，按整轮对齐）完整问答；摘要失败/异常保持原历史不压缩。摘要由 `RequestContextInterceptor` 折叠进最前面的系统提示，兼容厂商只看到一条 system。请求级 `context_messages`（默认 20，0 不限）为兜底窗口，首个提问与摘要始终保留；摘要调用复用所选模型，usage 计入本轮账本。
   H5 可在 `bootstrap.models` 选模型并通过 `chat/stream` 的 `modelId` 指定；未指定时沿用场景路由兜底（自动模型路由后续再做），命中同 `providerCode + model` 配置则沿用其策略，否则用默认值。`productId` 按消息携带，同一会话不同消息可指向不同商品，系统提示按轮注入。
+  **订单上下文（2026-12-18）**：每轮通过 `OrderFeignClient.listByUser`（内部只读接口 `/internal/orders/listByUser`，2s 读超时）拉取当前登录用户最近 10 条订单摘要，由 `OrderContextProvider` 格式化后拼进本轮系统提示；`userId` 只来自 Controller 登录态，DTO 白名单明确不含收货地址/电话/支付流水号，订单服务按 `user_id` 过滤。拉取失败静默降级为空字符串，不阻塞对话；订单摘要不写会话消息、不写 Agent 状态。
 - **执行**：`ReactAgentConversationAdapter` 内部装配 Spring AI Alibaba `ReactAgent`（工具等后续按需启用），首段输出前允许一次提供商降级（降级前恢复状态，避免重复追加提问）；检查点每轮只保留最近 `youyu.ai.conversation.checkpoints-retained`（默认 1）条。
 - **同会话互斥**：同一会话已有回答在生成时，再发消息返回 `AI_CONVERSATION_BUSY`（删除会话同理）；多实例用 `RedisUtil.attemptInWatchdogLock` 按会话加锁（watchdog 自动续期），锁覆盖整个流式执行 / 删除提交之后。会话**不限制轮数**，`turn_count` 仅做展示计数，长会话上下文交给摘要压缩。
 - **账本两段写**：开流前 `RUNNING` → `SUCCESS`；首 token 后中断 `PARTIAL`（并保留半截回答）；首 token 前失败 `FAIL`。降级成功时账本回填实际 `provider_code` / `model` 与对应单价、用量。
@@ -525,6 +526,7 @@ AI 服务不可用时返回友好错误信息，不影响主业务流程，并�
 
 - [模块结构.md](./模块结构.md) - 目录树、DDD 分层、ReactAgent 与摘要压缩实现细节
 - [AI 模块规划](./AI模块规划.md) - 产品功能全景、工程任务与路线图
+- [RAG与知识库设计](./RAG与知识库设计.md) - 平台政策知识库、向量库选型与实施步骤（Phase B 设计稿）
 - [技术选型.md](./技术选型.md) - 版本矩阵、选型理由与验证结论
 - [SpringAI官方装配笔记](./SpringAI官方装配笔记.md) - 官方 `spring.ai.*` 多 provider 语义（仅供对照）
 - [商品服务 AI 集成示例](../商品服务/AI集成示例.md) - 前端直调示例

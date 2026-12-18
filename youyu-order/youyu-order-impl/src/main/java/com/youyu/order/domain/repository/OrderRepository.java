@@ -5,6 +5,7 @@ import com.youyu.order.domain.model.Order;
 import com.youyu.order.domain.query.OrderQuery;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 public interface OrderRepository {
@@ -78,4 +79,13 @@ public interface OrderRepository {
      * @return 未完成订单数
      */
     long countUnfinishedByProduct(Long productId);
+
+    /**
+     * 查询某用户最近的订单（面向 AI 上下文注入：只给摘要、不暴露地址）。
+     *
+     * @param userId 用户ID（调用方保证来自登录态）
+     * @param limit  最多返回条数
+     * @return 订单列表（按创建时间倒序）
+     */
+    List<Order> listByUser(Long userId, int limit);
 }

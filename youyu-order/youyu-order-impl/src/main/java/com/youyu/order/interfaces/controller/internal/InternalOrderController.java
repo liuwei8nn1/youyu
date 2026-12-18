@@ -1,9 +1,13 @@
 package com.youyu.order.interfaces.controller.internal;
 
+import com.youyu.common.i18n.AssertParam;
 import com.youyu.common.model.Result;
 import com.youyu.framework.context.MerchantContextHolder;
 import com.youyu.order.api.client.OrderFeignClient;
+import com.youyu.order.api.constant.OrderI18nKey;
+import com.youyu.order.api.dto.OrderSummaryDTO;
 import com.youyu.order.application.service.OrderApplicationService;
+import java.util.List;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -37,5 +41,20 @@ public class InternalOrderController implements OrderFeignClient {
     public Result<Long> countUnfinishedByProduct(@RequestParam("productId") Long productId) {
         return MerchantContextHolder.callWithoutTenantScope(
                 () -> Result.success(orderApplicationService.countUnfinishedOrdersByProduct(productId)));
+    }
+
+    /**
+     * 按用户查询最近订单摘要（面向 AI 上下文注入）。
+     * <p>
+     * <b>不鉴权</b>：服务间调用，数据边界由调用方（AI 服务）保证；
+     * 调用方传入的 userId 已在 AI 服务的 Controller 中通过登录态校验。
+     */
+    @GetMapping("/listByUser")
+    public Result<List<OrderSummaryDTO>> listByUser(@RequestParam("userId") Long userId,
+                                                    @RequestParam(value = "limit", defaultValue = "10") int limit) {
+        // 内部接口不挂 @Permission，但必须校验入参：userId 由 AI 服务从登录态解析后透传
+        AssertParam.assertTrue(userId != null && userId > 0, OrderI18nKey.ORDER_USER_ID_REQUIRED);
+        return MerchantContextHolder.callWithoutTenantScope(
+                () -> Result.success(orderApplicationService.listByUser(userId, limit)));
     }
 }

@@ -36,7 +36,8 @@ CREATE TABLE IF NOT EXISTS `yy_order` (
     KEY `idx_merchant_status` (`merchant_id`, `status`),
     -- 管理端列表按「商户 + 类型 + 状态」筛选，秒杀订单排查也走这条索引
     KEY `idx_merchant_type_status` (`merchant_id`, `order_type`, `status`),
-    KEY `idx_user_id` (`user_id`),
+    -- 按用户查最近订单（AI 上下文 / 订单列表）：userId 等值 + create_time 倒序，复合索引可直接覆盖排序
+    KEY `idx_user_create_time` (`user_id`, `create_time`),
     KEY `idx_product_id` (`product_id`),
     KEY `idx_status` (`status`),
     KEY `idx_create_time` (`create_time`)

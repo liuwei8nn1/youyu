@@ -149,4 +149,15 @@ public class OrderRepositoryImpl extends BaseRepositoryImpl<OrderDO, OrderMapper
         Long count = count(wrapper);
         return count == null ? 0L : count;
     }
+
+    @Override
+    public List<Order> listByUser(Long userId, int limit) {
+        SmartQueryWrapper<OrderDO> wrapper = new SmartQueryWrapper<OrderDO>()
+                .eq(OrderDO.USER_ID, userId)
+                .orderByDesc(OrderDO.CREATE_TIME)
+                .last("LIMIT " + Math.max(1, Math.min(limit, 50)));
+        return MerchantScopeIgnore.call(() -> selectList(wrapper)).stream()
+                .map(OrderConverter.INSTANCE::toAggregate)
+                .toList();
+    }
 }

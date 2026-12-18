@@ -23,6 +23,7 @@ import com.youyu.ai.domain.service.ModelCatalog;
 import com.youyu.ai.domain.service.ProviderCatalog;
 import com.youyu.ai.domain.service.SceneRouteCatalog;
 import com.youyu.ai.application.dto.ModelOption;
+import com.youyu.ai.infrastructure.external.adapter.order.OrderContextProvider;
 import com.youyu.common.exception.BusinessFaultException;
 import com.youyu.framework.cache.redis.RedisUtil;
 import org.junit.jupiter.api.AfterEach;
@@ -55,6 +56,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -188,6 +190,38 @@ class AiChatApplicationServiceTest {
         verify(ledger, never()).save(any());
         verify(agent, never()).stream(any(), any());
         assertTrue(events.isEmpty(), "目标解析失败前不应发出任何事件");
+    }
+
+    @Test
+    @DisplayName("订单上下文按登录用户注入本轮系统提示：不写进会话消息、不改变事件序列")
+    void orderContextIsInjectedIntoSystemPromptForLoginUser() {
+        ConversationRepository conversations = mock(ConversationRepository.class);
+        when(conversations.findByIdAndUser(CONVERSATION_ID, USER))
+                .thenReturn(Optional.of(conversation(USER, 0)));
+        ChatMessageRepository messages = mock(ChatMessageRepository.class);
+        AiCallRecordRepository ledger = mock(AiCallRecordRepository.class);
+        ConversationAgent agent = streamingAgent(List.of("已发货"), result("mock", "base-model", 10, 2));
+
+        AiChatApplicationService service = service(conversations, messages, ledger, agent);
+        OrderContextProvider orderContextProvider = mock(OrderContextProvider.class);
+        when(orderContextProvider.buildOrderContext(eq(USER), anyInt()))
+                .thenReturn("\n当前登录用户本人最近的订单摘要（仅本人）：\n1. 订单ID: 1 | 商品: 测试商品 | 状态: 已发货\n");
+        ReflectionTestUtils.setField(service, "orderContextProvider", orderContextProvider);
+
+        service.streamMessage(USER, sendRequest(CONVERSATION_ID, "我的订单发货了吗", null), event -> { });
+
+        verify(orderContextProvider).buildOrderContext(eq(USER), eq(10));
+        ArgumentCaptor<ChatRunRequest> runRequest = ArgumentCaptor.forClass(ChatRunRequest.class);
+        verify(agent).stream(runRequest.capture(), any());
+        assertTrue(runRequest.getValue().systemPrompt().contains("订单ID: 1"));
+        assertTrue(runRequest.getValue().systemPrompt().contains("状态: 已发货"));
+
+        // 订单上下文只进本轮系统提示，不写入聊天消息内容
+        ArgumentCaptor<ChatMessage> savedMessages = ArgumentCaptor.forClass(ChatMessage.class);
+        verify(messages, times(2)).save(savedMessages.capture());
+        for (ChatMessage saved : savedMessages.getAllValues()) {
+            assertTrue(!saved.getContent().contains("订单ID: 1"), "聊天消息只存原文，不附带上下文注入");
+        }
     }
 
     @Test
@@ -632,6 +666,9 @@ class AiChatApplicationServiceTest {
         ReflectionTestUtils.setField(service, "conversationAgent", agent);
         ReflectionTestUtils.setField(service, "conversationStateStore", stateStore);
         ReflectionTestUtils.setField(service, "transactionTemplate", new TransactionTemplate(txManager));
+        OrderContextProvider orderContextProvider = mock(OrderContextProvider.class);
+        when(orderContextProvider.buildOrderContext(anyLong(), anyInt())).thenReturn("");
+        ReflectionTestUtils.setField(service, "orderContextProvider", orderContextProvider);
         ReflectionTestUtils.setField(service, "logContent", false);
         ReflectionTestUtils.setField(service, "contentMaxLength", 2000);
         return service;

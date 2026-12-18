@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   deleteConversation,
@@ -9,6 +9,7 @@ import {
   streamChat
 } from '@/api/ai'
 import { fetchProductDetail } from '@/api/mall'
+import { auth } from '@/store/auth'
 import { formatPrice, parseDateTime } from '@/utils/format'
 import { toast } from '@/utils/toast'
 
@@ -36,13 +37,19 @@ let abortController = null
 
 const models = computed(() => bootstrap.value.models || [])
 const available = computed(() => !!bootstrap.value.available)
+const isLogin = computed(() => auth.isLogin())
 const productId = computed(() => {
   const raw = route.query.productId
   return typeof raw === 'string' ? raw : ''
 })
 const presetQuestions = computed(() => bootstrap.value.presetQuestions || [])
 const canSend = computed(
-  () => available.value && !sending.value && !loading.value && input.value.trim().length > 0
+  () =>
+    isLogin.value &&
+    available.value &&
+    !sending.value &&
+    !loading.value &&
+    input.value.trim().length > 0
 )
 
 function formatTokens(tokens) {
@@ -204,6 +211,10 @@ function handleKeydown(event) {
 }
 
 async function sendMessage(text) {
+  if (!isLogin.value) {
+    goLogin()
+    return
+  }
   const value = String(text || '').trim()
   if (!value || sending.value || !available.value) return
 
@@ -288,15 +299,31 @@ async function sendMessage(text) {
   }
 }
 
-function goBack() {
-  if (window.history.length > 1) {
-    router.back()
-  } else {
-    router.push('/')
-  }
+
+
+function goLogin() {
+  router.push({ path: '/login', query: { redirect: route.fullPath } })
+}
+
+function resetState() {
+  abortController?.abort()
+  abortController = null
+  sending.value = false
+  conversationId.value = null
+  messages.value = []
+  conversations.value = []
+  input.value = ''
+  loadError.value = ''
+  showHistory.value = false
+  loading.value = false
 }
 
 async function retryLoad() {
+  if (!isLogin.value) {
+    loading.value = false
+    loadError.value = ''
+    return
+  }
   loading.value = true
   loadError.value = ''
   await loadBootstrap()
@@ -305,13 +332,23 @@ async function retryLoad() {
   loading.value = false
 }
 
-onMounted(async () => {
+async function initPage() {
   await retryLoad()
   const queryId = route.query.conversationId
-  if (!loadError.value && typeof queryId === 'string' && queryId) {
+  if (isLogin.value && !loadError.value && typeof queryId === 'string' && queryId) {
     await openConversation(queryId)
   }
   scrollToBottom()
+}
+
+onMounted(initPage)
+
+watch(isLogin, (loggedIn) => {
+  if (loggedIn) {
+    initPage()
+  } else {
+    resetState()
+  }
 })
 
 onBeforeUnmount(() => {
@@ -322,18 +359,17 @@ onBeforeUnmount(() => {
 <template>
   <div class="ai-page">
     <header class="ai-header">
-      <button class="back" type="button" aria-label="返回" @click="goBack">←</button>
       <div class="title-box">
         <span class="kicker">AI ASSISTANT</span>
         <h1>AI 购物助理</h1>
       </div>
-      <div class="header-actions">
+      <div v-if="isLogin" class="header-actions">
         <button class="header-btn" type="button" :disabled="sending" @click="newChat">新对话</button>
         <button class="header-btn" type="button" @click="showHistory = true">记录</button>
       </div>
     </header>
 
-    <div class="model-bar">
+    <div v-if="isLogin" class="model-bar">
       <span class="model-label">模型</span>
       <select
         v-model="selectedModelId"
@@ -364,7 +400,13 @@ onBeforeUnmount(() => {
     </router-link>
 
     <section ref="messagesRef" class="messages">
-      <div v-if="loading" class="state-card small">
+      <div v-if="!isLogin" class="state-card small">
+        <p class="state-title">登录后使用 AI 助理</p>
+        <p class="state-desc">登录后可以查看订单、咨询专属购物建议。</p>
+        <button class="state-action" type="button" @click="goLogin">去登录</button>
+      </div>
+
+      <div v-else-if="loading" class="state-card small">
         <p class="state-desc">加载中…</p>
       </div>
 
@@ -387,7 +429,7 @@ onBeforeUnmount(() => {
           <h2>有什么想了解的？</h2>
           <p>
             <template v-if="productId">可以问我这件商品的规格、适用场景和选购建议。</template>
-            <template v-else>商品怎么选、活动怎么参加，都可以直接问我。</template>
+            <template v-else>商品怎么选、活动怎么参加、我的订单到哪了，都可以直接问我。</template>
           </p>
           <div v-if="presetQuestions.length" class="presets">
             <button
@@ -422,7 +464,7 @@ onBeforeUnmount(() => {
       </template>
     </section>
 
-    <footer class="composer">
+    <footer v-if="isLogin" class="composer">
       <textarea
         v-model="input"
         rows="1"
@@ -435,7 +477,7 @@ onBeforeUnmount(() => {
       <button v-else class="action-btn send" type="button" :disabled="!canSend" @click="handleSend">发送</button>
     </footer>
 
-    <div v-if="showHistory" class="history-mask" @click.self="showHistory = false">
+    <div v-if="isLogin && showHistory" class="history-mask" @click.self="showHistory = false">
       <aside class="history-panel">
         <div class="history-head">
           <span>历史会话</span>
@@ -468,7 +510,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .ai-page {
   position: relative;
-  height: calc(100dvh - 28px);
+  height: calc(100dvh - var(--tabbar-height) - env(safe-area-inset-bottom, 0px) - 28px);
   min-height: 480px;
   display: flex;
   flex-direction: column;
@@ -482,19 +524,6 @@ onBeforeUnmount(() => {
   padding: calc(env(safe-area-inset-top, 0px) + 12px) 16px 10px;
   background: var(--paper);
   border-bottom: 1px solid var(--line);
-}
-
-.back {
-  width: 34px;
-  height: 34px;
-  flex: none;
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--line);
-  border-radius: 50%;
-  background: var(--card);
-  font-size: 16px;
-  line-height: 1;
 }
 
 .title-box {

@@ -2,9 +2,12 @@ package com.youyu.order.api.client;
 
 
 import com.youyu.common.model.Result;
+import com.youyu.order.api.dto.OrderSummaryDTO;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+
+import java.util.List;
 
 /**
  * 订单服务 Feign 客户端（服务间调用）
@@ -25,7 +28,8 @@ import org.springframework.web.bind.annotation.RequestParam;
  * 否则顾客手上的号查不到订单，也没有幂等依据。秒杀建单链路是
  * 秒杀服务扣 Redis 库存 → MQ → {@code SeckillOrderConsumer} 建单。
  */
-@FeignClient(name = "order-service", path = "/internal/orders", url = "${service.url.order-service:}")
+@FeignClient(name = "order-service", path = "/internal/orders", url = "${service.url.order-service:}",
+        configuration = OrderFeignConfiguration.class)
 public interface OrderFeignClient {
 
     /**
@@ -38,4 +42,19 @@ public interface OrderFeignClient {
      */
     @GetMapping("/countUnfinished")
     Result<Long> countUnfinishedByProduct(@RequestParam("productId") Long productId);
+
+    /**
+     * 查询用户最近的订单摘要（面向 AI 上下文注入）。
+     * <p>
+     * 数据边界由调用方保证：只应在服务间调用时传入已鉴权的 userId；
+     * 订单服务侧按 {@code user_id} 过滤，只返回本人订单；返回字段为白名单，不含收货地址、电话、支付流水号。
+     *
+     * @param userId 用户ID（由调用方从登录态取，不接受客户端入参）
+     * @param limit  最多返回条数（订单服务侧会夹在 1-50）
+     * @return 订单摘要列表（按创建时间倒序）
+     */
+    @GetMapping("/listByUser")
+    Result<List<OrderSummaryDTO>> listByUser(
+            @RequestParam("userId") Long userId,
+            @RequestParam(value = "limit", defaultValue = "10") int limit);
 }

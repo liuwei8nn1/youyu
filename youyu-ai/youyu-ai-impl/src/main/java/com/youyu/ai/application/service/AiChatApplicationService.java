@@ -8,6 +8,7 @@ import com.youyu.ai.domain.repository.AiCallRecordRepository;
 import com.youyu.ai.domain.repository.ChatMessageRepository;
 import com.youyu.ai.domain.repository.ConversationRepository;
 import com.youyu.ai.domain.service.*;
+import com.youyu.ai.infrastructure.external.adapter.order.OrderContextProvider;
 import com.youyu.common.exception.BusinessFaultException;
 import com.youyu.common.exception.GenericErrorCode;
 import com.youyu.common.exception.YouyuException;
@@ -51,6 +52,9 @@ public class AiChatApplicationService {
     /** 调用账本里的调用类型 */
     private static final String CALL_TYPE_CHAT = "chat";
 
+    /** 注入系统提示的最近订单条数上限：只带摘要、按登录用户查询，避免整段订单历史进入模型上下文 */
+    private static final int ORDER_CONTEXT_LIMIT = 10;
+
     /**
      * 首版无资料库检索，引用来源为空列表（阶段 B 由 RAG 填充）。
      * <p>
@@ -85,6 +89,9 @@ public class AiChatApplicationService {
 
     @Resource
     private TransactionTemplate transactionTemplate;
+
+    @Resource
+    private OrderContextProvider orderContextProvider;
 
     @Value("${youyu.ai.call-log.content-enabled:false}")
     private boolean logContent;
@@ -200,7 +207,7 @@ public class AiChatApplicationService {
 
         ChatTarget target = resolved.target();
         AiProviderConfig primary = resolved.provider();
-        String systemPrompt = systemPrompt(productId);
+        String systemPrompt = systemPrompt(userId, productId);
         String primaryModel = target.modelOrDefault(primary.getModel());
 
         // 开流前插入 RUNNING 账本（正文受调用日志开关控制）
@@ -259,12 +266,6 @@ public class AiChatApplicationService {
         persist(() -> settle(requestId, AiCallRecord.STATUS_FAIL, failMeta, costTime, errorCodeOf(e), null));
     }
 
-    /**
-     * 本轮的系统提示：只放「怎么回答」的规则与商品锚点。
-     * <p>
-     * 会话历史不拼进这里——它在 Agent 状态里作为 user/assistant 消息；
-     * 阶段 B/C/D 的检索片段、工具结果、摘要同样走消息列表，不往这段字符串里堆。
-     */
     /** 商品锚点段落模板：{productId} 为商品编号 */
     private static final String PRODUCT_ANCHOR_SECTION = "\n当前用户询问的商品 ID：%d（只能基于该商品回答，不要切换到别的商品）";
 
@@ -276,12 +277,23 @@ public class AiChatApplicationService {
                     {productAnchor}""")
             .build();
 
-    private String systemPrompt(Long productId) {
+    /**
+     * 本轮的系统提示：只放「怎么回答」的规则、商品锚点，以及登录用户本人的最近订单摘要。
+     * <p>
+     * 会话历史不拼进这里——它在 Agent 状态里作为 user/assistant 消息；
+     * 阶段 B/C/D 的检索片段、工具结果、摘要同样走消息列表，不往这段字符串里堆。
+     * 订单摘要属于本轮受控上下文：按登录用户查询、字段白名单、只拼进本轮请求，不写入状态或消息表。
+     */
+    private String systemPrompt(Long userId, Long productId) {
         Map<String, Object> vars = new HashMap<>();
         vars.put("productAnchor", productId != null
                 ? PRODUCT_ANCHOR_SECTION.formatted(productId)
                 : "");
-        return SYSTEM_PROMPT_TEMPLATE.render(vars);
+        String base = SYSTEM_PROMPT_TEMPLATE.render(vars);
+        String orderContext = userId == null
+                ? ""
+                : orderContextProvider.buildOrderContext(userId, ORDER_CONTEXT_LIMIT);
+        return orderContext.isEmpty() ? base : base + orderContext;
     }
 
     private ChatTarget resolveTarget() {

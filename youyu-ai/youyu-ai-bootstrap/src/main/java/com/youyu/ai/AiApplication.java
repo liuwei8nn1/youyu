@@ -2,6 +2,7 @@ package com.youyu.ai;
 
 import com.youyu.auth.api.client.AuthFeignClient;
 import com.youyu.basics.api.operlog.OperLogFeignClient;
+import com.youyu.order.api.client.OrderFeignClient;
 import com.youyu.framework.BaseApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.cloud.client.discovery.EnableDiscoveryClient;
@@ -14,12 +15,14 @@ import org.springframework.scheduling.annotation.EnableScheduling;
  * {@code AuthFeignClient} 用于权限判定回源：它的存在与否决定
  * {@code @Permission} 切面是否装配（见 {@code AuthServiceSdkAutoConfiguration}）。
  * <p>
+ * {@code OrderFeignClient} 用于会话中拉取登录用户本人的最近订单摘要（只读）。
+ * <p>
  * {@code @EnableScheduling} 供 {@code interfaces/task} 下的触发入口使用
  * （日用量聚合）；生产换 xxl-job 时把它停掉即可，任务实现不受影响。
  */
 @SpringBootApplication
 @EnableDiscoveryClient
-@EnableFeignClients(clients = { AuthFeignClient.class, OperLogFeignClient.class })
+@EnableFeignClients(clients = { AuthFeignClient.class, OperLogFeignClient.class, OrderFeignClient.class })
 @EnableScheduling
 public class AiApplication extends BaseApplication {
 

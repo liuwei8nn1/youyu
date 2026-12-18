@@ -28,8 +28,7 @@ const routes = [
   {
     path: '/ai',
     name: 'ai-chat',
-    component: () => import('@/views/AiChatView.vue'),
-    meta: { auth: true, hideTab: true }
+    component: () => import('@/views/AiChatView.vue')
   },
   {
     path: '/address',

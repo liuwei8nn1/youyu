@@ -15,6 +15,7 @@ import com.youyu.common.util.CheckDigitUtil;
 import com.youyu.framework.context.MerchantContextHolder;
 import com.youyu.framework.context.UserContextHolder;
 import com.youyu.framework.datasource.mybatis.Page;
+import com.youyu.order.api.dto.OrderSummaryDTO;
 import com.youyu.order.api.dto.SeckillOrderTimeoutMessage;
 import com.youyu.order.application.dto.CreateOrderRequest;
 import com.youyu.order.application.dto.OrderQueryRequest;
@@ -576,5 +577,29 @@ public class OrderApplicationService {
             return amount;
         }
         return amount.divide(new BigDecimal(quantity), 2, RoundingMode.HALF_UP);
+    }
+
+    /**
+     * 查询用户最近的订单摘要（面向 AI 上下文注入）。
+     * <p>
+     * <b>不鉴权</b>：这是服务间调用接口，数据边界由调用方（AI 服务）保证：
+     * AI 服务的 Controller 已从登录态取出 userId 后才传入。
+     * 仓储按 {@code user_id} 过滤，只返回该用户自己的订单；返回字段为白名单，不含收货地址等隐私。
+     */
+    public List<OrderSummaryDTO> listByUser(Long userId, int limit) {
+        int safeLimit = Math.max(1, Math.min(limit, 50));
+        return orderRepository.listByUser(userId, safeLimit).stream()
+                .map(order -> new OrderSummaryDTO(
+                        order.getId(),
+                        order.getProductId(),
+                        order.getProductName(),
+                        order.getProductPrice(),
+                        order.getQuantity(),
+                        order.getAmount(),
+                        order.getOrderType(),
+                        order.getStatus(),
+                        order.getCreateTime(),
+                        order.getPayTime()))
+                .toList();
     }
 }
