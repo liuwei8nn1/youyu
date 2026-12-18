@@ -185,7 +185,7 @@ public class MqUsageExample {
 
     // ==================== ⑦ 开发 vs 生产切换 ====================
 
-    // 本地开发（零依赖，只需要 MySQL，默认就是 log_only）：
+    // 本地开发（零依赖，只需要 PostgreSQL，默认就是 log_only）：
     //   发消息只打日志，不被消费，无需配置 youyu.mq.backend
     //   需要全链路消费：youyu.mq.backend: redis_stream  # 需要 Redis
 

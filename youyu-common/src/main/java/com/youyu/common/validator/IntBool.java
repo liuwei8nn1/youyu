@@ -9,7 +9,7 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
  * 整数布尔值验证注解
  * <p>
  * 验证整数值是否为有效的布尔表示（0 或 1）。
- * 适用于数据库中用 tinyint 存储的布尔字段。
+ * 适用于数据库中用 smallint 存储的布尔字段。
  * <p>
  * 支持类型：Integer, Long, Short, Byte
  * <p>

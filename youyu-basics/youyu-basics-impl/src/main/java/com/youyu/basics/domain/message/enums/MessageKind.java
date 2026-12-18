@@ -6,7 +6,7 @@ import lombok.Getter;
 /**
  * 消息类型。
  * <p>
- * value 由本服务自定、数量封闭，持久化为 TINYINT；label 供管理端下拉与列表直出。
+ * value 由本服务自定、数量封闭，持久化为 SMALLINT；label 供管理端下拉与列表直出。
  * <ul>
  *   <li>{@link #NOTICE} 公告：面向范围的广播，无指定人名单</li>
  *   <li>{@link #MESSAGE} 站内信：消息，可指定角色 / 商户 / 人员</li>

@@ -30,14 +30,14 @@ class ConfigDecryptSupportTest {
 		// Spring Boot 解析 application.yml 后，底层 Map 是 unmodifiableMap
 		Map<String, Object> immutable = Collections.unmodifiableMap(new HashMap<>(Map.of(
 				KEY, ConfigPropertyEncryptor.encrypt("root"),
-				URL_KEY, "jdbc:mysql://localhost:3306/youyu_db")));
+				URL_KEY, "jdbc:postgresql://localhost:5432/youyu_db")));
 		env.getPropertySources().addLast(new MapPropertySource("test-immutable", immutable));
 		int before = env.getPropertySources().size();
 
 		ConfigDecryptSupport.decryptAll(env);
 
 		assertEquals("root", env.getProperty(KEY), "不可变源也必须能解出明文");
-		assertEquals("jdbc:mysql://localhost:3306/youyu_db", env.getProperty(URL_KEY),
+		assertEquals("jdbc:postgresql://localhost:5432/youyu_db", env.getProperty(URL_KEY),
 				"整份复制不能丢掉未加密的配置项");
 		assertEquals(before, env.getPropertySources().size(), "不应新增源，避免污染 /actuator/env 与 --debug");
 		assertNotNull(env.getPropertySources().get("test-immutable"), "源名与位置必须保持不变");
@@ -65,7 +65,7 @@ class ConfigDecryptSupportTest {
 		StandardEnvironment env = new StandardEnvironment();
 		Map<String, Object> source = new HashMap<>();
 		source.put(KEY, "root");
-		source.put(URL_KEY, "jdbc:mysql://localhost:3306/youyu_db");
+		source.put(URL_KEY, "jdbc:postgresql://localhost:5432/youyu_db");
 		MapPropertySource original = new MapPropertySource("test-plain", source);
 		env.getPropertySources().addLast(original);
 

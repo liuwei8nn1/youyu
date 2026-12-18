@@ -30,7 +30,7 @@ node docs/agents/skills/new-service/scripts/scaffold.mjs --name inventory --port
 |------|------|
 | `youyu-{name}/pom.xml` | 聚合父 pom（api / impl / sdk / bootstrap 四模块） |
 | `youyu-{name}-api` | 只依赖 youyu-common + openfeign；示例 `InternalFeignClient` 契约（`POST /internal/{name}/ping`） |
-| `youyu-{name}-impl` | starter/web/mybatis-plus/mysql/mapstruct/lombok/auth-api（@Permission 用）；therapi 处理器块；示例 internal Controller；MQ 三件套（示例 Producer `infrastructure/messaging` + 示例 Consumer `interfaces/listener` + dev 验证 Controller `/mq-test`，均标注「接入真实业务后删除或改写」）；i18n messages 空文件 |
+| `youyu-{name}-impl` | starter/web/mybatis-plus/postgresql/mapstruct/lombok/auth-api（@Permission 用）；therapi 处理器块；示例 internal Controller；MQ 三件套（示例 Producer `infrastructure/messaging` + 示例 Consumer `interfaces/listener` + dev 验证 Controller `/mq-test`，均标注「接入真实业务后删除或改写」）；i18n messages 空文件 |
 | `youyu-{name}-sdk` | 空壳（仅依赖 api），需要对外暴露客户端能力时再填 |
 | `youyu-{name}-bootstrap` | 启动类（BaseApplication + MapperScan）+ application.yml / dev / prod 全套 + sentinel 目录；dev yml 含 `youyu.mq`（redis_stream 后端，不连 Broker），prod yml 已导入 `optional:nacos:common-rocketmq.yaml` |
 | `sql/init-{name}.sql` | 占位头注释（建表后跑 db-init-check 校验） |

@@ -124,7 +124,7 @@ public class FileRepositoryImpl extends BaseRepositoryImpl<FileDO, FileMapper, L
                         .isNotNull(FileDO.EXPIRE_AT)
                         .lt(FileDO.EXPIRE_AT, expireBefore)
                         .orderByAsc(FileDO.EXPIRE_AT)
-                        .last("LIMIT " + Math.max(1, limit))),
+                        .limit(Math.max(1, limit))),
                 FileDOConverter.INSTANCE::toModel);
     }
 

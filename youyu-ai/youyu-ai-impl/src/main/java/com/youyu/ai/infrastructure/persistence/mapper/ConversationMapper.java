@@ -20,6 +20,6 @@ public interface ConversationMapper extends BaseDao<ConversationDO> {
                 .eq(ConversationDO.USER_ID, userId)
                 .eq(ConversationDO.STATUS, Conversation.STATUS_ACTIVE)
                 .orderByDesc(ConversationDO.UPDATE_TIME)
-                .last("LIMIT " + limit));
+                .limit(limit));
     }
 }

@@ -153,7 +153,7 @@ public class EmployeeRepositoryImpl extends BaseRepositoryImpl<EmployeeDO, Emplo
 
     @Override
     public void removeById(Long id) {
-        boolean removed = super.deleteById(id);
+        boolean removed = deleteLogicByIdWithEntity(id);
         log.info("员工资料删除{}，id: {}", removed ? "成功" : "未命中（可能不属于当前商户）", id);
     }
 

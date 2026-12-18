@@ -1,50 +1,57 @@
 package com.youyu.ai.infrastructure.external.adapter.agent;
 
-import com.alibaba.cloud.ai.graph.OverAllState;
 import com.alibaba.cloud.ai.graph.checkpoint.BaseCheckpointSaver;
-import com.alibaba.cloud.ai.graph.checkpoint.savers.mysql.CreateOption;
-import com.alibaba.cloud.ai.graph.checkpoint.savers.mysql.MysqlSaver;
+import com.alibaba.cloud.ai.graph.checkpoint.savers.postgresql.PostgresSaver;
 import com.alibaba.cloud.ai.graph.serializer.std.SpringAIStateSerializer;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-import javax.sql.DataSource;
+import java.net.URI;
 
 /**
- * 会话 Agent 状态存储：固定使用 MySQL（重启后仍能延续会话上下文，多实例共享检查点）。
+ * 会话 Agent 状态存储：固定使用 PostgreSQL（重启后仍能延续会话上下文，多实例共享检查点）。
  * <p>
- * 必须落库，禁止静默降级到内存：没有 DataSource 或 MysqlSaver 初始化/建表失败时直接启动失败（fail-fast），
+ * 必须落库，禁止静默降级到内存：数据源配置缺失或 PostgresSaver 初始化/建表失败时直接启动失败（fail-fast），
  * 避免线上看起来正常、实际会话上下文重启即丢或多副本不一致。
  * 与 ReactAgent 编译时使用的序列化器保持一致（{@link SpringAIStateSerializer}），
- * 否则 state 里的 Spring AI Message 无法编解码。latest-checkpoint 缓存不启用（框架默认关闭），
- * 删除会话时定向 SQL 删除线程行即可清除状态。
+ * 否则 state 里的 Spring AI Message 无法编解码。最新检查点缓存由框架默认关闭，
+ * 删除会话时定向 SQL 删除线程行（graphthread）即可级联清除检查点。
  */
 @Slf4j
 @Configuration
 public class GraphCheckpointConfig {
 
-    /** 最多缓存多少个会话的最新检查点；量级按"同时活跃会话"估 */
-    private static final int MAX_CACHED_THREADS = 256;
-
     @Bean
-    public BaseCheckpointSaver graphCheckpointSaver(ObjectProvider<DataSource> dataSourceProvider) {
-        DataSource dataSource = dataSourceProvider.getIfAvailable();
-        if (dataSource == null) {
-            throw new IllegalStateException("未配置 DataSource，AI 会话检查点必须使用 MySQL 存储");
-        }
+    public BaseCheckpointSaver graphCheckpointSaver(
+            @Value("${spring.datasource.url}") String jdbcUrl,
+            @Value("${spring.datasource.username}") String username,
+            @Value("${spring.datasource.password:}") String password) {
         try {
-            return MysqlSaver.builder()
-                    .dataSource(dataSource)
+            URI uri = URI.create(jdbcUrl.substring("jdbc:".length()));
+            String host = uri.getHost();
+            String path = uri.getPath();
+            String database = path == null ? "" : path.replaceFirst("^/", "");
+            if (host == null || host.isBlank() || database.isBlank()) {
+                throw new IllegalArgumentException("无法从 spring.datasource.url 解析 host/database: " + jdbcUrl);
+            }
+            int port = uri.getPort() > 0 ? uri.getPort() : 5432;
+            // SAA 的 PostgresSaver.Builder 只接收 host/port/user/password/database（内部自建 PGSimpleDataSource），
+            // 不接受现成 DataSource；首次启动 createTables=true 自动建 graphthread / graphcheckpoint
+            return PostgresSaver.builder()
+                    .host(host)
+                    .port(port)
+                    .user(username)
+                    .password(password)
+                    .database(database)
                     .stateSerializer(new SpringAIStateSerializer())
-                    .maxCachedThreads(MAX_CACHED_THREADS)
-                    // 首次启动自动建表；表已存在则跳过
-                    .createOption(CreateOption.CREATE_IF_NOT_EXISTS)
+                    .createTables(true)
+                    .dropTablesFirst(false)
                     .build();
         } catch (Exception e) {
-            log.error("MySQL 检查点表初始化失败，拒绝降级为内存存储", e);
-            throw new IllegalStateException("AI 会话检查点 MySQL 存储初始化失败", e);
+            log.error("PostgreSQL 检查点表初始化失败，拒绝降级为内存存储", e);
+            throw new IllegalStateException("AI 会话检查点 PostgreSQL 存储初始化失败", e);
         }
     }
 }

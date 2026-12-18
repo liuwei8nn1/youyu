@@ -10,7 +10,7 @@ import lombok.Getter;
 /**
  * meta 配置类型（封闭白名单）。
  * <p>
- * <b>value</b>：落库 {@code yy_meta.meta_type}（TINYINT），一旦发布不可修改、不可复用；
+ * <b>value</b>：落库 {@code yy_meta.meta_type}（SMALLINT），一旦发布不可修改、不可复用；
  * <b>domain</b>：共享表的分区值，取 {@link MetaDomain} 的 value；单领域服务可直接写死字符串；
  * <b>name</b>：枚举常量名，即配置类型的稳定标识；
  * <b>label</b>：管理端展示文案，走 {@link LabelI18nProxy} 的国际化，找不到文案时回退为 key；

@@ -8,7 +8,7 @@ import java.util.Set;
  */
 public interface MessageUserStateRepository {
 
-    /** 标记单条已读（幂等，INSERT IGNORE 语义） */
+    /** 标记单条已读（幂等，ON CONFLICT DO NOTHING 语义） */
     void markRead(Long messageId, Long identityId, Integer userType);
 
     /** 查询指定消息集合中已读的消息ID */

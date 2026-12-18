@@ -67,8 +67,8 @@ public class MessageMapperSqlTest {
         BoundSql boundSql = sqlSource.getBoundSql(params);
         assertFalse(boundSql.getSql().contains("WHEREt."));
         assertTrue(boundSql.getSql().contains("t.audience_type = 2"));
-        assertTrue(boundSql.getSql().contains("JSON_CONTAINS"));
-        assertTrue(boundSql.getSql().contains("t.publish_time <= NOW()"));
+        assertTrue(boundSql.getSql().contains("t.audience_value @> jsonb_build_array(CAST(? AS TEXT))"));
+        assertTrue(boundSql.getSql().contains("t.publish_time <= CURRENT_TIMESTAMP"));
     }
 
     private void assertParsable(String methodName, Class<?>... parameterTypes) throws Exception {

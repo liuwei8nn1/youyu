@@ -11,7 +11,7 @@
 #
 #  ── 启动（中间件 + 后端 + 前端，一条命令）──────────────────────────────────
 #    docker compose -f docker-compose.yml -f docker-compose.app.yml \
-#      up -d --build mysql redis youyu-basics youyu-auth youyu-user \
+#      up -d --build postgres redis youyu-basics youyu-auth youyu-user \
 #      youyu-product youyu-order youyu-seckill youyu-gateway youyu-admin youyu-mall
 #
 #    启动后：
@@ -19,14 +19,14 @@
 #      http://localhost:3100   C 端商城（customer01 / Admin123）
 #      http://localhost:9006   网关
 #
-#  ── 复用宿主机 MySQL/Redis（不想起容器中间件时）─────────────────────────────
+#  ── 复用宿主机 PostgreSQL/Redis（不想起容器中间件时）─────────────────────────────
 #    DB_HOST=host.docker.internal REDIS_HOST=host.docker.internal \
 #    docker compose -f docker-compose.app.yml up -d --build --no-deps \
 #      youyu-basics youyu-auth youyu-user youyu-product youyu-order youyu-seckill youyu-gateway youyu-admin youyu-mall
 #
 #  ── 注意 ────────────────────────────────────────────────────────────────────
 #    - 宿主机只映射 9006（网关）/ 3000（admin）/ 3100（mall）；服务间走容器网络
-#    - 默认使用 docker-compose.yml 的 mysql / redis；本机 3306/6379 被占用时先停本机服务
+#    - 默认使用 docker-compose.yml 的 postgres / redis；本机 5432 被占用时容器映射 5433，6379 冲突时先停本机服务
 #    - 秒杀库存首次读取活动时自动预热到 Redis，无需额外初始化脚本
 #    - 前端签名标识在构建期注入（VITE_APP_SIGN_*），演示默认 web-app / web-secret-key
 #    - 本文件是「本机一键演示」配置：JVM 参数按"8 个服务同时跑得起来"来配，不追求压测表现；
@@ -37,8 +37,8 @@ name: youyu
 
 x-app-env: &app-env
   SPRING_PROFILES_ACTIVE: dev
-  SPRING_DATASOURCE_URL: "jdbc:mysql://${DB_HOST:-mysql}:${DB_PORT:-3306}/youyu_db?useUnicode=true&characterEncoding=utf-8&useSSL=true&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true"
-  SPRING_DATASOURCE_USERNAME: ${DB_USERNAME:-root}
+  SPRING_DATASOURCE_URL: "jdbc:postgresql://${DB_HOST:-postgres}:${DB_PORT:-5432}/youyu_db?stringtype=unspecified"
+  SPRING_DATASOURCE_USERNAME: ${DB_USERNAME:-postgres}
   SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:-Xyz123456}
   SPRING_DATA_REDIS_HOST: ${REDIS_HOST:-redis}
   SPRING_DATA_REDIS_PORT: ${REDIS_PORT:-6379}
@@ -61,7 +61,7 @@ services:
       <<: *app-env
       SPRING_APPLICATION_JSON: '{"service":{"url":{"auth-service":"http://${AUTH_HOST:-youyu-auth}:9001"}}}'
     depends_on:
-      mysql:
+      postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
@@ -76,7 +76,7 @@ services:
       <<: *app-env
       SPRING_APPLICATION_JSON: '{"service":{"url":{"user-service":"http://${USER_HOST:-youyu-user}:9005","basics-service":"http://${BASICS_HOST:-youyu-basics}:9000"}}}'
     depends_on:
-      mysql:
+      postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
@@ -91,7 +91,7 @@ services:
       <<: *app-env
       SPRING_APPLICATION_JSON: '{"service":{"url":{"auth-service":"http://${AUTH_HOST:-youyu-auth}:9001","basics-service":"http://${BASICS_HOST:-youyu-basics}:9000"}}}'
     depends_on:
-      mysql:
+      postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
@@ -106,7 +106,7 @@ services:
       <<: *app-env
       SPRING_APPLICATION_JSON: '{"service":{"url":{"auth-service":"http://${AUTH_HOST:-youyu-auth}:9001","basics-service":"http://${BASICS_HOST:-youyu-basics}:9000","order-service":"http://${ORDER_HOST:-youyu-order}:9002"}}}'
     depends_on:
-      mysql:
+      postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
@@ -121,7 +121,7 @@ services:
       <<: *app-env
       SPRING_APPLICATION_JSON: '{"service":{"url":{"user-service":"http://${USER_HOST:-youyu-user}:9005","auth-service":"http://${AUTH_HOST:-youyu-auth}:9001","basics-service":"http://${BASICS_HOST:-youyu-basics}:9000","product-service":"http://${PRODUCT_HOST:-youyu-product}:9003"}}}'
     depends_on:
-      mysql:
+      postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
@@ -136,7 +136,7 @@ services:
       <<: *app-env
       SPRING_APPLICATION_JSON: '{"service":{"url":{"auth-service":"http://${AUTH_HOST:-youyu-auth}:9001","basics-service":"http://${BASICS_HOST:-youyu-basics}:9000","product-service":"http://${PRODUCT_HOST:-youyu-product}:9003","user-service":"http://${USER_HOST:-youyu-user}:9005"}}}'
     depends_on:
-      mysql:
+      postgres:
         condition: service_healthy
       redis:
         condition: service_healthy

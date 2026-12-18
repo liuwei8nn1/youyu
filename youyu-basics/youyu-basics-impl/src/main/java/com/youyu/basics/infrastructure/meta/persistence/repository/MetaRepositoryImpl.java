@@ -84,6 +84,6 @@ public class MetaRepositoryImpl extends BaseRepositoryImpl<MetaDO, MetaMapper, L
 
     @Override
     public boolean deleteById(Long id) {
-        return super.deleteById(id);
+        return deleteLogicByIdWithEntity(id);
     }
 }

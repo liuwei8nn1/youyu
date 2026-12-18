@@ -23,8 +23,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <ul>
  *   <li>带 {@code LIMIT ?} / {@code ORDER BY} 的查询；</li>
  *   <li>{@code SELECT ... FOR UPDATE}；</li>
- *   <li>函数与类型转换：{@code JSON_CONTAINS}、{@code CAST(? AS CHAR)}、{@code NOW()}；</li>
- *   <li>{@code INSERT IGNORE ... VALUES} 和 {@code INSERT IGNORE ... SELECT}（MySQL 方言）；</li>
+ *   <li>函数与类型转换：{@code CURRENT_TIMESTAMP}、{@code CAST(? AS TEXT)}、{@code jsonb_build_array}、{@code @>}；</li>
+ *   <li>条件聚合 {@code COUNT(*) FILTER (WHERE ...)}（AI 用量统计的 INSERT ... SELECT）；</li>
+ *   <li>{@code INSERT ... ON CONFLICT ... DO NOTHING}（VALUES 与 SELECT 两种写法）；</li>
  *   <li>{@code UPDATE ... SET stock = stock - ?}（列自引用）。</li>
  * </ul>
  * 升级 MyBatis-Plus / jsqlparser 后先跑这个测试。
@@ -104,15 +105,36 @@ public class TenantSqlShapeTest {
     }
 
     @Test
+    public void testCountFilterParses() {
+        MerchantContextHolder.setMerchantId(100L);
+
+        String selectSql = interceptor.select(
+                "SELECT COUNT(*) FILTER (WHERE status = 1), COUNT(*) FILTER (WHERE status = 0) "
+                        + "FROM yy_test_scoped WHERE status IS NOT NULL GROUP BY product_name");
+        assertTrue(selectSql.contains("merchant_id = 100"),
+                "带 FILTER 的聚合查询也要带商户条件，实际: " + selectSql);
+
+        // AI 用量统计的真实形状：INSERT ... SELECT + 多个 COUNT(*) FILTER + GROUP BY
+        String insertSql = interceptor.insert(
+                "INSERT INTO yy_test_agg (product_name, success_count, fail_count) "
+                        + "SELECT t.product_name, COUNT(*) FILTER (WHERE t.status = 1), "
+                        + "COUNT(*) FILTER (WHERE t.status = 0) "
+                        + "FROM yy_test_scoped t WHERE t.create_time >= ? AND t.create_time < ? "
+                        + "GROUP BY t.product_name");
+        assertTrue(insertSql.toUpperCase().contains("FILTER"),
+                "FILTER 条件聚合不能被改写坏，实际: " + insertSql);
+    }
+
+    @Test
     public void testSelectWithJsonFunction() {
         MerchantContextHolder.setMerchantId(100L);
 
         String sql = interceptor.select(
                 "SELECT id FROM yy_test_scoped WHERE status = 1 AND (audience_type = 1 "
-                        + "OR (audience_type = 3 AND JSON_CONTAINS(audience_value, "
-                        + "JSON_QUOTE(CAST(? AS CHAR)))))");
+                        + "OR (audience_type = 3 AND audience_value @> "
+                        + "jsonb_build_array(CAST(? AS TEXT))))");
 
-        assertTrue(sql.contains("merchant_id = 100"), "含 JSON 函数的查询也要能改写，实际: " + sql);
+        assertTrue(sql.contains("merchant_id = 100"), "含 JSONB 包含条件的查询也要能改写，实际: " + sql);
     }
 
     @Test
@@ -126,26 +148,28 @@ public class TenantSqlShapeTest {
     }
 
     @Test
-    public void testInsertIgnoreValuesParses() {
+    public void testInsertOnConflictValuesParses() {
         MerchantContextHolder.setMerchantId(100L);
 
-        // 非租户表的 INSERT IGNORE：只要求能解析、不被改写（写入归属由仓储负责）
+        // 非租户表的 ON CONFLICT：只要求能解析、不被改写（写入归属由仓储负责）
         String sql = interceptor.insert(
-                "INSERT IGNORE INTO yy_test_scoped (product_name, read_time) VALUES (?, NOW())");
+                "INSERT INTO yy_test_scoped (product_name, read_time) VALUES (?, CURRENT_TIMESTAMP) "
+                        + "ON CONFLICT (message_id, identity_id) DO NOTHING");
 
         assertFalse(sql.contains("merchant_id = "), "insert 不追加 where 条件，实际: " + sql);
-        assertTrue(sql.toUpperCase().contains("INSERT IGNORE"), "INSERT IGNORE 不能被改坏，实际: " + sql);
+        assertTrue(sql.toUpperCase().contains("ON CONFLICT"), "ON CONFLICT 不能被改坏，实际: " + sql);
     }
 
     @Test
-    public void testInsertIgnoreSelectParses() {
+    public void testInsertOnConflictSelectParses() {
         MerchantContextHolder.setMerchantId(100L);
 
         String sql = interceptor.insert(
-                "INSERT IGNORE INTO yy_test_scoped (product_name, read_time) "
-                        + "SELECT m.id, NOW() FROM yy_test_scoped m WHERE m.status = 1");
+                "INSERT INTO yy_test_scoped (product_name, read_time) "
+                        + "SELECT m.id, CURRENT_TIMESTAMP FROM yy_test_scoped m WHERE m.status = 1 "
+                        + "ON CONFLICT (message_id, identity_id) DO NOTHING");
 
-        assertTrue(sql.toUpperCase().contains("INSERT IGNORE"), "INSERT IGNORE ... SELECT 不能被改坏，实际: " + sql);
+        assertTrue(sql.toUpperCase().contains("ON CONFLICT"), "ON CONFLICT ... SELECT 不能被改坏，实际: " + sql);
     }
 
     @Test

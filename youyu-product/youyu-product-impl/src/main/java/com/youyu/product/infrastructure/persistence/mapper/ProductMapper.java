@@ -24,7 +24,7 @@ public interface ProductMapper extends BaseDao<ProductDO> {
      */
     @Update("""
             UPDATE yy_product
-            SET stock = stock - #{quantity}
+            SET stock = stock - #{quantity}, update_time = CURRENT_TIMESTAMP
             WHERE id = #{productId} AND stock >= #{quantity}
             """)
     int deductStock(@Param("productId") Long productId, @Param("quantity") Integer quantity);
@@ -40,7 +40,7 @@ public interface ProductMapper extends BaseDao<ProductDO> {
      */
     @Update("""
             UPDATE yy_product
-            SET stock = stock + #{quantity}
+            SET stock = stock + #{quantity}, update_time = CURRENT_TIMESTAMP
             WHERE id = #{productId}
             """)
     int rollbackStock(@Param("productId") Long productId, @Param("quantity") Integer quantity);

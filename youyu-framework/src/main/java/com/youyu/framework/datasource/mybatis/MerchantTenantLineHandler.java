@@ -34,7 +34,7 @@ import net.sf.jsqlparser.schema.Column;
  * 让 {@code 0} 同时表示「平台自营」和「看全量」会让任何拿到 0 的路径静默获得全租户可见性。
  * <p>
  * <b>为什么不做 insert 补列</b>：写入归属由 {@code MybatisPlusMetaObjectHandler} 在实体层纠正
- * （商户员工强制覆盖、平台保留显式值）。让插件补列只会「列里没有就补一个」，
+ * （商户员工强制覆盖、平台保留显式值；{@code MerchantScopeIgnore} 豁免的 UPDATE 不改写归属）。让插件补列只会「列里没有就补一个」，
  * 实体已经带了伪造值时它直接跳过，正好放过伪造。
  *
  * @author LiuWei

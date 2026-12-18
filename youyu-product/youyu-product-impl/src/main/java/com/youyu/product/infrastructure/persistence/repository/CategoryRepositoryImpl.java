@@ -91,7 +91,7 @@ public class CategoryRepositoryImpl extends BaseRepositoryImpl<CategoryDO, Categ
 
     @Override
     public boolean removeById(Long categoryId) {
-        boolean removed = super.deleteById(categoryId);
+        boolean removed = deleteLogicByIdWithEntity(categoryId);
         if (removed) {
             log.info("分类删除成功，categoryId: {}", categoryId);
         }

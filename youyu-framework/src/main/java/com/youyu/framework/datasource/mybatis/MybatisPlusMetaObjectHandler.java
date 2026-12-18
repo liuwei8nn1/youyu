@@ -55,11 +55,12 @@ public class MybatisPlusMetaObjectHandler implements MetaObjectHandler {
      */
     @Override
     public void updateFill(MetaObject metaObject) {
-        // 更新时自动填充 updateTime
-        this.strictUpdateFill(metaObject, "updateTime", LocalDateTime.class, LocalDateTime.now());
+        // 数据库不再有 ON UPDATE CURRENT_TIMESTAMP：更新时必须强制覆盖 updateTime（strictUpdateFill 只在空值时填，
+        // 从库里查出的实体自带旧 updateTime，会漏刷）；updateBy 仅在当前有登录用户时覆盖，后台任务保留原值
+        this.setFieldValByName("updateTime", LocalDateTime.now(), metaObject);
         final Long userId = UserContextHolder.getUserId();
         if (userId != null) {
-            this.strictUpdateFill(metaObject, "updateBy", Long.class, userId);
+            this.setFieldValByName("updateBy", userId, metaObject);
         }
         fillMerchantId(metaObject, false);
     }
@@ -73,9 +74,14 @@ public class MybatisPlusMetaObjectHandler implements MetaObjectHandler {
      * <b>更新</b>：商户员工强制写回本商户，堵住「把本商户的行过户给别家」——WHERE 上的
      * {@code merchant_id} 只保证改得到，挡不住 SET 里的结果值被改写。没有商户归属时不填也不抛：
      * 顾客的条件更新（按主键 + 状态）本来就由应用层判归属，归属不从上下文来。
+     * <b>豁免例外</b>：处于 {@link MerchantScopeIgnore#call} 内时 WHERE 已无边界，这里也跳过自动填充，
+     * 保留实体自身值（不带就不写、保持原归属；显式带了就按显式值写），否则跨商户更新会把别家的行过户到当前商户。
      */
     private void fillMerchantId(MetaObject metaObject, boolean insert) {
         if (!(metaObject.getOriginalObject() instanceof MerchantScoped scoped)) {
+            return;
+        }
+        if (!insert && MerchantScopeIgnore.isIgnoring()) {
             return;
         }
         final Long current = MerchantContextHolder.currentMerchantId();

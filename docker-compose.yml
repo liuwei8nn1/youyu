@@ -2,18 +2,20 @@
 #  YouYu 本地依赖编排
 # ==============================================================================
 #  只起中间件。业务服务有两种本地运行方式：
-#    1. IDE / java -jar 启动（dev profile 走本机 MySQL、Redis，MQ 默认 Redis Stream）
+#    1. IDE / java -jar 启动（dev profile 走本机 PostgreSQL、Redis，MQ 默认 Redis Stream）
 #    2. 容器化：叠加 docker-compose.app.yml 后一条 compose 命令起 7 个后端 + 2 个前端
 #       详见 docs/agents/AGENTS-启动运维.md 的「后端容器化」一节
 #
 #  用法：
 #    docker compose up -d                  # 起全部中间件
-#    docker compose up -d mysql redis      # 只起需要的
+#    docker compose up -d postgres redis   # 只起需要的
 #    docker compose logs -f nacos          # 跟踪日志
 #    docker compose down -v                # 停止并清空数据卷（会重置库）
 #
 #  说明：
-#  - MySQL 首次启动按 00a/00b（框架 MQ 表）→ 01~10（各服务 init SQL）顺序执行，库名 youyu_db
+#  - PostgreSQL 首次启动按 00（库级时区与 vector 扩展）→ 00a/00b（框架 MQ 表）→ 01~10（各服务 init SQL）顺序执行，库名 youyu_db
+#  - 镜像使用 pgvector/pgvector（内置 vector 扩展）；主版本与本地 ServBay PostgreSQL 对齐
+#  - 本机 5432 被 ServBay PostgreSQL 占用时，容器映射到 5433（application-dev.yml 仍连 5432 本机库）
 #  - RocketMQ 在 dev 默认不启用（youyu.mq.backend=redis_stream），
 #    仅在需要真实 Broker 或 prod 联调时使用
 #  - 端口冲突时改冒号左侧宿主机端口，并同步改 application-dev.yml
@@ -22,22 +24,22 @@
 name: youyu
 
 services:
-  mysql:
-    image: mysql:8.0.39
-    container_name: youyu-mysql
+  postgres:
+    image: pgvector/pgvector:pg18
+    container_name: youyu-postgres
     environment:
-      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-Xyz123456}
-      MYSQL_DATABASE: youyu_db
+      POSTGRES_USER: ${DB_USERNAME:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-Xyz123456}
+      POSTGRES_DB: youyu_db
       TZ: Asia/Shanghai
-    command:
-      - --character-set-server=utf8mb4
-      - --collation-server=utf8mb4_unicode_ci
-      - --default-time-zone=+08:00
     ports:
-      - "3306:3306"
+      - "5433:5432"
     volumes:
-      - youyu-mysql-data:/var/lib/mysql
-      # 00：框架共用的 MQ 表（补偿 + 死信），所有服务都要，必须先于业务库建
+      # PostgreSQL 18 官方镜像的默认 PGDATA 在 /var/lib/postgresql/18/docker，数据卷挂父目录
+      - youyu-pg-data:/var/lib/postgresql
+      # 00：库级初始化（时区 Asia/Shanghai + pgvector 扩展），必须最先执行
+      - ./youyu-framework/sql/00-init-db.sql:/docker-entrypoint-initdb.d/00-init-db.sql:ro
+      # 00a/00b：框架共用的 MQ 表（补偿 + 死信），所有服务都要，必须先于业务库建
       - ./youyu-framework/sql/mq-compensation-table.sql:/docker-entrypoint-initdb.d/00a-mq-compensation.sql:ro
       - ./youyu-framework/sql/mq-dead-letter-table.sql:/docker-entrypoint-initdb.d/00b-mq-dead-letter.sql:ro
       - ./youyu-auth/sql/init-auth.sql:/docker-entrypoint-initdb.d/01-auth.sql:ro
@@ -51,7 +53,7 @@ services:
       - ./youyu-basics/sql/init-meta.sql:/docker-entrypoint-initdb.d/09-meta.sql:ro
       - ./youyu-ai/sql/init-ai.sql:/docker-entrypoint-initdb.d/10-ai.sql:ro
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p$${MYSQL_ROOT_PASSWORD}"]
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-postgres} -d youyu_db"]
       interval: 10s
       timeout: 5s
       retries: 12
@@ -111,6 +113,6 @@ services:
       - youyu-nacos-data:/home/nacos/data
 
 volumes:
-  youyu-mysql-data:
+  youyu-pg-data:
   youyu-redis-data:
   youyu-nacos-data:

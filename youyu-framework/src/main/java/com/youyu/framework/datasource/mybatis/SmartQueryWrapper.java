@@ -309,4 +309,9 @@ public class SmartQueryWrapper<T> extends AbstractWrapper<T, String, SmartQueryW
 		return super.last("LIMIT 1");
 	}
 
+	/** 限定返回行数（负数按 0 处理，避免拼出非法 SQL） */
+	public SmartQueryWrapper<T> limit(int limit) {
+		return super.last("LIMIT " + Math.max(limit, 0));
+	}
+
 }

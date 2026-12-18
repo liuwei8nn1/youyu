@@ -66,7 +66,7 @@ public class SeckillActivityRepositoryImpl
         SmartQueryWrapper<SeckillActivityDO> wrapper = new SmartQueryWrapper<SeckillActivityDO>()
                 .gt(SeckillActivityDO.END_TIME, now)
                 .orderByAsc(SeckillActivityDO.START_TIME)
-                .last("LIMIT " + safeLimit);
+                .limit(safeLimit);
         // C 端公开数据：顾客没有商户归属，显式关掉租户条件
         return MerchantScopeIgnore.call(() -> baseDao.selectList(wrapper)).stream()
                 .map(SeckillActivityConverter.INSTANCE::toDomain)
@@ -97,7 +97,7 @@ public class SeckillActivityRepositoryImpl
 
     @Override
     public void delete(Long id) {
-        super.deleteById(id);
+        deleteLogicByIdWithEntity(id);
         log.info("秒杀活动删除成功，activityId: {}", id);
     }
 }

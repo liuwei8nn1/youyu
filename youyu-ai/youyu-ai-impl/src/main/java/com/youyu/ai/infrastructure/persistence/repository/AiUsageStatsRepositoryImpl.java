@@ -23,6 +23,6 @@ public class AiUsageStatsRepositoryImpl
     public void rebuildDaily(LocalDate date) {
         baseDao.delete(new SmartQueryWrapper<AiUsageStatsDO>()
                 .eq(AiUsageStatsDO.STAT_DATE, date));
-        baseDao.rebuildByDate(date);
+        baseDao.rebuildByDate(date, date.plusDays(1));
     }
 }

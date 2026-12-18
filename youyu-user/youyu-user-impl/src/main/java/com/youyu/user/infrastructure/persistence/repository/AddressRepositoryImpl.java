@@ -81,7 +81,7 @@ public class AddressRepositoryImpl implements AddressRepository {
         AddressDO po = addressMapper.selectOne(new SmartQueryWrapper<AddressDO>()
                 .eq(AddressDO.USER_ID, userId)
                 .eq(AddressDO.IS_DEFAULT, 1)
-                .last("LIMIT 1"));
+                .limitOne());
         return Optional.ofNullable(po).map(this::convertToDomain);
     }
 

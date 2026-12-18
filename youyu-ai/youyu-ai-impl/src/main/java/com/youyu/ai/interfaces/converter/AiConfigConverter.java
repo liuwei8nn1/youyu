@@ -58,7 +58,7 @@ public interface AiConfigConverter {
     List<AiSceneRouteVO> toRouteVOList(List<AiSceneRoute> routes);
 
     /**
-     * 布尔到 0/1：库里存 TINYINT，VO 也按 0/1 给前端，避免前后端两套语义。
+     * 布尔到 0/1：库里存 SMALLINT，VO 也按 0/1 给前端，避免前后端两套语义。
      */
     default Integer toFlag(boolean value) {
         return value ? 1 : 0;

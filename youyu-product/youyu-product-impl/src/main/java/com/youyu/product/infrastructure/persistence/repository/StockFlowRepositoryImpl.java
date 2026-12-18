@@ -67,7 +67,7 @@ public class StockFlowRepositoryImpl extends BaseRepositoryImpl<StockFlowDO, Sto
         SmartQueryWrapper<StockFlowDO> wrapper = new SmartQueryWrapper<StockFlowDO>()
                 .eq(StockFlowDO.PRODUCT_ID, productId)
                 .orderByDesc(StockFlowDO.CREATE_TIME)
-                .last("LIMIT " + limit);
+                .limit(limit);
         List<StockFlowDO> doList = selectList(wrapper);
         List<StockFlow> result = new ArrayList<>();
         for (StockFlowDO stockFlowDO : doList) {

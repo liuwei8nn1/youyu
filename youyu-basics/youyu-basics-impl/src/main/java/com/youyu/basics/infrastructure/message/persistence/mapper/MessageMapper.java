@@ -83,17 +83,18 @@ public interface MessageMapper extends BaseDao<MessageDO> {
     /**
      * 全部已读：把当前用户所有可见且未读的消息一次性写入已读表。
      * <p>
-     * {@code INSERT IGNORE} 依赖 {@code uk_message_identity(message_id, identity_id)} 去重，
+     * {@code ON CONFLICT (message_id, identity_id) DO NOTHING} 依赖 {@code uk_message_state_identity(message_id, identity_id)} 去重，
      * 重复执行不会报错；不再先查 ID 再分批插入。
      */
     @Insert("<script>" + """
-            INSERT IGNORE INTO yy_message_user_state (message_id, identity_id, user_type, read_time)
-            SELECT t.id, #{sid}, #{userType}, NOW()
+            INSERT INTO yy_message_user_state (message_id, identity_id, user_type, read_time)
+            SELECT t.id, #{sid}, #{userType}, CURRENT_TIMESTAMP
             FROM yy_message t
             WHERE
             """ + MessageSql.VISIBLE + """
               AND NOT EXISTS (SELECT 1 FROM yy_message_user_state s
                               WHERE s.message_id = t.id AND s.identity_id = #{sid})
+            ON CONFLICT (message_id, identity_id) DO NOTHING
             </script>""")
     int markAllRead(@Param("userType") Integer userType,
                     @Param("merchantId") Long merchantId,

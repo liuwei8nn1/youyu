@@ -37,7 +37,7 @@ youyu-ai/
 - **Spring AI 2.0.3**（统一 OpenAI 兼容协议；通义千问走 DashScope compatible-mode）
 - **Spring AI Alibaba agent-framework 2.0.3.0**（会话用 `ReactAgent` 执行，传递引入 graph-core；不引 starter / dashscope，不引入第二套 ChatModel）
 - **Java 25** · **MyBatis Plus 3.5.18.1** · **Nacos**（配置中心 + 注册中心）
-- **Redis**（缓存同步 / 分布式锁） · **MySQL**（同库 `youyu_db`）
+- **Redis**（缓存同步 / 分布式锁） · **PostgreSQL**（同库 `youyu_db`，含 pgvector 扩展）
 
 > 版本矩阵与选型理由见 [技术选型.md](./技术选型.md)。
 
@@ -195,7 +195,7 @@ event: error    data: {"message":"用户可见的提示"}
 
 客户端只认这五种事件；`error` 之后连接关闭。业务异常（无权 / 同会话正在生成）透传自己的文案，技术异常统一「AI 服务暂不可用」。前端接入用 `fetch` + `ReadableStream` 逐块解析 `event:` / `data:` 行（`EventSource` 只支持 GET，这里必须用 POST）。
 
-- **上下文**：同一用户同一会话稳定 `threadId`（`ai-chat/{userId}/{conversationId}`），Agent 状态跨轮累积在 `GRAPH_THREAD` / `GRAPH_CHECKPOINT`；每轮只把本轮提问交给 `ReactAgent`，历史作为状态消息参与推理。
+- **上下文**：同一用户同一会话稳定 `threadId`（`ai-chat/{userId}/{conversationId}`），Agent 状态跨轮累积在 `graphthread` / `graphcheckpoint`（SAA `PostgresSaver` 自建，小写）；每轮只把本轮提问交给 `ReactAgent`，历史作为状态消息参与推理。
   **摘要压缩（模型级配置，落库 `yy_ai_model_config`）**：`context_window_tokens`、`context_messages`、`summary_enabled`、`summary_trigger_tokens`、`summary_keep_messages`、`summary_chars_per_token` 均按模型维护；状态内消息累计估算 token 达阈值时，由 `ConversationSummaryHook`（委托 SAA `SummarizationHook`）把较早对话压成摘要 `SystemMessage` 写回状态，保留首条用户提问与最近 `summary_keep_messages`（默认 6 条 ≈ 3 轮，按整轮对齐）完整问答；摘要失败/异常保持原历史不压缩。摘要由 `RequestContextInterceptor` 折叠进最前面的系统提示，兼容厂商只看到一条 system。请求级 `context_messages`（默认 20，0 不限）为兜底窗口，首个提问与摘要始终保留；摘要调用复用所选模型，usage 计入本轮账本。
   H5 可在 `bootstrap.models` 选模型并通过 `chat/stream` 的 `modelId` 指定；未指定时沿用场景路由兜底（自动模型路由后续再做），命中同 `providerCode + model` 配置则沿用其策略，否则用默认值。`productId` 按消息携带，同一会话不同消息可指向不同商品，系统提示按轮注入。
   **订单上下文（2026-12-18）**：每轮通过 `OrderFeignClient.listByUser`（内部只读接口 `/internal/orders/listByUser`，2s 读超时）拉取当前登录用户最近 10 条订单摘要，由 `OrderContextProvider` 格式化后拼进本轮系统提示；`userId` 只来自 Controller 登录态，DTO 白名单明确不含收货地址/电话/支付流水号，订单服务按 `user_id` 过滤。拉取失败静默降级为空字符串，不阻塞对话；订单摘要不写会话消息、不写 Agent 状态。
@@ -209,7 +209,7 @@ event: error    data: {"message":"用户可见的提示"}
 
 | 配置键 | 默认 | 说明 |
 | --- | --- | --- |
-| `youyu.ai.conversation.checkpoints-retained` | `1` | 每会话保留的最新检查点条数（控制 `GRAPH_CHECKPOINT` 增长） |
+| `youyu.ai.conversation.checkpoints-retained` | `1` | 每会话保留的最新检查点条数（控制 `graphcheckpoint` 增长） |
 | `youyu.ai.stream.orphan-timeout-ms` | `2100000` | RUNNING 超过该时长视为孤儿（必须大于 SSE 超时 30 分钟）；收尾只把账本记成 `FAIL(STREAM_ABANDONED)`，**不清理**检查点 |
 | `youyu.ai.stream.reap-interval-ms` | `300000` | 孤儿扫描间隔（5 分钟） |
 | `youyu.ai.stream.reap-initial-delay-ms` | `60000` | 启动后首次扫描延迟 |
@@ -366,7 +366,7 @@ VALUES
 ### 7.1 前置条件
 
 - [ ] **JDK 25**、**Maven 3.6+**
-- [ ] **MySQL**（3306，库 `youyu_db`）
+- [ ] **PostgreSQL**（5432，库 `youyu_db`，需 pgvector 扩展）
 - [ ] **Redis**（6379，缓存同步 / 分布式锁）
 - [ ] **Nacos**（可选；dev 不依赖，prod 用于注册与配置）
 - [ ] **API Key**（通义千问 / OpenAI / 任意 OpenAI 兼容厂商）——**没有也能启动**，AI 接口返回「未配置」
@@ -376,10 +376,10 @@ VALUES
 AI 表与业务表同库（`youyu_db`），脚本只建表、不建库、不 seed 数据：
 
 ```bash
-mysql --host=127.0.0.1 --port=3306 --user=root --password= youyu_db < youyu-ai/sql/init-ai.sql
+psql -h 127.0.0.1 -p 5432 -U postgres -d youyu_db -v ON_ERROR_STOP=1 -f youyu-ai/sql/init-ai.sql
 ```
 
-验证 `SHOW TABLES LIKE 'yy_ai%';`，应看到：`yy_ai_provider_config`（提供商配置，key 密文落库）、`yy_ai_scene_route`（场景路由）、`yy_ai_model_config`（模型级上下文与摘要策略）、`yy_ai_call_record`、`yy_ai_usage_stats`、`yy_ai_conversation` / `yy_ai_message`（C 端会话与消息），以及 `GRAPH_THREAD` / `GRAPH_CHECKPOINT`（SAA `MysqlSaver` 写死表名、不可改名；服务启动时也会 `CREATE_IF_NOT_EXISTS` 自建）。
+验证 `\dt yy_ai*`（psql），应看到：`yy_ai_provider_config`（提供商配置，key 密文落库）、`yy_ai_scene_route`（场景路由）、`yy_ai_model_config`（模型级上下文与摘要策略）、`yy_ai_call_record`、`yy_ai_usage_stats`、`yy_ai_conversation` / `yy_ai_message`（C 端会话与消息）；检查点表 `graphthread` / `graphcheckpoint` 不在 init 脚本中，由 SAA `PostgresSaver` 在 AI 服务启动时自动创建（`createTables=true`）。
 
 ### 7.3 环境变量
 
@@ -443,7 +443,7 @@ curl -X POST http://localhost:9010/text/polish \
 | 改了配置但调用没变 | 确认 `youyu.cache-sync.enabled=true`，看日志有没有「收到缓存同步消息 [ai:config]」；或直接发一条 XADD 刷新 |
 | 端口 9010 被占用 | `netstat -ano | findstr :9010`（Windows） / `lsof -i :9010`；或改 `server.port` |
 | 依赖解析失败 | `mvn clean` 后重新 `mvn clean install -DskipTests -U`，检查网络（首次要下 Spring AI 依赖） |
-| 数据库连接失败 | 确认 MySQL 已启动、`youyu_db` 存在且有 AI 表；检查 `application-dev.yml` 数据源 |
+| 数据库连接失败 | 确认 PostgreSQL 已启动、`youyu_db` 存在且有 AI 表；检查 `application-dev.yml` 数据源 |
 | 日志在哪 | 默认输出到控制台；`nohup` / 重定向启动时看对应文件（如 `ai-service.log`）。dev 可在 `application-dev.yml` 调 `logging.level.com.youyu.ai=DEBUG` |
 
 ## 八、调用方怎么接

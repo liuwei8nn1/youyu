@@ -40,7 +40,7 @@ public class FileShortLinkRepositoryImpl extends BaseRepositoryImpl<FileShortLin
 
     @Override
     public boolean revoke(Long id) {
-        // deleteById 会被 @TableLogic 转成 UPDATE delete_time = unix_timestamp()
+        // deleteById 会被 @TableLogic 转成 UPDATE delete_time = CAST(EXTRACT(EPOCH FROM CURRENT_TIMESTAMP) AS BIGINT)
         return baseDao.deleteById(id) > 0;
     }
 

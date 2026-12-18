@@ -71,7 +71,7 @@ flowchart LR
     end
 
     subgraph Infra["中间件"]
-        MYSQL[("MySQL")]
+        PGDB[("PostgreSQL + pgvector")]
         REDIS[("Redis")]
         MQ[("RocketMQ / Redis Stream")]
         NACOS[("Nacos（非 dev）")]
@@ -80,7 +80,7 @@ flowchart LR
     ADMIN -->|"/api/*"| GW
     MALL -->|"/api/*"| GW
     GW --> AUTH & USER & PRODUCT & ORDER & SECKILL & BASICS & AI
-    AUTH & USER & PRODUCT & ORDER & SECKILL & BASICS & AI --> MYSQL
+    AUTH & USER & PRODUCT & ORDER & SECKILL & BASICS & AI --> PGDB
     AUTH & USER & PRODUCT & ORDER & SECKILL & BASICS --> REDIS
     ORDER & SECKILL --> MQ
     GW -.->|"注册 / 配置"| NACOS
@@ -129,7 +129,7 @@ sequenceDiagram
     participant MQ as MQ
     participant O as order
     participant P as product
-    participant DB as MySQL
+    participant DB as PostgreSQL
 
     C->>G: POST /api/seckill/seckill（签名）
     G->>S: 校验 JWT 后转发
@@ -156,7 +156,7 @@ sequenceDiagram
     participant G as Gateway
     participant O as order
     participant P as product
-    participant DB as MySQL
+    participant DB as PostgreSQL
 
     C->>G: POST /api/orders/create
     G->>O: 登录态转发
@@ -195,11 +195,11 @@ sequenceDiagram
 
 ## 快速开始
 
-> dev profile 已关闭 Nacos，MQ 走 Redis Stream，**本机只需 MySQL(3306) + Redis(6379)**。
+> dev profile 已关闭 Nacos，MQ 走 Redis Stream，**本机只需 PostgreSQL(5432) + Redis(6379)**。
 
 ```bash
-# 1. 启动依赖：MySQL + Redis（Nacos / RocketMQ 仅其它 profile 需要）
-#    也可用根目录 docker compose up -d 起中间件；MySQL 首次启动按序执行各模块 sql/init-*.sql
+# 1. 启动依赖：PostgreSQL + Redis（Nacos / RocketMQ 仅其它 profile 需要）
+#    也可用根目录 docker compose up -d 起中间件；PostgreSQL 首次启动按序执行各模块 sql/init-*.sql
 
 # 2. 全量编译（必须从根目录执行）
 mvn clean install -DskipTests
@@ -240,14 +240,14 @@ cd youyu-web/youyu-admin && npm run dev     # http://localhost:3000
 ```bash
 mvn clean install -DskipTests
 docker compose -f docker-compose.yml -f docker-compose.app.yml \
-  up -d --build mysql redis youyu-basics youyu-auth youyu-user \
+  up -d --build postgres redis youyu-basics youyu-auth youyu-user \
   youyu-product youyu-order youyu-seckill youyu-gateway youyu-admin youyu-mall
 ```
 
 启动后访问 `http://localhost:3000`（管理后台）与 `http://localhost:3100`（商城）。
 容器内跑 dev profile，DB/Redis 指向 compose 服务，服务间地址自动注入。
 不提供额外启动脚本：上面两条命令由使用者自行执行；首次构建需要本机 JDK 25 + Maven，之后可复用镜像直接 `up -d`。
-本机 3306/6379 被占用时先停本机中间件，或用 `DB_HOST=host.docker.internal REDIS_HOST=host.docker.internal` 复用宿主机。
+本机 5432（ServBay PostgreSQL）/6379 被占用时，容器 PG 映射到 5433；或停本机中间件后用 `DB_HOST=host.docker.internal REDIS_HOST=host.docker.internal` 复用宿主机。
 
 
 ## Demo 账号
@@ -287,4 +287,4 @@ docker compose -f docker-compose.yml -f docker-compose.app.yml \
 
 ## 技术栈
 
-Java 25 · Spring Boot 4 · Spring Cloud 2025 · Spring Cloud Alibaba 2025 · MyBatis-Plus · MySQL · Redis / Redisson · RocketMQ / Redis Stream · Nacos · Sentinel · Knife4j · Vue 3 · Vite · Element Plus · Pinia
+Java 25 · Spring Boot 4 · Spring Cloud 2025 · Spring Cloud Alibaba 2025 · MyBatis-Plus · PostgreSQL 19 + pgvector · Redis / Redisson · RocketMQ / Redis Stream · Nacos · Sentinel · Knife4j · Vue 3 · Vite · Element Plus · Pinia

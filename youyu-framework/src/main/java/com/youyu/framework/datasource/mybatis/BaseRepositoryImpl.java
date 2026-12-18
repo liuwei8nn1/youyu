@@ -24,6 +24,7 @@ import com.youyu.common.i18n.AssertParam;
 import com.youyu.common.model.Result;
 import com.youyu.common.util.ObjUtil;
 import com.youyu.framework.context.Env;
+import com.youyu.framework.context.MerchantContextHolder;
 import com.youyu.framework.context.web.util.SpringUtil;
 import org.apache.ibatis.binding.MapperMethod;
 import org.apache.ibatis.logging.Log;
@@ -392,6 +393,30 @@ public abstract class BaseRepositoryImpl<T extends Bean<K>, D extends BaseDao<T>
 		return baseDao.deleteById(id) > 0;
 	}
 
+	/**
+	 * 逻辑删除（带实体执行，让自动填充拿到该行真实的商户归属）
+	 * <p>
+	 * 租户表的逻辑删除<b>不要</b>直接走 {@link #deleteById}：MyBatis-Plus 会构造只带 id 的临时实体执行
+	 * {@code updateFill}，而 {@code merchantId}（{@code fill = INSERT_UPDATE}）会被无条件写进 SET，
+	 * 空值生成 {@code SET merchant_id = NULL} 直接撞非空约束。这里先按当前边界取回原行，再用返回的实体
+	 * 执行删除——写入的 {@code merchant_id} 等于库里原值（保持原样），不按上下文补 {@code 0}；
+	 * 并用 {@link MerchantContextHolder#callAsMerchant} 声明代表该行商户执行，和人、边界、审计保持一致。
+	 * <p>
+	 * 取行走正常租户边界（不要用 {@link MerchantScopeIgnore} 绕边界，否则按 id 能删到别家的行）。
+	 */
+	@Transactional
+	protected boolean deleteLogicByIdWithEntity(K id) {
+		T entity = baseDao.selectById(id);
+		if (entity == null) {
+			return false;
+		}
+		if (entity instanceof MerchantScoped scoped) {
+			return MerchantContextHolder.callAsMerchant(scoped.getMerchantId(),
+					() -> baseDao.deleteById(entity) > 0);
+		}
+		return baseDao.deleteById(entity) > 0;
+	}
+
 
 	/**
 	 * 从数据存储中批量移除指定的实体对象
@@ -454,12 +479,12 @@ public abstract class BaseRepositoryImpl<T extends Bean<K>, D extends BaseDao<T>
 		if (delta == null) {
 			return;
 		}
-		// a = a + {0} 使 MySQL 缓存最近最常用的SQL
+		// a = a + {0} 原子自增，避免读改写并发丢更新
 		wrapper.setSql(true, incrExprMap.computeIfAbsent(column, exprFunction), delta);
 	}
 
 	protected static <T> void incrSetValue(UpdateWrapper<T> wrapper, @NonNull String column, @NonNull Number delta) {
-		// a = a + {0} 使 MySQL 缓存最近最常用的SQL
+		// a = a + {0} 原子自增，避免读改写并发丢更新
 		wrapper.setSql(true, incrExprMap.computeIfAbsent(column, exprFunction), delta);
 	}
 

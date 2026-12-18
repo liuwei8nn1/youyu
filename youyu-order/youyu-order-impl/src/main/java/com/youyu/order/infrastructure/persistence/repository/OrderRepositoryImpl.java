@@ -155,7 +155,7 @@ public class OrderRepositoryImpl extends BaseRepositoryImpl<OrderDO, OrderMapper
         SmartQueryWrapper<OrderDO> wrapper = new SmartQueryWrapper<OrderDO>()
                 .eq(OrderDO.USER_ID, userId)
                 .orderByDesc(OrderDO.CREATE_TIME)
-                .last("LIMIT " + Math.max(1, Math.min(limit, 50)));
+                .limit(Math.max(1, Math.min(limit, 50)));
         return MerchantScopeIgnore.call(() -> selectList(wrapper)).stream()
                 .map(OrderConverter.INSTANCE::toAggregate)
                 .toList();

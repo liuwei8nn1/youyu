@@ -132,7 +132,7 @@ public class Message {
         message.setLinkUrl(cmd.linkUrl());
         message.setBizType(cmd.bizType());
         message.setBizId(cmd.bizId());
-        // 空串归一为 null：MySQL 唯一键允许多个 NULL，但会把 "" 当成同一个值，第二次空串插入就会冲突
+        // 空串归一为 null：唯一键允许多个 NULL，但会把 "" 当成同一个值，第二次空串插入就会冲突
         message.setIdempotentKey(StringUtil.isBlank(cmd.idempotentKey()) ? null : StringUtil.trim(cmd.idempotentKey()));
         message.setPinned(normalizePinned(cmd.pinned()));
         message.setExpireTime(cmd.expireTime());

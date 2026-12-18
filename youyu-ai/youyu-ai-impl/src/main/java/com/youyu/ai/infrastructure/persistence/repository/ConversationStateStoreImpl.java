@@ -2,7 +2,7 @@ package com.youyu.ai.infrastructure.persistence.repository;
 
 import com.alibaba.cloud.ai.graph.RunnableConfig;
 import com.alibaba.cloud.ai.graph.checkpoint.BaseCheckpointSaver;
-import com.alibaba.cloud.ai.graph.checkpoint.savers.mysql.MysqlSaver;
+import com.alibaba.cloud.ai.graph.checkpoint.savers.postgresql.PostgresSaver;
 import com.youyu.ai.domain.service.ConversationStateStore;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -15,17 +15,18 @@ import java.sql.PreparedStatement;
 import java.sql.SQLException;
 
 /**
- * 会话 Agent 状态定向清理：按业务 thread_name 删除 {@code GRAPH_CHECKPOINT} / {@code GRAPH_THREAD}。
+ * 会话 Agent 状态定向清理：按业务 thread_name 删除 {@code graphcheckpoint} / {@code graphthread}。
  * <p>
- * SAA 的 MysqlSaver 没有公开删除 API（release 只把线程置为已释放，行和检查点正文都留着），
+ * SAA 的 PostgresSaver 没有公开删除 API（release 只把线程置为已释放，行和检查点正文都留着），
  * 所以删除会话时在基础设施层用定向 SQL 清理；检查点表外键带 ON DELETE CASCADE，删线程行即级联删检查点。
- * 只支持 MySQL 存储，配置不到 MysqlSaver 直接抛错，避免悄悄清理错对象。
+ * PostgresSaver 建表语句未给标识符加引号，PostgreSQL 会把表名折成小写 {@code graphthread} / {@code graphcheckpoint}；
+ * 只支持 PostgreSQL 存储，配置不到 PostgresSaver 直接抛错，避免悄悄清理错对象。
  */
 @Slf4j
 @Repository
 public class ConversationStateStoreImpl implements ConversationStateStore {
 
-    private static final String DELETE_THREAD_SQL = "DELETE FROM GRAPH_THREAD WHERE thread_name = ?";
+    private static final String DELETE_THREAD_SQL = "DELETE FROM graphthread WHERE thread_name = ?";
 
     @Resource
     private BaseCheckpointSaver checkpointSaver;
@@ -35,8 +36,8 @@ public class ConversationStateStoreImpl implements ConversationStateStore {
 
     @Override
     public void clear(String threadId) {
-        if (!(checkpointSaver instanceof MysqlSaver)) {
-            throw new IllegalStateException("AI 会话检查点必须使用 MysqlSaver，当前实现: "
+        if (!(checkpointSaver instanceof PostgresSaver)) {
+            throw new IllegalStateException("AI 会话检查点必须使用 PostgresSaver，当前实现: "
                     + checkpointSaver.getClass().getSimpleName());
         }
         DataSource dataSource = dataSourceProvider.getIfAvailable();

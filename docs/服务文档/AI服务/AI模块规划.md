@@ -49,7 +49,7 @@
 | 回答方式 | **用户端 SSE 流式，管理端 JSON 同步** | 对话体验优先，用户端首字即显；管理端数据量小，JSON 足够 |
 | 管理端 | 管模型 + 润色商品描述 + 上传检索资料 | 治理与内容维护是控制面，不是业务数量目标 |
 | 只读工具 | **当前商品事实 + 登录用户本人订单** | 订单严格按用户归属，字段最小化 |
-| 知识资料库 | **管理端上传平台政策资料** | 首版 PDF / DOCX / TXT，解析→切块→索引→溯源；RAG 定稿嵌入式 Lucene 10，不引 Milvus / ES / Qdrant、不新增容器 |
+| 知识资料库 | **管理端上传平台政策资料** | 首版 PDF / DOCX / TXT，解析→切块→写 PostgreSQL（pgvector 向量列）→溯源；RAG 定稿 PostgreSQL + pgvector，不引额外向量库 / 不新增中间件 |
 | 用量 | **默认保留成本调用记录作为账本** | 复杂额度、多智能体编排后置 |
 
 ### 2.2 明确不做（不要顺手加）
@@ -117,10 +117,10 @@
 
 #### 阶段 B · 平台政策资料库与 RAG（未开始，当前阶段）
 
-**目标**：管理端上传平台政策资料（PDF / DOCX / TXT），系统解析、切块、建索引；用户提问时召回原文片段并带来源，查不到就明说、不虚构。
+**目标**：管理端上传平台政策资料（PDF / DOCX / TXT），系统解析、切块、写向量列；用户提问时召回原文片段并带来源，查不到就明说、不虚构。
 
-- **F-B1 资料库（管理端）**：内容为平台政策资料（发货时效、退换规则、秒杀规则、优惠叠加等），**不存实时价格与库存**；管理动作：上传、列表（含状态）、查看处理状态、删除、重新处理。处理链路：解析 → 语义切块 → embedding（DashScope `text-embedding-v3`，锁 1024 维）→ 写 MySQL `yy_ai_knowledge_chunk` → 建嵌入式 Lucene 索引（MySQL 是真源，索引可重建；索引目录 `data/ai-index/knowledge/` 已 gitignore）。状态 `PENDING → PROCESSING → READY / FAILED`，**只有 READY 进检索**；FAILED 走「重新处理」；删资料同步删索引（按 `docId` / `sourceId`），不留孤儿片段。
-- **F-B2 检索与溯源**：词项通道（BM25）与向量通道（`KnnFloatVectorQuery`，COSINE，filter 限定 `sourceType` + 只取 READY）各取 Top 20，Java 侧 RRF（k=60）融合取 Top 8 进 prompt。中文分词用 `CJKBigramFilter`，不自研 BM25、不引 IK、不做 cross-encoder 重排。回答里事实性句子带来源标记（资料名 + 片段 + 更新时间）；价格、时间、库存、限制四类断言必须能对上检索片段，对不上改写为「以页面 / 平台规则为准」，不允许无来源参数值。
+- **F-B1 资料库（管理端）**：内容为平台政策资料（发货时效、退换规则、秒杀规则、优惠叠加等），**不存实时价格与库存**；管理动作：上传、列表（含状态）、查看处理状态、删除、重新处理。处理链路：解析 → 语义切块 → embedding（DashScope `text-embedding-v3`，锁 1024 维）→ 写 PostgreSQL `yy_ai_knowledge_chunk`（`embedding vector(1024)` + HNSW 索引，同库同事务，无独立索引）。状态 `PENDING → PROCESSING → READY / FAILED`，**只有 READY 进检索**；FAILED 走「重新处理」；删资料同事务删除切块（含向量列），不留孤儿片段。
+- **F-B2 检索与溯源**：词项通道（PostgreSQL 全文检索，中文应用层 bigram）与向量通道（pgvector `<=>`，HNSW，filter 限定 READY）各取 Top 20，Java 侧 RRF（k=60）融合取 Top 8 进 prompt。不自研索引、不做 cross-encoder 重排。回答里事实性句子带来源标记（资料名 + 片段 + 更新时间）；价格、时间、库存、限制四类断言必须能对上检索片段，对不上改写为「以页面 / 平台规则为准」，不允许无来源参数值。
 - **F-B3 无依据兜底**：检索为空或置信度低于阈值 → 直接说「没查到这条信息」+ 出口（详情页 / 商城规则页）；**禁止用模型常识补全参数、政策、时效**。
 - **验收**：传 PDF 处理完 READY 且能检索原文；损坏文件 FAILED 且不进检索；删资料后检索不到、重新处理后恢复；四类断言 100% 带来源；问资料里没有的规格得到「未提供该信息」且无虚构数值；同义问法也能召回。
 
@@ -156,7 +156,7 @@
 | 无答案 | 检索为空 / 置信低 | 给跳转出口 | 「没查到」+ 出口 |
 | 不可用 | 未配置 / provider 全失败 | 隐藏入口 | 详情页 / 首页无 AI 入口 |
 
-**资料处理状态**：`PENDING`（已上传待解析）→ `PROCESSING`（解析 / 切块 / 建索引中）→ `READY`（可检索）或 `FAILED`（不进检索，可重新处理）；删除资料 → 同步删索引 → 不可检索。
+**资料处理状态**：`PENDING`（已上传待解析）→ `PROCESSING`（解析 / 切块 / embedding）→ `READY`（可检索）或 `FAILED`（不进检索，可重新处理）；删除资料 → 同事务删除切块（含向量列）→ 不可检索。
 
 **降级链路**：会话请求 → 主 provider 在首段输出前失败（超时 / 5xx / 限流等）→ 按场景路由 `fallback_code` 尝试一次降级 → 仍失败返回业务错误（`ai.unavailable` 等固定文案）。**已吐字后中断不再切换提供商**（只落半截回答并记 `PARTIAL`，避免用户看到两段回答）。每次调用都写账本并按实际执行提供商 / 模型结算；**任何情况下不返回伪造答案**。当前响应没有 `degraded` 字段。
 
@@ -391,17 +391,17 @@
 > 对应产品 F-B1 / F-B2 / F-B3。知识库收敛为**管理端上传平台政策资料**（首版 PDF / DOCX / TXT），不再自动同步商品数据；商品事实走阶段 C 的只读工具。
 
 #### [ ] AI-11 平台政策资料库与 RAG
-> **选型定稿**：嵌入式 Lucene 10。不引 Milvus / ES / Qdrant，不新增容器。索引目录 `data/ai-index/knowledge/`（gitignore），MySQL `yy_ai_knowledge_chunk` 是真源，索引可重建。测试用 `ByteBuffersDirectory`（堆内存、不落盘），生产用 `MMapDirectory`，同一份代码只换 `Directory` 实现。
+> **选型定稿（2026-12-18）**：PostgreSQL 19 + pgvector。业务库与知识库同库同实例，`yy_ai_knowledge_chunk.embedding vector(1024)` + HNSW（`vector_cosine_ops`）；不引 Milvus / ES / Qdrant / Lucene，不做多向量库适配抽象。
 
 - **目标**：管理端上传政策资料→解析→切块→索引；用户提问召回原文并溯源，查不到就明说、不虚构。
 - **改动**：
   - **资料表** `yy_ai_knowledge_doc`：`docId` / 文件名 / `fileId`（复用现有文件上传能力，`businessType=ai-policy`）/ 状态 / 切块数 / 上传时间 / 操作人。**处理状态**：`PENDING → PROCESSING → READY / FAILED`。
-  - **切块表** `yy_ai_knowledge_chunk`：`docId` / `sourceId` / `title` / `content` / `embedding` / `content_hash` / `updatedAt`；embedding 用 DashScope `text-embedding-v3`，**锁 1024 维**（`KnnFloatVectorField` 上限就是 1024）；`manifest.json` 记 `{model, dim}`，启动校验不一致拒绝启动并提示重建。
-  - **管理动作**：上传、列表（含处理状态）、查看处理状态、删除、**重新处理（FAILED 重跑）**。首版格式白名单 PDF / DOCX / TXT，扩展名与 MIME 走现有文件上传白名单；解析抽取文本 → 语义切块 → embedding → 写 MySQL → 建索引。
-  - **检索**：词项通道（BM25，Lucene 默认 `BM25Similarity`）与向量通道（`KnnFloatVectorQuery`，COSINE，filter 限定 `sourceType` + **只取 READY 资料**）各取 Top 20，Java 侧 RRF（k=60）融合取 Top 8 进 prompt。中文分词用 `CJKBigramFilter`，不自研 BM25、不引 IK、不做 cross-encoder 重排。
+  - **切块表** `yy_ai_knowledge_chunk`：`docId` / `sourceId` / `title` / `content` / `embedding` / `content_hash` / `updatedAt`；embedding 用 DashScope `text-embedding-v3`，**锁 1024 维**；`embedding_model` 记录模型标识，换模型/维度时重新处理全部资料，不做跨模型混检。
+  - **管理动作**：上传、列表（含处理状态）、查看处理状态、删除、**重新处理（FAILED 重跑）**。首版格式白名单 PDF / DOCX / TXT，扩展名与 MIME 走现有文件上传白名单；解析抽取文本 → 语义切块 → embedding → 写 PostgreSQL（向量列落库）。
+  - **检索**：词项通道（PostgreSQL 全文检索，中文在应用层生成 bigram）与向量通道（pgvector `<=>` 余弦，HNSW，filter 限定资料状态 = READY）各取 Top 20，Java 侧 RRF（k=60）融合取 Top 8 进 prompt。不自研索引与分词、不做 cross-encoder 重排。
   - **溯源**：事实性句子带来源标记（资料名 + 片段 + 更新时间）；价格 / 时间 / 库存 / 限制四类断言对不上片段就改写为「以页面 / 规则为准」。
   - **兜底**：检索为空或置信度低于阈值 → 「没查到这条信息」+ 出口；禁止用模型常识补全参数 / 政策 / 时效。
-  - **删除**：删资料按 `docId` / `sourceId` 同步 `deleteDocuments` 清索引，不留孤儿片段；**未 READY 的资料不进检索结果**。
+  - **删除**：删资料同事务删除切块（含向量列），不留孤儿片段；**未 READY 的资料不进检索结果**。
 - **验收**：传 PDF 处理完状态 READY 且能检索到原文；损坏文件 FAILED 且不进检索；删资料后检索不到、重新处理后恢复；回答四类断言 100% 带来源；问资料里没有的规格得到「未提供该信息」且无虚构数值；换个说法的同义问法也能召回（验证向量通道没被 BM25 压死）。
 - **依赖**：AI-03（成本）、现有文件上传能力 · **预估**：3 人日（含解析、中文分词与 RRF 调参）
 
@@ -432,7 +432,7 @@
 
 #### [x] AI-21 上下文压缩（C 端核心，已落地摘要方案）
 - **目标**：长会话仍记得当前商品与用户说过的话，成本不随轮数线性增长。
-- **改动（已实施）**：① 系统提示 + 商品锚点 `productId`（永不压缩）；② 状态级摘要 `SystemMessage`（模型级阈值触发，保留首条提问 + 摘要 + 最近 K 条完整问答，写回 MySQL 检查点，不存会话表）；③ 请求级 `context_messages` 兜底窗口。
+- **改动（已实施）**：① 系统提示 + 商品锚点 `productId`（永不压缩）；② 状态级摘要 `SystemMessage`（模型级阈值触发，保留首条提问 + 摘要 + 最近 K 条完整问答，写回 PostgreSQL 检查点（graphcheckpoint），不存会话表）；③ 请求级 `context_messages` 兜底窗口。
 - **规则**：压缩只影响发给模型的内容，不影响用户可见消息；**摘要失败保持原历史不压缩，对话继续**；摘要调用复用会话所选模型（累加 usage 入账），不再单独设置 `SUMMARIZE` 场景路由。
 - **验收**：长会话（20 轮以上）仍能回答「刚才那件商品的尺寸」；摘要失败时对话不中断。
 - **依赖**：AI-16 · **状态**：已随 ReactAgent 接入实现（`ConversationSummaryHook` + `SummarizationHook`）

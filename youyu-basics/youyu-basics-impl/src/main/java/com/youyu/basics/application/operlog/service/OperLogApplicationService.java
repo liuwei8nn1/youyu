@@ -33,16 +33,24 @@ public class OperLogApplicationService {
      * 写入操作日志（由内部 Feign 接口 {@code POST /internal/oper-logs} 调用）。
      * <p>
      * 调用方可能没有登录上下文（定时任务 / 异步线程 / 无鉴权的内部调用），
-     * 仓储层对「无商户上下文」是 fail closed 的，因此显式声明平台身份放行；
+     * 仓储层对「无商户上下文」是 fail closed 的，因此用消息体的商户号显式声明作用域
+     * （{@code runAsMerchant}，不是 {@code runWithoutTenantScope}——后者没有当前商户，写入会被拒）；
      * 日志的 {@code merchant_id} 取自消息体（生产端已按操作人上下文填好），
-     * 平台身份只用于放行写入，不会覆盖消息里的商户归属。
+     * 消息体没有归属时按平台号 0 落库。
      */
     public void record(OperLogMessage message) {
         if (message == null) {
             log.warn("[oper-log] 收到空消息，跳过落库");
             return;
         }
-        MerchantContextHolder.runWithoutTenantScope(() -> doRecord(message));
+        // 审计日志也属于租户表（MerchantScoped）：用消息体里的商户号声明作用域，自动填充写入的归属才和实际操作人一致。
+        // 不能用 runWithoutTenantScope：它让 currentMerchantId() 变成 null，租户表插入会被自动填充 fail closed 拒绝。
+        Long merchantId = message.getMerchantId();
+        if (merchantId == null) {
+            // 消息体没有商户归属（顾客/无上下文的系统调用）：按平台号 0 落库，审计事实不丢弃
+            merchantId = MerchantContextHolder.PLATFORM_MERCHANT_ID;
+        }
+        MerchantContextHolder.runAsMerchant(merchantId, () -> doRecord(message));
     }
 
     private void doRecord(OperLogMessage message) {

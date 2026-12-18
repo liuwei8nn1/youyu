@@ -86,16 +86,19 @@ public class CryptoBatchService {
         String condition = encrypt
                 ? column + " IS NOT NULL AND " + column + " <> '' AND " + column + " NOT LIKE '" + ENVELOPE_LIKE + "'"
                 : column + " IS NOT NULL AND " + column + " LIKE '" + ENVELOPE_LIKE + "'";
+        // batchSize 在 validate 中已校验为正整数（内部配置，非外部输入），直接内联行数上限
         String selectSql = "SELECT " + idColumn + " AS __id, " + column + " AS __value FROM " + table
-                + " WHERE " + condition + " AND " + idColumn + " > ? ORDER BY " + idColumn + " LIMIT ?";
-        String updateSql = "UPDATE " + table + " SET " + column + " = ? WHERE " + idColumn + " = ?";
+                + " WHERE " + condition + " AND " + idColumn + " > ? ORDER BY " + idColumn
+                + " LIMIT " + task.getBatchSize();
+        // 更新密文同时刷新 update_time（数据库不再有 ON UPDATE CURRENT_TIMESTAMP，由 SQL 显式维护）
+        String updateSql = "UPDATE " + table + " SET " + column + " = ?, update_time = CURRENT_TIMESTAMP WHERE " + idColumn + " = ?";
 
         CryptoBatchResult result = baseResult(task);
         result.setTotal(count("SELECT COUNT(*) FROM " + table + " WHERE " + condition));
 
         long lastId = 0L;
         while (true) {
-            List<Map<String, Object>> rows = jdbcTemplate.queryForList(selectSql, lastId, task.getBatchSize());
+            List<Map<String, Object>> rows = jdbcTemplate.queryForList(selectSql, lastId);
             if (rows.isEmpty()) {
                 break;
             }
@@ -174,7 +177,7 @@ public class CryptoBatchService {
     }
 
     private static String quote(String identifier) {
-        return "`" + identifier + "`";
+        return "\"" + identifier + "\"";
     }
 
     private static String abbreviate(String value) {

@@ -254,10 +254,10 @@ emit(`youyu-${name}-impl/pom.xml`, `<?xml version="1.0" encoding="UTF-8"?>
 			<artifactId>mybatis-plus-spring-boot4-starter</artifactId>
 		</dependency>
 
-		<!-- MySQL Driver -->
+		<!-- PostgreSQL Driver -->
 		<dependency>
-			<groupId>com.mysql</groupId>
-			<artifactId>mysql-connector-j</artifactId>
+			<groupId>org.postgresql</groupId>
+			<artifactId>postgresql</artifactId>
 			<scope>runtime</scope>
 		</dependency>
 
@@ -648,9 +648,9 @@ spring:
 
   # 数据源配置
   datasource:
-    driver-class-name: com.mysql.cj.jdbc.Driver
-    url: jdbc:mysql://localhost:3306/youyu_db?useUnicode=true&characterEncoding=utf-8&useSSL=true&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
-    username: root
+    driver-class-name: org.postgresql.Driver
+    url: jdbc:postgresql://localhost:5432/youyu_db?stringtype=unspecified&currentSchema=public
+    username: postgres
     password: Xyz123456
 
   # Redis 配置（MQ 幂等 + Redis Stream 后端依赖）
@@ -738,7 +738,7 @@ emit(`youyu-${name}-bootstrap/src/main/resources/sentinel-default-rules/.gitkeep
 emit(`sql/init-${name}.sql`, `-- ========================================
 -- ${desc} 初始化脚本
 -- 表结构遵循 docs/规范/数据库设计规范.md：
---   表名 yy_ 前缀、InnoDB/utf8mb4、COMMENT 齐全、逻辑删除用 delete_time BIGINT DEFAULT 0
+--   表名 yy_ 前缀、IDENTITY 主键、COMMENT ON TABLE/COLUMN 齐全、逻辑删除用 delete_time BIGINT DEFAULT 0
 -- 建表后跑校验：node docs/agents/skills/db-init-check/scripts/check.mjs
 -- ========================================
 `);

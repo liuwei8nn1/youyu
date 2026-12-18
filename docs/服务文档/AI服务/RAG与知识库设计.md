@@ -11,11 +11,10 @@
 
 | 问题 | 结论 |
 | --- | --- |
-| 先做什么 | **平台政策知识库**：管理端上传 PDF/DOCX/TXT → 解析切块 → 建索引 → 用户提问召回 + 溯源；查不到明确说没查到 |
+| 先做什么 | **平台政策知识库**：管理端上传 PDF/DOCX/TXT → 解析切块 → 写 PostgreSQL + pgvector 向量列 → 用户提问召回 + 溯源；查不到明确说没查到 |
 | 商品信息 | **不进知识库**：价格、库存、规格、活动是实时结构化数据，通过商品服务 API（后续作为只读工具）获取，避免过期与编造 |
-| 向量库首选 | **嵌入式 Lucene 10**（纯 Java、零新增服务/容器、BM25 + 向量同索引、Windows 直接跑）；MySQL 是真源，索引可重建 |
-| 如果想用独立向量库 | 选 **Qdrant 单文件二进制 / 单容器**（Windows 可直接跑 `qdrant.exe`，空闲约几十 MB，有官方 Java 客户端）；**不推荐 Milvus Standalone**（Windows 依赖 Docker Desktop/WSL2，整套 8GB 起步） |
-| Milvus 能不能本地起 | Milvus **Standalone** 能，但必须 Docker/WSL2、内存 8GB 起；Milvus **Lite** 3.x 已支持 Windows，但它是 Python 包，需要额外 Python 进程，不适合作为 Java 服务的默认依赖 |
+| 向量库 | **PostgreSQL 19 + pgvector**（与业务同库同实例；`vector(1024)` + HNSW `vector_cosine_ops`，零新增中间件） |
+| 为什么不另起向量库 | 平台政策首版只有几十篇、几千片段，pgvector 完全够用；少一个服务就少一套备份/运维/事务边界；Milvus / Qdrant / Lucene 不再作为默认方案，也不做多向量库适配抽象 |
 | 首版边界 | 只做平台公开政策（发货/退换/秒杀/优惠/发票等），不存用户隐私、不存实时价格库存、不做联网搜索、不做跨库联邦检索 |
 
 > 选型数据来自 2026-12 公开文档与社区实测，细节见第四章；最终以本机实测为准。
@@ -29,11 +28,11 @@
 | 能力 | 说明 |
 | --- | --- |
 | 管理端资料维护 | 上传、列表（含状态）、查看处理状态/失败原因、重新处理、删除；权限码与操作日志沿用现有管理端机制 |
-| 文档处理链路 | 格式白名单 PDF / DOCX / TXT → 文本抽取 → 清洗 → 语义切块 → embedding → 写 MySQL → 建索引 |
+| 文档处理链路 | 格式白名单 PDF / DOCX / TXT → 文本抽取 → 清洗 → 语义切块 → embedding → 写 PostgreSQL（`embedding` 向量列，同表落库） |
 | 检索 | 关键词（BM25）+ 向量（dense）双通道召回，RRF 融合；只召回 `READY` 资料 |
 | 回答溯源 | 回答带来源（资料名 + 片段编号/摘要 + 更新时间）；事实性断言必须能对上片段 |
 | 无依据兜底 | 检索为空 / 置信度低 → 明确「没查到这条信息」+ 引导到商品详情页或规则页，不用常识补全 |
-| 生命周期 | 删除资料同步清索引；重新处理可重建；处理失败可重试且不污染检索结果 |
+| 生命周期 | 删除资料同事务删除切块（含向量列）；重新处理可重算并重建向量；处理失败可重试且不污染检索结果 |
 
 ### 2.2 明确不做
 
@@ -42,7 +41,7 @@
 | 商品信息入向量库 | 价格/库存/名称/活动随时变化；向量化后必然过期，且与商品服务真源不一致。商品事实走商品 API（阶段 C 只读工具） |
 | 用户订单/会话/隐私数据进知识库 | 知识库是全员共享语料；订单只按登录用户从订单服务实时查 |
 | 上传任意网页/自动爬站 | 数据源不可控、版权与内容安全不可控；首版只接受管理端人工上传 |
-| 自研 BM25 / 自研向量索引 / 复杂重排 | 用成熟库；首版不做 cross-encoder 重排，先验证双通道 RRF 效果 |
+| 自研 BM25 / 自研向量索引 / 复杂重排 | 用 PostgreSQL 全文 + pgvector，不自研索引；首版不做 cross-encoder 重排，先验证双通道 RRF 效果 |
 | 多租户知识库 | 平台政策全员可见，首版不分商户；若以后要做商户自助知识库，再按 `merchant_id` 分域 |
 | 联网搜索 / 通用问答 | 与商城政策问答定位无关，幻觉与合规不可控 |
 
@@ -68,94 +67,60 @@ AI 服务（youyu-ai）  ──────────────────�
    │        ├─ 解析 PDF/DOCX/TXT              │   └─ SSE: delta / sources / done / error
    │        ├─ 切块 + content_hash            ▼
    │        ├─ 调 embedding 模型            ReactAgent（现有）
-   │        ├─ 写 MySQL（真源）
-   │        └─ 写/删检索索引（派生）
+   │        └─ 写 PostgreSQL（资料、切块文本、embedding 向量同库同事务）
    │
-   ├── MySQL（youyu_db）
-   │     ├─ yy_ai_knowledge_doc     资料主表（状态/操作人/文件信息）
-   │     └─ yy_ai_knowledge_chunk   切块表（文本/来源/embedding/blob 或向量）
-   │
-   └── 检索索引（派生，可重建）
-         ├─ 方案 A（推荐）：嵌入式 Lucene 10（data/ai-index/knowledge/，gitignore）
-         └─ 方案 B（可选）：Qdrant 单进程（Docker 或 qdrant.exe）
+   └── PostgreSQL（youyu_db，单实例）
+         ├─ yy_ai_knowledge_doc     资料主表（状态/操作人/文件信息）
+         ├─ yy_ai_knowledge_chunk   切块表（文本 / 来源 / embedding vector(1024)）
+         └─ HNSW 索引（vector_cosine_ops）+ 全文/trigram 索引
 ```
 
 关键原则：
 
-1. **MySQL 是唯一事实源**，向量/倒排索引只是派生数据；索引坏了、换实现，可以从 MySQL 重建。
-2. **检索与存储解耦**：应用层定义 `KnowledgeRetriever` 端口（检索给定 query 返回 topK 片段），Lucene / Qdrant 只是适配器，后续换库不改业务编排。
-3. **AI 永远是旁路**：资料处理失败、索引不可用、embedding 超时，都不能影响浏览/下单/秒杀主流程；知识问答不可用时明确报错或降级为「没查到」。
+1. **PostgreSQL 是唯一事实源**：资料、切块文本与 embedding 向量存在同一库同一张表；向量检索与业务查询/状态更新可以在同一个事务里，不再有「库 + 索引」双写不一致与重建对账。
+2. **检索端口只为隔离与测试**：业务编排只依赖 `KnowledgeRetriever`（给定 query 返回 topK 片段）；默认实现直接用 pgvector SQL，不设计多向量库适配器（`KnowledgeIndex` / Lucene / Qdrant / Milvus 适配层全部取消）。
+3. **AI 永远是旁路**：资料处理失败、向量检索不可用、embedding 超时，都不能影响浏览/下单/秒杀主流程；知识问答不可用时明确报错或降级为「没查到」。
 
 ---
 
-## 四、向量库选型（重点讨论）
+## 四、向量库选型：PostgreSQL + pgvector
 
-### 4.1 候选对比
+**定稿（2026-12-18）**：全库迁移到 **PostgreSQL 19 + pgvector 1.0.0**，业务表与知识库表同库同实例，不再引入 Lucene / Qdrant / Milvus。
 
-| 方案 | 形态 | Windows 本地 | 资源占用（量级） | Java 接入 | 混合检索 | 结论 |
-| --- | --- | --- | --- | --- | --- | --- |
-| **Lucene 10 嵌入式** | Java 库，索引在本地目录 | ✅ 纯 Java，无原生依赖 | 随 AI 服务 JVM 堆/堆外 mmap 增长；万级片段很小 | ✅ 原生 Java API | ✅ BM25 + `KnnFloatVectorQuery` 同一索引 | **推荐（本项目默认）** |
-| **Qdrant 单机** | Rust 单二进制 / 单容器 | ✅ 官方有 Windows 可执行包，也可 Docker | 空闲约 50–80MB，2C2G 可跑 | ✅ 官方 `io.qdrant:client`（Java 8+） | ✅ dense + sparse/全文（需配置） | **若坚持独立向量库，选它** |
-| Milvus Lite 3.x | Python 嵌入库 | ⚠️ 3.x 纯 Python 后支持 Windows，需 Python 3.10+ 与可用 wheel | 约 150–300MB（社区实测） | ❌ 无官方 Java 客户端，需经 Python 进程/服务 | ✅ 支持 BM25/混合 | 仅适合 Python 原型；不适合 Java 服务 |
-| Milvus Standalone | Docker Compose（Milvus + etcd + MinIO；v2.6+ 内置 Woodpecker） | ⚠️ 必须 Docker Desktop + WSL2 | **8GB 起，建议 16GB** | ✅ 有 Java SDK | ✅ | **不推荐本地小项目**，资源重、运维组件多 |
-| pgvector | PostgreSQL 扩展 | ⚠️ 需装 PostgreSQL/Docker，编译扩展麻烦 | PostgreSQL 空库约 180–350MB | ✅ JDBC/Spring 生态成熟 | ⚠️ 向量 + PG 全文可组合，需自己拼 | 本项目主库是 MySQL，不额外引 PG |
-| SQLite-vec | SQLite 扩展 DLL | ✅ 可加载 `vec0.dll` | 约 5–30MB，几乎为零 | ⚠️ Xerial JDBC 加载扩展，手工配置多 | ❌ 无 BM25，需另配 | 超轻但 pre-v1、无 ANN，只适合玩具验证 |
-| Chroma | Python 库/服务 | ⚠️ 需 Python + VC++ 运行库 | Python 进程 100–200MB+，索引常驻内存 | ❌ 仅社区客户端 | ⚠️ | 不适合 Java 栈 |
-| Redis Stack / ES | 独立服务 | Docker | Redis 向量吃内存；ES 空实例 1GB+ | ✅/✅ | ✅ | 本项目不需要；ES 过重 |
+### 4.1 为什么选 pgvector
 
-> 数据口径：Milvus Standalone 资源来自官方前置要求；Milvus Lite 3.x 对 Windows 的支持与安装注意点来自官方文档/issue（2026-07 已修复 Windows extra 安装问题，但仍需显式安装 `milvus-lite` 依赖）；Qdrant 空闲内存来自社区实测（2026-11），会随版本与数据量浮动。
+1. **零新增中间件**：不需要再跑向量库进程/容器，也不需要额外备份、监控、权限与网络策略；PostgreSQL 原来只服务业务，现在顺手承担向量检索。
+2. **同库同事务**：`yy_ai_knowledge_doc` / `yy_ai_knowledge_chunk`（含 `embedding vector(1024)`）在同一库，资料状态、切块、向量写入可在一个事务里提交；SQL `JOIN` / 过滤条件（`status = 'READY'`、`doc_id`）与向量距离查询一条 SQL 完成。
+3. **规模足够**：平台政策政策类资料首版预计几十篇、几千片段，HNSW 索引在几千到百万级向量都可用；不需要分布式向量库。
+4. **SQL 标准优先的延续**：向量列与索引是唯一不得不用的 PostgreSQL 扩展（标准 SQL 无向量类型）；其他列、注释、约束仍按项目数据库规范（`TIMESTAMP` / `SMALLINT` / `TEXT` / `IDENTITY`）。
+5. **已验证**：本机 ServBay PostgreSQL 19.0 已装 pgvector 1.0.0，`CREATE EXTENSION vector`、`vector(3)`、HNSW 索引与 `<=>` 余弦检索实测通过；`youyu-framework/sql/00-init-db.sql` 已在建库初始化时执行 `CREATE EXTENSION IF NOT EXISTS vector`。
 
-### 4.2 关于 Milvus 的直接回答
+### 4.2 与独立向量库的取舍
 
-- **拼写**：是 **Milvus**（不是 milves）。
-- **Windows 能不能起**：能，但分两种：
-  1. **Milvus Standalone**：走 Docker Desktop + WSL2（Linux 容器）。官方要求内存 **8GB 起、建议 16GB**，还要跑 etcd/MinIO 等组件；对「只想本地验证、机器资源有限」不友好，**不建议**。
-  2. **Milvus Lite**：3.x 起改为纯 Python 实现并支持 Windows（Python 3.10+），内存约 150–300MB，适合 Notebook/小原型。但它是 **Python 包**，我们的 AI 服务是 Java 25，接入还得额外带一个 Python 运行时/进程；如果只是想看看 Milvus API 可以玩，**不适合作为项目默认依赖**。
-- **如果目标是「本地验证一个独立向量库 + Java 接入」**：改用 **Qdrant 单机** 更匹配：Windows 有原生可执行文件（也可 Docker），资源远低于 Milvus Standalone，官方 Java gRPC 客户端成熟；将来上服务器直接换 Docker 部署。
-
-### 4.3 为什么推荐 Lucene 10 嵌入式
-
-1. **零新增服务**：不用 Docker、不用 Python、不用 WSL；`mvn` 引依赖即可在 Windows 本机跑，符合「本机资源有限也能验证」。
-2. **一套索引同时做 BM25 + 向量**：政策问答里既有「发货几天到」这类关键词匹配，也有「买错了能退吗」这类语义匹配；Lucene 同时支持倒排与 HNSW 向量，RRF 融合在 Java 侧完成，不用双写两个系统。
-3. **中文可用**：`CJKBigramFilter` 做中文 bigram 分词，不引 IK 分词器也不用自研分词；向量维度锁 1024（与 embedding 模型一致）即可，Lucene 10 支持 `KnnFloatVectorQuery`。
-4. **测试友好**：单测用 `ByteBuffersDirectory`（内存目录），生产用 `MMapDirectory`（本地目录，`data/ai-index/knowledge/` 已在 gitignore 规划内），同一套代码只换 `Directory` 实现。
-5. **数据规模匹配**：平台政策资料首版预计几十篇、几千个片段；Lucene 单机完全够用，不需要分布式向量库。
-
-### 4.4 Lucene 方案的已知限制与应对
-
-| 限制 | 应对 |
+| 方案 | 结论 |
 | --- | --- |
-| 多实例写索引会冲突 | 首版按单实例部署；或者索引由定时/手动重建、运行期只读；确实要多实例时按「版本目录 + 原子切换」发布索引，或切到 Qdrant 适配器 |
-| 索引不是事务性的 | MySQL 先落库并把资料状态置 `PROCESSING`，全部写入索引成功后才置 `READY`；失败置 `FAILED` 并清掉半成品 |
-| 运维需要自己写 | 封装在 `LuceneKnowledgeIndex` 适配器里，只暴露 `index(docId, chunks)` / `deleteByDocId(docId)` / `search(query)` / `rebuildAll()` 四个方法 |
-| 向量召回参数需调 | 首版 `HNSW` M=16 / efConstruction=200，查询 topK=20；用评测集调，不追求一次性最优 |
+| **PostgreSQL + pgvector** | **采用**：同库事务、少一个中间件、本机已装且验证通过 |
+| Qdrant 单机 | 不适合本项目主线：多一个服务/进程与备份，跨库写入无法同事务；规模上没有必要 |
+| Milvus Standalone | 资源重（Docker/WSL2、8GB 起）且运维组件多；个人项目不采用 |
+| Lucene 10 嵌入式 | 纯 Java 可行但需要自己管索引目录/重建/多实例；既然迁移到 PG，直接 pgvector 更简单，不再维护两套存储 |
 
-### 4.5 可切换性设计（避免锁死选型）
+> 不去做「一套端口 + Lucene/Qdrant/pgvector 多适配器」：向量能力与 SQL 过滤深度耦合，抽象层会泄漏差异且增加维护成本；只保留 `KnowledgeRetriever` 端口方便测试替换。
 
-无论最终选 Lucene 还是 Qdrant，业务层只依赖端口：
+### 4.3 pgvector 设计约定
 
-```java
-public interface KnowledgeRetriever {
-    /** 返回按相关性排序的片段（含 docId / chunkId / title / content / score） */
-    List<RetrievedChunk> search(String query, int topK);
-}
-```
+- **向量列**：`embedding vector(1024)`（具体维度随 embedding 模型配置，首版 1024）；`embedding_model` 记录模型标识，换模型时整体重算，不做跨模型混检。
+- **索引**：`CREATE INDEX idx_knowledge_chunk_embedding ON yy_ai_knowledge_chunk USING hnsw (embedding vector_cosine_ops);`（存量少时也可先不建，等数据量起来按评测再建）
+- **相似度**：余弦距离 `embedding <=> #{queryEmbedding}`（`vector_cosine_ops`）；向量参数通过 JDBC 绑定为 `vector` 字面量或 `CAST(? AS vector)`（由 MyBatis TypeHandler 统一处理，业务层不拼字符串）。
+- **词项通道**：使用 PostgreSQL 全文检索（`tsvector` + GIN，中文在应用层生成 bigram 词元，`simple` 配置）或 `pg_trgm`；两路召回后在 Java 侧 RRF 融合（标准 SQL 内不写专有排名函数）。
+- **不做降级**：pgvector 是 AI 知识库的必备依赖；初始化脚本已启用扩展，缺失时启动/检索明确报错，不静默回退到内存。
 
-- `LuceneKnowledgeRetriever`（默认实现）
-- `QdrantKnowledgeRetriever`（后续可选，不改资料管理、切块、prompt、SSE）
-- 测试可注入内存实现
-
-这样「先 Lucene 跑通闭环，未来要换 Qdrant/Milvus 只换适配器」——不需要现在为了选型争论很久。
-
----
-
-## 五、数据模型（MySQL 为真源）
+## 五、数据模型（PostgreSQL 为真源）
 
 ### 5.1 `yy_ai_knowledge_doc`（资料主表）
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `id` | BIGINT PK | 资料 ID（雪花/自增，按项目表规范） |
+| `id` | BIGINT IDENTITY PK | 资料 ID（雪花或自增，按项目表规范） |
 | `title` | VARCHAR(200) | 资料标题（展示给用户作来源名） |
 | `file_name` | VARCHAR(255) | 原始文件名 |
 | `file_id` | VARCHAR(64) | 复用现有文件服务返回的 fileId（businessType=`ai-policy`） |
@@ -164,7 +129,7 @@ public interface KnowledgeRetriever {
 | `status` | VARCHAR(16) | `PENDING` / `PROCESSING` / `READY` / `FAILED` |
 | `chunk_count` | INT | 切块数（READY 后回填） |
 | `error_message` | VARCHAR(500) | 失败原因（固定错误码/简短文案，不存堆栈） |
-| `effective_at` | DATETIME NULL | 政策生效时间（可选，冲突时优先新政策） |
+| `effective_at` | TIMESTAMP NULL | 政策生效时间（可选，冲突时优先新政策） |
 | `create_by` / `create_time` / `update_time` | 审计字段 | 与现有表风格一致 |
 | `delete_time` | BIGINT | 逻辑删除（沿用基类约束） |
 
@@ -172,36 +137,36 @@ public interface KnowledgeRetriever {
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `id` | BIGINT PK | 片段 ID（Lucene 文档主键） |
+| `id` | BIGINT IDENTITY PK | 片段 ID |
 | `doc_id` | BIGINT | 所属资料 |
 | `chunk_index` | INT | 资料内序号（用于展示「片段 3/12」与稳定排序） |
 | `title` | VARCHAR(200) | 资料标题冗余，检索结果直接展示 |
 | `section` | VARCHAR(200) | 章节/标题路径（如「售后政策 > 退换货」） |
 | `content` | TEXT | 片段正文（实际进 prompt 的文本） |
 | `content_hash` | VARCHAR(64) | 片段内容哈希，用于增量更新与去重 |
-| `embedding` | MEDIUMBLOB / JSON | 1024 维 float32 数组（MySQL 作为真源，便于换索引时重建，不用重新调 embedding） |
+| `embedding` | vector(1024) | 1024 维 float32 向量（pgvector 类型；与切块文本同行落库，HNSW 索引直接加速） |
 | `embedding_model` | VARCHAR(64) | 生成 embedding 的模型标识（换模型时可判断是否需重算） |
-| `create_time` / `update_time` | DATETIME | 时间 |
+| `create_time` / `update_time` | TIMESTAMP | 时间 |
 
-索引建议：`idx_doc_id(doc_id)`、`uk_doc_chunk(doc_id, chunk_index, delete_time)`（按项目逻辑删除唯一键惯例调整）。
+索引建议：`idx_doc_id(doc_id)`、`uk_doc_chunk(doc_id, chunk_index, delete_time)`（按项目逻辑删除唯一键惯例调整）、`idx_knowledge_chunk_embedding ON yy_ai_knowledge_chunk USING hnsw (embedding vector_cosine_ops)`。
 
-> 说明：embedding 落 MySQL 会让单片段多占约 4KB（1024 × 4 字节），几千片段也只有十几 MB；换来的是「索引随时可重建、不用重复付费调 embedding」。如果以后语料非常大，再考虑只存索引、MySQL 只留文本。
+> 说明：`vector(1024)` 每行约 4KB，几千片段只有十几 MB；向量与文本同表，检索与删除都在同一事务内完成，不需要「库 + 索引」双写与对账。若以后语料大到需要独立向量库，再评估外部方案，但不在首版设计里预留多库抽象。
 
 ### 5.3 状态机
 
 ```text
-上传 ──► PENDING ──(异步开始处理)──► PROCESSING ──┬─► READY（全部片段写入索引成功）
-                                                 └─► FAILED（解析失败/空文本/embedding 失败/写索引失败）
-FAILED / READY ──(重新处理)──► PROCESSING（先清理旧片段与旧索引）
-任意状态 ──(删除)──► 逻辑删除资料 + 物理删片段 + 按 docId 删索引
+上传 ──► PENDING ──(异步开始处理)──► PROCESSING ──┬─► READY（全部片段与向量同一事务落库成功）
+                                                 └─► FAILED（解析失败/空文本/embedding 失败/落库失败）
+FAILED / READY ──(重新处理)──► PROCESSING（同事务清理旧片段后写新片段）
+任意状态 ──(删除)──► 逻辑删除资料 + 物理删片段（同事务，向量列随行删除）
 ```
 
 规则：
 
-- **只有 `READY` 参与检索**：`PROCESSING` / `FAILED` 的残留片段即使还在索引里，也要通过 filter 或定时清理排除。
-- 重新处理前先按 `docId` 删旧索引与旧片段（或新版本全成功后再切换，失败保留旧版本——首版简单起见：重新处理失败则资料为 `FAILED` 且不可检索，明确告知重新处理）。
+- **只有 `READY` 参与检索**：`PROCESSING` / `FAILED` 不写入片段（或写入后随事务回滚）；检索 SQL 固定带 `d.status = 'READY'`。
+- 重新处理：同事务先删该 `docId` 的旧片段，再写新片段；中途失败整体回滚，资料置 `FAILED` 且不可检索。
 - 同一资料同时只允许一个处理任务（Redis 锁按 `docId`），多实例部署也不会并发生成重复片段。
-- 删除资料和写索引的先后：先置状态为不可检索 / 逻辑删除，再删 MySQL 片段，再删索引；索引删除失败记错误日志，由定时对账任务补删（保证最终一致）。
+- 删除资料：同一事务内置资料逻辑删除（`delete_time`）+ 物理删 `yy_ai_knowledge_chunk` 行（向量列随行删除），不存在「索引删失败需要对账」的问题。
 
 ---
 
@@ -239,11 +204,12 @@ FAILED / READY ──(重新处理)──► PROCESSING（先清理旧片段与�
 - 一致性：`manifest`（或 `yy_ai_knowledge_doc` 级别/配置表）记录 `model + dim`；模型或维度变了，检索时拒绝使用旧向量并提示重建（或后台重建任务）。
 - 成本：只有上传/重新处理时才调 embedding，用户问答阶段只对 query 调一次 embedding；账本可复用现有 `yy_ai_call_record` 记录 embedding 用量（场景码如 `KNOWLEDGE_EMBED`，是否入账在落地时定）。
 
-### 6.5 写索引
+### 6.5 落库与索引
 
-- 处理完成后一次性把该 `docId` 的全部片段写入索引（`IndexWriter` 批量写），成功后更新 `chunk_count` 并把状态置 `READY`。
-- 写索引失败：状态 `FAILED`，记录错误码；旧索引残留由对账/重新处理清理。
-- 启动检查：索引目录不存在则从 MySQL 中 `READY` 的资料重建；索引版本/manifest 不一致（模型/维度变化）报警或拒绝服务该索引，走重建。
+- 处理完成后在同一事务内写入该 `docId` 的全部片段（含 `embedding` 向量列），成功后更新 `chunk_count` 并把资料状态置 `READY`。
+- 落库失败整体回滚，状态 `FAILED` 并记录错误码；旧片段在重新处理事务里已先清理，不会残留半成品。
+- HNSW 向量索引与全文/trigram 索引由 PostgreSQL 随写入自动维护，不需要应用侧建索引、启停重建或启动时对账。
+- 模型/维度切换：`embedding_model` 与 `dimension` 落在配置与片段上；换模型时重新处理全部 `READY` 资料（重算 embedding 并替换片段），不做跨模型混检。
 
 ---
 
@@ -256,8 +222,8 @@ FAILED / READY ──(重新处理)──► PROCESSING（先清理旧片段与�
   │
   ├─ 1. 同一会话已有上下文：保留最近几轮用于消解指代（"那退货呢"），但检索 query 用当前问题（必要时拼上一轮用户问题）
   ├─ 2. 双通道召回（并行）：
-  │      A. 词项通道：Lucene BM25（CJKBigram 分词，filter: status=READY），Top 20
-  │      B. 向量通道：query embedding → KnnFloatVectorQuery（COSINE，filter: status=READY），Top 20
+  │      A. 词项通道：PostgreSQL 全文检索（tsvector，应用层中文 bigram，filter: status=READY），Top 20
+  │      B. 向量通道：query embedding → pgvector `<=>` 余弦距离（HNSW，filter: status=READY），Top 20
   ├─ 3. 融合：RRF（k=60）合并两路排名，取 Top 8；可选按资料/章节去重，避免同一片段重复占位
   ├─ 4. 阈值与无依据判断：
   │      - 结果为空 → 直接走「没查到」模板（不调用模型或调用也强约束只说没查到）
@@ -310,7 +276,7 @@ FAILED / READY ──(重新处理)──► PROCESSING（先清理旧片段与�
 | GET | `/api/ai/knowledge/list` | `ai:knowledge:view` | 列表：标题、文件名、状态、切块数、错误原因、更新时间、操作人 |
 | GET | `/api/ai/knowledge/detail?id=` | `ai:knowledge:view` | 单条详情 + 切块预览（前 N 条/分页） |
 | POST | `/api/ai/knowledge/reprocess?id=` | `ai:knowledge:update` | 重新处理（`FAILED` 可重跑，`READY` 可重建） |
-| POST | `/api/ai/knowledge/delete?id=` | `ai:knowledge:delete` | 逻辑删除资料 + 删片段 + 删索引 |
+| POST | `/api/ai/knowledge/delete?id=` | `ai:knowledge:delete` | 逻辑删除资料 + 同事务物理删片段（含向量列） |
 | GET | `/api/ai/knowledge/status?id=` | `ai:knowledge:view` | 轮询处理状态（或前端轮询 detail） |
 
 - 写操作走操作日志（沿用现有 `OperLogMessage` 约定）。
@@ -330,7 +296,7 @@ FAILED / READY ──(重新处理)──► PROCESSING（先清理旧片段与�
 | 越权访问其他资料 | 知识库仅平台政策、全员共享，不按用户隔离；管理端接口全部挂权限码；普通用户侧只暴露检索结果摘要，不暴露文件存储地址 |
 | 检索结果不准确导致误导 | 四类断言必须溯源；无依据走「没查到」；回答固定免责声明「具体以页面规则为准」 |
 | 模型成本失控 | 检索 topK 限制、chunk 大小限制、一次问答最多注入 8 条片段；embedding 只在上传/重处理时调用；账本记录 embedding 用量（落地时决定） |
-| 删除不彻底 | MySQL 逻辑删 + 物理删片段 + 索引按 docId 删 + 对账任务兜底 |
+| 删除不彻底 | 同一事务内逻辑删资料 + 删除切块（含向量列）；无独立索引需要对账 |
 
 ---
 
@@ -369,10 +335,10 @@ FAILED / READY ──(重新处理)──► PROCESSING（先清理旧片段与�
 
 | 阶段 | 内容 | 产出 | 依赖/风险 |
 | --- | --- | --- | --- |
-| **M0 设计确认** | 定：向量库（Lucene 默认 / Qdrant 可选）、embedding 模型与配置方式、首批政策文档、切块参数初始值 | 本文定稿 + 首批样例资料 | 需要你拍板第 12 章问题 |
+| **M0 设计确认** | 定：embedding 模型与配置方式、首批政策文档、切块参数初始值（向量库已定：PostgreSQL + pgvector） | 本文定稿 + 首批样例资料 | 需要你拍板第 12 章问题 |
 | **M1 资料库地基** | `yy_ai_knowledge_doc` / `chunk` 建表；管理端上传/列表/状态/删除/重新处理接口与权限；文件解析（PDFBox/POI/TXT）+ 切块 + 状态机 + 异步任务 | 能上传资料并看到 `READY/FAILED` 状态与切块预览（尚未接入问答） | embedding 配置与 key |
-| **M2 检索与问答** | Embedding 客户端；Lucene 索引适配器（`ByteBuffersDirectory` 测试 / `MMapDirectory` 运行）；双通道召回 + RRF + 阈值；把检索片段接入会话系统提示；`sources` 事件返回来源；无依据兜底 | 用户提问政策问题能带来源回答，资料外问题说没查到 | M1；需要真实 embedding key 做验收 |
-| **M3 评测与调优** | 评测集与脚本（可用 JUnit/命令行）；调切块大小/overlap/topK/阈值；索引重建与对账；补监控指标（检索耗时/无答案率/embedding 失败数） | 评测报告；验收清单全部通过 | M2 |
+| **M2 检索与问答** | Embedding 客户端；pgvector 向量列写入与 HNSW 索引；词项通道（PG 全文/trigram）+ 向量通道双路召回 + Java 侧 RRF + 阈值；把检索片段接入会话系统提示；`sources` 事件返回来源；无依据兜底 | 用户提问政策问题能带来源回答，资料外问题说没查到 | M1；需要真实 embedding key 做验收 |
+| **M3 评测与调优** | 评测集与脚本（可用 JUnit/命令行）；调切块大小/overlap/topK/阈值；向量重算/检索调优；补监控指标（检索耗时/无答案率/embedding 失败数） | 评测报告；验收清单全部通过 | M2 |
 | **后续（阶段 C）** | 商品事实 API / 只读工具；订单摘要升级为工具调用（若需要）；MCP 扩展 | 与 RAG 独立演进 | 不在本期 |
 
 > 建议落地顺序：**M1 → M2 → M3**，先让「上传→解析→切块→状态/预览」闭环，再接 embedding 与检索；每一步都可单测/本地验证，不依赖外部服务也能跑（无 key 时 embedding 相关测试用 Mock）。
@@ -381,15 +347,10 @@ FAILED / READY ──(重新处理)──► PROCESSING（先清理旧片段与�
 
 ## 十二、待你确认的决策（讨论点）
 
-1. **向量库选型**：
-   - 推荐 **A. Lucene 10 嵌入式**：零新增服务、Windows 直接跑、BM25+向量一套搞定；
-   - 备选 **B. Qdrant 单机**：如果你更想有一个独立向量库的实操/简历展示，Windows 可跑 `qdrant.exe` 或 Docker，资源也很低；
-   - **不建议 C. Milvus**（Standalone 太重、依赖 Docker/WSL2 与 8GB+ 内存；Lite 虽支持 Windows 但是 Python 进程）。
-   - 你倾向哪个？是否接受「先 Lucene、端口抽象、以后可切 Qdrant」？
-2. **Embedding 模型与 key**：首版用 DashScope `text-embedding-v3`（1024 维）可以吗？你本地是否有可用的 embedding key；或者希望同时兼容任意 OpenAI 兼容 `/embeddings` 接口（预留配置）？
-3. **首批政策资料**：首版先放哪些内容（建议：发货时效、退换货规则、秒杀规则、优惠券叠加规则、发票/配送说明）？由你提供文本/文件，还是先由我起草几份示例政策用于验证？
-4. **切块与召回初始参数**：chunk 300–500 字 / overlap 60、双路各 Top 20 → RRF Top 8，是否认可？后续按评测集调。
-5. **管理端页面**：确认要做「平台运营 → 知识库」管理页（列表/上传/状态/删除/重新处理/切块预览），还是先只做后端接口 + 本地脚本上传验证？
+1. **Embedding 模型与 key**：首版用 DashScope `text-embedding-v3`（1024 维）可以吗？你本地是否有可用的 embedding key；或者希望同时兼容任意 OpenAI 兼容 `/embeddings` 接口（预留配置）？
+2. **首批政策资料**：首版先放哪些内容（建议：发货时效、退换货规则、秒杀规则、优惠券叠加规则、发票/配送说明）？由你提供文本/文件，还是先由我起草几份示例政策用于验证？
+3. **切块与召回初始参数**：chunk 300–500 字 / overlap 60、双路各 Top 20 → RRF Top 8，是否认可？后续按评测集调。
+4. **管理端页面**：确认要做「平台运营 → 知识库」管理页（列表/上传/状态/删除/重新处理/切块预览），还是先只做后端接口 + 本地脚本上传验证？
 
 ---
 

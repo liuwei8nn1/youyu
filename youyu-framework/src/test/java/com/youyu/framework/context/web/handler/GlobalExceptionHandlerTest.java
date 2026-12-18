@@ -378,7 +378,7 @@ class GlobalExceptionHandlerTest {
 
         @GetMapping("/unexpected")
         Result<Void> unexpected() {
-            throw new IllegalStateException("jdbc:mysql://10.0.0.1:3306/youyu connection refused");
+            throw new IllegalStateException("jdbc:postgresql://10.0.0.1:5432/youyu connection refused");
         }
     }
 }

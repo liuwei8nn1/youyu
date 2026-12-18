@@ -5,6 +5,8 @@ import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.OptimisticLockerInnerInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.TenantLineInnerInterceptor;
+import com.baomidou.mybatisplus.autoconfigure.ConfigurationCustomizer;
+import com.youyu.framework.datasource.mybatis.BooleanSmallintTypeHandler;
 import com.youyu.framework.datasource.mybatis.DynamicTableNameRegistry;
 import com.youyu.framework.datasource.mybatis.MerchantTenantLineHandler;
 import org.springframework.beans.factory.ObjectProvider;
@@ -44,6 +46,15 @@ public class DataAutoConfiguration {
 	}
 
 	/**
+	 * Boolean ↔ SMALLINT(0/1) 类型映射（PG 不会像 MySQL 那样把 boolean 隐式转成 smallint）
+	 */
+	@Bean
+	public ConfigurationCustomizer booleanSmallintTypeHandlerCustomizer() {
+		return configuration -> configuration.getTypeHandlerRegistry()
+				.register(Boolean.class, new BooleanSmallintTypeHandler());
+	}
+
+	/**
 	 * 配置 MyBatis-Plus 拦截器链
 	 * <p>
 	 * <b>顺序不能乱</b>：租户插件必须在分页插件之前。分页会在库里再发一次 count 查询，
@@ -59,8 +70,8 @@ public class DataAutoConfiguration {
 		// 商户行级隔离：只对实现了 MerchantScoped 的表追加 merchant_id 条件
 		interceptor.addInnerInterceptor(new TenantLineInnerInterceptor(new MerchantTenantLineHandler()));
 
-		// 分页插件，指定数据库类型为 MySQL
-		PaginationInnerInterceptor paginationInterceptor = new PaginationInnerInterceptor(DbType.MYSQL);
+		// 分页插件，指定数据库类型为 PostgreSQL
+		PaginationInnerInterceptor paginationInterceptor = new PaginationInnerInterceptor(DbType.POSTGRE_SQL);
 
 		// 设置最大单页限制数量，默认 500 条，-1 不受限制
 		paginationInterceptor.setMaxLimit(500L);

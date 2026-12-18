@@ -62,7 +62,7 @@ import com.youyu.common.i18n.AssertBusiness;
 @Service
 public class MetaApplicationService implements CacheCleanHandler {
 
-    /** 单个配置值上限（字符数）：64KB，挡住把 LONGTEXT 当对象存储用 */
+    /** 单个配置值上限（字符数）：64KB，挡住把 TEXT 当对象存储用 */
     private static final int MAX_VALUE_LENGTH = 64 * 1024;
 
     /** 管理端单页上限，挡住 pageSize=-1（框架的“不分页”语义）和超大页 */

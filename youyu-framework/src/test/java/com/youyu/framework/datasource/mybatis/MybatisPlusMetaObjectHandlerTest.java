@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
  * 锁住「写入归属的唯一落点」：
  * <ul>
  *     <li>插入：没有商户归属直接抛；商户员工强制归到本商户（伪造值被覆盖）；平台保留显式值、没给算 {@code 0}；</li>
- *     <li>更新：商户员工强制写回本商户（防过户）；没有商户归属不填也不抛。</li>
+ *     <li>更新：商户员工强制写回本商户（防过户）；没有商户归属不填也不抛，平台也不按上下文补 {@code 0}。</li>
  * </ul>
  */
 public class MybatisPlusMetaObjectHandlerTest {
@@ -128,6 +128,17 @@ public class MybatisPlusMetaObjectHandlerTest {
         handler.updateFill(metaObject(entity));
 
         assertNull(entity.getMerchantId());
+    }
+
+    @Test
+    public void testUpdateDoesNotBackfillPlatformMerchantWhenAbsent() {
+        // 平台作用域下更新也不按上下文补 0：归属必须来自数据库里的真实行（逻辑删除等操作要带实体执行）
+        MerchantContextHolder.setMerchantId(MerchantContextHolder.PLATFORM_MERCHANT_ID);
+
+        ScopedEntity entity = new ScopedEntity();
+        handler.updateFill(metaObject(entity));
+
+        assertNull(entity.getMerchantId(), "平台更新 / 逻辑删除的填充实体没带商户号时不能硬补 0");
     }
 
     // ==================== 辅助 ====================

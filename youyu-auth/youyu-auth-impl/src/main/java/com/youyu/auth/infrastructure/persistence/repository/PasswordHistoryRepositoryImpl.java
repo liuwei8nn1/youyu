@@ -35,7 +35,7 @@ public class PasswordHistoryRepositoryImpl implements PasswordHistoryRepository 
                 .eq(PasswordHistoryDO.IDENTITY_ID, identityId)
                 .orderByDesc(PasswordHistoryDO.CREATE_TIME)
                 .orderByDesc(PasswordHistoryDO.ID)
-                .last("LIMIT " + Math.max(limit, 0));
+                .limit(limit);
         return passwordHistoryMapper.selectList(wrapper).stream()
                 .map(PasswordHistoryDO::getPassword)
                 .collect(Collectors.toList());

@@ -14,26 +14,26 @@ mvn clean install -pl youyu-auth -am -DskipTests
 # 启动单个服务的 bootstrap 模块
 mvn spring-boot:run -pl youyu-auth/youyu-auth-bootstrap
 
-# 一键起本地依赖（MySQL / Redis / RocketMQ / Nacos）
+# 一键起本地依赖（PostgreSQL / Redis / RocketMQ / Nacos）
 docker compose up -d
 ```
 
 ## 启动依赖顺序
 
-依赖可直接用根目录 `docker-compose.yml` 一键起；MySQL 首次启动会自动按顺序执行各服务 `init-*.sql`。
+依赖可直接用根目录 `docker-compose.yml` 一键起；PostgreSQL 首次启动会自动按顺序执行 `00-init-db.sql` 与各服务 `init-*.sql`。
 手动启动时按以下顺序：
 
 1. Nacos（配置中心 + 注册中心）
 2. Redis
 3. RocketMQ
-4. MySQL（执行各模块 `sql/init-*.sql`）
+4. PostgreSQL（执行 `youyu-framework/sql/00-init-db.sql` 与各模块 `sql/init-*.sql`）
 5. youyu-gateway-bootstrap
 6. youyu-auth-bootstrap
 7. 其他业务服务
 
 ### dev 最小启动（不依赖 Nacos / RocketMQ）
 
-dev profile 已关闭 Nacos 注册与配置，MQ 走 `redis_stream`，**只需本机 MySQL(3306) + Redis(6379)**。
+dev profile 已关闭 Nacos 注册与配置，MQ 走 `redis_stream`，**只需本机 PostgreSQL(5432) + Redis(6379)**。
 Nacos / RocketMQ 仅在切到其它 profile 或验证真实 Broker 时才需要。
 
 ```bash
@@ -80,7 +80,7 @@ mvn clean install -DskipTests
 
 # 2) 中间件 + 7 个后端 + 2 个前端
 docker compose -f docker-compose.yml -f docker-compose.app.yml \
-  up -d --build mysql redis youyu-basics youyu-auth youyu-user \
+  up -d --build postgres redis youyu-basics youyu-auth youyu-user \
   youyu-product youyu-order youyu-seckill youyu-gateway youyu-admin youyu-mall
 
 # 3) 访问
@@ -93,13 +93,13 @@ docker compose -f docker-compose.yml -f docker-compose.app.yml down
 
 要点：
 
-- 容器里跑的是 **dev profile**，DB/Redis 指向 compose 的 `mysql` / `redis`，MQ 走 Redis Stream
+- 容器里跑的是 **dev profile**，DB/Redis 指向 compose 的 `postgres` / `redis`，MQ 走 Redis Stream
 - 服务间 Feign 地址通过 `SPRING_APPLICATION_JSON` 注入为容器名；网关路由的 host 通过
   `AUTH_HOST` / `USER_HOST` / `PRODUCT_HOST` / `ORDER_HOST` / `SECKILL_HOST` / `BASICS_HOST` 注入
   （dev 默认仍是 `localhost`，本机 `java -jar` 启动方式不受影响）
 - 前端 nginx 把 `/api` 反代到 `youyu-gateway:9006`，浏览器同源访问，不依赖 CORS；签名标识在构建期
   通过 `VITE_APP_SIGN_APP_ID` / `VITE_APP_SIGN_SECRET` 注入，演示默认 `web-app` / `web-secret-key`
-- 本机 3306 / 6379 已被占用时，先停本机 MySQL/Redis；或复用宿主机中间件：
+- 本机 5432（ServBay PostgreSQL）/ 6379 已被占用时，容器 PG 映射在宿主机 5433；或停本机中间件后复用宿主机：
   `DB_HOST=host.docker.internal REDIS_HOST=host.docker.internal docker compose -f docker-compose.app.yml up -d --build --no-deps ...`
 - 首次构建镜像较慢；之后只改业务代码时需重新 `mvn install` + `--build`，只改前端则重新构建对应前端镜像
 - 不提供额外启动脚本：先 `mvn install` 再 compose，两步由使用者执行；需要本机 JDK 25 + Maven
@@ -285,7 +285,7 @@ CONFIG_ENCRYPT_KEY='生产密钥' java -cp youyu-framework/target/classes \
   兜底密钥 `youyu-local-dev-key`，用它加密的密文拿到生产**必然解不开**
 - 密钥不一致 / 密文被篡改 → **启动直接失败**（fail-closed），不会带病运行，这是期望行为
 - 验证是否真生效：**不能只看「启动成功」**。数据源是懒加载的，要触发一次查询，看到
-  `HikariPool-1 - Added connection` 才算过（密文没解开时 MySQL 会拿 `yy-encr:...` 当用户名）
+  `HikariPool-1 - Added connection` 才算过（密文没解开时 PostgreSQL 会拿 `yy-encr:...` 当用户名）
 - 本地 dev 保持明文即可；密文的意义在 Nacos 与 Git 历史，不在本地文件
 
 ## 常见坑

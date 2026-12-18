@@ -91,7 +91,7 @@ public class PostRepositoryImpl extends BaseRepositoryImpl<PostDO, PostMapper, L
 
     @Override
     public void removeById(Long id) {
-        boolean removed = super.deleteById(id);
+        boolean removed = deleteLogicByIdWithEntity(id);
         log.info("岗位删除{}，postId: {}", removed ? "成功" : "未命中（可能不属于当前商户）", id);
     }
 }

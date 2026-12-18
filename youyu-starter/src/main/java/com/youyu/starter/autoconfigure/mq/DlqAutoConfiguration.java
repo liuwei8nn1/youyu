@@ -29,7 +29,7 @@ import org.springframework.core.env.Environment;
 /**
  * 死信队列（DLQ）自动配置
  * <p>
- * 职责：把消费最终失败（重试耗尽）的消息持久化到 MySQL 表 {@code yy_mq_dead_letter}。
+ * 职责：把消费最终失败（重试耗尽）的消息持久化到 PostgreSQL 表 {@code yy_mq_dead_letter}。
  * <p>
  * 与 {@link MqCompensationAutoConfiguration} 同一套装配思路：
  * <ul>

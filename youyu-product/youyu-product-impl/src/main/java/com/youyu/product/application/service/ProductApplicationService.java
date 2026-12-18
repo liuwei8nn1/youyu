@@ -165,9 +165,8 @@ public class ProductApplicationService {
         // 没有商户身份）。落库前必须显式声明「代表商品所属商户写入」，
         // 否则自动填充拿不到归属直接拒绝插入——表现就是所有下单都 500。
         return MerchantContextHolder.callAsMerchant(product.getMerchantId(), () -> {
-            // 先占位再扣。这里必须是普通 INSERT + 捕获唯一键冲突，不能用
-            // ON DUPLICATE KEY UPDATE 的返回行数判断：Connector/J 默认带 CLIENT_FOUND_ROWS，
-            // 重复行会被算成 1 行而不是 0 行，会把「已扣过」误判成「首次扣减」
+            // 先占位再扣。这里必须是普通 INSERT + 捕获唯一键冲突，不能用 upsert 的返回行数判断：
+            // 不同驱动/数据库对冲突行的影响行数口径不一致，会把「已扣过」误判成「首次扣减」
             if (!stockFlowRepository.saveIfAbsent(
                     buildStockFlow(product, -quantity, StockFlow.FLOW_OUT, orderNo, "订单扣减"))) {
                 log.info("订单库存已扣过，跳过重复扣减，productId: {}, orderNo: {}", productId, orderNo);

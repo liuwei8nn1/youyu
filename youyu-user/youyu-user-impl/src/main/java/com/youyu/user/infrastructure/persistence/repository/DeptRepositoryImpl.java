@@ -72,7 +72,7 @@ public class DeptRepositoryImpl extends BaseRepositoryImpl<DeptDO, DeptMapper, L
 
     @Override
     public boolean removeById(Long id) {
-        boolean removed = super.deleteById(id);
+        boolean removed = deleteLogicByIdWithEntity(id);
         if (removed) {
             log.info("部门删除成功，deptId: {}", id);
         } else {
