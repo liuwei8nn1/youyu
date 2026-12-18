@@ -17,7 +17,7 @@ YouYu AI Service 是一个独立的 AI 能力微服务，基于 Spring AI 框架
 
 一次性文本是 `ChatClient.prompt().user(...).call()`，纯函数式；会话交给 Spring AI Alibaba 的 `ReactAgent`（`ReactAgentConversationAdapter` 装配，应用层只依赖 `ConversationAgent` 端口），上下文与执行现场在 Agent 状态（saver 检查点）里，系统提示、商品锚点与窗口裁剪在请求级拦截器完成。两条线都只走 `AiChatClientRegistry` 拿 ChatClient（同一家厂商同一配置版本复用同一个客户端）。
 
-**路线（2026-12-18 更新）**：一次性文本、C 端会话（ReactAgent + SSE + 模型级摘要压缩）、商品描述润色接入、H5 底部导航 AI 入口与订单摘要受控上下文注入均已完成。后续按 [AI 模块规划](./AI模块规划.md) 与 [RAG与知识库设计](./RAG与知识库设计.md) 推进：政策资料库 RAG 设计定稿/落地 → 应用内只读工具 → MCP 与写操作。
+**路线（2026-12-18 更新）**：一次性文本、C 端会话（ReactAgent + SSE + 模型级摘要压缩）、商品描述润色接入、H5 底部导航 AI 入口与订单摘要受控上下文注入均已完成；[RAG与知识库设计](./RAG与知识库设计.md) 已定稿。后续按 [AI 模块规划](./AI模块规划.md) 推进：按定稿实现政策资料库 RAG（AI-11） → 应用内只读工具 → MCP 与写操作。
 
 ## 二、模块结构
 
@@ -526,7 +526,7 @@ AI 服务不可用时返回友好错误信息，不影响主业务流程，并�
 
 - [模块结构.md](./模块结构.md) - 目录树、DDD 分层、ReactAgent 与摘要压缩实现细节
 - [AI 模块规划](./AI模块规划.md) - 产品功能全景、工程任务与路线图
-- [RAG与知识库设计](./RAG与知识库设计.md) - 平台政策知识库、向量库选型与实施步骤（Phase B 设计稿）
+- [RAG与知识库设计](./RAG与知识库设计.md) - 平台政策知识库、向量库选型与实施步骤（Phase B 定稿设计）
 - [技术选型.md](./技术选型.md) - 版本矩阵、选型理由与验证结论
 - [SpringAI官方装配笔记](./SpringAI官方装配笔记.md) - 官方 `spring.ai.*` 多 provider 语义（仅供对照）
 - [商品服务 AI 集成示例](../商品服务/AI集成示例.md) - 前端直调示例

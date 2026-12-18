@@ -4,7 +4,7 @@
 > 第一 ~ 三章回答「做什么、给谁用、边界与阶段」，第四 ~ 九章回答「现状、配置方案、AI-xx 任务与顺序」。
 > 定位：开源脚手架项目，非线上产品。验收标准围绕「别人能跑通、维护者能讲清楚」。
 
-**当前阶段**：Phase B（平台政策资料库与 RAG）—— 设计与向量库选型讨论稿见 [RAG与知识库设计](./RAG与知识库设计.md)（暂未开发代码）。Phase 0（AI-00 / 01 / 02 / 03 / 07）与阶段 A（AI-16 / 18 / 14）、阶段 D 的 AI-21 与 AI-08 已完成；2026-12-18 补齐 H5 底部导航 AI 入口与订单摘要上下文注入（受控上下文，非 Function Calling 工具）。下一步：RAG 设计定稿 → AI-11；工具调用（商品事实 / 订单工具化）归入阶段 C。
+**当前阶段**：Phase B（平台政策资料库与 RAG）—— 设计已定稿，见 [RAG与知识库设计](./RAG与知识库设计.md)（尚未编码，按定稿实现 AI-11）。Phase 0（AI-00 / 01 / 02 / 03 / 07）与阶段 A（AI-16 / 18 / 14）、阶段 D 的 AI-21 与 AI-08 已完成；2026-12-18 补齐 H5 底部导航 AI 入口与订单摘要上下文注入（受控上下文，非 Function Calling 工具）。下一步：按定稿实现 AI-11；工具调用（商品事实 / 订单工具化）归入阶段 C。
 **最后更新**：2026-12-18
 
 ---
@@ -119,10 +119,10 @@
 
 **目标**：管理端上传平台政策资料（PDF / DOCX / TXT），系统解析、切块、写向量列；用户提问时召回原文片段并带来源，查不到就明说、不虚构。
 
-- **F-B1 资料库（管理端）**：内容为平台政策资料（发货时效、退换规则、秒杀规则、优惠叠加等），**不存实时价格与库存**；管理动作：上传、列表（含状态）、查看处理状态、删除、重新处理。处理链路：解析 → 语义切块 → embedding（DashScope `text-embedding-v3`，锁 1024 维）→ 写 PostgreSQL `yy_ai_knowledge_chunk`（`embedding vector(1024)` + HNSW 索引，同库同事务，无独立索引）。状态 `PENDING → PROCESSING → READY / FAILED`，**只有 READY 进检索**；FAILED 走「重新处理」；删资料同事务删除切块（含向量列），不留孤儿片段。
-- **F-B2 检索与溯源**：词项通道（PostgreSQL 全文检索，中文应用层 bigram）与向量通道（pgvector `<=>`，HNSW，filter 限定 READY）各取 Top 20，Java 侧 RRF（k=60）融合取 Top 8 进 prompt。不自研索引、不做 cross-encoder 重排。回答里事实性句子带来源标记（资料名 + 片段 + 更新时间）；价格、时间、库存、限制四类断言必须能对上检索片段，对不上改写为「以页面 / 平台规则为准」，不允许无来源参数值。
-- **F-B3 无依据兜底**：检索为空或置信度低于阈值 → 直接说「没查到这条信息」+ 出口（详情页 / 商城规则页）；**禁止用模型常识补全参数、政策、时效**。
-- **验收**：传 PDF 处理完 READY 且能检索原文；损坏文件 FAILED 且不进检索；删资料后检索不到、重新处理后恢复；四类断言 100% 带来源；问资料里没有的规格得到「未提供该信息」且无虚构数值；同义问法也能召回。
+- **F-B1 资料库（管理端）**：内容为平台政策资料（发货时效、退换规则、秒杀规则、优惠叠加等），**不存实时价格与库存**；管理动作：上传登记、列表（含状态 / 失败码 / 是否需重建）、详情（归一化 MD 预览 + 切片预览）、删除、重新处理、**重新向量化**。上传走现有文件服务 presign/put/confirm（`businessType=ai-policy`）拿 `fileId`，再登记；basics 新增内部只读 `content` / `meta` 契约，AI 侧校验归属、大小与内容指纹。处理链路（DB 轮询 + 虚拟线程异步，不引 MQ，15 分钟超时收尾）：**归一化 Markdown**（DOCX 按样式、PDF 按字号聚类、TXT 原样）→ 按标题分节切块（表格整块不拆）→ bigram + embedding（`yy_ai_model_config` 加 `model_type=EMBEDDING` / `embedding_dimension` / `embedding_price_per_1k`，全局只启用一条，维度锁 1024）→ 单事务替换切片。解析全文存 `raw_text`、切块参数指纹存 `chunk_config_hash`，支撑「换切块参数不回源文件」「换向量模型只重算向量」。状态 `PENDING → PROCESSING → READY / FAILED`，**只有 READY 且 `embedding_model` 与当前启用模型一致的资料进检索**；重处理保留旧 READY，成功才替换、失败恢复旧状态并记 `error_code`；删资料同事务物理删切片。
+- **F-B2 检索与溯源**：**规则意图路由**（政策 / 订单 / 商品 / 问候四类词典 + 上一轮意图继承 + 兜底检索，不调模型）决定本轮是否检索；检索 query 为上一轮用户提问 + 本轮问题（截断 500 字，覆盖「那生鲜呢」这类省略指代）。词项通道（应用层 CJK bigram 写生成列 `tsvector('simple')` + GIN，查询 OR + `ts_rank_cd`）与向量通道（pgvector `<=>` 精确扫描，阈值 0.35 只卡向量距离）各取 Top 20，Java 侧 RRF（k=60）融合取 Top 8（单资料最多 3 条），片段总预算 3000 字符；片段只在系统提示用 `<reference>` 包裹临时注入，不写 Agent 状态与聊天表。回答带 `[1]` 引用，SSE `sources` 与消息表统一为结构化 `KnowledgeSourceVO`（含 `sectionPath`）。不自研索引、不做 cross-encoder 重排、首版不做 query 改写与邻块扩展。
+- **F-B3 无依据兜底**：意图为政策但检索为空（或查询 embedding 失败降级仅词项后仍为空）→ 本轮不注入片段，系统提示要求政策类问题只回复固定「没查到」文案，**禁止用模型常识补全参数、政策、时效**；意图为订单 / 商品 / 闲聊时不注入政策规则，正常回答，不会被误拦。
+- **验收**：传 PDF 处理完 READY 且能检索原文；损坏 / 扫描版无文本文件 FAILED 且不进检索；重复内容拒绝；删资料后检索不到，重新处理失败保留旧 READY、成功后恢复；四类断言 100% 带来源；问资料里没有的规格得到「未提供该信息」且无虚构数值；同义问法与多轮追问也能召回；注入片段不被执行。
 
 #### 阶段 C · 应用内只读工具（未开始）
 
@@ -225,7 +225,7 @@
 | Token 计量 | 取模型返回的真实 `Usage`（prompt / completion），`estimateTokens()` 已删除；成本按「分/千 token」整数微元计 | 成本账准，可做配额与报价 |
 | 默认模型 | `ProviderCatalog` 只认 DB 中 `is_default=1` 的那一个；仅一个可用时它就是默认；多个启用却没设默认直接报配置错误；写入口拦住「默认必须启用」「默认不能直接停用/取消默认」（先切默认） | 已消除「取 Map 第一个」的不确定性 |
 | 配置机制 | `yy_ai_provider_config` / `yy_ai_scene_route` / `yy_ai_model_config` 落库，`ProviderCatalog` + `SceneRouteCatalog` + `ModelCatalog` 内存快照，变更走框架 CacheSync 广播（`ai` / `config`，Redis Stream 可靠投递）触发重建 | 启动不需要 key，改配置不重启；模型级上下文与摘要参数按模型维护 |
-| 能力面 | 一次性文本（polish / generate）+ C 端流式会话（ReactAgent 执行，状态级摘要压缩 + 模型级配置，SSE，订单摘要受控注入）；**尚无 Function Calling 工具、RAG 与 MCP** | 会话地基与订单上下文已落地，下一步按 [RAG与知识库设计](./RAG与知识库设计.md) 定稿后做 AI-11 |
+| 能力面 | 一次性文本（polish / generate）+ C 端流式会话（ReactAgent 执行，状态级摘要压缩 + 模型级配置，SSE，订单摘要受控注入）；**尚无 Function Calling 工具、RAG 与 MCP** | 会话地基与订单上下文已落地，[RAG与知识库设计](./RAG与知识库设计.md) 已定稿，下一步按定稿实现 AI-11 |
 | 订单内部契约 | `OrderFeignClient` 已有 `countUnfinishedByProduct` 与 `listByUser`（按 userId 最近订单摘要，字段白名单、2s 读超时）；`InternalOrderController` 无 `@Permission`，靠网关不路由 `/internal/**` 隔离 + 入参校验 | AI 会话按登录态 userId 拉摘要作上下文；后续工具化仍沿用同一契约 |
 | 数据源 | 与主库同库 `youyu_db`（`application-dev.yml`）；`youyu_ai` 库已废弃 | 单库运维，AI 表可与业务表关联 |
 | 密钥 | dev 仍是本地明文（个人项目、仅本机）；API Key 落库为密文 | 开源前需把 dev 密码改环境变量 |
@@ -391,19 +391,21 @@
 > 对应产品 F-B1 / F-B2 / F-B3。知识库收敛为**管理端上传平台政策资料**（首版 PDF / DOCX / TXT），不再自动同步商品数据；商品事实走阶段 C 的只读工具。
 
 #### [ ] AI-11 平台政策资料库与 RAG
-> **选型定稿（2026-12-18）**：PostgreSQL 19 + pgvector。业务库与知识库同库同实例，`yy_ai_knowledge_chunk.embedding vector(1024)` + HNSW（`vector_cosine_ops`）；不引 Milvus / ES / Qdrant / Lucene，不做多向量库适配抽象。
+> **设计定稿（2026-12-18，二稿）**：见 [RAG与知识库设计](./RAG与知识库设计.md)（所有分叉已拍板）。PostgreSQL 19 + pgvector，同库同事务；`vector(1024)` 锁维度；**首版精确余弦扫描、不建 HNSW**；向量模型放 `yy_ai_model_config`（`model_type=EMBEDDING`，全局只启用一条，切模型后旧资料待重新向量化）；**所有格式先归一化 Markdown 再切块**，解析全文与切块参数指纹留库；**规则意图路由**（不调模型）决定本轮是否检索；异步用 DB 轮询 + 虚拟线程（不引 MQ）；阈值只卡向量距离（RRF 不设阈值）。
 
-- **目标**：管理端上传政策资料→解析→切块→索引；用户提问召回原文并溯源，查不到就明说、不虚构。
+- **目标**：管理端上传政策资料 → 解析 → 切块 → embedding；用户提问召回原文并溯源，查不到就明说、不虚构。
 - **改动**：
-  - **资料表** `yy_ai_knowledge_doc`：`docId` / 文件名 / `fileId`（复用现有文件上传能力，`businessType=ai-policy`）/ 状态 / 切块数 / 上传时间 / 操作人。**处理状态**：`PENDING → PROCESSING → READY / FAILED`。
-  - **切块表** `yy_ai_knowledge_chunk`：`docId` / `sourceId` / `title` / `content` / `embedding` / `content_hash` / `updatedAt`；embedding 用 DashScope `text-embedding-v3`，**锁 1024 维**；`embedding_model` 记录模型标识，换模型/维度时重新处理全部资料，不做跨模型混检。
-  - **管理动作**：上传、列表（含处理状态）、查看处理状态、删除、**重新处理（FAILED 重跑）**。首版格式白名单 PDF / DOCX / TXT，扩展名与 MIME 走现有文件上传白名单；解析抽取文本 → 语义切块 → embedding → 写 PostgreSQL（向量列落库）。
-  - **检索**：词项通道（PostgreSQL 全文检索，中文在应用层生成 bigram）与向量通道（pgvector `<=>` 余弦，HNSW，filter 限定资料状态 = READY）各取 Top 20，Java 侧 RRF（k=60）融合取 Top 8 进 prompt。不自研索引与分词、不做 cross-encoder 重排。
-  - **溯源**：事实性句子带来源标记（资料名 + 片段 + 更新时间）；价格 / 时间 / 库存 / 限制四类断言对不上片段就改写为「以页面 / 规则为准」。
-  - **兜底**：检索为空或置信度低于阈值 → 「没查到这条信息」+ 出口；禁止用模型常识补全参数 / 政策 / 时效。
-  - **删除**：删资料同事务删除切块（含向量列），不留孤儿片段；**未 READY 的资料不进检索结果**。
-- **验收**：传 PDF 处理完状态 READY 且能检索到原文；损坏文件 FAILED 且不进检索；删资料后检索不到、重新处理后恢复；回答四类断言 100% 带来源；问资料里没有的规格得到「未提供该信息」且无虚构数值；换个说法的同义问法也能召回（验证向量通道没被 BM25 压死）。
-- **依赖**：AI-03（成本）、现有文件上传能力 · **预估**：3 人日（含解析、中文分词与 RRF 调参）
+  - **模型配置** `yy_ai_model_config` 加 `model_type`（`CHAT` / `EMBEDDING`）、`embedding_dimension`（必须 1024）、`embedding_price_per_1k`；EMBEDDING 全局只允许启用一条，管理端「模型配置」页签加类型与字段分流。
+  - **资料表** `yy_ai_knowledge_doc`：`title / file_name / file_id / file_ext / file_size / content_hash / status / chunk_count / error_code / effective_at / embedding_model / raw_text / chunk_config_hash` + 审计与逻辑删除；未删除资料按 `content_hash` 唯一（重复上传拒绝）；状态 `PENDING → PROCESSING → READY / FAILED`。
+  - **切块表** `yy_ai_knowledge_chunk`：`doc_id / chunk_index / title / section_path / content / content_bigram / search_vector(生成列) / embedding vector(1024)`；唯一键 `(doc_id, chunk_index)`，切片物理删除；GIN 索引走词项通道，首版不建向量索引；邻块由 `(doc_id, chunk_index±1)` 推导，不加列。
+  - **来源与上传**：前端复用文件服务 presign/put/confirm（`businessType=ai-policy`）拿 `fileId`，再调登记接口；basics 在 `FileFeignClient` 增加 `/internal/file/meta`、`/internal/file/content` 两个内部只读契约；AI 侧用 `owned` 校验归属、算 SHA-256 去重。
+  - **处理链路**：`AiKnowledgeIngestTask` 每 5 秒 `FOR UPDATE SKIP LOCKED` 认领 PENDING → 虚拟线程**归一化 Markdown**（PDFBox 字号聚类 / POI 样式 / TXT 原样）→ `MarkdownChunker` 按标题分节切块（表格整块不拆，跨片重复表头）→ CJK bigram → 批量 embedding（账本 `KNOWLEDGE_INGEST`）→ 单事务替换切片并置 READY；15 分钟超时收尾；重处理保留旧 READY；换切块参数读 `raw_text` 重切、换向量模型只读 `chunk.content` 重算。
+  - **检索**：`KnowledgeIntentRouter` 规则判意图（政策词典 + 上一轮继承 + 兜底），非政策问题跳过；query = 上一轮用户提问 + 本轮问题（500 字）；词项（PG `tsvector('simple')` + GIN，bigram OR + `ts_rank_cd`）与向量（精确扫描 `<=>`，余弦距离 ≤ 0.35）各 Top 20 → RRF(k=60) → Top 8（单资料最多 3 条），片段总预算 3000 字符；查询 embedding 超时 / 失败降级仅词项。
+  - **回答与溯源**：检索在 `AiChatApplicationService` 完成，片段以 `<reference section-path>` 注入本轮系统提示（不写 Agent 状态 / 聊天表），`ConversationAgent` 端口不变；SSE `sources` 与消息表统一用结构化 `KnowledgeSourceVO`，`MessageVO.sources` 从 String 改列表。
+  - **兜底**：意图为政策但无片段 → 只回固定「没查到」文案；意图为订单 / 商品 / 闲聊 → 不注入政策规则，正常回答。
+  - **管理端**：`/api/ai/knowledge/{upload,list,detail,reprocess,reembed,delete}` + 权限码 `ai:knowledge:{view,create,update,delete}` + 操作日志 + 「平台运营 → 知识库」页面（含 MD 预览与切片预览）。
+- **验收**：见 RAG 与知识库设计第十章（Recall@8 ≥ 85%、抽检引用全对、资料外虚构 0、拒答 ≥ 95%、注入 100% 拦截、检索 SQL+RRF P95 < 100ms、检索总耗时 P95 < 800ms）。
+- **依赖**：AI-03（成本）、文件上传内部契约（basics 补 2 个只读接口） · **预估**：按 M1（地基与管理端）→ M2（embedding / 检索 / 溯源）→ M3（评测调优）推进
 
 ---
 
@@ -537,7 +539,7 @@ Phase 0 地基（已完成）：AI-00 → AI-01 → AI-02 → AI-07
 ## 相关文档
 
 - [AI服务说明](./AI服务说明.md) — 能力、接口、配置、启动与排错
-- [RAG与知识库设计](./RAG与知识库设计.md) — 平台政策知识库与向量库选型设计（Phase B 讨论稿）
+- [RAG与知识库设计](./RAG与知识库设计.md) — 平台政策知识库、向量库选型与实施步骤（Phase B 定稿设计）
 - [模块结构](./模块结构.md) — 目录树、DDD 分层、ReactAgent 与摘要压缩实现
 - [技术选型](./技术选型.md) — 版本矩阵与选型理由
 - [SpringAI官方装配笔记](./SpringAI官方装配笔记.md) — 官方 yml / 多 provider 装配语义（仅参考）
