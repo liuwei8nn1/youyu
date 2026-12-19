@@ -1,0 +1,75 @@
+# ==============================================================================
+#  YouYu 本地最小依赖编排：仅 PostgreSQL + Redis
+# ==============================================================================
+#  使用方式（Docker Desktop 启动后）：
+#    docker compose -f docker-compose.deps.yml up -d --build
+#    docker compose -f docker-compose.deps.yml logs -f postgres
+#    docker compose -f docker-compose.deps.yml down          # 保留数据卷
+#    docker compose -f docker-compose.deps.yml down -v       # 清空数据卷并重新初始化
+#
+#  说明：
+#  - postgres 用仓库根 docker/postgres/Dockerfile 构建（ParadeDB PG19 + pgvector + pg_search）
+#    首次启动自动执行镜像内 /docker-entrypoint-initdb.d/ 下的全部初始化 SQL
+#  - 宿主机端口按 application-dev.yml 默认值映射：postgres 5432、redis 6379
+#    因此需要先停止本机 ServBay PostgreSQL 与本地 Redis，避免端口冲突
+#  - 数据落命名卷，重启保留；首次初始化完成后导入 AI 备份数据（PowerShell 友好）：
+#      docker cp docker/backup/ai_tables_data.sql youyu-postgres:/tmp/ai_tables_data.sql
+#      docker exec -i youyu-postgres psql -U postgres -d youyu_db -v ON_ERROR_STOP=1 -f /tmp/ai_tables_data.sql
+# ==============================================================================
+
+name: youyu-deps
+
+services:
+  postgres:
+    build:
+      context: .
+      dockerfile: docker/postgres/Dockerfile
+    image: youyu-postgres:pg19-paradedb
+    container_name: youyu-postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: Xyz123456
+      POSTGRES_DB: youyu_db
+      TZ: Asia/Shanghai
+      # 关闭 ParadeDB 镜像自带的内存自动调参，使用下面显式的小内存参数
+      PDB_TUNE: "false"
+    # ParadeDB 镜像的 bootstrap 需要 pg_cron；同时预加载 pg_search 和 pg_stat_statements
+    command: [
+      "postgres",
+      "-c", "shared_preload_libraries=pg_search,pg_cron,pg_stat_statements",
+      "-c", "shared_buffers=64MB",
+      "-c", "work_mem=4MB",
+      "-c", "maintenance_work_mem=64MB"
+    ]
+    ports:
+      - "5432:5432"
+    # 说明：mem_limit 是上限不是预分配；PG+pg_search 小数据量 512m 足够
+    mem_limit: 512m
+    volumes:
+      # PostgreSQL 18+ 官方系镜像的 PGDATA 在 /var/lib/postgresql/<major>/docker，挂父目录
+      - youyu-pg-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d youyu_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  redis:
+    image: redis:7.4-alpine
+    container_name: youyu-redis
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    mem_limit: 128m
+    volumes:
+      - youyu-redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  youyu-pg-data:
+  youyu-redis-data:

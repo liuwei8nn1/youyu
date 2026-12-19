@@ -9,3 +9,13 @@
 ALTER DATABASE youyu_db SET timezone TO 'Asia/Shanghai';
 
 CREATE EXTENSION IF NOT EXISTS vector;
+
+-- ParadeDB 镜像（docker/postgres/Dockerfile）自带 pg_search（BM25 + jieba 分词）；
+-- 普通 pgvector 镜像没有该扩展，这里按可用性条件启用，避免两种镜像初始化脚本分叉。
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_available_extensions WHERE name = 'pg_search') THEN
+        CREATE EXTENSION IF NOT EXISTS pg_search;
+    END IF;
+END
+$$;
