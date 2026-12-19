@@ -1,0 +1,67 @@
+package com.youyu.ai.infrastructure.persistence.converter;
+
+import com.youyu.ai.domain.model.AiKnowledgeChunk;
+import com.youyu.ai.domain.model.AiKnowledgeDoc;
+import com.youyu.ai.infrastructure.persistence.entity.AiKnowledgeChunkDO;
+import com.youyu.ai.infrastructure.persistence.entity.AiKnowledgeDocDO;
+
+/**
+ * 知识库 领域模型 ↔ 持久化对象 转换（手写，涉及空值兜底与派生字段）。
+ */
+public final class AiKnowledgeConverter {
+
+    private AiKnowledgeConverter() {
+    }
+
+    public static AiKnowledgeDoc toDoc(AiKnowledgeDocDO entity) {
+        if (entity == null) {
+            return null;
+        }
+        return AiKnowledgeDoc.restore(entity.getId(), entity.getTitle(), entity.getFileName(), entity.getFileId(),
+                entity.getFileExt(), entity.getFileSize() == null ? 0L : entity.getFileSize(),
+                entity.getContentHash(), entity.getStatus(),
+                entity.getChunkCount() == null ? 0 : entity.getChunkCount(),
+                entity.getErrorCode(), entity.getEffectiveAt(), entity.getEmbeddingModel(),
+                entity.getRawText(), entity.getChunkConfigHash(), entity.getCreateBy(), entity.getUpdateTime());
+    }
+
+    public static AiKnowledgeDocDO toDocDO(AiKnowledgeDoc doc) {
+        AiKnowledgeDocDO entity = new AiKnowledgeDocDO();
+        entity.setTitle(doc.getTitle());
+        entity.setFileName(doc.getFileName());
+        entity.setFileId(doc.getFileId());
+        entity.setFileExt(doc.getFileExt());
+        entity.setFileSize(doc.getFileSize());
+        entity.setContentHash(doc.getContentHash());
+        entity.setStatus(doc.getStatus());
+        entity.setChunkCount(doc.getChunkCount());
+        entity.setErrorCode(doc.getErrorCode());
+        entity.setEffectiveAt(doc.getEffectiveAt());
+        entity.setEmbeddingModel(doc.getEmbeddingModel());
+        entity.setRawText(doc.getRawText());
+        entity.setChunkConfigHash(doc.getChunkConfigHash());
+        return entity;
+    }
+
+    public static AiKnowledgeChunk toChunk(AiKnowledgeChunkDO entity) {
+        if (entity == null) {
+            return null;
+        }
+        return AiKnowledgeChunk.restore(entity.getId(), entity.getDocId(),
+                entity.getChunkIndex() == null ? 0 : entity.getChunkIndex(),
+                entity.getTitle(), entity.getSectionPath(), entity.getContent(), entity.getContentBigram());
+    }
+
+    public static AiKnowledgeChunkDO toChunkDO(AiKnowledgeChunk chunk) {
+        AiKnowledgeChunkDO entity = new AiKnowledgeChunkDO();
+        entity.setId(chunk.getId());
+        entity.setDocId(chunk.getDocId());
+        entity.setChunkIndex(chunk.getChunkIndex());
+        entity.setTitle(chunk.getTitle());
+        entity.setSectionPath(chunk.getSectionPath());
+        entity.setContent(chunk.getContent());
+        entity.setContentBigram(chunk.getContentBigram());
+        entity.setEmbeddingLiteral(chunk.getEmbeddingLiteral());
+        return entity;
+    }
+}

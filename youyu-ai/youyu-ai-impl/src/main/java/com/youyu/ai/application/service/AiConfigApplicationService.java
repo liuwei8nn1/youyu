@@ -29,6 +29,7 @@ import com.youyu.common.exception.GenericErrorCode;
 import com.youyu.common.i18n.AssertBusiness;
 import com.youyu.common.model.Result;
 import com.youyu.framework.cache.sync.core.CacheSyncPublisher;
+import com.youyu.framework.cache.redis.RedisUtil;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -36,12 +37,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 /**
  * AI 配置管理应用服务（管理端读写）
@@ -85,6 +88,9 @@ public class AiConfigApplicationService {
 
     @Resource
     private ObjectProvider<CacheSyncPublisher> cacheSyncPublisherProvider;
+
+    @Resource
+    private TransactionTemplate transactionTemplate;
 
     @Resource
     private OperLogPublisher operLogPublisher;
@@ -234,14 +240,24 @@ public class AiConfigApplicationService {
 
     // ==================== 模型配置 ====================
 
+    /** EMBEDDING 模型唯一启用校验的分布式锁 key（管理端低频写，锁内校验 + 事务提交后再释放） */
+    private static final String EMBEDDING_ENABLED_LOCK_KEY = "ai:model:embedding:enabled";
+
     /** 模型配置列表（含停用项） */
     public List<AiModelVO> listModels() {
         return AiConfigConverter.INSTANCE.toModelVOList(modelConfigRepository.findAllModels());
     }
 
-    /** 新增模型配置 */
-    @Transactional
+    /** 新增模型配置（CHAT 直接开事务；EMBEDDING 在分布式锁内完成「唯一启用校验 + 提交」，避免并发双启用） */
     public Long createModel(AiModelSaveRequest request) {
+        String modelType = AiModelConfig.normalizeType(request.getModelType());
+        if (AiModelConfig.TYPE_EMBEDDING.equals(modelType)) {
+            return withEmbeddingLock(() -> transactionTemplate.execute(status -> doCreateModel(request, modelType)));
+        }
+        return transactionTemplate.execute(status -> doCreateModel(request, modelType));
+    }
+
+    private Long doCreateModel(AiModelSaveRequest request, String modelType) {
         String providerCode = request.getProviderCode();
         String modelCode = request.getModelCode();
         AssertBusiness.assertTrueWithCode(providerConfigRepository.existsByCode(providerCode),
@@ -249,50 +265,94 @@ public class AiConfigApplicationService {
         AssertBusiness.assertFalseWithCode(modelConfigRepository.existsByProviderAndModel(providerCode, modelCode),
                 GenericErrorCode.RESOURCE_ALREADY_EXISTS, AiI18nKey.AI_MODEL_EXISTS, modelCode);
 
+        boolean isEmbedding = AiModelConfig.TYPE_EMBEDDING.equals(modelType);
+        boolean enabled = !Boolean.FALSE.equals(request.getEnabled());
         int contextWindow = intOrDefault(request.getContextWindowTokens(), AiModelConfig.DEFAULT_CONTEXT_WINDOW_TOKENS);
         int triggerTokens = intOrDefault(request.getSummaryTriggerTokens(), AiModelConfig.DEFAULT_SUMMARY_TRIGGER_TOKENS);
-        boolean summaryEnabled = !Boolean.FALSE.equals(request.getSummaryEnabled());
-        validateSummaryTrigger(summaryEnabled, triggerTokens, contextWindow);
-        AiModelConfig config = AiModelConfig.create(providerCode, modelCode, request.getDisplayName(),
-                !Boolean.FALSE.equals(request.getEnabled()),
-                contextWindow,
+        boolean summaryEnabled = !isEmbedding && !Boolean.FALSE.equals(request.getSummaryEnabled());
+        Integer embeddingDimension = null;
+        int embeddingPrice = 0;
+        if (isEmbedding) {
+            if (enabled) {
+                assertNoOtherEnabledEmbedding(null);
+            }
+            embeddingDimension = AiModelConfig.EMBEDDING_DIMENSION;
+            embeddingPrice = intOrDefault(request.getEmbeddingPricePer1k(), 0);
+        } else {
+            validateSummaryTrigger(summaryEnabled, triggerTokens, contextWindow);
+        }
+        AiModelConfig config = AiModelConfig.create(modelType, providerCode, modelCode, request.getDisplayName(),
+                enabled,
+                isEmbedding ? AiModelConfig.DEFAULT_CONTEXT_WINDOW_TOKENS : contextWindow,
                 intOrDefault(request.getContextMessages(), AiModelConfig.DEFAULT_CONTEXT_MESSAGES),
                 summaryEnabled,
                 triggerTokens,
                 intOrDefault(request.getSummaryKeepMessages(), AiModelConfig.DEFAULT_SUMMARY_KEEP_MESSAGES),
                 intOrDefault(request.getSummaryCharsPerToken(), AiModelConfig.DEFAULT_SUMMARY_CHARS_PER_TOKEN),
+                embeddingDimension,
+                embeddingPrice,
                 request.getRemark());
         Long id = modelConfigRepository.save(config);
         refreshConfig("新增模型配置");
-        publishAudit("新增 AI 模型配置", Map.of("modelId", id, "providerCode", providerCode, "modelCode", modelCode));
-        log.info("AI 模型配置已创建: id={}, provider={}, model={}", id, providerCode, modelCode);
+        publishAudit("新增 AI 模型配置", Map.of("modelId", id, "providerCode", providerCode,
+                "modelCode", modelCode, "modelType", modelType));
+        log.info("AI 模型配置已创建: id={}, type={}, provider={}, model={}", id, modelType, providerCode, modelCode);
         return id;
     }
 
-    /** 编辑模型配置（provider/model 不可改） */
-    @Transactional
+    /** 编辑模型配置（provider/model/类型不可改） */
     public void updateModel(AiModelSaveRequest request) {
+        AiModelConfig existing = requireModel(request.getId());
+        if (existing.isEmbedding()) {
+            withEmbeddingLock(() -> transactionTemplate.execute(status -> {
+                doUpdateModel(request);
+                return null;
+            }));
+            return;
+        }
+        transactionTemplate.execute(status -> {
+            doUpdateModel(request);
+            return null;
+        });
+    }
+
+    private void doUpdateModel(AiModelSaveRequest request) {
         AiModelConfig config = requireModel(request.getId());
         boolean enabled = request.getEnabled() == null ? config.isEnabled() : request.getEnabled();
-        boolean summaryEnabled = request.getSummaryEnabled() == null
-                ? config.isSummaryEnabled() : request.getSummaryEnabled();
-        int contextWindow = intOrDefault(request.getContextWindowTokens(), config.getContextWindowTokens());
-        int triggerTokens = intOrDefault(request.getSummaryTriggerTokens(), config.getSummaryTriggerTokens());
-        validateSummaryTrigger(summaryEnabled, triggerTokens, contextWindow);
-        config.updateInfo(request.getDisplayName(), enabled,
-                contextWindow,
-                intOrDefault(request.getContextMessages(), config.getContextMessages()),
-                summaryEnabled,
-                triggerTokens,
-                intOrDefault(request.getSummaryKeepMessages(), config.getSummaryKeepMessages()),
-                intOrDefault(request.getSummaryCharsPerToken(), config.getSummaryCharsPerToken()),
-                request.getRemark());
+        if (config.isEmbedding()) {
+            if (enabled) {
+                assertNoOtherEnabledEmbedding(config.getId());
+            }
+            config.updateInfo(request.getDisplayName(), enabled,
+                    config.getContextWindowTokens(), config.getContextMessages(),
+                    config.isSummaryEnabled(), config.getSummaryTriggerTokens(),
+                    config.getSummaryKeepMessages(), config.getSummaryCharsPerToken(),
+                    AiModelConfig.EMBEDDING_DIMENSION,
+                    intOrDefault(request.getEmbeddingPricePer1k(), config.getEmbeddingPricePer1k()),
+                    request.getRemark());
+        } else {
+            boolean summaryEnabled = request.getSummaryEnabled() == null
+                    ? config.isSummaryEnabled() : request.getSummaryEnabled();
+            int contextWindow = intOrDefault(request.getContextWindowTokens(), config.getContextWindowTokens());
+            int triggerTokens = intOrDefault(request.getSummaryTriggerTokens(), config.getSummaryTriggerTokens());
+            validateSummaryTrigger(summaryEnabled, triggerTokens, contextWindow);
+            config.updateInfo(request.getDisplayName(), enabled,
+                    contextWindow,
+                    intOrDefault(request.getContextMessages(), config.getContextMessages()),
+                    summaryEnabled,
+                    triggerTokens,
+                    intOrDefault(request.getSummaryKeepMessages(), config.getSummaryKeepMessages()),
+                    intOrDefault(request.getSummaryCharsPerToken(), config.getSummaryCharsPerToken()),
+                    null,
+                    0,
+                    request.getRemark());
+        }
         modelConfigRepository.update(config);
         refreshConfig("编辑模型配置");
         publishAudit("编辑 AI 模型配置", Map.of("modelId", config.getId(),
                 "providerCode", config.getProviderCode(), "modelCode", config.getModelCode()));
-        log.info("AI 模型配置已更新: id={}, provider={}, model={}, version={}", config.getId(),
-                config.getProviderCode(), config.getModelCode(), config.getConfigVersion());
+        log.info("AI 模型配置已更新: id={}, type={}, provider={}, model={}, version={}", config.getId(),
+                config.getModelType(), config.getProviderCode(), config.getModelCode(), config.getConfigVersion());
     }
 
     /** 删除模型配置（仅逻辑删除，不影响历史账本） */
@@ -305,6 +365,29 @@ public class AiConfigApplicationService {
                 "providerCode", config.getProviderCode(), "modelCode", config.getModelCode()));
         log.info("AI 模型配置已删除: id={}, provider={}, model={}", id,
                 config.getProviderCode(), config.getModelCode());
+    }
+
+    /**
+     * EMBEDDING 全局只允许启用一条（代码判断，管理端低频写）。
+     * 检查范围包含停用项之外的所有未删除配置；更新时排除自身。
+     */
+    private void assertNoOtherEnabledEmbedding(Long excludeId) {
+        for (AiModelConfig model : modelConfigRepository.findAllModels()) {
+            if (model.isEmbedding() && model.isEnabled()
+                    && (excludeId == null || !excludeId.equals(model.getId()))) {
+                throw BusinessFaultException.of(AiI18nKey.AI_EMBEDDING_MULTIPLE_ENABLED);
+            }
+        }
+    }
+
+    /**
+     * 在分布式锁内执行 EMBEDDING 写操作：锁包住整个事务（含提交），避免「校验通过但尚未提交」被另一实例读到旧状态。
+     * 等锁 3 秒仍拿不到按忙返回，提示稍后再试。
+     */
+    private <T> T withEmbeddingLock(Supplier<T> task) {
+        return RedisUtil.attemptInWatchdogLock(EMBEDDING_ENABLED_LOCK_KEY, 3000L, task, () -> {
+            throw BusinessFaultException.of(AiI18nKey.AI_EMBEDDING_LOCK_BUSY);
+        });
     }
 
     // ==================== 场景路由 ====================

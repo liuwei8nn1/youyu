@@ -36,6 +36,13 @@ spring:
         register-enabled: true
         heart-beat-interval: 5000
         heart-beat-timeout: 15000
+      # 知识库读取文件内容（最多 10MB）走 fileFeignClient，单独特调大读超时，避免默认超时截断
+      openfeign:
+        client:
+          config:
+            fileFeignClient:
+              connect-timeout: 5000
+              read-timeout: 60000
   config:
     import:
       - "nacos:common-db.yaml"
@@ -51,3 +58,37 @@ server:
   tomcat:
     threads:
       virtual: true
+
+# ========================================
+# 知识库（RAG 阶段一：地基）
+# ========================================
+youyu:
+  ai:
+    knowledge:
+      max-file-size: 10485760          # 10MB
+      allowed-extensions: txt,md       # 首版只支持 TXT / MD；新增格式 = 新增 DocumentNormalizer Bean
+      max-doc-chars: 200000            # 单个文档归一化后的最大字符数，超过置 TOO_LONG
+      process-poll-interval-ms: 5000   # PENDING 轮询间隔
+      process-concurrency: 2           # 并发工作槽位数（认领数量 = 空闲槽位数）
+      process-timeout-minutes: 15      # PROCESSING 超时收尾
+      embedding-batch-size: 16
+      embedding-max-retries: 2
+      query-embed-timeout-ms: 5000     # 检索时 query embedding 超时，超时降级仅词项
+      chunk:
+        version: 1                     # 归一化器 / 切块器版本，参与 chunk_config_hash
+        target-chars: 400
+        max-chars: 500
+        overlap-chars: 60
+        min-chars: 50
+      retrieve:
+        lexical-strategy: BM25         # 生产词项通道固定策略：BM25（ParadeDB jieba）/ BIGRAM（字符二元组）
+        vector-top-k: 20
+        lexical-top-k: 20
+        fusion-top-k: 8
+        rrf-k: 60
+        vector-max-distance: 0.35      # 占位值，阶段三用评测集校准
+        max-per-doc: 3
+        max-context-chars: 3000
+        include-previous-question: true
+      debug:
+        max-top-k: 50                  # 调试台允许临时传的最大 topK

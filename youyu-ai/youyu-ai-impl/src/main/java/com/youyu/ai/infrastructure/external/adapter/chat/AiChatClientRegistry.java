@@ -74,6 +74,16 @@ public class AiChatClientRegistry {
                 .build();
     }
 
+    /** 共享 HTTP 客户端（同包 {@link EmbeddingClientRegistry} 复用同一连接池与观测口径） */
+    HttpClient sharedHttpClient() {
+        return httpClient;
+    }
+
+    /** 共享观测注册表（同包 {@link EmbeddingClientRegistry} 建模型时复用） */
+    ObservationRegistry sharedObservationRegistry() {
+        return observationRegistry;
+    }
+
     /**
      * 取（必要时构建）某个提供商的客户端：版本一致直接复用，变了原地替换。
      * <p>

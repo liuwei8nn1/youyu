@@ -34,6 +34,7 @@ public final class FileTypeDetector {
             Map.entry("pdf", "application/pdf"),
             Map.entry("csv", "text/csv"),
             Map.entry("txt", "text/plain"),
+            Map.entry("md", "text/markdown"),
             Map.entry("xls", "application/vnd.ms-excel"),
             Map.entry("xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
             Map.entry("doc", "application/msword"),
@@ -62,7 +63,7 @@ public final class FileTypeDetector {
     private static final int MP4_FTYP_OFFSET = 4;
 
     /** 文本类无固定魔数，改为拒绝可执行/可渲染标记 */
-    private static final Set<String> TEXT_EXTENSIONS = Set.of("csv", "txt");
+    private static final Set<String> TEXT_EXTENSIONS = Set.of("csv", "txt", "md");
 
     private static final String[] TEXT_DENY_TOKENS = {"<?php", "<script", "<%", "<html", "<body", "<iframe"};
 

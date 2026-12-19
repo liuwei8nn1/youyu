@@ -5,6 +5,7 @@ import com.alibaba.fastjson2.JSONObject;
 import com.youyu.basics.api.constant.BasicsErrorCode;
 import com.youyu.basics.api.file.dto.DownloadRecordMarkFailRequest;
 import com.youyu.basics.api.file.dto.DownloadRecordMarkSuccessRequest;
+import com.youyu.basics.api.file.dto.FileMetaVO;
 import com.youyu.basics.api.file.dto.FilePresignRequest;
 import com.youyu.basics.api.file.dto.FilePresignVO;
 import com.youyu.basics.api.file.dto.FileUploadResponse;
@@ -329,6 +330,40 @@ public class FileApplicationService {
             return parsed > 0 ? parsed : null;
         } catch (NumberFormatException e) {
             return null;
+        }
+    }
+
+    /**
+     * 文件元信息（内部只读，不校验归属：调用方是可信服务，写入 fileId 前应先调 {@link #filterOwned}）。
+     * <p>
+     * 只返回 {@code state=PUBLISHED} 的文件；不存在 / 已删除直接抛业务异常。
+     */
+    public FileMetaVO metaInternal(String fileId) {
+        File file = requireFile(parseLongId(fileId));
+        FileMetaVO vo = new FileMetaVO();
+        vo.setFileId(String.valueOf(file.getFileId()));
+        vo.setFileName(file.getFileName());
+        vo.setFileSize(file.getFileSize());
+        vo.setContentType(file.getContentType());
+        vo.setExt(extractExtension(file.getFileName()));
+        return vo;
+    }
+
+    /**
+     * 文件字节内容（内部只读，不校验归属）；只返回 {@code state=PUBLISHED} 且存储文件存在的文件。
+     * <p>
+     * 体积由调用方按 {@link #metaInternal} 返回的大小先行校验，再调用本方法；10MB 级别的文本
+     * 读进内存可接受，超大数据不要走这条通道。
+     */
+    public byte[] contentInternal(String fileId) {
+        File file = requireFile(parseLongId(fileId));
+        if (!file.hasStorage()) {
+            throw BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, BasicsI18nKey.FILE_NOT_FOUND);
+        }
+        try (InputStream stream = fileStorageGateway.openStream(file.getStoragePath())) {
+            return stream.readAllBytes();
+        } catch (IOException e) {
+            throw BusinessFaultException.of(BasicsI18nKey.FILE_READ_FAILED, e.getMessage());
         }
     }
 

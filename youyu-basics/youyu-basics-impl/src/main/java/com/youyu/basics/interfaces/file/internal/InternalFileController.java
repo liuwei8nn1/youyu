@@ -5,6 +5,7 @@ import java.io.UncheckedIOException;
 import java.util.List;
 
 import com.youyu.basics.api.file.FileFeignClient;
+import com.youyu.basics.api.file.dto.FileMetaVO;
 import com.youyu.basics.api.file.dto.FileOwnershipRequest;
 import com.youyu.basics.api.file.dto.FileUploadResponse;
 import com.youyu.basics.api.file.dto.FileUrlBatchRequest;
@@ -12,6 +13,7 @@ import com.youyu.basics.api.file.dto.FileUrlVO;
 import com.youyu.basics.application.file.service.FileApplicationService;
 import com.youyu.common.model.Result;
 import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -32,8 +34,8 @@ import jakarta.annotation.Resource;
  * <b>不要加 {@code @Permission}</b>：Feign 调用不带登录上下文，加上必然 403。
  * 隔离靠网关不路由 {@code /internal/**}（{@code NotInternal} 谓词 + {@code InternalPathBlockFilter} 兜底）。
  * <p>
- * 只保留两个端点：导出产物落库、批量换取访问地址。刻意不做成通用文件上传通道：
- * 对外上传走 {@code /file/presign} 三段式，内部通道只服务导出与地址换取，避免接口膨胀成瑞士军刀。
+ * 内部文件契约：导出产物落库、批量换取访问地址、归属校验、元信息与内容只读。刻意不做成通用文件上传通道：
+ * 对外上传走 {@code /file/presign} 三段式，内部通道只服务导出、地址换取与业务服务的只读读取。
  */
 @RestController
 @RequestMapping(FileFeignClient.PATH)
@@ -96,5 +98,23 @@ public class InternalFileController implements FileFeignClient {
     public Result<List<String>> owned(@RequestBody FileOwnershipRequest request) {
         return Result.success(fileApplicationService.filterOwned(
                 request.getFileIds(), request.getOwnerUserId()));
+    }
+
+    /**
+     * 文件元信息（内部只读）。只返回已发布文件；调用方写入 fileId 前应先调 {@link #owned} 校验归属。
+     */
+    @Override
+    @GetMapping(FileFeignClient.PATH_META)
+    public Result<FileMetaVO> meta(@RequestParam("fileId") String fileId) {
+        return Result.success(fileApplicationService.metaInternal(fileId));
+    }
+
+    /**
+     * 文件字节内容（内部只读）。文件不存在时由全局异常处理返回统一错误体。
+     */
+    @Override
+    @GetMapping(value = FileFeignClient.PATH_CONTENT, produces = MediaType.APPLICATION_OCTET_STREAM_VALUE)
+    public byte[] content(@RequestParam("fileId") String fileId) {
+        return fileApplicationService.contentInternal(fileId);
     }
 }

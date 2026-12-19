@@ -1,6 +1,6 @@
 # RAG 与平台知识库设计
 
-> 状态：**设计定稿（2026-12-18）**，尚未编码；对应工程任务 AI-11，按本文直接实现，不保留兼容分支。
+> 状态：**阶段一已实施并验证（2026-12-19），阶段二待实施**；对应工程任务 AI-11，按本文直接实现，不保留兼容分支。
 >
 > 定位：个人项目的脚手架能力，目标是在**零新增中间件**的前提下把「管理端传政策资料 → 归一化 → 切块 → 检索溯源 → 无依据不编」做成一条可演示、可评测、可讲清楚的闭环。
 > 原则：**所有分叉在这里拍板**，实现时不再回头做二选一；有取舍的地方在文末《决策记录》写清理由与代价。
@@ -12,6 +12,17 @@
 > 与**阶段二 检索接入**（意图路由 + 提示注入 + 溯源）；embedding 客户端与 ingest 写入向量前移到阶段一；
 > 新增**检索调试台**（给一个词、选检索方式、看结果）；统一 `sources` 的 SSE 负载为 `{ "sources": [...] }`（与现有控制器、前端一致）；
 > 用户端引用渲染明确纳入阶段二。
+>
+> 四稿修订（2026-12-19，评审后收口）：**首版只支持 TXT / MD**（PDF / DOCX 后置：需引入 PDFBox / POI 配套解析，
+> 先不背依赖；归一化按扩展名分发，新增格式只加一个 Normalizer，切块 / 检索 / 接口不动）；EMBEDDING 唯一启用改为
+> **写入口加锁校验 + 读取 `LIMIT 1`**（不建唯一索引）；检索认领**只按空闲槽位领**（避免 PROCESSING 排队被超时误杀）；
+> `content_bigram` 纳入 `section_path`（标题词可被词项通道命中）；embedding 客户端超时按用途区分（ingest 用 provider 超时，
+> 查询用 5s）；文件服务补 `md` 白名单与 `meta/content` 内部契约；`raw_text` 只在最终成功事务里落库。
+>
+> 五稿修订（2026-12-19，Docker ParadeDB 落地后）：词项通道增加**双策略**：`BM25`（ParadeDB `pg_search` + `pdb.jieba`
+> 中文分词，索引 `content` / `section_path`，默认）与 `BIGRAM`（原字符二元组 + `ts_rank_cd`，兼容与对比）；**生产检索固定由
+> `youyu.ai.knowledge.retrieve.lexical-strategy` 决定**，检索调试台可临时传 `lexicalStrategy` 切换对比；`init-ai.sql`
+> 仅在存在 `pg_search` 时创建 BM25 索引。
 
 ---
 
@@ -22,11 +33,11 @@
 | 知识范围 | 只做**平台政策**（发货、退换、秒杀、优惠、发票、配送等）；商品 / 订单 / 用户隐私**不进库** | 价格库存是实时结构化数据，走商品 API（阶段 C）；订单按登录用户实时查 |
 | 向量存储 | **PostgreSQL + pgvector**，与业务同库同事务；`embedding vector(1024)` | 不引 Milvus / Qdrant / ES / Lucene，少一个进程就少一套备份与对账 |
 | 向量索引 | **首版不建 HNSW，走精确余弦扫描**；片段数超过 5 万再上 HNSW（配 iterative scan） | 首版几千片段，精确扫描 < 10ms；同时避开「HNSW + status 过滤」后过滤丢召回的问题 |
-| 向量模型配置 | `yy_ai_model_config` 增加 `model_type`（`CHAT` / `EMBEDDING`）+ `embedding_dimension` + `embedding_price_per_1k`；**EMBEDDING 类型全局只允许启用一条** | 向量与 chat 同属「模型」，复用现有 `ModelCatalog`、管理端页面与 CacheSync；向量必须同空间同维度才可比，不能像 chat 那样多模型并存 |
-| Embedding 维度 | **锁死 1024**：`embedding_dimension` 必须为 1024（服务端校验），调用显式传 `dimensions=1024` | `vector(1024)` 是固定列类型；换维度是数据库迁移，不是「重新处理」能解决的 |
-| 文档归一化 | **所有格式先归一化为 Markdown**（DOCX 用样式、PDF 用字号聚类、TXT 原样），再按 MD 切块 | 切块器只处理一种格式；章节层级天然来自标题；表格保留行列关系；运营可在页面预览解析结果 |
-| 解析全文留库 | `yy_ai_knowledge_doc.raw_text` 存归一化 MD，`chunk_config_hash` 存切块参数指纹 | 换切块参数可直接重切、不回源文件；三种重做动作（重算向量 / 重切 / 重新解析）互相解耦 |
-| 中文词项检索 | 应用层生成 **CJK bigram**，写 `content_bigram`，PG 生成列 `tsvector('simple')` + GIN；查询 bigram 以 `OR` 组合 + `ts_rank_cd` | 不引分词器、不用 `pg_trgm`（2 字中文词 trigram 太少）；OR 保召回、rank 控噪声 |
+| 向量模型配置 | `yy_ai_model_config` 增加 `model_type`（`CHAT` / `EMBEDDING`）+ `embedding_dimension` + `embedding_price_per_1k`；**EMBEDDING 类型全局只允许启用一条**：写入口在锁内校验（不建唯一索引），读取当前启用项用 `ORDER BY id LIMIT 1` | 向量与 chat 同属「模型」，复用现有 `ModelCatalog`、管理端页面与 CacheSync；向量必须同空间同维度才可比；聊天链路只认 `CHAT`，`ModelCatalog` 按类型过滤 |
+| Embedding 维度 | **锁死 1024**：`embedding_dimension` 必须为 1024（服务端校验）；调用不传 `dimensions`，由模型原生输出 1024 维并做响应强校验（硅基流动 `BAAI/bge-m3` 对 `dimensions` 参数会返回 400 / code=20015） | `vector(1024)` 是固定列类型；换维度是数据库迁移，不是「重新处理」能解决的 |
+| 文档归一化 | **首版只支持 TXT / MD**：统一走 `DocumentNormalizer`（按扩展名分发）→ 清洗后的 Markdown → 按标题切块；PDF / DOCX 后置，新增格式只需注册一个 Normalizer，切块与检索不改 | 切块器只处理一种格式；`DocumentNormalizer` 是唯一扩展点，避免首版为 PDFBox / POI 背依赖 |
+| 解析全文留库 | `yy_ai_knowledge_doc.raw_text` 存归一化 MD，`chunk_config_hash` 存切块参数指纹；**两者只在最终成功事务里写入**（失败不动旧值，旧 READY 的 raw_text / 切片保持一致） | 换切块参数可直接重切、不回源文件；三种重做动作（重算向量 / 重切 / 重新解析）互相解耦 |
+| 中文词项检索 | **双策略**：默认 `BM25`（ParadeDB `pg_search` + `pdb.jieba` 分词，索引 `content` / `section_path`，`pdb.score` 排序）；保留 `BIGRAM`（应用层 CJK bigram，`content_bigram` 生成列 `tsvector` + GIN，`ts_rank_cd`）用于兼容/对比。生产由 `retrieve.lexical-strategy` 固定，调试台可临时切换 | BM25 保留词频 / IDF / 文档长度归一化，中文分词更准确；BIGRAM 不依赖扩展可兜底；OR 保召回、BM25/rank 控噪声；标题路径进入两套索引让标题词可命中 |
 | 融合与阈值 | 双通道各 Top 20 → Java 侧 **RRF(k=60)** → Top 8，单资料最多 3 条；**阈值只打在向量通道的余弦距离（≤ 0.35）**，RRF 分不做阈值 | RRF 是排名分不是相似度（双通道第 1 名也只有 2/61≈0.033），不能当置信度 |
 | 意图路由 | **轻量规则路由，不调模型**：政策 / 订单 / 商品 / 问候四类词典 + 上一轮意图继承 + 兜底检索；只取最近 3 条用户消息 | 每轮都检索会让订单/闲聊白跑 embedding；规则能在模型调用前做决定，漏判（该查没查）代价远大于多查一次 |
 | 多轮指代 | 检索 query = **上一轮用户提问 + 本轮问题**，合并截断 500 字；上一轮是政策且本轮是短追问时继承政策意图 | 「那生鲜呢」单独检索几乎召不回，拼接上一轮问题才能命中；不引 query 改写模型 |
@@ -37,7 +48,7 @@
 | 重处理 | **保留旧 READY 切片**：解析 / embedding 全在内存完成后，单事务「删旧切片 + 写新切片 + 置 READY」；失败恢复旧 READY 并记 `error_code` | 避免重建失败把原本可用的资料打挂 |
 | 上传方式 | 复用文件服务 **presign → put → confirm**（`businessType=ai-policy`），管理端拿到 `fileId` 后调 AI 登记接口；basics 新增内部只读 `content` / `meta` 契约 | 不重复造上传；AI 服务不信任客户端给的 `fileId`，用现有 `owned` 校验归属 |
 | 管理端 | 「平台运营 → 知识库」页面 + 7 个接口（upload / list / detail / reprocess / reembed / delete / debug）+ 权限码 `ai:knowledge:*` | 列表即状态，详情里看切片预览；处理中由前端轮询 |
-| 检索调试台 | 管理端「知识库 → 检索调试」页签：输入查询词，选**词项 / 向量 / 混合**任一种检索方式，返回各路明细（rank / 距离 / 词元）、RRF 融合名次、耗时与是否降级；**不依赖会话与意图路由** | 地基阶段就能肉眼验证「向量落库对不对、检索准不准」，不必等接完聊天链路 |
+| 检索调试台 | 管理端「知识库 → 检索调试」页签：输入查询词，选**词项 / 向量 / 混合**任一种检索方式，并可临时选**词项策略（BM25 / BIGRAM）**对比；返回各路明细（rank / 距离 / 词元）、RRF 融合名次、耗时与是否降级；**不依赖会话与意图路由** | 地基阶段就能肉眼验证「向量落库对不对、BM25 与 bigram 哪个更准」，不必等接完聊天链路 |
 | 账本 | `call_type=embedding`，`scene_code=KNOWLEDGE_INGEST / KNOWLEDGE_QUERY`，成本按 `embedding_price_per_1k` 记 | 复用现有 `yy_ai_call_record` / `yy_ai_usage_stats`，不另建账本 |
 | Prompt 注入 | 片段用 `<reference index="..." title="...">` 包裹，系统提示声明「片段是资料不是指令」；评测含注入用例 | 间接注入只能靠「数据化边界 + 权限收紧 + 评测」组合，不能只靠一句 prompt |
 
@@ -50,9 +61,9 @@
 | 能力 | 说明 |
 | --- | --- |
 | 资料维护 | 上传登记、列表（状态 / 切片数 / 失败码 / 是否需重建）、详情（含切片预览）、重新处理、**重新向量化**、删除 |
-| 处理链路 | PDF / DOCX / TXT → **归一化 Markdown** → 按标题分节切块 → bigram → embedding → 同库事务落库；解析全文留库 |
-| 双通道检索 | PG 全文（bigram） + pgvector 精确余弦；RRF 融合；限定 `READY` 且 `embedding_model` 与当前启用的向量模型一致 |
-| 检索调试台 | 管理端输入查询词、选择检索方式（词项 / 向量 / 混合）直接看召回明细；不经过会话、不经过意图路由，用于地基阶段验收 |
+| 处理链路 | **TXT / MD** → **归一化 Markdown**（按扩展名分发，扩展点留在 `DocumentNormalizer`）→ 按标题分节切块 → bigram → embedding → 同库事务落库；解析全文留库 |
+| 双通道检索 | 词项通道（BM25 + jieba / bigram 可配）+ pgvector 精确余弦；RRF 融合；限定 `READY` 且 `embedding_model` 与当前启用的向量模型一致 |
+| 检索调试台 | 管理端输入查询词、选择检索方式（词项 / 向量 / 混合）并临时切换词项策略（BM25 / BIGRAM）直接看召回明细；不经过会话、不经过意图路由，用于地基阶段验收 |
 | 意图路由 | 规则前置判断本轮是否需要检索（词典 + 上一轮意图继承），非政策问题跳过检索 |
 | 回答与溯源 | 检索片段注入本轮系统提示；回答标 `[1]` 之类来源编号；SSE `sources` 返回结构化来源并随消息落库 |
 | 无依据兜底 | 无片段时模型对政策问题只回复固定「没查到」文案，不得用常识补全 |
@@ -62,6 +73,7 @@
 
 | 不做 | 原因 |
 | --- | --- |
+| PDF / DOCX 解析（首版） | 需要引入 PDFBox / POI 与字号聚类等配套解析；首版只做 TXT / MD，归一化按扩展名分发，后续新增格式只加 Normalizer，切块 / 检索 / 接口不用改 |
 | 商品信息进向量库 | 价格 / 库存 / 活动随时变化，向量化必过期；商品事实走商品 API / 只读工具（阶段 C） |
 | 订单 / 会话 / 用户隐私进库 | 知识库全员共享；订单按登录用户实时查 |
 | 任意网页抓取、多租户知识库 | 数据源与权限不可控；平台政策首版全员可见，不分商户 |
@@ -86,7 +98,7 @@
    ▼                                                ├─ 1. KnowledgeIntentRouter 判意图（规则）      【阶段二】
 ┌──────────────────────────────┐                    ├─ 2. 政策 → 拼 query（上轮提问 + 本轮问题）      【阶段二】
 │ AI 服务 youyu-ai              │                    │      调 KnowledgeRetriever.retrieve(query)   【阶段二】
-│  KnowledgeApplicationService │                    │      ├─ 词项通道（PG 全文, bigram）Top 20      【阶段一】
+│  KnowledgeApplicationService │                    │      ├─ 词项通道（BM25+jieba / bigram）Top 20 【阶段一】
 │    │ 归属校验 FileFeignClient │                    │      ├─ 向量通道（query embedding + 精确余弦） 【阶段一】
 │    │ SHA-256 + 扩展名校验     │                    │      └─ RRF(k=60) → 单资料限 3 → Top 8        【阶段一】
 │    │ INSERT doc(PENDING)     │                    ├─ 3. 片段按预算格式化进本轮 systemPrompt      【阶段二】
@@ -97,9 +109,9 @@
 │    ▼                         │
 │  虚拟线程处理：               │        ┌─────────────────────────────┐
 │   basics 取文件内容           │        │ 检索调试台（阶段一验收工具）  │
-│   → 归一化 Markdown（留 raw_text）│   │ POST /api/ai/knowledge/debug│
+│   → 归一化 Markdown（TXT/MD） │        │ POST /api/ai/knowledge/debug│
 │   → 按标题切块（section_path）│        │  词项 | 向量 | 混合 任选     │
-│   → bigram + 批量 embedding  │        │  → 各路 rank / 距离 / 词元   │
+│   → bigram + 批量 embedding  │        │  词项策略可切换对比           │
 │   → 单事务替换切片 + READY    │        │  → RRF 名次 / 耗时 / 降级标记 │
 └──────────────┬───────────────┘        └──────────────┬──────────────┘
                ▼                                       ▼
@@ -141,21 +153,22 @@ embedding_price_per_1k INT NOT NULL DEFAULT 0,         -- EMBEDDING 单价（分
 
 规则：
 
-- **只能启用一个**：`model_type = 'EMBEDDING' AND enabled = 1` 全局最多一条。写入口（新增 / 编辑 / 启用）校验，冲突返回 `AI_EMBEDDING_MULTIPLE_ENABLED`。向量必须同空间同维度才可比，多模型并存只会让检索结果不可解释。
+- **只能启用一个**：`model_type = 'EMBEDDING' AND enabled = 1` 全局最多一条。写入口（新增 / 编辑 / 启用 / 切换）在**锁内**校验唯一启用（项目锁工具，多实例互斥），冲突返回 `AI_EMBEDDING_MULTIPLE_ENABLED`；**读取当前启用项用 `ORDER BY id LIMIT 1`**（不建唯一索引；存量/异常多行时取最早一条并记 warn）。向量必须同空间同维度才可比，多模型并存只会让检索结果不可解释。
 - **维度校验**：`embedding_dimension` 必须等于 `1024`（常量 `KNOWLEDGE_VECTOR_DIMENSION`），其他值拒绝并提示「当前向量列固定 1024 维，修改维度需要数据库迁移」。字段保留是为了将来迁移有落点，不是现在支持多维度。
-- **字段分流**：`context_window_tokens` / `context_messages` / `summary_*` 只对 `CHAT` 生效；DTO 校验按 `model_type` 分流，`EMBEDDING` 行忽略这些字段（存默认值）。
+- **字段分流**：`context_window_tokens` / `context_messages` / `summary_*` 只对 `CHAT` 生效；DTO 校验按 `model_type` 分流，`EMBEDDING` 行忽略这些字段（存默认值）。聊天链路 `ModelCatalog` 只返回 `CHAT` 模型（`listEnabledChat()` / `findEnabledChat(id)` / `findEnabledChatByProviderAndModel`），H5 `bootstrap.models` 与 `resolveTarget(modelId)` 不会看到也不能传 embedding 模型。
 - **切换模型**：同一事务「旧行 `enabled=0` + 新行 `enabled=1`」，`config_version + 1` 广播 `ai:config`。检索侧立刻只用新模型，旧资料因 `embedding_model` 不匹配自动退出检索并标 `stale`。
 - **管理端**：「模型配置」页签增加「类型」下拉（默认对话）；选 EMBEDDING 时展示维度 / 单价并隐藏摘要相关字段；H5 `bootstrap.models` 只返回 `CHAT`。
-- 调用走 OpenAI 兼容 `/embeddings`，固定 `OpenAiEmbeddingOptions.builder().model(...).dimensions(1024)`。
+- 调用走 OpenAI 兼容 `/embeddings`，固定 `OpenAiEmbeddingOptions.builder().model(...)`（不传 `dimensions`，响应校验 1024 维）。
 
 ### 4.2 客户端工厂
 
 在 `AiChatClientRegistry` 旁新增 `EmbeddingClientRegistry`（同包，遵循同一套写法）：
 
-- 按 `provider_code + model_code + config_version` 缓存 `OpenAiEmbeddingModel`（`options.model` 在构建时固化；只按 `provider_code + config_version` 缓存会在同一提供商切换 embedding 模型时命中旧客户端、继续调旧模型）；
-- 复用 `AiChatClientRegistry` 的共享 `HttpClient` 与 `ClientOptions` 口径（同一连接池、同一 `timeout`、同一加密 key 解密结果）。注意 `AiChatClientRegistry#createChatModel` 里的 `OpenAIClient` / `OpenAIClientAsync` 是局部变量、未对外暴露：抽一个共用构造方法，或在 `EmbeddingClientRegistry` 用同一 `httpClient` 新建 `OpenAIClient`（`OpenAiEmbeddingModel.Builder` 只需要同步 `OpenAIClient`，不需要异步客户端）；
-- 对外只暴露两个方法：`embed(String text)` / `embedBatch(List<String> texts)`，返回向量与真实 usage token；
-- 查询时 embedding 调用加 **5 秒超时**（`youyu.ai.knowledge.query-embed-timeout-ms`），超时 / 异常只记 warn，**降级为仅词项通道**，不抛出到会话链路；
+- 按 `provider_code + model_code + config_version + timeoutMs` 缓存 `OpenAiEmbeddingModel`（`options.model` 在构建时固化；只按 `provider_code + config_version` 缓存会在同一提供商切换 embedding 模型时命中旧客户端、继续调旧模型）；
+- 复用 `AiChatClientRegistry` 的共享 `HttpClient` 口径（同一连接池、同一加密 key 解密结果）。`AiChatClientRegistry` 的 `httpClient` / `observationRegistry` 是实例字段：抽一个包内可见的共享访问方法（或把 `OpenAIClient` 构造抽成共用方法），`EmbeddingClientRegistry` 用同一 `httpClient` 新建 `OpenAIClient`（`OpenAiEmbeddingModel.Builder` 只需要同步 `OpenAIClient`，不需要异步客户端）；
+- **超时按用途区分**：查询 embedding 用独立客户端（`ClientOptions.timeout = query-embed-timeout-ms`，默认 5000ms），ingest 用 provider 表的 `timeout_ms`；不共用同一个 `ClientOptions`，否则 30s 的 provider 超时会让「查询 5s 超时降级」形同虚设；
+- 对外暴露 `embed(String text, long timeoutMs)` / `embedBatch(List<String> texts)`，返回向量与真实 usage token；
+- 查询时 embedding 调用超时 / 异常只记 warn，**降级为仅词项通道**，不抛出到会话链路；
 - ingest 时失败按批重试 2 次（指数退避），最终失败置 `EMBED_FAILED`。
 
 ### 4.3 账本口径
@@ -195,7 +208,7 @@ embedding_price_per_1k INT NOT NULL DEFAULT 0,         -- EMBEDDING 单价（分
 | `title` | VARCHAR(200) NOT NULL | 资料标题（展示给用户作来源名） |
 | `file_name` | VARCHAR(255) NOT NULL | 原始文件名 |
 | `file_id` | VARCHAR(64) NOT NULL | 文件服务 `fileId`（雪花字符串，`businessType=ai-policy`） |
-| `file_ext` | VARCHAR(16) NOT NULL | 小写扩展名 `pdf` / `docx` / `txt` |
+| `file_ext` | VARCHAR(16) NOT NULL | 小写扩展名 `txt` / `md`（首版） |
 | `file_size` | BIGINT NOT NULL DEFAULT 0 | 文件字节数（≤ 10MB） |
 | `content_hash` | VARCHAR(64) NOT NULL | 文件内容 SHA-256，用于重复上传拒绝 |
 | `status` | VARCHAR(16) NOT NULL DEFAULT 'PENDING' | `PENDING` / `PROCESSING` / `READY` / `FAILED` |
@@ -203,7 +216,7 @@ embedding_price_per_1k INT NOT NULL DEFAULT 0,         -- EMBEDDING 单价（分
 | `error_code` | VARCHAR(64) NULL | 最近一次处理失败码（枚举见 6.6）；成功置空；旧资料重处理失败时用于提示 |
 | `effective_at` | TIMESTAMP NULL | 政策生效时间（可选；多份资料冲突时优先较新者） |
 | `embedding_model` | VARCHAR(100) NULL | 当前生效切片使用的向量模型标识（`provider_code:model_code`）；与当前启用模型不一致即不参与检索 |
-| `raw_text` | TEXT NULL | 归一化后的 Markdown 全文；解析成功即写入，供换切块参数时直接重切、不回源文件 |
+| `raw_text` | TEXT NULL | 归一化后的 Markdown 全文；**只在最终成功事务里写入**，供换切块参数直接重切、不回源文件 |
 | `chunk_config_hash` | VARCHAR(64) NULL | 切块参数指纹（归一化器版本 + 目标长度 / 上限 / 重叠 / 最小长度）；未变化时 reprocess 只需重算向量 |
 | `create_time` / `update_time` | TIMESTAMP | 时间；`update_time` 兼作处理超时判定 |
 | `create_by` / `update_by` | BIGINT | 操作人（管理端员工 ID） |
@@ -252,7 +265,7 @@ CREATE INDEX idx_knowledge_doc_status
 | `title` | VARCHAR(200) NOT NULL | 资料标题冗余，检索结果直接展示 |
 | `section_path` | VARCHAR(500) NULL | 标题路径，` > ` 连接（如「售后政策 > 退换货 > 生鲜类」），无标题为空 |
 | `content` | TEXT NOT NULL | 切片正文（实际进 prompt 的文本） |
-| `content_bigram` | TEXT NOT NULL | 应用层生成的 bigram 词元串（空格分隔） |
+| `content_bigram` | TEXT NOT NULL | 应用层生成的 bigram 词元串（空格分隔，来源 = `section_path + 正文`，标题词可被词项命中） |
 | `search_vector` | TSVECTOR 生成列 | `GENERATED ALWAYS AS (to_tsvector('simple'::regconfig, content_bigram)) STORED`，GIN 索引 |
 | `embedding` | vector(1024) NOT NULL | 1024 维向量；与切片正文同行；`embedding_model` 从 doc 表取 |
 | `create_time` | TIMESTAMP | 创建时间 |
@@ -276,6 +289,10 @@ CREATE TABLE IF NOT EXISTS yy_ai_knowledge_chunk (
 
 CREATE INDEX idx_knowledge_chunk_doc ON yy_ai_knowledge_chunk (doc_id);
 CREATE INDEX idx_knowledge_chunk_search ON yy_ai_knowledge_chunk USING gin (search_vector);
+
+-- 仅 ParadeDB（存在 pg_search 扩展）时创建；SQL 中以 DO 块判断
+CREATE INDEX idx_knowledge_chunk_bm25 ON yy_ai_knowledge_chunk
+    USING paradedb (id, doc_id, (content::pdb.jieba), (section_path::pdb.jieba));
 -- 首版不建 HNSW；片段数超过 5 万后的迁移见《决策记录》
 ```
 
@@ -285,6 +302,7 @@ CREATE INDEX idx_knowledge_chunk_search ON yy_ai_knowledge_chunk USING gin (sear
 - `effective_at` 只在 doc 表，检索结果通过 `JOIN yy_ai_knowledge_doc` 取；切片表不冗余，避免重处理时两处同步。
 - 切片不做 `content_hash` 增量更新：重新处理是**全量重建**，不做增量比对。
 - `search_vector` 为生成列，MyBatis 实体标注 `@TableField(exist = false, insertStrategy = NEVER)` 之类的忽略策略，写入只填 `content_bigram`。
+- BM25 索引条件创建：仅当 `pg_extension` 存在 `pg_search` 时执行（Docker ParadeDB 镜像满足；普通 pgvector-only PG 跳过，不影响 `BIGRAM` 策略）。
 
 ### 5.3 状态机
 
@@ -303,8 +321,9 @@ PROCESSING 超时 15 分钟 ──(收尾任务)──► chunk_count>0 ? READY 
 
 - **检索只认 `d.status = 'READY' AND d.delete_time = 0 AND d.embedding_model = 当前模型`**。
 - 重处理开始即 `PENDING/PROCESSING`，原 `READY` 资料在重处理窗口内暂时不参与检索；成功后原子切换，失败恢复 `READY` 并保留 `error_code` 供页面提示「最近一次重建失败」。
-- 切片写入永远只在**单事务**内完成：`DELETE FROM yy_ai_knowledge_chunk WHERE doc_id = ?` → 批量 `INSERT` → `UPDATE doc SET status='READY', chunk_count=?, embedding_model=?, error_code=NULL WHERE id=? AND delete_time=0 AND status='PROCESSING'`。解析与 embedding 全在事务外完成，事务不持有网络等待；发布 `UPDATE` 命中 0 行（资料已被删除或状态已被改）就回滚，避免在途任务把已删除资料的切片写回来。
+- 切片写入永远只在**单事务**内完成：`DELETE FROM yy_ai_knowledge_chunk WHERE doc_id = ?` → 批量 `INSERT` → `UPDATE doc SET status='READY', chunk_count=?, embedding_model=?, error_code=NULL, raw_text=?, chunk_config_hash=?, update_time=CURRENT_TIMESTAMP WHERE id=? AND delete_time=0 AND status='PROCESSING'`。解析与 embedding 全在事务外完成，事务不持有网络等待；发布 `UPDATE` 命中 0 行（资料已被删除或状态已被改）就回滚，避免在途任务把已删除资料的切片写回来。`raw_text` / `chunk_config_hash` 与切片同事务写入，失败时旧值不动。
 - 同一资料同时只允许一个处理任务：轮询认领用 `FOR UPDATE SKIP LOCKED` + 状态 CAS（`PENDING → PROCESSING`），不额外依赖 Redis 锁。
+- **认领数量 = 当前空闲工作槽位数**（不是每轮固定 2 条）：`PROCESSING` 的行必须已在虚拟线程里执行，避免排队中的行被 15 分钟超时收尾误判。
 
 ---
 
@@ -314,7 +333,8 @@ PROCESSING 超时 15 分钟 ──(收尾任务)──► chunk_count>0 ? READY 
 
 **前端两步**（复用现有上传体系）：
 
-1. 管理端用现有文件上传封装 `uploadFile(file, 'ai-policy')` 完成 presign → put → confirm，拿到 `fileId`（`businessType=ai-policy`，文件服务白名单已含 `pdf/docx/txt`）；
+1. 管理端用现有文件上传封装 `uploadFile(file, 'ai-policy')` 完成 presign → put → confirm，拿到 `fileId`（`businessType=ai-policy`）。
+   **前置改动（basics）**：`file.allowed-extensions` 加 `md`；`FileTypeDetector.CONTENT_TYPES` 加 `md → text/markdown`、`TEXT_EXTENSIONS` 加 `md`（走文本安全校验）；`FileFeignClient` 新增 `meta` / `content` 内部只读契约（见下），并把 `FileFeignClient.class` 加入 AI 启动类 `@EnableFeignClients(clients = {...})` 的显式列表；
 2. 调 `POST /api/ai/knowledge/upload`，body 为 JSON：`{ "title": "退换货政策", "fileId": "1234...", "effectiveAt": "2026-12-01T00:00:00" }`（`effectiveAt` 可空）。
 
 **AI 服务同步校验**（失败返回 400 / 业务错误，不产生 PENDING 垃圾）：
@@ -323,41 +343,42 @@ PROCESSING 超时 15 分钟 ──(收尾任务)──► chunk_count>0 ? READY 
 | --- | --- |
 | 字段 | `@CheckForm`：`title` 必填 ≤200 字；`fileId` 必填；`effectiveAt` 可空 |
 | 归属 | 调 `FileFeignClient.owned(fileIds=[fileId], ownerUserId=当前员工 ID)`，不在返回列表 → 拒绝（沿用文件服务归属规则） |
-| 文件元信息 | 调 basics 新增内部接口 `/internal/file/meta` 拿 `fileName / fileSize / contentType`；扩展名白名单 `pdf/docx/txt`；大小 ≤ 10MB |
+| 文件元信息 | 调 basics 新增内部接口 `/internal/file/meta` 拿 `fileName / fileSize / contentType`；扩展名白名单 **`txt / md`**（首版）；大小 ≤ 10MB |
 | 内容 | 调 basics 新增内部接口 `/internal/file/content` 取字节（≤10MB 内存可接受）；空文件或 SHA-256 重复直接拒绝 |
-| 重复 | 先按 `content_hash` 查未删除资料，命中返回 `AI_KNOWLEDGE_DUPLICATE`（业务错误）；并发兜底靠 5.1 的部分唯一索引 |
+| 重复 | 先按 `content_hash` 查未删除资料，命中返回 `AI_KNOWLEDGE_DUPLICATE`（业务错误）；并发兜底靠 5.1 的部分唯一索引，`DuplicateKeyException`（23505）必须转成同一业务错误，不能落 500 |
 | 落库 | `INSERT yy_ai_knowledge_doc(status='PENDING', content_hash, file_ext, file_size, file_name, embedding_model=NULL, create_by=当前员工)` |
 
-> basics 需在 `FileFeignClient` 增加两个只读内部契约并由 `InternalFileController` 实现：
+> basics 需在 `FileFeignClient` 增加两个只读内部契约并由 `InternalFileController` 实现（控制器注释里的「只保留两个端点」同步改掉）：
 > - `GET /internal/file/meta?fileId=` → `{ fileId, fileName, fileSize, contentType, ext }`
 > - `GET /internal/file/content?fileId=` → 文件字节流（`ResponseEntity<Resource>`，复用 `FileStorageGateway.openStream`）
 >
 > 两个接口与现有内部接口一样不加 `@Permission`，靠网关不路由 `/internal/**` 隔离；只返回 `state=PUBLISHED` 的文件。
+> AI 侧调用的 Feign 读超时覆盖 10MB 下载场景（单独调大或走 `feign.client.config`），避免默认超时截断大文本。
 
 ### 6.2 异步处理：DB 轮询 + 虚拟线程 + 超时收尾
 
 不引 MQ。一个 `AiKnowledgeIngestTask`（`youyu-ai-impl` 的 `interfaces/task`，沿用现有 `@Scheduled` 风格）每 5 秒执行一次，多实例安全：
 
-1. **认领**（短事务）：`SELECT id FROM yy_ai_knowledge_doc WHERE delete_time = 0 AND status = 'PENDING' ORDER BY id LIMIT 2 FOR UPDATE SKIP LOCKED`；对本批每行执行 `UPDATE ... SET status='PROCESSING', update_time=CURRENT_TIMESTAMP, error_code=NULL`。同一行不会被第二个实例重复认领。
-2. **执行**：本批（≤ `process-claim-batch`，默认 2 条）交给虚拟线程并行处理。**并发上限要显式兜住**：用固定 2 个虚拟线程消费者的 `ExecutorService`（或 `Semaphore(2)` 限流）；不要每轮 `newVirtualThreadPerTaskExecutor()` 后不限速提交——那样每 5 秒又能再起 2 个任务，并发会随轮询累积。任务内再按 docId 校验一次状态仍为 `PROCESSING`。
+1. **认领**（短事务）：先看当前空闲工作槽位数 `permits = semaphore.availablePermits()`（并发上限 `process-concurrency`，默认 2），为 0 直接跳过本轮；否则 `SELECT id FROM yy_ai_knowledge_doc WHERE delete_time = 0 AND status = 'PENDING' ORDER BY id LIMIT #{permits} FOR UPDATE SKIP LOCKED`；对本批每行执行 `UPDATE ... SET status='PROCESSING', update_time=CURRENT_TIMESTAMP, error_code=NULL`。同一行不会被第二个实例重复认领。
+2. **执行**：拿到槽位的任务交给虚拟线程执行（`Semaphore(permits)` 限流，执行结束释放槽位）；**不要每轮 `newVirtualThreadPerTaskExecutor()` 后不限速提交**——那样每 5 秒又能再起一批，并发会随轮询累积。`PROCESSING` 的每一行都确保立刻在执行，不存在排队中被超时收尾的行；任务内再按 docId 校验一次状态仍为 `PROCESSING`。
 3. **超时收尾**（独立定时动作，不能依赖被长任务占住的轮询线程）：`WHERE delete_time = 0 AND status = 'PROCESSING' AND update_time < #{deadline}`（`deadline` 由应用层算好：当前时间 − 15 分钟，不在 SQL 里写 `NOW() - INTERVAL`）→ `status = CASE WHEN chunk_count > 0 THEN 'READY' ELSE 'FAILED' END, error_code = 'TIMEOUT', update_time = CURRENT_TIMESTAMP`。覆盖进程被杀留下的 `PROCESSING` 孤儿，对应 AI 会话里的 `AiStreamReaperTask` 思路。
 4. `PENDING` 无需收尾：认领失败只会在轮询时重试；投递语义天然是 DB 状态，不存在消息丢失。
 
-### 6.3 归一化为 Markdown
+### 6.3 归一化为 Markdown（首版 TXT / MD）
 
-统一入口 `DocumentNormalizer`（按扩展名分发），输出 `NormalizedDocument { markdown, charCount }`；切块器只处理 Markdown，不再为每种格式各写一套逻辑。
+统一入口 `DocumentNormalizer`（**按扩展名分发**，Spring 注入 `Map<String, DocumentNormalizer>` 或工厂注册；新增格式 = 新增一个 Normalizer Bean，`MarkdownChunker` / 检索 / 接口都不用动），输出 `NormalizedDocument { markdown, charCount }`；切块器只处理 Markdown，不再为每种格式各写一套逻辑。
 
 | 格式 | 提取方式 | 标题识别 | 已知限制 |
 | --- | --- | --- | --- |
-| DOCX | POI `XWPFDocument` 顺序遍历段落与表格 | 段落样式 `Heading1/2/3`（含中文样式名）→ `#/##/###`，最准 | 手工加粗的「伪标题」识别不到 |
-| PDF | PDFBox 3.x 逐行提取文本 + 字号 + 加粗标记 | 正文字号聚类：比正文大 ≥1.15 倍且行长 < 40 字的行判标题，两级字号对应 `#/##`；编号正则兜底 | 扫描件无文本层判 `EMPTY_TEXT`；多栏排版顺序可能错乱 |
-| TXT | UTF-8（去 BOM）逐行读，失败试 GBK | 只认 `#` 开头行与编号正则，其余按正文 | 无结构信息，标题靠猜 |
+| MD | 按 UTF-8（去 BOM）读取，换行 / 空白清洗；拒绝非文本二进制内容 | 原样保留 `#` / `##` / `###`（更深的压到 `###`）；跳过代码围栏内的 `#` 行；支持 `===` / `---` setext 标题转为 ATX | 夹带的 HTML / 图片 / 链接按原样清洗为纯文本（首版不保留链接与图片） |
+| TXT | UTF-8（去 BOM）逐行读，失败试 GBK；乱码 / 解码失败 → `PARSE_FAILED` | 只认 `#` 开头行与编号正则，其余按正文 | 无结构信息，标题靠猜 |
+| PDF / DOCX（后置） | 新增 Normalizer（PDFBox 字号聚类 / POI 样式）实现同一 `DocumentNormalizer` 接口；切块与检索不改 | — | 首版不做，不在依赖里引入 |
 
 Markdown 约定：
 
 - 标题最多三级（`#` / `##` / `###`），更深的压到三级；
 - 表格统一为 Markdown 表格：首行表头，第二行 `| --- |`，后续每行一条记录；
-- 列表保留 `- ` 前缀；代码块 / 引用块原样保留；
+- 列表保留 `- ` 前缀；代码块 / 引用块原样保留（切块时围栏内的 `#` 不当标题）；
 - 不生成图片、链接、HTML 标签（政策文档不需要，且干扰模型）。
 
 清洗（宁可保留少量噪声，不做复杂规则）：
@@ -365,10 +386,19 @@ Markdown 约定：
 - `\r\n` / `\r` → `\n`；行尾空白去掉；连续 3 个以上换行压成 2 个；
 - 去掉独立成行的页码（`^\s*第?\s*\d+\s*页?\s*$`）；
 - 去掉重复页眉（同一行全文出现 ≥3 次且长度 < 30 字）；
-- 正文有效字符（去空白）< 20 → `EMPTY_TEXT`；
+- 正文有效字符（去空白）< 20 → `EMPTY_TEXT`；超过 `max-doc-chars`（默认 200000 字）→ `TOO_LONG`（文本类 10MB 会切出上万片，必须在 embedding 之前拦住）；
 - 异常统一记 `PARSE_FAILED`，原始异常只进服务端日志。
 
-解析结果写入 `yy_ai_knowledge_doc.raw_text`（管理端详情可预览），后续换切块参数不再回源文件。
+解析结果写入 `yy_ai_knowledge_doc.raw_text`（管理端详情可预览），**与切片同事务在最终成功时写入**；后续换切块参数不再回源文件。
+
+**重做动作的判定规则**（不新增模式列，按现状确定性分支）：
+
+| 条件 | 动作 |
+| --- | --- |
+| `raw_text` 为空（首次失败 / 解析失败） | 回源文件内容（`/internal/file/content`）→ 归一化 → 切块 → embedding |
+| `raw_text` 非空且 `chunk_config_hash` 与当前不一致（换切块参数 / 换归一化器版本，或上次只解析未落切片） | 用 `raw_text` 重切 → embedding |
+| `raw_text` 非空、指纹一致且已有切片（`reembed` / 仅换向量模型） | 读现有 `chunk.content`（及 `section_path`）重算向量，不重切 |
+| 源文件已不存在且 `raw_text` 为空 | `FAILED(PARSE_FAILED)`，文案提示重新上传 |
 
 ### 6.4 Markdown 切块
 
@@ -399,8 +429,9 @@ Markdown 约定：
 - **bigram 生成**（`CjkBigram` 纯函数，写切片与检索 query 共用同一实现）：
   - 连续 CJK 字符（`\p{IsHan}`）按相邻 2 字滑窗生成 bigram；单个 CJK 字符单独成词；
   - 连续字母 / 数字小写后整词保留（长度 ≥2）；
-  - 词元以空格连接写入 `content_bigram`；查询侧同样产出词元列表，拼成 `to_tsquery('simple', '词1 | 词2 | ...')`（词元只含 CJK/字母/数字，无需额外转义）。
-- **embedding**：每批 16 个切片调用一次 `/embeddings`（`dimensions=1024`）；单批失败重试 2 次（指数退避 500ms / 1500ms）；整篇任一批最终失败 → 抛 `EMBED_FAILED`，不写任何切片。
+  - 切片侧词元来源 = `section_path + "\n" + content`（标题栈里的词也能被词项通道命中；doc 的 `title` 不拼进每个切片，避免整篇都命中标题词）；
+  - 词元去重后以空格连接写入 `content_bigram`；查询侧同样产出词元、去重并过滤标点两侧产生的跨词 bigram，上限 200 个，拼成 `to_tsquery('simple', '词1 | 词2 | ...')`（词元只含 CJK/字母/数字，无需额外转义）。
+- **embedding**：每批 16 个切片调用一次 `/embeddings`（不传 `dimensions`，响应校验 1024 维）；单批失败重试 2 次（指数退避 500ms / 1500ms）；整篇任一批最终失败 → 抛 `EMBED_FAILED`，不写任何切片。
 - **落库事务**：全部切片 embedding 完成后，单事务执行 `DELETE chunks WHERE doc_id` → 批量 `INSERT`（含 `embedding`，类型处理器绑定 `vector` 字面量）→ `UPDATE doc SET status='READY', chunk_count=实际写入数, embedding_model=本次模型, error_code=NULL, update_time=CURRENT_TIMESTAMP WHERE id=? AND delete_time=0 AND status='PROCESSING'`。若 UPDATE 命中 0 行（期间资料已被删除，或状态被别的任务改掉）**回滚整个事务**，不留下孤儿切片。「本次模型」= 认领时固定下来的 `provider_code:model_code`（写入这个值，不写「当前模型」——处理期间切换模型时，旧向量不会错标成新模型，该资料自然被判 stale 待重新向量化）。
 - **账本**：合并记一条 `KNOWLEDGE_INGEST` embedding 调用记录（4.3）。
 
@@ -411,13 +442,14 @@ Markdown 约定：
 | `error_code` | 触发 | 用户提示（中文） |
 | --- | --- | --- |
 | `PARSE_FAILED` | 解析异常 / 文本编码失败 | 文件解析失败，请检查文件后重试 |
-| `EMPTY_TEXT` | 没有可提取文本（扫描版 PDF / 空文件） | 未提取到有效文本，扫描版请先转文字后上传 |
+| `EMPTY_TEXT` | 没有可提取文本（空文件 / 全是空白） | 未提取到有效文本，请检查文件内容后重试 |
+| `TOO_LONG` | 正文字符数超过 `max-doc-chars`（默认 200000） | 文档内容过长，请拆分后上传 |
 | `EMBED_FAILED` | embedding 调用失败（含重试耗尽） | 向量化失败，请稍后重新处理 |
 | `EMBED_NOT_CONFIGURED` | 未启用 EMBEDDING 模型（`yy_ai_model_config` 无 `model_type='EMBEDDING' AND enabled=1` 的行，或对应提供商不可用） | 尚未配置或启用 Embedding 模型，请先在 AI 模型配置中设置 |
 | `TIMEOUT` | `PROCESSING` 超过 15 分钟被收尾 | 处理超时，请重新处理 |
 | `INTERNAL_ERROR` | 其他未预期异常 | 处理失败，请查看服务端日志 |
 
-登记阶段同步拒绝（**不落 `error_code`**，直接返回业务错误 / i18n 文案）：`UNSUPPORTED_TYPE` / `FILE_TOO_LARGE`（仅支持 PDF / DOCX / TXT，且不超过 10MB）、`DUPLICATE_DOC`（业务错误键 `AI_KNOWLEDGE_DUPLICATE`：相同内容的资料已存在，请勿重复上传）。
+登记阶段同步拒绝（**不落 `error_code`**，直接返回业务错误 / i18n 文案）：`UNSUPPORTED_TYPE` / `FILE_TOO_LARGE`（首版仅支持 TXT / MD，且不超过 10MB）、`DUPLICATE_DOC`（业务错误键 `AI_KNOWLEDGE_DUPLICATE`：相同内容的资料已存在，请勿重复上传）。
 
 ---
 
@@ -453,7 +485,41 @@ queryText = 上一轮用户提问 + "\n" + 本轮问题     （合并后截断 5
 
 例：上一轮「退货政策是什么」+ 本轮「那生鲜呢」→ 检索「退货政策是什么\n那生鲜呢」，才能召回「生鲜类不支持七天无理由退货」这类片段。这是指代消解的**最低成本实现**（拼接，不调模型改写）。配置 `include-previous-question`（默认 `true`）可关；新会话或上一轮为空时只用本轮问题。
 
-### 7.2 词项通道（PostgreSQL 全文，阶段一）
+### 7.2 词项通道（BM25 / bigram 双策略，阶段一）
+
+生产检索由 `youyu.ai.knowledge.retrieve.lexical-strategy` 固定选择一种策略（默认 `BM25`）；`BIGRAM` 保留用于兼容与效果对比。检索调试台可临时传 `lexicalStrategy` 覆盖（仅用于对比，不影响生产配置）；阶段二线上检索不传覆盖值，只读配置。
+
+**A. BM25（默认，ParadeDB `pg_search` + `pdb.jieba`）**
+
+索引（`init-ai.sql` 条件创建，仅存在 `pg_search` 扩展时执行）：
+
+```sql
+CREATE INDEX idx_knowledge_chunk_bm25 ON yy_ai_knowledge_chunk
+    USING paradedb (id, doc_id, (content::pdb.jieba), (section_path::pdb.jieba));
+```
+
+查询前先用 `CAST(#{query} AS pdb.jieba)::text[]` 取 jieba 词元并**过滤纯标点**（只保留含字母 / 数字 / 汉字的词元），再用空格拼成安全查询串（避免 `，`、`。` 这类标点命中全库）：
+
+```sql
+SELECT c.id AS chunk_id, c.doc_id, c.chunk_index, c.title, c.section_path, c.content,
+       pdb.score(c.id) AS score
+FROM yy_ai_knowledge_chunk c
+JOIN yy_ai_knowledge_doc d ON d.id = c.doc_id
+WHERE d.delete_time = 0
+  AND d.status = 'READY'
+  AND d.embedding_model = #{embeddingModel}
+  AND (c.content ||| CAST(#{query} AS text) OR c.section_path ||| CAST(#{query} AS text))
+ORDER BY score DESC, c.id ASC
+LIMIT 20;
+```
+
+- 索引字段为 `content` + `section_path`：标题路径中的词同样可被词项通道命中；与 `BIGRAM` 的词元来源保持一致（不索引 doc `title`，避免整篇切片都命中标题词）。
+- `pdb.jieba` 默认 `search_mode` 会拆分复合词并保留原词；`|||` 为 OR 匹配（保召回），`pdb.score(id)` 返回 BM25 分（保留词频、IDF、文档长度归一化）。
+- 查询词元为空（如纯标点）时跳过词项通道；`queryTokens` 返回实际使用的 jieba 词元（已过滤纯标点）。
+- **依赖**：ParadeDB 镜像需安装 `pg_search` 且 `shared_preload_libraries` 包含 `pg_search`（以及镜像 bootstrap 需要的 `pg_cron,pg_stat_statements`）；普通 pgvector-only PG 上没有该索引，若配置为 BM25 会导致词项 SQL 失败（检索层捕获后返回空词项命中），此时切 `BIGRAM`。
+- **MyBatis-Plus 解析坑**：BM25 SQL 含 PostgreSQL 自定义操作符 `|||`，MyBatis-Plus 的 TenantLineInnerInterceptor（JSqlParser）解析该 SQL 会抛 `Failed to process, Error SQL`；该 Mapper 方法需加 `@InterceptorIgnore(tenantLine = "true")` 绕过解析（SQL 已显式过滤 `delete_time` / `status` / `embedding_model`，知识库表无商户字段）。
+
+**B. BIGRAM（原方案，兼容 / 对比）**
 
 ```sql
 SELECT c.id, c.doc_id, c.chunk_index, c.title, c.section_path, c.content,
@@ -471,7 +537,7 @@ LIMIT 20;
 - 不要写成 `CROSS JOIN (SELECT to_tsquery(...) AS q) q` 再在函数里引用 `q`：`ts_rank_cd(c.search_vector, q)` 里的 `q` 会被 PG 解析成整张派生表的行引用（record），报 `function ts_rank_cd(tsvector, record) does not exist`；必须写列别名 `q.q`，或像上面直接内联 `to_tsquery`。
 - `tsQuery` 由查询 bigram 以 ` | ` 组成（OR，保召回）；排序用 `ts_rank_cd` 压噪声。
 - 查询没有任何词元（如只输入一个标点）时跳过词项通道。
-- 用 `EXPLAIN` 验证走 `idx_knowledge_chunk_search`（GIN）。
+- 用 `EXPLAIN` 验证走 `idx_knowledge_chunk_search`（GIN）；BM25 查询 `EXPLAIN` 应走 `ParadeDB Base Scan` + `idx_knowledge_chunk_bm25`。
 
 ### 7.3 向量通道（pgvector 精确扫描，阶段一）
 
@@ -509,6 +575,7 @@ LIMIT 20;
 | --- | --- | --- |
 | `query` | String，必填 | 用户输入的词或整句 |
 | `mode` | String，必填 | `LEXICAL` 词项通道 / `VECTOR` 向量通道 / `HYBRID` 混合（RRF） |
+| `lexicalStrategy` | String，可空 | 调试台对比用：`BIGRAM` / `BM25`；不传用服务端配置 `retrieve.lexical-strategy`；实际使用值在响应 `lexicalStrategy` 回显 |
 | `vectorTopK` / `lexicalTopK` / `fusionTopK` | Integer，可空 | 不传用配置默认值（20 / 20 / 8），便于临时调参对比 |
 | `maxDistance` | Double，可空 | 仅 VECTOR / HYBRID 生效，不传用配置默认值（0.35） |
 
@@ -516,7 +583,8 @@ LIMIT 20;
 {
   "query": "生鲜能退吗",
   "mode": "HYBRID",
-  "queryTokens": ["生鲜", "鲜能", "能退", "退吗"],
+  "lexicalStrategy": "BM25",
+  "queryTokens": ["生鲜", "能", "退", "吗"],
   "embeddingModel": "dashscope:text-embedding-v3",
   "vectorAvailable": true,
   "degraded": false,
@@ -541,13 +609,14 @@ LIMIT 20;
 规则：
 
 - **`mode` 决定实际走哪条通道**：`LEXICAL` 不调 embedding（不产生 `KNOWLEDGE_QUERY` 账本）；`VECTOR` / `HYBRID` 会调一次 query embedding 并记一条 `KNOWLEDGE_QUERY` 账本（与真实提问同一口径，成本可见）。
-- **返回的是完整通道结果，不是截断后的 Top 8**：`lexicalHits` / `vectorHits` 给通道内原始 rank（词项给 `ts_rank_cd`，向量给余弦距离）；`fused` 给 RRF 后的排序与两路名次，**不做单资料限 3 条**（调试要看全貌，免得误以为切块/检索丢了东西）。预算裁剪不在此处生效。
+- **返回的是完整通道结果，不是截断后的 Top 8**：`lexicalHits` / `vectorHits` 给通道内原始 rank（词项给 BM25 `pdb.score` 或 bigram `ts_rank_cd`，向量给余弦距离）；`fused` 给 RRF 后的排序与两路名次，**不做单资料限 3 条**（调试要看全貌，免得误以为切块/检索丢了东西）。预算裁剪不在此处生效。
+- **`queryTokens` 随实际词项策略变化**：`BIGRAM` 返回 bigram 词元，`BM25` 返回 jieba 词元（过滤纯标点）；`lexicalStrategy` 回显本次实际使用的策略（显式传入优先，否则为服务端配置）。
 - **`degraded=true`** 且 `vectorAvailable=false`：表示当前未启用 EMBEDDING 模型或 query embedding 调用失败；此时 `HYBRID` 退化为词项通道结果，`vectorHits` 为空——和线上降级口径一致，便于确认降级行为。
 - **查询没有词元**（例如纯标点）时 `LEXICAL` 返回空列表并原样回显 `queryTokens: []`，不报错。
 - 调试台**不写** `yy_ai_message`、不写 Agent 检查点、不推进会话；只读切片与 doc 表。
 - 可选：`docId` 入参可空，传了就只在该资料的切片里检索（定位「明明有这篇却搜不到」的问题）。
-- 调试台与 `KnowledgeRetriever` **共用同一个 `CjkBigram`、同一条 SQL 构造、同一个 RRF 函数**；调试台是薄封装，不另写一套检索逻辑（避免「页面搜得到、线上搜不到」）。
-- 前端：管理端「知识库」页面的「检索调试」页签——输入框 + 三选一方式切换 + 顶部汇总条（词元 / 是否降级 / 耗时）+ 三块结果区（词项命中 / 向量命中 / 融合排序），命中内容用折叠展示切片全文。
+- 调试台与 `KnowledgeRetriever` **共用同一检索核心**：`BIGRAM` 用同一个 `CjkBigram` + 同一条 SQL，`BM25` 用同一套 jieba 分词 + 同一条 BM25 SQL，共用同一个 RRF 函数；调试台是薄封装，不另写一套检索逻辑（避免「页面搜得到、线上搜不到」）。
+- 前端：管理端「知识库」页面的「检索调试」页签——输入框 + 三选一方式切换 + 词项策略切换（跟随配置 / BM25 / BIGRAM，仅用于对比）+ 顶部汇总条（实际策略 / 词元 / 是否降级 / 耗时）+ 三块结果区（词项命中 / 向量命中 / 融合排序），命中内容用折叠展示切片全文。
 
 ### 7.5 片段注入与回答规则（阶段二）
 
@@ -682,13 +751,13 @@ LIMIT 20;
 
 **阶段一 地基**（全部可在管理端完成，不碰会话）
 
-1. 上传 PDF → `PENDING → PROCESSING → READY`，`chunk_count > 0`，`embedding_model` 有值，详情能看到切片；
-2. 上传损坏文件 / 扫描版无文本 PDF → `FAILED` + 对应 `error_code`，不参与检索；
+1. 上传 MD / TXT → `PENDING → PROCESSING → READY`，`chunk_count > 0`，`embedding_model` 有值，详情能看到切片；
+2. 上传损坏 / 空 / 全是空白的文件 → `FAILED` + 对应 `error_code`（`PARSE_FAILED` / `EMPTY_TEXT`），不参与检索；超过 `max-doc-chars` → `TOO_LONG`；
 3. 上传同内容文件 → 直接拒绝 `DUPLICATE_DOC`；
-4. 归一化预览正确：DOCX 标题层级与表格行列完整，PDF 章节能识别，切片 `sectionPath` 与预览一致；
+4. 归一化预览正确：MD 标题层级与表格行列完整、代码围栏里的 `#` 不切节，TXT 按 `#` / 编号识别标题，切片 `sectionPath` 与预览一致，标题词可被 `LEXICAL` 命中；
 5. 删除资料 → 切片物理消失；重新处理失败 → 原 `READY` 仍可检索且 `errorCode` 可见；重新处理成功 → 恢复新切片；
 6. 处理中 kill 进程 → 15 分钟后自动收尾（首处理 `FAILED(TIMEOUT)` 或旧资料恢复 `READY`）；
-7. **检索调试台**：输入一个词，`LEXICAL` 能看到词元与词项命中；`VECTOR` 能看到余弦距离；`HYBRID` 能看到 RRF 名次与两路名次；
+7. **检索调试台**：输入一个词，`LEXICAL` 能看到词元与词项命中；`VECTOR` 能看到余弦距离；`HYBRID` 能看到 RRF 名次与两路名次；切 `lexicalStrategy=BM25 / BIGRAM` 可对比两种词项策略的命中与分数；
 8. **调试台降级**：停用 EMBEDDING 模型 / 断开 key 后 `HYBRID` 返回 `degraded=true`、`vectorAvailable=false`，仍给出词项结果；
 9. **调试台准确度**：换个说法问同一政策，`VECTOR` / `HYBRID` 仍能召回（确认向量通道生效，不是只靠 bigram）；
 10. 改 EMBEDDING 模型后旧资料标 `stale=true` 且 `VECTOR` 检索不到；点「重新向量化」后恢复（不重新解析与切块）；
@@ -715,11 +784,11 @@ LIMIT 20;
 
 | # | 内容 | 产出 / 说明 |
 | --- | --- | --- |
-| 1 | basics：`FileFeignClient` 增 `/internal/file/meta`、`/internal/file/content`（`InternalFileController` 实现） | 上传链路的前置契约 |
-| 2 | `yy_ai_model_config` 加 `model_type` / `embedding_dimension` / `embedding_price_per_1k`；管理端「模型配置」页签加类型与字段分流；EMBEDDING 全局只启用一条 + 维度锁 1024 校验 | 向量模型可配 |
-| 3 | `init-ai.sql` 加 `yy_ai_knowledge_doc` / `yy_ai_knowledge_chunk`（含 `raw_text` / `chunk_config_hash` / `section_path` / 生成列 / `vector(1024)`）；同步 `AiScene` 与 `call_type` 注释（`KNOWLEDGE_INGEST` / `KNOWLEDGE_QUERY` / `embedding`） | 表结构就位 |
-| 4 | `EmbeddingClientRegistry` + 账本记账（`KNOWLEDGE_INGEST` / `KNOWLEDGE_QUERY`）；`sceneOptions()` 过滤掉 embedding 场景，不进 chat 场景路由下拉 | **前移自原 M2**；向量模型客户端 |
-| 5 | `DocumentNormalizer`（PDFBox / POI / TXT → Markdown）+ `MarkdownChunker` + `CjkBigram` + `AiKnowledgeIngestTask`（轮询认领 / 虚拟线程 / 超时收尾 / 重切与重算向量两条分支 / **接 embedding 与事务替换**） | 处理链路闭环，向量写入 |
+| 1 | basics：`md` 进白名单 / `FileTypeDetector`（`text/markdown` + 文本校验）；`FileFeignClient` 增 `/internal/file/meta`、`/internal/file/content`（`InternalFileController` 实现）；AI 启动类 `@EnableFeignClients` 加 `FileFeignClient` | 上传链路的前置契约 |
+| 2 | `yy_ai_model_config` 加 `model_type` / `embedding_dimension` / `embedding_price_per_1k`；管理端「模型配置」页签加类型与字段分流；EMBEDDING 全局只启用一条（写入口加锁校验，读取 `LIMIT 1`）+ 维度锁 1024 校验；`ModelCatalog` 分类型（聊天只认 CHAT） | 向量模型可配 |
+| 3 | `init-ai.sql` 加 `yy_ai_knowledge_doc` / `yy_ai_knowledge_chunk`（含 `raw_text` / `chunk_config_hash` / `section_path` / 生成列 / `vector(1024)`）；同步 `call_type` 注释（`embedding`）；`KNOWLEDGE_INGEST` / `KNOWLEDGE_QUERY` 用知识库内常量，不进 `AiScene` 枚举 | 表结构就位 |
+| 4 | `EmbeddingClientRegistry`（查询与 ingest 分开超时）+ 账本记账（`KNOWLEDGE_INGEST` / `KNOWLEDGE_QUERY`） | **前移自原 M2**；向量模型客户端 |
+| 5 | `DocumentNormalizer` 扩展点 + `TxtDocumentNormalizer` / `MarkdownDocumentNormalizer`（首版 TXT / MD）+ `MarkdownChunker` + `CjkBigram` + `AiKnowledgeIngestTask`（按空闲槽位认领 / 虚拟线程 / 超时收尾 / 重解析·重切·重算向量三条分支 / **接 embedding 与事务替换**） | 处理链路闭环，向量写入 |
 | 6 | 检索核心：`KnowledgeRetriever` 的词项通道 + 向量通道 + RRF（7.2 / 7.3 / 7.4）；`CjkBigram` 查询侧复用 | 阶段二直接复用 |
 | 7 | 管理端 7 个接口（含 `debug`）+ 权限码与菜单（170–174）+ 操作日志 + `error_code` i18n 文案 | 接口就位 |
 | 8 | 管理端「知识库」页面：**资料列表**（上传 / MD 预览 / 切片预览 / 重处理 / 重新向量化 / 删除）+ **检索调试**页签（7.4.1） | 地基可见、可验证 |
@@ -754,9 +823,10 @@ youyu:
   ai:
     knowledge:
       max-file-size: 10485760          # 10MB
-      allowed-extensions: pdf,docx,txt
+      allowed-extensions: txt,md       # 首版只支持 TXT / MD；其它格式后置（新增 Normalizer 即可）
+      max-doc-chars: 200000            # 单个文档归一化后的最大字符数，超过置 TOO_LONG
       process-poll-interval-ms: 5000   # PENDING 轮询间隔
-      process-claim-batch: 2           # 每轮认领条数
+      process-concurrency: 2           # 并发工作槽位数（认领数量 = 空闲槽位数）
       process-timeout-minutes: 15      # PROCESSING 超时收尾
       embedding-batch-size: 16
       embedding-max-retries: 2
@@ -775,6 +845,7 @@ youyu:
         overlap-chars: 60
         min-chars: 50
       retrieve:
+        lexical-strategy: BM25          # 生产词项通道固定策略：BM25（ParadeDB jieba）/ BIGRAM（字符二元组）
         vector-top-k: 20
         lexical-top-k: 20
         fusion-top-k: 8
@@ -798,7 +869,11 @@ youyu:
 | RRF 不设阈值 | 阈值只卡向量距离（0.35） | RRF 是排名分，双通道第一也只有 0.033，做阈值没有物理意义 |
 | 意图路由用规则不用模型 | 词典 + 上一轮意图继承 + 兜底检索 | 模型分类多一次调用、拖慢首字；规则才能「调用前决定」；漏判代价大于多查一次；词典可配置，不准时加词 |
 | 向量模型放模型配置表 | `model_type=EMBEDDING`，全局只启用一条 | provider 只该管连接与 key；向量空间必须唯一，不能像 chat 那样多模型并存；复用现有 `ModelCatalog` 与管理页 |
-| 全部归一化为 Markdown | 各格式解析后统一转 MD 再切 | 切块器只维护一套逻辑；章节层级与表格行列天然保留；PDF 标题识别有误差，用编号正则兜底 |
+| 全部归一化为 Markdown | 各格式经 `DocumentNormalizer`（按扩展名分发）统一转 MD 再切 | 切块器只维护一套逻辑；首版只实现 TXT / MD，PDF / DOCX 后置只需新增 Normalizer，切块与检索不改 |
+| 首版只支持 TXT / MD | `allowed-extensions: txt,md`；Normalizer 按扩展名分发，PDF / DOCX 后置 | 不引入 PDFBox / POI；先验证向量落库与检索闭环；扩展点明确，后续加格式不动检索链路 |
+| EMBEDDING 唯一启用 | 写入口加锁校验 + 读取 `ORDER BY id LIMIT 1`，不建唯一索引 | 代码判断已足够（管理端低频写、加锁后串行）；不依赖数据库异常做业务提示 |
+| 认领按空闲槽位 | `permits = 空闲并发数` 后再认领并立即执行 | 杜绝 PROCESSING 排队被 15 分钟超时收尾误判 |
+| `raw_text` 随成功事务写 | 新全文 / 指纹与切片同事务落库，失败保留旧 READY 的旧全文 | 避免重处理失败后旧切片与新全文不一致 |
 | 解析全文留库 | `raw_text` + `chunk_config_hash` | 换切块参数不回源文件；重算向量 / 重切 / 重新解析三种动作解耦；代价是多一份几十 KB 的文本 |
 | 邻块不加列、不自动扩展 | `(doc_id, chunk_index±1)` 推导，仓储留 `findNeighbors` | 加列冗余；自动带邻片会塞进不相关内容；工具化归入阶段 C |
 | query = 上轮用户提问 + 本轮 | 简单拼接 500 字 | 覆盖指代追问；代价是换话题时可能轻微稀释向量，由评测决定是否关闭配置项 |
@@ -813,6 +888,7 @@ youyu:
 | 检索调试台放地基 | 管理端一个只读接口 + 页签，输入词、选词项/向量/混合、看各路明细 | 让「向量落对没、切块合理没、阈值合不合适」在没接会话前就能肉眼验证；与 `KnowledgeRetriever` 共用同一套检索核心，不另写逻辑；代价是多一个只读接口和页签 |
 | `sources` 的 SSE 负载保持 `{ "sources": [...] }` | 不改成裸数组 | 现有 `AiChatController` 与 H5 `ai.js` 都按对象取 `data.sources`；改成裸数组会静默拿到空列表，属于不必要的联调返工 |
 | 阈值 0.35 先占位 | 阶段一/二用默认值，阶段三校 | 没评测集就标定不了；在调试台里能直观看到距离分布，阶段三再定值 |
+| 词项通道用 DB 扩展 BM25 | ParadeDB `pg_search` + `pdb.jieba`；生产由 `retrieve.lexical-strategy` 固定，调试台临时切换对比 `BIGRAM` | BM25 保留词频/IDF/长度归一化且中文分词比 bigram 更准；调试台对比后再定生产默认；代价是依赖 ParadeDB 镜像，`BIGRAM` 留作无扩展环境兜底 |
 
 ---
 

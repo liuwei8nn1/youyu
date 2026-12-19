@@ -109,6 +109,13 @@
 
           <el-table v-loading="loading" :data="models" border stripe>
             <el-table-column label="提供商" prop="providerCode" width="130" />
+            <el-table-column label="类型" width="110">
+              <template #default="{ row }">
+                <el-tag :type="row.modelType === 'EMBEDDING' ? 'warning' : 'primary'" size="small">
+                  {{ row.modelType === 'EMBEDDING' ? 'EMBEDDING' : 'CHAT' }}
+                </el-tag>
+              </template>
+            </el-table-column>
             <el-table-column label="名称" min-width="140">
               <template #default="{ row }">
                 <span>{{ row.displayName }}</span>
@@ -116,14 +123,22 @@
               </template>
             </el-table-column>
             <el-table-column label="上下文窗口" width="120">
-              <template #default="{ row }">{{ row.contextWindowTokens }} token</template>
+              <template #default="{ row }">
+                {{ row.modelType === 'EMBEDDING' ? '-' : `${row.contextWindowTokens} token` }}
+              </template>
             </el-table-column>
             <el-table-column label="请求历史条数" width="120">
-              <template #default="{ row }">{{ row.contextMessages === 0 ? '不限' : row.contextMessages }}</template>
-            </el-table-column>
-            <el-table-column label="摘要压缩" width="220">
               <template #default="{ row }">
-                <template v-if="row.summaryEnabled === 1">
+                {{ row.modelType === 'EMBEDDING' ? '-' : (row.contextMessages === 0 ? '不限' : row.contextMessages) }}
+              </template>
+            </el-table-column>
+            <el-table-column label="摘要压缩 / 向量参数" width="220">
+              <template #default="{ row }">
+                <template v-if="row.modelType === 'EMBEDDING'">
+                  维度 {{ row.embeddingDimension }}
+                  <div class="muted">单价 {{ row.embeddingPricePer1k }} 分/千 token · 全局仅启用一个</div>
+                </template>
+                <template v-else-if="row.summaryEnabled === 1">
                   触发 {{ row.summaryTriggerTokens }} token / 保留 {{ row.summaryKeepMessages }} 条
                   <div class="muted">字符/token ≈ {{ row.summaryCharsPerToken }}</div>
                 </template>
@@ -293,18 +308,26 @@
     <!-- 模型配置新增/编辑 -->
     <el-dialog v-model="modelDialogVisible" :title="modelForm.id ? '编辑模型配置' : '新增模型配置'" width="680px" destroy-on-close>
       <el-form ref="modelFormRef" :model="modelForm" :rules="modelRules" label-width="140px">
+        <el-form-item label="模型类型" prop="modelType">
+          <el-select v-model="modelForm.modelType" :disabled="!!modelForm.id" style="width: 220px">
+            <el-option label="对话模型（CHAT）" value="CHAT" />
+            <el-option label="向量模型（EMBEDDING）" value="EMBEDDING" />
+          </el-select>
+          <div class="hint">EMBEDDING 仅用于知识库向量化，不出现在 H5 模型选择器；全局只能启用一个。创建后类型不可修改。</div>
+        </el-form-item>
         <el-form-item label="所属提供商" prop="providerCode">
           <el-select v-model="modelForm.providerCode" :disabled="!!modelForm.id" placeholder="选择提供商" style="width: 100%">
             <el-option v-for="item in providers" :key="item.providerCode" :label="`${item.displayName}（${item.providerCode}）`" :value="item.providerCode" />
           </el-select>
         </el-form-item>
         <el-form-item label="模型编码" prop="modelCode">
-          <el-input v-model="modelForm.modelCode" :disabled="!!modelForm.id" placeholder="API 实际模型名，如 qwen-plus / deepseek-chat" />
+          <el-input v-model="modelForm.modelCode" :disabled="!!modelForm.id" placeholder="API 实际模型名，如 qwen-plus / deepseek-chat / text-embedding-v3" />
           <div class="hint">提供商 + 模型编码唯一，创建后不可修改（换模型请新建配置）。</div>
         </el-form-item>
         <el-form-item label="展示名称" prop="displayName">
-          <el-input v-model="modelForm.displayName" placeholder="H5 模型选择器里显示的名称，如 通义千问 Plus" />
+          <el-input v-model="modelForm.displayName" :placeholder="modelForm.modelType === 'EMBEDDING' ? '如 通义 Embedding v3' : 'H5 模型选择器里显示的名称，如 通义千问 Plus'" />
         </el-form-item>
+        <template v-if="modelForm.modelType === 'CHAT'">
         <el-form-item label="上下文窗口（token）" prop="contextWindowTokens">
           <el-input-number v-model="modelForm.contextWindowTokens" :min="1024" :max="2000000" :step="1000" controls-position="right" />
           <span class="hint inline">用于校验摘要阈值与展示，不按 token 自动截断请求</span>
@@ -331,9 +354,20 @@
             <span class="hint inline">中文按 2 字符 ≈ 1 token 估算更保守</span>
           </el-form-item>
         </template>
+        </template>
+        <template v-else>
+          <el-form-item label="向量维度" prop="embeddingDimension">
+            <el-input-number v-model="modelForm.embeddingDimension" :min="1024" :max="1024" controls-position="right" disabled />
+            <span class="hint inline">固定 1024（与 pgvector 列一致，改维度需要数据库迁移）</span>
+          </el-form-item>
+          <el-form-item label="向量单价（分/千 token）">
+            <el-input-number v-model="modelForm.embeddingPricePer1k" :min="0" :max="1000000" :precision="2" controls-position="right" />
+            <span class="hint inline">用于知识库 embedding 账本计费</span>
+          </el-form-item>
+        </template>
         <el-form-item label="启用">
           <el-switch v-model="modelForm.enabled" />
-          <span class="hint inline">停用后 H5 不展示该模型，也不能被指定调用</span>
+          <span class="hint inline">{{ modelForm.modelType === 'EMBEDDING' ? '全局只能启用一个向量模型，启用前需先停用其他向量模型' : '停用后 H5 不展示该模型，也不能被指定调用' }}</span>
         </el-form-item>
         <el-form-item label="备注">
           <el-input v-model="modelForm.remark" type="textarea" :rows="2" maxlength="255" show-word-limit />
@@ -627,6 +661,7 @@ const emptyModelForm = () => ({
   providerCode: '',
   modelCode: '',
   displayName: '',
+  modelType: 'CHAT',
   enabled: true,
   contextWindowTokens: 32000,
   contextMessages: 20,
@@ -634,6 +669,8 @@ const emptyModelForm = () => ({
   summaryTriggerTokens: 1000,
   summaryKeepMessages: 6,
   summaryCharsPerToken: 2,
+  embeddingDimension: 1024,
+  embeddingPricePer1k: 0,
   remark: ''
 })
 
@@ -652,6 +689,7 @@ function resetModelForm(row?: AiModel) {
     modelForm.providerCode = row.providerCode
     modelForm.modelCode = row.modelCode
     modelForm.displayName = row.displayName
+    modelForm.modelType = row.modelType || 'CHAT'
     modelForm.enabled = row.enabled === 1
     modelForm.contextWindowTokens = row.contextWindowTokens
     modelForm.contextMessages = row.contextMessages
@@ -659,6 +697,8 @@ function resetModelForm(row?: AiModel) {
     modelForm.summaryTriggerTokens = row.summaryTriggerTokens
     modelForm.summaryKeepMessages = row.summaryKeepMessages
     modelForm.summaryCharsPerToken = row.summaryCharsPerToken
+    modelForm.embeddingDimension = row.embeddingDimension || 1024
+    modelForm.embeddingPricePer1k = row.embeddingPricePer1k ?? 0
     modelForm.remark = row.remark || ''
   }
 }
@@ -681,6 +721,7 @@ async function handleSubmitModel() {
     providerCode: modelForm.providerCode,
     modelCode: modelForm.modelCode,
     displayName: modelForm.displayName,
+    modelType: modelForm.modelType,
     enabled: modelForm.enabled,
     contextWindowTokens: modelForm.contextWindowTokens,
     contextMessages: modelForm.contextMessages,
@@ -688,6 +729,8 @@ async function handleSubmitModel() {
     summaryTriggerTokens: modelForm.summaryTriggerTokens,
     summaryKeepMessages: modelForm.summaryKeepMessages,
     summaryCharsPerToken: modelForm.summaryCharsPerToken,
+    embeddingDimension: modelForm.embeddingDimension,
+    embeddingPricePer1k: modelForm.embeddingPricePer1k,
     remark: modelForm.remark || undefined
   }
 

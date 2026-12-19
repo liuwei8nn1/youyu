@@ -312,7 +312,7 @@ public class AiChatApplicationService {
     private ResolvedTarget resolveTarget(Long modelId) {
         ChatTarget sceneTarget = resolveTarget();
         if (modelId != null) {
-            AiModelConfig model = modelCatalog.findEnabled(modelId)
+            AiModelConfig model = modelCatalog.findEnabledChat(modelId)
                     .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND,
                             AiI18nKey.AI_MODEL_NOT_AVAILABLE));
             AiProviderConfig provider = providerCatalog.require(model.getProviderCode());
@@ -322,7 +322,7 @@ public class AiChatApplicationService {
         }
         AiProviderConfig provider = providerCatalog.require(sceneTarget.providerCode());
         String model = sceneTarget.modelOrDefault(provider.getModel());
-        ConversationPolicy policy = modelCatalog.findEnabledByProviderAndModel(provider.getProviderCode(), model)
+        ConversationPolicy policy = modelCatalog.findEnabledChatByProviderAndModel(provider.getProviderCode(), model)
                 .map(ConversationPolicy::of)
                 .orElseGet(ConversationPolicy::defaults);
         return new ResolvedTarget(sceneTarget, provider, policy);
@@ -392,7 +392,7 @@ public class AiChatApplicationService {
     /** H5 可选模型列表：只返回启用且所属提供商可用的模型 */
     public List<ModelOption> availableModels() {
         List<ModelOption> options = new ArrayList<>();
-        for (AiModelConfig model : modelCatalog.listEnabled()) {
+        for (AiModelConfig model : modelCatalog.listEnabledChat()) {
             try {
                 providerCatalog.require(model.getProviderCode());
             } catch (RuntimeException e) {

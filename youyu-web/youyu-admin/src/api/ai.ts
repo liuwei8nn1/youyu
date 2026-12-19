@@ -124,12 +124,14 @@ export function testAiProvider(id: number) {
   })
 }
 
-/** AI 模型配置（模型级上下文窗口与摘要压缩策略） */
+/** AI 模型配置（模型级上下文窗口与摘要压缩策略 / EMBEDDING 向量化参数） */
 export interface AiModel {
   id: number
   providerCode: string
   modelCode: string
   displayName: string
+  /** CHAT-对话模型（默认） / EMBEDDING-向量模型（全局仅允许启用一个） */
+  modelType: string
   /** 0-停用 1-启用 */
   enabled: number
   contextWindowTokens: number
@@ -140,6 +142,10 @@ export interface AiModel {
   summaryTriggerTokens: number
   summaryKeepMessages: number
   summaryCharsPerToken: number
+  /** 向量维度，固定 1024（与 pgvector 列一致） */
+  embeddingDimension: number
+  /** 向量单价（分/千 token） */
+  embeddingPricePer1k: number
   remark: string | null
   configVersion: number
 }
@@ -149,6 +155,8 @@ export interface AiModelPayload {
   providerCode: string
   modelCode: string
   displayName: string
+  /** CHAT / EMBEDDING */
+  modelType: string
   enabled: boolean
   contextWindowTokens: number
   contextMessages: number
@@ -156,6 +164,8 @@ export interface AiModelPayload {
   summaryTriggerTokens: number
   summaryKeepMessages: number
   summaryCharsPerToken: number
+  embeddingDimension?: number
+  embeddingPricePer1k?: number
   remark?: string
 }
 
@@ -247,5 +257,138 @@ export function polishText(data: AiPolishPayload) {
     method: 'post',
     data,
     timeout: 60000
+  })
+}
+
+// ==================== 知识库（RAG 阶段一） ====================
+
+export interface KnowledgeDoc {
+  id: number
+  title: string
+  fileName: string
+  fileExt: string
+  fileSize: number
+  /** PENDING / PROCESSING / READY / FAILED */
+  status: string
+  chunkCount: number
+  errorCode: string | null
+  /** 后端已按当前语言渲染的失败原因 */
+  errorMessage: string | null
+  effectiveAt: string | null
+  embeddingModel: string | null
+  /** 是否与当前启用的向量模型不一致（需要重新向量化） */
+  stale: boolean
+  createBy: number | null
+  updateTime: string | null
+}
+
+export interface KnowledgeChunk {
+  chunkId: number
+  chunkIndex: number
+  sectionPath: string | null
+  content: string
+}
+
+export interface KnowledgeDetail extends Omit<KnowledgeDoc, 'createBy' | 'updateTime'> {
+  searchable: boolean
+  rawTextPreview: string | null
+  chunkTotal: number
+  page: number
+  size: number
+  chunks: KnowledgeChunk[]
+}
+
+export interface KnowledgeDebugRequest {
+  query: string
+  /** LEXICAL / VECTOR / HYBRID */
+  mode: string
+  /** BIGRAM / BM25；仅调试台用于对比，不传用服务端配置 */
+  lexicalStrategy?: string
+  vectorTopK?: number
+  lexicalTopK?: number
+  fusionTopK?: number
+  maxDistance?: number
+  docId?: number
+}
+
+export interface KnowledgeDebugHit {
+  chunkId: number
+  docId: number
+  title: string
+  sectionPath: string | null
+  chunkIndex: number
+  content: string
+}
+
+export interface KnowledgeDebugResult {
+  query: string
+  mode: string
+  /** 实际使用的词项策略：BIGRAM / BM25 */
+  lexicalStrategy: string
+  queryTokens: string[]
+  embeddingModel: string | null
+  vectorAvailable: boolean
+  degraded: boolean
+  elapsedMs: number
+  vectorElapsedMs: number
+  lexicalElapsedMs: number
+  lexicalHits: (KnowledgeDebugHit & { rank: number })[]
+  vectorHits: (KnowledgeDebugHit & { distance: number })[]
+  fused: (KnowledgeDebugHit & { rrfScore: number; vectorRank: number | null; lexicalRank: number | null })[]
+}
+
+export function uploadKnowledgeDoc(data: { title: string; fileId: string; effectiveAt?: string }) {
+  return request<{ docId: number; status: string }>({
+    url: '/ai/knowledge/upload',
+    method: 'post',
+    data
+  })
+}
+
+export function getKnowledgeDocList() {
+  return request<KnowledgeDoc[]>({
+    url: '/ai/knowledge/list',
+    method: 'get'
+  })
+}
+
+export function getKnowledgeDocDetail(id: number, page = 1, size = 20) {
+  return request<KnowledgeDetail>({
+    url: '/ai/knowledge/detail',
+    method: 'get',
+    params: { id, page, size }
+  })
+}
+
+export function reprocessKnowledgeDoc(id: number) {
+  return request<{ status: string }>({
+    url: '/ai/knowledge/reprocess',
+    method: 'post',
+    params: { id }
+  })
+}
+
+export function reembedKnowledgeDocs(docIds?: number[]) {
+  return request<{ queued: number }>({
+    url: '/ai/knowledge/reembed',
+    method: 'post',
+    data: docIds && docIds.length ? { docIds } : {}
+  })
+}
+
+export function deleteKnowledgeDoc(id: number) {
+  return request<void>({
+    url: '/ai/knowledge/delete',
+    method: 'post',
+    params: { id }
+  })
+}
+
+export function debugKnowledgeSearch(data: KnowledgeDebugRequest) {
+  return request<KnowledgeDebugResult>({
+    url: '/ai/knowledge/debug',
+    method: 'post',
+    data,
+    timeout: 30000
   })
 }

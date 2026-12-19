@@ -15,6 +15,7 @@ public class AiModelVO implements Serializable {
     private static final long serialVersionUID = 1L;
 
     private Long id;
+    private String modelType;
     private String providerCode;
     private String modelCode;
     private String displayName;
@@ -25,6 +26,8 @@ public class AiModelVO implements Serializable {
     private Integer summaryTriggerTokens;
     private Integer summaryKeepMessages;
     private Integer summaryCharsPerToken;
+    private Integer embeddingDimension;
+    private Integer embeddingPricePer1k;
     private String remark;
     private Long configVersion;
 }

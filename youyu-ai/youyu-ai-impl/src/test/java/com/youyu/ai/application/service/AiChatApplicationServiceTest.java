@@ -177,7 +177,7 @@ class AiChatApplicationServiceTest {
         ConversationAgent agent = mock(ConversationAgent.class);
         AiChatApplicationService service = service(conversations, messages, ledger, agent);
         ModelCatalog models = (ModelCatalog) ReflectionTestUtils.getField(service, "modelCatalog");
-        when(models.findEnabled(99L)).thenReturn(Optional.empty());
+        when(models.findEnabledChat(99L)).thenReturn(Optional.empty());
 
         ChatSendRequest request = sendRequest(null, "问题", null);
         request.setModelId(99L);
@@ -493,11 +493,11 @@ class AiChatApplicationServiceTest {
         ConversationAgent agent = streamingAgent(List.of("答"), result("mock", "custom-model", 5, 2));
         AiChatApplicationService service = service(conversations, messages, ledger, agent);
 
-        AiModelConfig model = AiModelConfig.restore("mock", "custom-model", "自定义模型", true,
-                16_000, 12, true, 800, 4, 2, "", 3L);
+        AiModelConfig model = AiModelConfig.restore("CHAT", "mock", "custom-model", "自定义模型", true,
+                16_000, 12, true, 800, 4, 2, null, 0, "", 3L);
         model.setId(7L);
         ModelCatalog models = (ModelCatalog) ReflectionTestUtils.getField(service, "modelCatalog");
-        when(models.findEnabled(7L)).thenReturn(Optional.of(model));
+        when(models.findEnabledChat(7L)).thenReturn(Optional.of(model));
 
         ChatSendRequest request = sendRequest(CONVERSATION_ID, "问题", PRODUCT_ID);
         request.setModelId(7L);
@@ -525,7 +525,7 @@ class AiChatApplicationServiceTest {
         ConversationAgent agent = mock(ConversationAgent.class);
         AiChatApplicationService service = service(conversations, messages, ledger, agent);
         ModelCatalog models = (ModelCatalog) ReflectionTestUtils.getField(service, "modelCatalog");
-        when(models.findEnabled(99L)).thenReturn(Optional.empty());
+        when(models.findEnabledChat(99L)).thenReturn(Optional.empty());
 
         ChatSendRequest request = sendRequest(CONVERSATION_ID, "问题", null);
         request.setModelId(99L);
@@ -548,10 +548,10 @@ class AiChatApplicationServiceTest {
         ConversationAgent agent = streamingAgent(List.of("答"), result("mock", "base-model", 5, 2));
         AiChatApplicationService service = service(conversations, messages, ledger, agent);
 
-        AiModelConfig model = AiModelConfig.restore("mock", "base-model", "默认模型", true,
-                16_000, 12, true, 800, 4, 2, "", 3L);
+        AiModelConfig model = AiModelConfig.restore("CHAT", "mock", "base-model", "默认模型", true,
+                16_000, 12, true, 800, 4, 2, null, 0, "", 3L);
         ModelCatalog models = (ModelCatalog) ReflectionTestUtils.getField(service, "modelCatalog");
-        when(models.findEnabledByProviderAndModel("mock", "base-model")).thenReturn(Optional.of(model));
+        when(models.findEnabledChatByProviderAndModel("mock", "base-model")).thenReturn(Optional.of(model));
 
         service.streamMessage(USER, sendRequest(CONVERSATION_ID, "问题", null), event -> { });
 
@@ -567,13 +567,13 @@ class AiChatApplicationServiceTest {
                 mock(ChatMessageRepository.class), mock(AiCallRecordRepository.class), mock(ConversationAgent.class));
         ModelCatalog models = (ModelCatalog) ReflectionTestUtils.getField(service, "modelCatalog");
         ProviderCatalog providers = (ProviderCatalog) ReflectionTestUtils.getField(service, "providerCatalog");
-        AiModelConfig ok = AiModelConfig.restore("mock", "ok-model", "可用模型", true,
-                32_000, 20, true, 1000, 6, 2, "", 1L);
+        AiModelConfig ok = AiModelConfig.restore("CHAT", "mock", "ok-model", "可用模型", true,
+                32_000, 20, true, 1000, 6, 2, null, 0, "", 1L);
         ok.setId(1L);
-        AiModelConfig badProvider = AiModelConfig.restore("missing", "bad-model", "不可用", true,
-                32_000, 20, true, 1000, 6, 2, "", 1L);
+        AiModelConfig badProvider = AiModelConfig.restore("CHAT", "missing", "bad-model", "不可用", true,
+                32_000, 20, true, 1000, 6, 2, null, 0, "", 1L);
         badProvider.setId(2L);
-        when(models.listEnabled()).thenReturn(List.of(ok, badProvider));
+        when(models.listEnabledChat()).thenReturn(List.of(ok, badProvider));
         when(providers.require("missing")).thenThrow(new IllegalStateException("provider unavailable"));
 
         List<ModelOption> options = service.availableModels();
@@ -643,9 +643,9 @@ class AiChatApplicationServiceTest {
         when(providers.require(anyString())).thenAnswer(inv -> config(inv.getArgument(0)));
 
         ModelCatalog models = mock(ModelCatalog.class);
-        when(models.findEnabled(any())).thenReturn(Optional.empty());
-        when(models.findEnabledByProviderAndModel(anyString(), anyString())).thenReturn(Optional.empty());
-        when(models.listEnabled()).thenReturn(List.of());
+        when(models.findEnabledChat(any())).thenReturn(Optional.empty());
+        when(models.findEnabledChatByProviderAndModel(anyString(), anyString())).thenReturn(Optional.empty());
+        when(models.listEnabledChat()).thenReturn(List.of());
 
         AiSceneRoute effectiveRoute = route != null
                 ? route

@@ -35,6 +35,7 @@ public class AiModelSaveRequest implements Form, Serializable {
     private static final int MODEL_CODE_MAX = 100;
     private static final int DISPLAY_NAME_MAX = 100;
     private static final int REMARK_MAX = 255;
+    private static final int EMBEDDING_PRICE_MAX = 1_000_000;
 
     /** 主键；为空表示新建 */
     private Long id;
@@ -72,6 +73,15 @@ public class AiModelSaveRequest implements Form, Serializable {
     /** 备注 */
     private String remark;
 
+    /** 模型类型：CHAT（默认）/ EMBEDDING（知识库向量模型） */
+    private String modelType;
+
+    /** 向量维度：仅 EMBEDDING，当前只支持 1024 */
+    private Integer embeddingDimension;
+
+    /** 向量单价（分/千 token）：仅 EMBEDDING */
+    private Integer embeddingPricePer1k;
+
     @Override
     public void validate() {
         AssertParam.assertTrue(providerCode != null && !providerCode.isBlank(), AiI18nKey.AI_MODEL_PROVIDER_REQUIRED);
@@ -85,6 +95,23 @@ public class AiModelSaveRequest implements Form, Serializable {
                 AiI18nKey.AI_FIELD_TOO_LONG, DISPLAY_NAME_MAX);
         AssertParam.assertTrue(remark == null || remark.length() <= REMARK_MAX,
                 AiI18nKey.AI_FIELD_TOO_LONG, REMARK_MAX);
+
+        String type = modelType == null || modelType.isBlank()
+                ? com.youyu.ai.domain.model.AiModelConfig.TYPE_CHAT
+                : modelType.trim().toUpperCase(java.util.Locale.ROOT);
+        AssertParam.assertTrue(com.youyu.ai.domain.model.AiModelConfig.TYPE_CHAT.equals(type)
+                        || com.youyu.ai.domain.model.AiModelConfig.TYPE_EMBEDDING.equals(type),
+                AiI18nKey.AI_MODEL_TYPE_INVALID);
+        if (com.youyu.ai.domain.model.AiModelConfig.TYPE_EMBEDDING.equals(type)) {
+            AssertParam.assertTrue(embeddingDimension == null
+                            || embeddingDimension == com.youyu.ai.domain.model.AiModelConfig.EMBEDDING_DIMENSION,
+                    AiI18nKey.AI_MODEL_EMBEDDING_DIMENSION_INVALID,
+                    com.youyu.ai.domain.model.AiModelConfig.EMBEDDING_DIMENSION);
+            AssertParam.assertTrue(embeddingPricePer1k == null
+                            || (embeddingPricePer1k >= 0 && embeddingPricePer1k <= EMBEDDING_PRICE_MAX),
+                    AiI18nKey.AI_MODEL_EMBEDDING_PRICE_INVALID, EMBEDDING_PRICE_MAX);
+            return;
+        }
         AssertParam.assertTrue(contextWindowTokens == null
                         || (contextWindowTokens >= CONTEXT_WINDOW_MIN && contextWindowTokens <= CONTEXT_WINDOW_MAX),
                 AiI18nKey.AI_MODEL_CONTEXT_WINDOW_INVALID, CONTEXT_WINDOW_MIN, CONTEXT_WINDOW_MAX);

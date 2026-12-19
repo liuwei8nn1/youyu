@@ -23,6 +23,10 @@ import java.util.concurrent.TimeUnit;
  * <p>
  * 与 {@link ProviderCatalog} 同一套路：本地 Caffeine 懒加载 + 10 分钟兜底过期，
  * 管理端写后广播 {@code ai:config} 或本机 refresh 立即失效。
+ * <p>
+ * <b>按类型隔离</b>：聊天链路（{@code findEnabledChat*} / {@code listEnabledChat}）只认 {@code CHAT} 模型，
+ * EMBEDDING 模型不会出现在 H5 模型选择器里，也不能被 {@code modelId} 传进会话；
+ * 知识库只通过 {@link #findEnabledEmbedding()} 取唯一的启用向量模型（异常多行时取最早一条并记 warn）。
  */
 @Slf4j
 @Service
@@ -38,31 +42,38 @@ public class ModelCatalog implements CacheCleanHandler {
     @Resource
     private AiModelConfigRepository repository;
 
-    /** 按主键取启用模型；不存在或已停用返回 empty */
-    public Optional<AiModelConfig> findEnabled(Long id) {
+    /** 按主键取启用的 CHAT 模型；不存在 / 已停用 / 非 CHAT 返回 empty */
+    public Optional<AiModelConfig> findEnabledChat(Long id) {
         if (id == null) {
             return Optional.empty();
         }
-        return Optional.ofNullable(snapshot().byId().get(id));
+        return Optional.ofNullable(snapshot().chatById().get(id));
     }
 
     /**
-     * 按 provider + model 取启用模型（兜底场景路由未传 modelId 时匹配模型级策略）。
+     * 按 provider + model 取启用的 CHAT 模型（兜底场景路由未传 modelId 时匹配模型级策略）。
      */
-    public Optional<AiModelConfig> findEnabledByProviderAndModel(String providerCode, String modelCode) {
+    public Optional<AiModelConfig> findEnabledChatByProviderAndModel(String providerCode, String modelCode) {
         if (providerCode == null || modelCode == null) {
             return Optional.empty();
         }
-        return Optional.ofNullable(snapshot().byProviderModel().get(providerModelKey(providerCode, modelCode)));
+        return Optional.ofNullable(snapshot().chatByProviderModel().get(providerModelKey(providerCode, modelCode)));
     }
 
     /**
-     * 全部启用模型，按提供商、模型编码排序。
+     * 全部启用的 CHAT 模型，按提供商、模型编码排序。
      */
-    public List<AiModelConfig> listEnabled() {
-        List<AiModelConfig> list = new ArrayList<>(snapshot().byId().values());
+    public List<AiModelConfig> listEnabledChat() {
+        List<AiModelConfig> list = new ArrayList<>(snapshot().chatById().values());
         list.sort(Comparator.comparing(AiModelConfig::getProviderCode).thenComparing(AiModelConfig::getModelCode));
         return list;
+    }
+
+    /**
+     * 当前启用的 EMBEDDING 模型（全局最多一条；读取 LIMIT 1 口径：按 id 取最早一条）。
+     */
+    public Optional<AiModelConfig> findEnabledEmbedding() {
+        return Optional.ofNullable(snapshot().embedding());
     }
 
     /** 失效本地快照：只清 Caffeine，不查库；下次访问才回源 DB。 */
@@ -76,14 +87,22 @@ public class ModelCatalog implements CacheCleanHandler {
 
     private Snapshot load() {
         List<AiModelConfig> enabled = repository.findEnabledModels();
-        Map<Long, AiModelConfig> byId = new LinkedHashMap<>();
-        Map<String, AiModelConfig> byProviderModel = new LinkedHashMap<>();
+        Map<Long, AiModelConfig> chatById = new LinkedHashMap<>();
+        Map<String, AiModelConfig> chatByProviderModel = new LinkedHashMap<>();
+        AiModelConfig embedding = null;
         for (AiModelConfig config : enabled) {
-            byId.put(config.getId(), config);
-            byProviderModel.put(providerModelKey(config.getProviderCode(), config.getModelCode()), config);
+            if (config.isEmbedding()) {
+                if (embedding == null || config.getId() < embedding.getId()) {
+                    embedding = config;
+                }
+                continue;
+            }
+            chatById.put(config.getId(), config);
+            chatByProviderModel.put(providerModelKey(config.getProviderCode(), config.getModelCode()), config);
         }
-        log.info("AI 模型目录已加载，启用数量: {}", byId.size());
-        return new Snapshot(Map.copyOf(byId), Map.copyOf(byProviderModel));
+        log.info("AI 模型目录已加载，启用 CHAT 数量: {}，EMBEDDING: {}",
+                chatById.size(), embedding == null ? "无" : embedding.embeddingModelKey());
+        return new Snapshot(Map.copyOf(chatById), Map.copyOf(chatByProviderModel), embedding);
     }
 
     private static String providerModelKey(String providerCode, String modelCode) {
@@ -106,6 +125,8 @@ public class ModelCatalog implements CacheCleanHandler {
         refresh();
     }
 
-    private record Snapshot(Map<Long, AiModelConfig> byId, Map<String, AiModelConfig> byProviderModel) {
+    private record Snapshot(Map<Long, AiModelConfig> chatById,
+                            Map<String, AiModelConfig> chatByProviderModel,
+                            AiModelConfig embedding) {
     }
 }

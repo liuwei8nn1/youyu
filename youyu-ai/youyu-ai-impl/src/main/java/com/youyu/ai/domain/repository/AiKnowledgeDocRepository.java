@@ -1,0 +1,47 @@
+package com.youyu.ai.domain.repository;
+
+import com.youyu.ai.domain.model.AiKnowledgeDoc;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * 知识库资料仓储端口。
+ */
+public interface AiKnowledgeDocRepository {
+
+    Long save(AiKnowledgeDoc doc);
+
+    Optional<AiKnowledgeDoc> findById(Long id);
+
+    Optional<AiKnowledgeDoc> findByContentHash(String contentHash);
+
+    /** 全部未删除资料（不含 raw_text 大字段），按 update_time DESC, id DESC */
+    List<AiKnowledgeDoc> findAllSummaries();
+
+    /**
+     * 认领一批 PENDING 资料：短事务内 FOR UPDATE SKIP LOCKED 选 id，再 CAS 成 PROCESSING。
+     * 数量由调用方按空闲工作槽位传入。
+     */
+    List<Long> claimPending(int limit, LocalDateTime now);
+
+    /** 处理失败恢复：chunk_count>0 恢复 READY，否则 FAILED；带 error_code */
+    int recoverOnFailure(Long id, String errorCode, LocalDateTime now);
+
+    /** 成功事务内写终态 + raw_text + chunk_config_hash；WHERE 命中 0 行说明资料已删或状态被改，调用方须回滚 */
+    int markReady(Long id, int chunkCount, String embeddingModel, String rawText, String chunkConfigHash,
+                  LocalDateTime now);
+
+    /** READY / FAILED → PENDING（CAS），返回命中行数 */
+    int markPending(Long id, LocalDateTime now);
+
+    /** 批量 READY / FAILED → PENDING，返回命中行数 */
+    int markPendingBatch(List<Long> ids, LocalDateTime now);
+
+    /** 超时收尾：PROCESSING 且 update_time < deadline → chunk_count>0 ? READY : FAILED，error_code=TIMEOUT */
+    int reapTimeout(LocalDateTime deadline, LocalDateTime now);
+
+    /** 逻辑删除（@TableLogic），返回是否命中 */
+    boolean removeById(Long id);
+}

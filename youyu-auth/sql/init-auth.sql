@@ -557,7 +557,16 @@ INSERT INTO yy_sys_menu (id, parent_id, name, path, component, icon, permission_
 (165, 160, '连通性测试', '', '', '', 'ai:provider:test', 3, 2, 1, 5),
 (166, 160, '查看场景路由', '', '', '', 'ai:route:view', 3, 2, 1, 6),
 (167, 160, '保存场景路由', '', '', '', 'ai:route:update', 3, 2, 1, 7),
-(168, 160, '删除场景路由', '', '', '', 'ai:route:delete', 3, 2, 1, 8);
+(168, 160, '删除场景路由', '', '', '', 'ai:route:delete', 3, 2, 1, 8),
+-- ============
+-- 知识库（RAG 阶段一：资料登记 / 切片预览 / 检索调试台）
+-- 平台级，scope 固定 1；检索调试复用 ai:knowledge:view，不单开权限码
+-- ============
+(170, 20, '知识库', '/platform/knowledge', 'platform/knowledge/index', 'Collection', 'platform:knowledge', 2, 2, 1, 4),
+(171, 170, '查看知识库', '', '', '', 'ai:knowledge:view', 3, 2, 1, 1),
+(172, 170, '上传知识库资料', '', '', '', 'ai:knowledge:create', 3, 2, 1, 2),
+(173, 170, '重新处理知识库资料', '', '', '', 'ai:knowledge:update', 3, 2, 1, 3),
+(174, 170, '删除知识库资料', '', '', '', 'ai:knowledge:delete', 3, 2, 1, 4);
 
 -- 菜单归属（scope 默认 1-仅平台）：
 --   1-仅平台：平台专属功能 —— 用户/菜单管理、平台运营、商户数据、运维监控、消息管理、默认配置
@@ -573,7 +582,8 @@ WHERE id IN (2, 13, 14, 15, 16, 17,
                128, 129, 136, 137,
                100, 102, 103, 104, 105, 106,
                120, 121, 122, 123, 124, 125, 126,
-               160, 161, 162, 163, 164, 165, 166, 167, 168);
+               160, 161, 162, 163, 164, 165, 166, 167, 168,
+               170, 171, 172, 173, 174);
 UPDATE yy_sys_menu SET scope = 2
 WHERE id BETWEEN 40 AND 86 OR id IN (101, 107, 130, 131, 132, 133, 134, 135);
 -- 系统管理目录 + 角色管理 + 下载中心 + 操作日志：商户也要用，但目录下还有平台专属子节点
@@ -596,7 +606,7 @@ WHERE target_user_type = 2
   AND (permission_code IS NULL OR permission_code NOT IN (
       'role:delete', 'menu:create', 'menu:update', 'menu:delete',
       'merchant:delete', 'employee:delete', 'post:delete', 'system:user:delete', 'message:delete',
-      'seckill:activity:delete', 'mqdead:delete', 'meta:delete'
+      'seckill:activity:delete', 'mqdead:delete', 'meta:delete', 'ai:knowledge:delete'
   ));
 
 -- 商户各家的 主账号 / 管理员：全部「平台与商户」档菜单

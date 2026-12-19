@@ -154,6 +154,97 @@ public class AiI18nKey extends BaseI18nKey {
     /** 提供商下仍配置有模型，不能删除 */
     public static final String AI_PROVIDER_HAS_MODELS = "ai.provider.has.models";
 
+    /** 模型类型取值非法 */
+    public static final String AI_MODEL_TYPE_INVALID = "ai.model.type.invalid";
+
+    /** 向量维度仅支持固定值: {0} */
+    public static final String AI_MODEL_EMBEDDING_DIMENSION_INVALID = "ai.model.embedding.dimension.invalid";
+
+    /** 向量单价超出允许区间: 0-{0} */
+    public static final String AI_MODEL_EMBEDDING_PRICE_INVALID = "ai.model.embedding.price.invalid";
+
+    /** 全局只能启用一个 Embedding 模型 */
+    public static final String AI_EMBEDDING_MULTIPLE_ENABLED = "ai.embedding.multiple.enabled";
+
+    /** Embedding 模型配置正在被修改，请稍后再试 */
+    public static final String AI_EMBEDDING_LOCK_BUSY = "ai.embedding.lock.busy";
+
+    // ==================== 管理端：知识库 ====================
+
+    /** 资料不存在或已删除 */
+    public static final String AI_KNOWLEDGE_DOC_NOT_FOUND = "ai.knowledge.doc.not.found";
+
+    /** 资料标题不能为空 */
+    public static final String AI_KNOWLEDGE_TITLE_REQUIRED = "ai.knowledge.title.required";
+
+    /** 资料标题不能超过 {0} 字 */
+    public static final String AI_KNOWLEDGE_TITLE_TOO_LONG = "ai.knowledge.title.too.long";
+
+    /** 文件ID不能为空 */
+    public static final String AI_KNOWLEDGE_FILE_ID_REQUIRED = "ai.knowledge.file.id.required";
+
+    /** 文件不存在或不属于当前用户 */
+    public static final String AI_KNOWLEDGE_FILE_INVALID = "ai.knowledge.file.invalid";
+
+    /** 仅支持 {0} 格式的文件 */
+    public static final String AI_KNOWLEDGE_UNSUPPORTED_TYPE = "ai.knowledge.unsupported.type";
+
+    /** 文件大小不能超过 {0} MB */
+    public static final String AI_KNOWLEDGE_FILE_TOO_LARGE = "ai.knowledge.file.too.large";
+
+    /** 文件内容为空 */
+    public static final String AI_KNOWLEDGE_FILE_EMPTY = "ai.knowledge.file.empty";
+
+    /** 读取文件内容失败 */
+    public static final String AI_KNOWLEDGE_FILE_READ_FAILED = "ai.knowledge.file.read.failed";
+
+    /** 相同内容的资料已存在，请勿重复上传 */
+    public static final String AI_KNOWLEDGE_DUPLICATE = "ai.knowledge.duplicate";
+
+    /** 当前状态不允许该操作（仅待处理/已完成/失败状态可操作） */
+    public static final String AI_KNOWLEDGE_STATE_INVALID = "ai.knowledge.state.invalid";
+
+    /** 检索内容不能为空 */
+    public static final String AI_KNOWLEDGE_QUERY_REQUIRED = "ai.knowledge.query.required";
+
+    /** 检索内容不能超过 {0} 字 */
+    public static final String AI_KNOWLEDGE_QUERY_TOO_LONG = "ai.knowledge.query.too.long";
+
+    /** 检索方式取值非法，只支持 LEXICAL / VECTOR / HYBRID */
+    public static final String AI_KNOWLEDGE_MODE_INVALID = "ai.knowledge.mode.invalid";
+
+    /** 词项策略取值非法，只支持 BIGRAM / BM25 */
+    public static final String AI_KNOWLEDGE_LEXICAL_STRATEGY_INVALID = "ai.knowledge.lexical.strategy.invalid";
+
+    /** TopK 必须在 {0} 到 {1} 之间 */
+    public static final String AI_KNOWLEDGE_TOP_K_INVALID = "ai.knowledge.topk.invalid";
+
+    /** 最大距离必须在 0 到 2 之间 */
+    public static final String AI_KNOWLEDGE_MAX_DISTANCE_INVALID = "ai.knowledge.max.distance.invalid";
+
+    // 处理失败码展示文案（error_code → 文案，由后端渲染为 errorMessage 返回）
+
+    /** 处理失败码：文件解析失败 */
+    public static final String AI_KNOWLEDGE_ERROR_PARSE_FAILED = "ai.knowledge.error.parse.failed";
+
+    /** 处理失败码：未提取到有效文本 */
+    public static final String AI_KNOWLEDGE_ERROR_EMPTY_TEXT = "ai.knowledge.error.empty.text";
+
+    /** 处理失败码：内容过长 */
+    public static final String AI_KNOWLEDGE_ERROR_TOO_LONG = "ai.knowledge.error.too.long";
+
+    /** 处理失败码：向量化失败 */
+    public static final String AI_KNOWLEDGE_ERROR_EMBED_FAILED = "ai.knowledge.error.embed.failed";
+
+    /** 处理失败码：未配置 Embedding 模型 */
+    public static final String AI_KNOWLEDGE_ERROR_EMBED_NOT_CONFIGURED = "ai.knowledge.error.embed.not.configured";
+
+    /** 处理失败码：处理超时 */
+    public static final String AI_KNOWLEDGE_ERROR_TIMEOUT = "ai.knowledge.error.timeout";
+
+    /** 处理失败码：其他内部错误 */
+    public static final String AI_KNOWLEDGE_ERROR_INTERNAL = "ai.knowledge.error.internal";
+
     // ==================== 管理端：场景路由 ====================
 
     /** 场景路由不存在 */

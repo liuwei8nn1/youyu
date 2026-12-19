@@ -1,5 +1,6 @@
 package com.youyu.basics.api.file;
 
+import com.youyu.basics.api.file.dto.FileMetaVO;
 import com.youyu.basics.api.file.dto.FileOwnershipRequest;
 import com.youyu.basics.api.file.dto.FileUploadResponse;
 import com.youyu.basics.api.file.dto.FileUrlBatchRequest;
@@ -7,6 +8,7 @@ import com.youyu.basics.api.file.dto.FileUrlVO;
 import com.youyu.common.model.Result;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -25,8 +27,8 @@ import java.util.List;
  * 接口内的 {@link #PATH} 等常量同时用于 {@code @FeignClient(path = ...)} 与
  * Controller 的 {@code @RequestMapping}，路径只有一处定义。
  * <p>
- * 只保留两个端点：导出产物落库、批量换取访问地址。语义是「存文件 + 落 file 表 + 回写下载记录」一次完成，
- * 避免「文件已上传但记录未回写」的中间态。
+ * 内部文件契约：导出产物落库、批量换取访问地址、归属校验、元信息与内容只读。都是服务间调用，
+ * 不是对外上传通道（对外上传走 {@code /file/presign} 三段式）。
  * <p>
  * <b>multipart</b>：参数声明为 {@link MultipartFile}，由 {@code feign-form-spring} 的
  * {@code SpringFormEncoder} 编码；服务端同名类型直接绑定，两侧零转换。
@@ -48,6 +50,12 @@ public interface FileFeignClient {
 
     /** 归属校验：返回确实属于指定用户的 fileId。 */
     String PATH_OWNED = "/owned";
+
+    /** 文件元信息（内部只读）：fileName / fileSize / contentType / ext。 */
+    String PATH_META = "/meta";
+
+    /** 文件字节内容（内部只读）：仅返回已发布文件。 */
+    String PATH_CONTENT = "/content";
 
     /**
      * 导出产物落库：存储文件 → 落 file 表 → 回写下载记录成功。
@@ -104,4 +112,27 @@ public interface FileFeignClient {
      */
     @PostMapping(PATH_OWNED)
     Result<List<String>> owned(@RequestBody FileOwnershipRequest request);
+
+    /**
+     * 文件元信息（内部只读）。
+     * <p>
+     * 只返回 {@code state=PUBLISHED} 的文件；不存在或已删除返回错误体（{@code isSuccess()==false}）。
+     * 调用方写入 fileId 前仍应先调 {@link #owned} 校验归属。
+     *
+     * @param fileId 文件ID（字符串形式，避免雪花精度丢失）
+     */
+    @GetMapping(PATH_META)
+    Result<FileMetaVO> meta(@RequestParam("fileId") String fileId);
+
+    /**
+     * 文件字节内容（内部只读）。
+     * <p>
+     * 只返回 {@code state=PUBLISHED} 且存储文件存在的文件；文件不存在时由全局异常处理返回统一错误体。
+     * 体积由调用方按 {@link #meta} 返回的大小先行校验。
+     *
+     * @param fileId 文件ID（字符串形式）
+     * @return 文件原始字节
+     */
+    @GetMapping(value = PATH_CONTENT, produces = MediaType.APPLICATION_OCTET_STREAM_VALUE)
+    byte[] content(@RequestParam("fileId") String fileId);
 }

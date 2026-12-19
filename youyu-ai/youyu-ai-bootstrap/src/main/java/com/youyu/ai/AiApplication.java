@@ -1,6 +1,7 @@
 package com.youyu.ai;
 
 import com.youyu.auth.api.client.AuthFeignClient;
+import com.youyu.basics.api.file.FileFeignClient;
 import com.youyu.basics.api.operlog.OperLogFeignClient;
 import com.youyu.order.api.client.OrderFeignClient;
 import com.youyu.framework.BaseApplication;
@@ -17,12 +18,17 @@ import org.springframework.scheduling.annotation.EnableScheduling;
  * <p>
  * {@code OrderFeignClient} 用于会话中拉取登录用户本人的最近订单摘要（只读）。
  * <p>
+ * {@code @EnableFeignClients} 是显式列表，新增 Feign 客户端必须登记在这里，否则启动时不会生成代理 Bean。
+ * <p>
+ * {@code FileFeignClient} 用于知识库登记时校验文件归属，以及异步处理时读取文件元信息与字节内容（只读）。
+ * <p>
  * {@code @EnableScheduling} 供 {@code interfaces/task} 下的触发入口使用
  * （日用量聚合）；生产换 xxl-job 时把它停掉即可，任务实现不受影响。
  */
 @SpringBootApplication
 @EnableDiscoveryClient
-@EnableFeignClients(clients = { AuthFeignClient.class, OperLogFeignClient.class, OrderFeignClient.class })
+@EnableFeignClients(clients = { AuthFeignClient.class, OperLogFeignClient.class, OrderFeignClient.class,
+        FileFeignClient.class })
 @EnableScheduling
 public class AiApplication extends BaseApplication {
 
