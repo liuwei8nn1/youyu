@@ -14,7 +14,7 @@ public class KnowledgeDebugVO {
 
     private String query;
     private String mode;
-    /** 本次实际使用的词项策略：BIGRAM / BM25 */
+    /** 本次实际使用的词项策略：TS_RANK / BM25 */
     private String lexicalStrategy;
     private List<String> queryTokens;
     private String embeddingModel;

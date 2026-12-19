@@ -49,7 +49,7 @@ public final class AiKnowledgeConverter {
         }
         return AiKnowledgeChunk.restore(entity.getId(), entity.getDocId(),
                 entity.getChunkIndex() == null ? 0 : entity.getChunkIndex(),
-                entity.getTitle(), entity.getSectionPath(), entity.getContent(), entity.getContentBigram());
+                entity.getTitle(), entity.getSectionPath(), entity.getContent());
     }
 
     public static AiKnowledgeChunkDO toChunkDO(AiKnowledgeChunk chunk) {
@@ -60,7 +60,6 @@ public final class AiKnowledgeConverter {
         entity.setTitle(chunk.getTitle());
         entity.setSectionPath(chunk.getSectionPath());
         entity.setContent(chunk.getContent());
-        entity.setContentBigram(chunk.getContentBigram());
         entity.setEmbeddingLiteral(chunk.getEmbeddingLiteral());
         return entity;
     }

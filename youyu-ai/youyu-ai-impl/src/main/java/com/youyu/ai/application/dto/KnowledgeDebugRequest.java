@@ -29,8 +29,8 @@ public class KnowledgeDebugRequest implements Form, Serializable {
     @Schema(description = "检索方式：LEXICAL 词项 / VECTOR 向量 / HYBRID 混合（RRF）")
     private String mode;
 
-    /** BIGRAM / BM25，可空；仅调试台用于对比词项策略，空则用服务端配置 */
-    @Schema(description = "词项策略：BIGRAM 字符二元组 / BM25 jieba 分词，空则用服务端配置")
+    /** BM25 / TS_RANK，可空；仅调试台用于对比词项策略，空则用服务端配置 */
+    @Schema(description = "词项策略：BM25（BM25 排序）/ TS_RANK（ts_rank_cd 排序），两者都用 pdb.jieba 分词；空则用服务端配置")
     private String lexicalStrategy;
 
     /** 向量通道 TopK，可空 */

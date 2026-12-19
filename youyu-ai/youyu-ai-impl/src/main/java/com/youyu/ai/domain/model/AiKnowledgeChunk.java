@@ -3,10 +3,11 @@ package com.youyu.ai.domain.model;
 import lombok.Getter;
 
 /**
- * 知识库切片（领域模型）：正文 + bigram 词元 + 向量字面量。
+ * 知识库切片（领域模型）：正文 + 向量字面量。
  * <p>
  * {@code embeddingLiteral} 是 pgvector 文本字面量（如 {@code [0.1,0.2,...]}），
  * 由 {@link #formatVector(float[])} 生成，SQL 侧 CAST 成 vector 绑定。
+ * 全文检索向量在写入 SQL 里用 pdb.jieba 分词显式计算，不在应用层计算。
  */
 @Getter
 public class AiKnowledgeChunk {
@@ -17,27 +18,25 @@ public class AiKnowledgeChunk {
     private String title;
     private String sectionPath;
     private String content;
-    private String contentBigram;
     private String embeddingLiteral;
 
     private AiKnowledgeChunk() {
     }
 
     public static AiKnowledgeChunk draft(Long docId, int chunkIndex, String title, String sectionPath,
-                                         String content, String contentBigram) {
+                                         String content) {
         AiKnowledgeChunk chunk = new AiKnowledgeChunk();
         chunk.docId = docId;
         chunk.chunkIndex = chunkIndex;
         chunk.title = title;
         chunk.sectionPath = sectionPath;
         chunk.content = content;
-        chunk.contentBigram = contentBigram;
         return chunk;
     }
 
     public static AiKnowledgeChunk restore(Long id, Long docId, int chunkIndex, String title, String sectionPath,
-                                           String content, String contentBigram) {
-        AiKnowledgeChunk chunk = draft(docId, chunkIndex, title, sectionPath, content, contentBigram);
+                                           String content) {
+        AiKnowledgeChunk chunk = draft(docId, chunkIndex, title, sectionPath, content);
         chunk.id = id;
         return chunk;
     }

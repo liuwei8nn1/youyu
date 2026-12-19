@@ -28,7 +28,7 @@ public interface AiKnowledgeChunkRepository {
     /**
      * 词项通道：只检索 READY 且 embedding_model 等于当前模型、未删除的资料切片。
      */
-    List<KnowledgeChunkHit> lexicalSearch(String tsQuery, String embeddingModel, Long docId, int limit);
+    List<KnowledgeChunkHit> lexicalTsRankSearch(String tsQuery, String embeddingModel, Long docId, int limit);
 
     /**
      * BM25 词项通道（ParadeDB pg_search + jieba）：只检索 READY 且 embedding_model 等于当前模型、未删除的资料切片。

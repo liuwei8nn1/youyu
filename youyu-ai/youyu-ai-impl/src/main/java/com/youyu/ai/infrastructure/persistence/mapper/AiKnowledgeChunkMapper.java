@@ -24,11 +24,21 @@ public interface AiKnowledgeChunkMapper extends BaseDao<AiKnowledgeChunkDO> {
     @Insert("""
             <script>
             INSERT INTO yy_ai_knowledge_chunk
-                (doc_id, chunk_index, title, section_path, content, content_bigram, embedding, create_time)
+                (doc_id, chunk_index, title, section_path, content, search_vector, embedding, create_time)
             VALUES
             <foreach collection="chunks" item="c" separator=",">
                 (#{c.docId}, #{c.chunkIndex}, #{c.title}, #{c.sectionPath,jdbcType=VARCHAR},
-                 #{c.content}, #{c.contentBigram}, CAST(#{c.embeddingLiteral} AS vector), CURRENT_TIMESTAMP)
+                 #{c.content},
+                 to_tsvector('simple',
+                     array_to_string(
+                         CAST(
+                             coalesce(CAST(#{c.sectionPath,jdbcType=VARCHAR} AS text), '')
+                             || ' ' || CAST(#{c.content} AS text)
+                             AS pdb.jieba
+                         )::text[],
+                         ' '
+                     )),
+                 CAST(#{c.embeddingLiteral} AS vector), CURRENT_TIMESTAMP)
             </foreach>
             </script>
             """)
@@ -38,7 +48,7 @@ public interface AiKnowledgeChunkMapper extends BaseDao<AiKnowledgeChunkDO> {
     int deleteByDocId(@Param("docId") Long docId);
 
     @Select("""
-            SELECT id, doc_id, chunk_index, title, section_path, content, content_bigram
+            SELECT id, doc_id, chunk_index, title, section_path, content
             FROM yy_ai_knowledge_chunk
             WHERE doc_id = #{docId}
             ORDER BY chunk_index
@@ -46,7 +56,7 @@ public interface AiKnowledgeChunkMapper extends BaseDao<AiKnowledgeChunkDO> {
     List<AiKnowledgeChunkDO> listByDocId(@Param("docId") Long docId);
 
     @Select("""
-            SELECT id, doc_id, chunk_index, title, section_path, content, content_bigram
+            SELECT id, doc_id, chunk_index, title, section_path, content
             FROM yy_ai_knowledge_chunk
             WHERE doc_id = #{docId}
             ORDER BY chunk_index
@@ -59,13 +69,16 @@ public interface AiKnowledgeChunkMapper extends BaseDao<AiKnowledgeChunkDO> {
     long countByDocId(@Param("docId") Long docId);
 
     @Select("""
-            SELECT id, doc_id, chunk_index, title, section_path, content, content_bigram
+            SELECT id, doc_id, chunk_index, title, section_path, content
             FROM yy_ai_knowledge_chunk
             WHERE doc_id = #{docId} AND chunk_index IN (#{chunkIndex} - 1, #{chunkIndex} + 1)
             ORDER BY chunk_index
             """)
     List<AiKnowledgeChunkDO> listNeighbors(@Param("docId") Long docId, @Param("chunkIndex") int chunkIndex);
 
+    /**
+     * TS_RANK 词项通道（PG 原生全文检索 + ts_rank_cd）：search_vector 在 batchInsert 的 INSERT SQL 里用 pdb.jieba 显式计算写入。
+     */
     @Select("""
             <script>
             SELECT c.id AS chunk_id, c.doc_id, c.chunk_index, c.title, c.section_path, c.content,
@@ -81,9 +94,9 @@ public interface AiKnowledgeChunkMapper extends BaseDao<AiKnowledgeChunkDO> {
             LIMIT #{limit}
             </script>
             """)
-    List<KnowledgeChunkHit> lexicalSearch(@Param("tsQuery") String tsQuery,
-                                          @Param("embeddingModel") String embeddingModel,
-                                          @Param("docId") Long docId, @Param("limit") int limit);
+    List<KnowledgeChunkHit> lexicalTsRankSearch(@Param("tsQuery") String tsQuery,
+                                                 @Param("embeddingModel") String embeddingModel,
+                                                 @Param("docId") Long docId, @Param("limit") int limit);
 
     /**
      * BM25 词项通道（ParadeDB pg_search + pdb.jieba）：索引字段为 content 与 section_path。
@@ -109,7 +122,7 @@ public interface AiKnowledgeChunkMapper extends BaseDao<AiKnowledgeChunkDO> {
                                               @Param("docId") Long docId, @Param("limit") int limit);
 
     /**
-     * 用 ParadeDB pdb.jieba 对查询文本分词，按换行返回，供查询词元展示与 BM25 查询清洗。
+     * 用 ParadeDB pdb.jieba 对查询文本分词，按换行返回，供两种词项策略共用。
      */
     @Select("SELECT array_to_string(CAST(#{text} AS pdb.jieba)::text[], chr(10))")
     String tokenizeJieba(@Param("text") String text);

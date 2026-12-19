@@ -15,7 +15,7 @@ import java.io.Serializable;
  * <p>
  * 不继承 BaseDO / LogicDeleteBaseDO：切片表没有 update_time / create_by / update_by，
  * 继承会触发自动填充写入不存在的列；也没有逻辑删除（删除资料时物理删切片）。
- * {@code search_vector} 是数据库生成列，不映射；仅写 {@code content_bigram}。
+ * {@code search_vector} 由 batchInsert 的 INSERT SQL 用 pdb.jieba 显式计算，不映射到实体。
  */
 @Data
 @TableName("yy_ai_knowledge_chunk")
@@ -32,7 +32,6 @@ public class AiKnowledgeChunkDO implements Bean<Long>, Serializable {
     private String title;
     private String sectionPath;
     private String content;
-    private String contentBigram;
 
     /** 向量字面量，仅作自定义 INSERT 参数，不对应实体列 */
     @TableField(exist = false)

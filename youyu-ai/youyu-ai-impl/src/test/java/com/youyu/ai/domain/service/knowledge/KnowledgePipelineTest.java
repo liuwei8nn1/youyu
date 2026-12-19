@@ -25,27 +25,18 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 知识库阶段一纯逻辑验证：bigram / TXT & MD 归一化 / 切块 / RRF 融合。
+ * 知识库阶段一纯逻辑验证：tsquery 拼接 / TXT & MD 归一化 / 切块 / RRF 融合。
  */
 class KnowledgePipelineTest {
 
     @Test
-    @DisplayName("CJK bigram：只生成连续汉字内相邻二字，标点两侧不跨词；英文数字整词小写")
-    void bigramTokens() {
-        List<String> tokens = CjkBigram.tokens("生鲜，退货");
-        assertEquals(List.of("生鲜", "退货"), tokens);
-
-        List<String> sentence = CjkBigram.queryTokens("生鲜可以退吗");
-        assertTrue(sentence.containsAll(List.of("生鲜", "可以", "退吗")));
-
-        List<String> mixed = CjkBigram.tokens("七天无理由 SKU-ABC123");
-        assertTrue(mixed.contains("七天"));
-        assertTrue(mixed.contains("sku"));
-        assertTrue(mixed.contains("abc123"));
-
-        // 单字查询加前缀匹配，否则匹配不到文档侧 2 字 bigram
-        assertEquals("退:*", CjkBigram.toTsQuery(List.of("退")));
-        assertEquals("生鲜 | 退货", CjkBigram.toTsQuery(List.of("生鲜", "退货")));
+    @DisplayName("tsquery 拼接：OR 保召回；单字符加前缀匹配；过滤纯标点与语法字符")
+    void tsQueryBuilder() {
+        assertEquals("退:*", TsQueryBuilder.orQuery(List.of("退")));
+        assertEquals("生鲜 | 退货", TsQueryBuilder.orQuery(List.of("生鲜", "退货")));
+        assertEquals("生鲜 | 退货", TsQueryBuilder.orQuery(List.of("生鲜", "，", "退货")));
+        assertEquals("", TsQueryBuilder.orQuery(List.of()));
+        assertEquals("", TsQueryBuilder.orQuery(List.of("，", "“”")));
     }
 
     @Test
@@ -156,7 +147,7 @@ class KnowledgePipelineTest {
     @DisplayName("词项策略：大小写不敏感解析，非法值返回 null；默认配置为 BM25")
     void lexicalStrategy() {
         assertEquals(KnowledgeLexicalStrategy.BM25, KnowledgeLexicalStrategy.of(" bm25 "));
-        assertEquals(KnowledgeLexicalStrategy.BIGRAM, KnowledgeLexicalStrategy.of("BigRam"));
+        assertEquals(KnowledgeLexicalStrategy.TS_RANK, KnowledgeLexicalStrategy.of("ts_rank"));
         assertNull(KnowledgeLexicalStrategy.of(""));
         assertNull(KnowledgeLexicalStrategy.of("unknown"));
         assertEquals(KnowledgeLexicalStrategy.BM25,

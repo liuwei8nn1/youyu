@@ -91,7 +91,7 @@
           type="info"
           :closable="false"
           show-icon
-          title="调试台直接走线上同一套检索核心（词项 + 向量 + RRF 融合），返回完整通道明细、不做单资料限 3 条与字符预算裁剪；词项策略可在这里临时切换对比，生产检索固定使用服务端配置。"
+          title="调试台直接走线上同一套检索核心（词项 + 向量 + RRF 融合），返回完整通道明细、不做单资料限 3 条与字符预算裁剪；两种词项策略都用 PG pdb.jieba 分词，区别仅在排序算法，可在这里临时切换对比；生产检索固定使用服务端配置。"
           style="margin-bottom: 12px"
         />
         <el-form :model="debugForm" label-width="100px" class="debug-form">
@@ -116,10 +116,10 @@
           <el-form-item label="词项策略">
             <el-radio-group v-model="debugForm.lexicalStrategy">
               <el-radio-button value="">跟随服务端配置</el-radio-button>
-              <el-radio-button value="BM25">BM25（jieba 分词）</el-radio-button>
-              <el-radio-button value="BIGRAM">BIGRAM（字符二元组）</el-radio-button>
+              <el-radio-button value="BM25">BM25（BM25 排序）</el-radio-button>
+              <el-radio-button value="TS_RANK">TS_RANK（ts_rank_cd 排序）</el-radio-button>
             </el-radio-group>
-            <span class="hint inline">生产检索固定按服务端配置执行，这里只用于对比两种词项策略效果</span>
+            <span class="hint inline">两者都用 PG pdb.jieba 分词；生产检索固定按服务端配置执行，这里只用于对比两种排序效果</span>
           </el-form-item>
           <el-form-item label="限定资料">
             <el-select v-model="debugForm.docId" clearable filterable placeholder="全部 READY 资料" style="width: 320px">

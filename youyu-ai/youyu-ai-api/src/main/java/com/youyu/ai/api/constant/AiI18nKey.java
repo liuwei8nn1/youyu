@@ -213,7 +213,7 @@ public class AiI18nKey extends BaseI18nKey {
     /** 检索方式取值非法，只支持 LEXICAL / VECTOR / HYBRID */
     public static final String AI_KNOWLEDGE_MODE_INVALID = "ai.knowledge.mode.invalid";
 
-    /** 词项策略取值非法，只支持 BIGRAM / BM25 */
+    /** 词项策略取值非法，只支持 BM25 / TS_RANK */
     public static final String AI_KNOWLEDGE_LEXICAL_STRATEGY_INVALID = "ai.knowledge.lexical.strategy.invalid";
 
     /** TopK 必须在 {0} 到 {1} 之间 */

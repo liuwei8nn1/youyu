@@ -81,7 +81,7 @@ youyu:
         overlap-chars: 60
         min-chars: 50
       retrieve:
-        lexical-strategy: BM25         # 生产词项通道固定策略：BM25（ParadeDB jieba）/ BIGRAM（字符二元组）
+        lexical-strategy: BM25         # 生产词项通道固定策略：BM25（BM25 排序）/ TS_RANK（ts_rank_cd 排序），均使用 pdb.jieba 分词
         vector-top-k: 20
         lexical-top-k: 20
         fusion-top-k: 8

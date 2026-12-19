@@ -13,7 +13,6 @@ import com.youyu.ai.domain.repository.AiKnowledgeChunkRepository;
 import com.youyu.ai.domain.repository.AiKnowledgeDocRepository;
 import com.youyu.ai.domain.service.ModelCatalog;
 import com.youyu.ai.domain.service.ProviderCatalog;
-import com.youyu.ai.domain.service.knowledge.CjkBigram;
 import com.youyu.ai.domain.service.knowledge.MarkdownChunker;
 import com.youyu.ai.domain.service.normalize.DocumentNormalizerRegistry;
 import com.youyu.ai.domain.service.normalize.NormalizedDocument;
@@ -32,7 +31,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * 知识库资料处理链路（应用服务）：回源 / 归一化 / 切块 / bigram / embedding / 事务替换切片。
+ * 知识库资料处理链路（应用服务）：回源 / 归一化 / 切块 / embedding / 事务替换切片；词项索引在切片 INSERT SQL 里用 pdb.jieba 显式写入。
  * <p>
  * 由 {@code AiKnowledgeIngestTask} 认领 PROCESSING 后调用 {@link #process(Long)}；在虚拟线程里执行，
  * 网络等待（取文件、embedding）全部在数据库事务之外，只有最后的「删旧切片 + 插新切片 + 写 READY」在短事务内完成。
@@ -150,8 +149,7 @@ public class AiKnowledgeIngestService {
                 chunks = new ArrayList<>(drafts.size());
                 for (int i = 0; i < drafts.size(); i++) {
                     MarkdownChunker.ChunkDraft draft = drafts.get(i);
-                    chunks.add(AiKnowledgeChunk.draft(docId, i, doc.getTitle(), draft.sectionPath(), draft.content(),
-                            CjkBigram.bigramText(draft.sectionPath(), draft.content())));
+                    chunks.add(AiKnowledgeChunk.draft(docId, i, doc.getTitle(), draft.sectionPath(), draft.content()));
                 }
                 log.info("知识库资料已切块: docId={}, chunks={}, fromRawText={}", docId, chunks.size(),
                         doc.getRawText() != null);
@@ -160,7 +158,7 @@ public class AiKnowledgeIngestService {
                 chunks = new ArrayList<>(existing.size());
                 for (AiKnowledgeChunk old : existing) {
                     chunks.add(AiKnowledgeChunk.draft(docId, old.getChunkIndex(), old.getTitle(),
-                            old.getSectionPath(), old.getContent(), old.getContentBigram()));
+                            old.getSectionPath(), old.getContent()));
                 }
                 log.info("知识库资料仅重算向量: docId={}, chunks={}", docId, chunks.size());
             }

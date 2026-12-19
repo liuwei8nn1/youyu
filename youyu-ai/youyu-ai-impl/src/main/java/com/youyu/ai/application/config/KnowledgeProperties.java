@@ -81,7 +81,7 @@ public class KnowledgeProperties {
 
     @Data
     public static class Retrieve {
-        /** 生产词项通道策略：BIGRAM（应用层 bigram + ts_rank_cd） / BM25（ParadeDB pg_search + jieba） */
+        /** 生产词项通道策略：BM25（ParadeDB pg_search）/ TS_RANK（PG ts_rank_cd），两者都用 pdb.jieba 分词 */
         private KnowledgeLexicalStrategy lexicalStrategy = KnowledgeLexicalStrategy.BM25;
         private int vectorTopK = 20;
         private int lexicalTopK = 20;

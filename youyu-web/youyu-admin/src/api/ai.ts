@@ -302,7 +302,7 @@ export interface KnowledgeDebugRequest {
   query: string
   /** LEXICAL / VECTOR / HYBRID */
   mode: string
-  /** BIGRAM / BM25；仅调试台用于对比，不传用服务端配置 */
+  /** BM25 / TS_RANK；两者都用 PG pdb.jieba 分词，仅调试台用于对比排序，不传用服务端配置 */
   lexicalStrategy?: string
   vectorTopK?: number
   lexicalTopK?: number
@@ -323,7 +323,7 @@ export interface KnowledgeDebugHit {
 export interface KnowledgeDebugResult {
   query: string
   mode: string
-  /** 实际使用的词项策略：BIGRAM / BM25 */
+  /** 实际使用的词项策略：BM25 / TS_RANK */
   lexicalStrategy: string
   queryTokens: string[]
   embeddingModel: string | null

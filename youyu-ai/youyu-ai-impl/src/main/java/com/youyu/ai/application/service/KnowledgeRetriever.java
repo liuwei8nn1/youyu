@@ -11,7 +11,7 @@ import com.youyu.ai.domain.repository.AiCallRecordRepository;
 import com.youyu.ai.domain.repository.AiKnowledgeChunkRepository;
 import com.youyu.ai.domain.service.ModelCatalog;
 import com.youyu.ai.domain.service.ProviderCatalog;
-import com.youyu.ai.domain.service.knowledge.CjkBigram;
+import com.youyu.ai.domain.service.knowledge.TsQueryBuilder;
 import com.youyu.ai.application.config.KnowledgeProperties;
 import com.youyu.ai.infrastructure.external.adapter.chat.EmbeddingClientRegistry;
 import com.youyu.framework.context.UserContextHolder;
@@ -127,10 +127,11 @@ public class KnowledgeRetriever {
         if (wantLexical && embeddingModelKey != null && !queryTokens.isEmpty()) {
             long lexicalStart = System.nanoTime();
             try {
-                if (lexicalStrategy == KnowledgeLexicalStrategy.BIGRAM) {
-                    String tsQuery = CjkBigram.toTsQuery(queryTokens);
+                if (lexicalStrategy == KnowledgeLexicalStrategy.TS_RANK) {
+                    String tsQuery = TsQueryBuilder.orQuery(queryTokens);
                     if (!tsQuery.isBlank()) {
-                        lexicalHits = chunkRepository.lexicalSearch(tsQuery, embeddingModelKey, docId, actualLexicalTopK);
+                        lexicalHits = chunkRepository.lexicalTsRankSearch(tsQuery, embeddingModelKey, docId,
+                                actualLexicalTopK);
                     }
                 } else {
                     String bm25Query = String.join(" ", queryTokens);
@@ -179,12 +180,9 @@ public class KnowledgeRetriever {
     }
 
     /**
-     * 按词项策略准备查询词元：BIGRAM 用应用层 CjkBigram；BM25 用数据库 pdb.jieba 分词并过滤纯标点。
+     * 按词项策略准备查询词元：两种策略统一用数据库 pdb.jieba 分词，并过滤纯标点。
      */
     private List<String> resolveQueryTokens(String query, KnowledgeLexicalStrategy strategy) {
-        if (strategy == KnowledgeLexicalStrategy.BIGRAM) {
-            return CjkBigram.queryTokens(query);
-        }
         try {
             String raw = chunkRepository.tokenizeJieba(query);
             if (raw == null || raw.isBlank()) {
@@ -199,7 +197,7 @@ public class KnowledgeRetriever {
             }
             return tokens;
         } catch (RuntimeException e) {
-            log.warn("知识库 jieba 分词失败: query={}", query, e);
+            log.warn("知识库 jieba 分词失败: strategy={}, query={}", strategy, query, e);
             return List.of();
         }
     }
