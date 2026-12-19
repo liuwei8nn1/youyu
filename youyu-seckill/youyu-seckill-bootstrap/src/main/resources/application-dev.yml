@@ -47,14 +47,14 @@ spring:
   # 数据源配置
   datasource:
     driver-class-name: org.postgresql.Driver
-    url: jdbc:postgresql://localhost:5432/youyu_db?stringtype=unspecified&currentSchema=public
+    url: jdbc:postgresql://192.168.188.2:5432/youyu_db?stringtype=unspecified&currentSchema=public
     username: postgres
     password: Xyz123456
   
   # Redis 配置
   data:
     redis:
-      host: localhost
+      host: 192.168.188.2
       port: 6379
       database: 0
       timeout: 3000ms
