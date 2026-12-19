@@ -11,7 +11,7 @@
 #  - postgres 用仓库根 docker/postgres/Dockerfile 构建（ParadeDB PG19 + pgvector + pg_search）
 #    首次启动自动执行镜像内 /docker-entrypoint-initdb.d/ 下的全部初始化 SQL
 #  - 宿主机端口按 application-dev.yml 默认值映射：postgres 5432、redis 6379
-#    因此需要先停止本机 ServBay PostgreSQL 与本地 Redis，避免端口冲突
+#    如本机 5432 / 6379 已被旧容器或其它进程占用，需先停止以避免端口冲突
 #  - 数据落命名卷，重启保留；首次初始化完成后导入 AI 备份数据（PowerShell 友好）：
 #      docker cp docker/backup/ai_tables_data.sql youyu-postgres:/tmp/ai_tables_data.sql
 #      docker exec -i youyu-postgres psql -U postgres -d youyu_db -v ON_ERROR_STOP=1 -f /tmp/ai_tables_data.sql

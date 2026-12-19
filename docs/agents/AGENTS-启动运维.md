@@ -99,7 +99,7 @@ docker compose -f docker-compose.yml -f docker-compose.app.yml down
   （dev 默认仍是 `localhost`，本机 `java -jar` 启动方式不受影响）
 - 前端 nginx 把 `/api` 反代到 `youyu-gateway:9006`，浏览器同源访问，不依赖 CORS；签名标识在构建期
   通过 `VITE_APP_SIGN_APP_ID` / `VITE_APP_SIGN_SECRET` 注入，演示默认 `web-app` / `web-secret-key`
-- 本机 5432（ServBay PostgreSQL）/ 6379 已被占用时，容器 PG 映射在宿主机 5433；或停本机中间件后复用宿主机：
+- 本机 5432 / 6379 已被占用时，容器 PG 映射在宿主机 5433；或停掉占用进程后复用宿主机：
   `DB_HOST=host.docker.internal REDIS_HOST=host.docker.internal docker compose -f docker-compose.app.yml up -d --build --no-deps ...`
 - 首次构建镜像较慢；之后只改业务代码时需重新 `mvn install` + `--build`，只改前端则重新构建对应前端镜像
 - 不提供额外启动脚本：先 `mvn install` 再 compose，两步由使用者执行；需要本机 JDK 25 + Maven

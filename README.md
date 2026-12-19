@@ -247,7 +247,7 @@ docker compose -f docker-compose.yml -f docker-compose.app.yml \
 启动后访问 `http://localhost:3000`（管理后台）与 `http://localhost:3100`（商城）。
 容器内跑 dev profile，DB/Redis 指向 compose 服务，服务间地址自动注入。
 不提供额外启动脚本：上面两条命令由使用者自行执行；首次构建需要本机 JDK 25 + Maven，之后可复用镜像直接 `up -d`。
-本机 5432（ServBay PostgreSQL）/6379 被占用时，容器 PG 映射到 5433；或停本机中间件后用 `DB_HOST=host.docker.internal REDIS_HOST=host.docker.internal` 复用宿主机。
+本机 5432/6379 被占用时，容器 PG 映射到 5433；或停掉占用进程后用 `DB_HOST=host.docker.internal REDIS_HOST=host.docker.internal` 复用宿主机。
 
 
 ## Demo 账号
