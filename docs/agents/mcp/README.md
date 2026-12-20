@@ -4,9 +4,9 @@
 
 ## 使用（三步）
 
-1. 复制模板到仓库根（`.mcp.json` 已 gitignore，本机路径不入库）：
+1. 复制模板到仓库根（`mcp.json` 已 gitignore，本机路径不入库）：
    ```bash
-   cp docs/agents/mcp/mcp.json.example .mcp.json
+   cp docs/agents/mcp/mcp.json.example mcp.json
    ```
 2. 把 `<you>` 占位符改成自己机器的真实路径，见下方清单表
 3. 按所用工具的规则放到它读取的位置，**重启工具才生效**
@@ -19,7 +19,7 @@
 
 | MCP | 功能（一句话） | 参数怎么填 |
 |-----|--------------|-----------|
-| `dbx` | 查数据库连接 / 库表结构、执行 SQL | `command` 指向 `dbx-mcp` 可执行文件；数据库连接配在 DBX 客户端里，**别把凭据写进 `.mcp.json`** |
+| `dbx` | 查数据库连接 / 库表结构、执行 SQL | `command` 指向 `dbx-mcp` 可执行文件；数据库连接配在 DBX 客户端里，**别把凭据写进 `mcp.json`** |
 | `java-class-analyzer` | 扫 Maven 依赖建类索引、看类结构、反编译第三方库源码 | `MAVEN_REPO` 本地仓库根（默认 `~/.m2/repository`；`~/.m2/settings.xml` 里改过 `localRepository` 就填那个值）；`JAVA_HOME` 指向实际 JDK；前置依赖：`npm i -g java-class-analyzer-mcp` + JDK |
 
 ## 常见坑
@@ -29,4 +29,4 @@
   改用 `"command": "cmd", "args": ["/c", "java-class-analyzer-mcp", "start"]`。
 - 找不到类：`MAVEN_REPO` 指错，或没先跑 `scan_dependencies`。
 - 启动即退出：`JAVA_HOME` 无效，或没全局安装；终端手动跑一遍看报错。
-- 改了 `.mcp.json` 不生效：配置不热加载，重启 IDE / 工具。
+- 改了 `mcp.json` 不生效：配置不热加载，重启 IDE / 工具。

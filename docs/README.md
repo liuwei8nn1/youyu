@@ -185,7 +185,7 @@ docs/
 | 加配置 / 用 Redis | `规范/配置规范.md` + `规范/Redis使用规范.md`                                                                         |
 | 找项目技能     | `node docs/agents/scripts/list-skills.mjs`（`--check` 校验，`--markdown` 出目录）                                        |
 | 使用框架组件   | 下面的「框架组件」表（20 余篇，按「业务入口 / 技术实现」挑），禁止绕过框架直接用 RocketMQTemplate 等                       |
-| 换 AI 工具     | `agents/mcp/`（`mcp.json.example` 模板 + `README.md` 参数说明，复制到根 `.mcp.json` 后按 README 填参）+ `agents/skills/`（项目级技能） |
+| 换 AI 工具     | `agents/mcp/`（`mcp.json.example` 模板 + `README.md` 参数说明，复制到根 `mcp.json` 后按 README 填参）+ `agents/skills/`（项目级技能） |
 | Code Review    | `规范/代码审查.md`（判定口径、分级、证据、清单）                                                                        |
 | 提交代码       | `规范/Git提交规范.md`（type/scope、提交粒度、提交前检查、AI 提交约定）                                                  |
 | 排查问题       | `最佳实践/最佳实践与常见问题.md`                                                                                         |

@@ -112,11 +112,11 @@
 | 要搬什么 | 在哪 | 怎么用 |
 |----------|------|--------|
 | 项目约束 + 文档路由 | `AGENTS.md`（本文件） | 工具打开仓库即读，无需配置 |
-| MCP 定义 | `docs/agents/mcp/`（`mcp.json.example` 模板 + `README.md` 参数说明） | `cp` 到仓库根 `.mcp.json` 后按 README 填参；各工具读取位置不同，按该工具文档放 |
+| MCP 定义 | `docs/agents/mcp/`（`mcp.json.example` 模板 + `README.md` 参数说明） | `cp` 到仓库根 `mcp.json` 后按 README 填参；各工具读取位置不同，按该工具文档放 |
 | 项目级技能 | `docs/agents/skills/` | 放 `<name>/SKILL.md`；`node docs/agents/scripts/list-skills.mjs --check` 校验；换工具整目录复制（离线可用） |
 | 全部文档 | `docs/`，索引 `docs/README.md` | 随仓库走，不用搬 |
 
-> 根 `.mcp.json` 不入库（已 gitignore），本机值只写在那里。有凭据的 server 用 `${ENV_NAME}` 占位，
+> 根 `mcp.json` 不入库（已 gitignore），本机值只写在那里。有凭据的 server 用 `${ENV_NAME}` 占位，
 > 真实值走环境变量 —— 别把 key 写进任何提交的文件。
 > 只有一棵树：`docs/`。不再另建 `.ai/` 之类的目录，同一份内容放两处必然有一处过期。
 
@@ -125,7 +125,7 @@
 - 新增 / 重命名 `docs/` 下的文档 → 必须在 `docs/README.md` 登记；
   如果是**框架能力或安全能力**，同时在本文件「按任务导航」补一行
 - 新增 MCP server → 改 `docs/agents/mcp/mcp.json.example`（唯一配置模板）+ 同目录 `README.md` 清单表各补一行
-  （本机路径只写根 `.mcp.json`，那个不进库）
+  （本机路径只写根 `mcp.json`，那个不进库）
 - 新增项目级技能 → 放 `docs/agents/skills/<name>/SKILL.md`，并在本文件提一句；
   改完跑 `node docs/agents/scripts/list-skills.mjs --check`（frontmatter 的 `name` 必须等于目录名）
 - AI 项目记忆统一放 `docs/agents/memory/`：**先在 MEMORY.md 索引表登记，再建主题小文件**

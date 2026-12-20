@@ -36,6 +36,6 @@ youyu-ai/youyu-ai-bootstrap/logs/webapp.log
 .env.local
 .env.*.local
 # MCP 本机配置：含本机绝对路径/凭据，样板见 docs/agents/mcp/mcp.json.example（填参说明在同目录 README.md）
-.mcp.json
+mcp.json
 /*.log
 docs/assets/prototypes/*
