@@ -1,14 +1,13 @@
 package com.youyu.ai.application.service;
 
 import com.youyu.ai.application.config.KnowledgeProperties;
-import com.youyu.ai.domain.model.AiCallRecord;
 import com.youyu.ai.domain.model.AiKnowledgeChunk;
 import com.youyu.ai.domain.model.AiKnowledgeDoc;
 import com.youyu.ai.domain.model.AiModelConfig;
 import com.youyu.ai.domain.model.AiProviderConfig;
 import com.youyu.ai.domain.model.KnowledgeErrorCode;
+import com.youyu.ai.domain.model.KnowledgeIngestProgress;
 import com.youyu.ai.domain.model.KnowledgeProcessException;
-import com.youyu.ai.domain.repository.AiCallRecordRepository;
 import com.youyu.ai.domain.repository.AiKnowledgeChunkRepository;
 import com.youyu.ai.domain.repository.AiKnowledgeDocRepository;
 import com.youyu.ai.domain.service.ModelCatalog;
@@ -16,19 +15,16 @@ import com.youyu.ai.domain.service.ProviderCatalog;
 import com.youyu.ai.domain.service.knowledge.MarkdownChunker;
 import com.youyu.ai.domain.service.normalize.DocumentNormalizerRegistry;
 import com.youyu.ai.domain.service.normalize.NormalizedDocument;
-import com.youyu.ai.infrastructure.external.adapter.chat.EmbeddingClientRegistry;
+import com.youyu.ai.infrastructure.external.adapter.knowledge.KnowledgeEmbeddingAdapter;
 import com.youyu.basics.api.file.FileFeignClient;
-import com.youyu.framework.context.web.util.TraceIdGenerator;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
-import org.slf4j.MDC;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
 
 /**
  * 知识库资料处理链路（应用服务）：回源 / 归一化 / 切块 / embedding / 事务替换切片；词项索引在切片 INSERT SQL 里用 pdb.jieba 显式写入。
@@ -43,9 +39,6 @@ public class AiKnowledgeIngestService {
 
     /** 有效字符下限（去空白），低于此值视为没有可提取文本 */
     private static final int MIN_EFFECTIVE_CHARS = 20;
-
-    /** embedding 重试退避基数（毫秒）：第 1 次 500ms，第 2 次 1500ms */
-    private static final long RETRY_BACKOFF_BASE_MS = 500L;
 
     @Resource
     private KnowledgeProperties properties;
@@ -63,10 +56,7 @@ public class AiKnowledgeIngestService {
     private ProviderCatalog providerCatalog;
 
     @Resource
-    private EmbeddingClientRegistry embeddingClientRegistry;
-
-    @Resource
-    private AiCallRecordRepository callRecordRepository;
+    private KnowledgeEmbeddingAdapter embeddingAdapter;
 
     @Resource
     private DocumentNormalizerRegistry normalizerRegistry;
@@ -76,19 +66,6 @@ public class AiKnowledgeIngestService {
 
     @Resource
     private TransactionTemplate transactionTemplate;
-
-    /**
-     * 超时收尾：PROCESSING 超过阈值（进程被杀留下的孤儿）→ chunk_count>0 ? READY : FAILED，error_code=TIMEOUT。
-     */
-    public int reapTimeout() {
-        LocalDateTime now = LocalDateTime.now();
-        LocalDateTime deadline = now.minusMinutes(properties.getProcessTimeoutMinutes());
-        int reaped = docRepository.reapTimeout(deadline, now);
-        if (reaped > 0) {
-            log.warn("已收尾 {} 条超时知识库资料（PROCESSING → READY/FAILED, TIMEOUT）", reaped);
-        }
-        return reaped;
-    }
 
     /**
      * 认领 PENDING 资料（数量 = 空闲工作槽位），提交后立即交给虚拟线程执行。
@@ -103,12 +80,13 @@ public class AiKnowledgeIngestService {
     /**
      * 处理一条已认领（PROCESSING）的资料。
      * <p>
-     * 重做动作按现状确定性分支（不新增模式列）：
+     * 重做动作按现状确定性分支（不新增模式列，仅 reparse_requested 一个显式标记）：
      * <ul>
-     *   <li>raw_text 为空：回源文件 → 归一化 → 切块 → embedding；</li>
+     *   <li>reparse_requested=1 或 raw_text 为空：回源文件 → 归一化 → 切块 → embedding；</li>
      *   <li>raw_text 非空且 chunk_config_hash 不一致（或没有切片）：用 raw_text 重切 → embedding；</li>
      *   <li>raw_text 非空、指纹一致且已有切片（reprocess / reembed）：读现有切片正文只重算向量。</li>
      * </ul>
+     * 手动停止：页面调 stop 把状态改走，worker 在每批 embedding 前检查状态，在途批次结束后退出、不写切片。
      */
     public void process(Long docId) {
         AiKnowledgeDoc doc = docRepository.findById(docId).orElse(null);
@@ -119,15 +97,17 @@ public class AiKnowledgeIngestService {
         long startMs = System.currentTimeMillis();
         try {
             EmbeddingTarget target = resolveEmbeddingTarget();
-            String currentConfigHash = properties.chunkConfigHash();
+            String currentConfigHash = properties.chunkConfigHash(doc.getTxtSeparator(), doc.getMaxTokens());
             String rawText = doc.getRawText();
             List<AiKnowledgeChunk> chunks;
 
-            boolean needRechunk = rawText == null
+            boolean forceReparse = doc.isReparseRequested();
+            boolean needRechunk = forceReparse
+                    || rawText == null
                     || !currentConfigHash.equals(doc.getChunkConfigHash())
                     || chunkRepository.countByDocId(docId) == 0;
             if (needRechunk) {
-                if (rawText == null) {
+                if (forceReparse || rawText == null) {
                     byte[] bytes = fetchFileContent(doc);
                     NormalizedDocument normalized = normalizerRegistry.normalize(doc.getFileExt(), bytes,
                             doc.getTitle());
@@ -141,7 +121,8 @@ public class AiKnowledgeIngestService {
                     }
                     rawText = normalized.markdown();
                 }
-                List<MarkdownChunker.ChunkDraft> drafts = MarkdownChunker.chunk(rawText, chunkConfig());
+                List<MarkdownChunker.ChunkDraft> drafts = MarkdownChunker.chunk(rawText, chunkConfig(doc),
+                        doc.getTxtSeparator());
                 if (drafts.isEmpty()) {
                     throw new KnowledgeProcessException(KnowledgeErrorCode.EMPTY_TEXT,
                             "Chunker produced no chunk: docId=" + docId);
@@ -151,8 +132,8 @@ public class AiKnowledgeIngestService {
                     MarkdownChunker.ChunkDraft draft = drafts.get(i);
                     chunks.add(AiKnowledgeChunk.draft(docId, i, doc.getTitle(), draft.sectionPath(), draft.content()));
                 }
-                log.info("知识库资料已切块: docId={}, chunks={}, fromRawText={}", docId, chunks.size(),
-                        doc.getRawText() != null);
+                log.info("知识库资料已切块: docId={}, chunks={}, fromRawText={}, reparse={}", docId, chunks.size(),
+                        doc.getRawText() != null && !forceReparse, forceReparse);
             } else {
                 List<AiKnowledgeChunk> existing = chunkRepository.findByDocId(docId);
                 chunks = new ArrayList<>(existing.size());
@@ -163,6 +144,7 @@ public class AiKnowledgeIngestService {
                 log.info("知识库资料仅重算向量: docId={}, chunks={}", docId, chunks.size());
             }
 
+            docRepository.updateProgress(docId, 0, chunks.size(), LocalDateTime.now());
             embedChunks(doc, chunks, target, startMs);
             replaceChunksAndMarkReady(docId, chunks, rawText, currentConfigHash,
                     target.model().embeddingModelKey());
@@ -172,6 +154,10 @@ public class AiKnowledgeIngestService {
             // 资料已被删除或状态被改：事务已回滚，不覆盖别人的状态
             log.warn("知识库资料处理提交时状态已变更，回滚切片写入: docId={}", docId);
         } catch (KnowledgeProcessException e) {
+            if (KnowledgeErrorCode.CANCELLED.equals(e.getErrorCode())) {
+                log.info("知识库资料处理已手动停止: docId={}", docId);
+                return;
+            }
             failDoc(docId, e.getErrorCode(), e);
         } catch (Exception e) {
             log.error("知识库资料处理异常: docId={}", docId, e);
@@ -179,10 +165,8 @@ public class AiKnowledgeIngestService {
         }
     }
 
-    private MarkdownChunker.ChunkConfig chunkConfig() {
-        KnowledgeProperties.Chunk c = properties.getChunk();
-        return new MarkdownChunker.ChunkConfig(c.getTargetChars(), c.getMaxChars(), c.getOverlapChars(),
-                c.getMinChars());
+    private MarkdownChunker.ChunkConfig chunkConfig(AiKnowledgeDoc doc) {
+        return properties.getChunk().toChunkConfig(doc.getMaxTokens());
     }
 
     private byte[] fetchFileContent(AiKnowledgeDoc doc) {
@@ -216,79 +200,26 @@ public class AiKnowledgeIngestService {
     }
 
     /**
-     * 分批 embedding + 按批重试（指数退避）；整篇失败置 EMBED_FAILED，不写任何切片。
-     * 一次处理合并记一条 KNOWLEDGE_INGEST 账本（无论成功或失败）。
+     * 交给适配器批量 embedding + 记账（整篇失败置 EMBED_FAILED，不写任何切片）；
+     * 每批开始前校验资料仍为 PROCESSING，每批完成后落库进度（页面展示 + 停止判断的唯一依据）。
      */
     private void embedChunks(AiKnowledgeDoc doc, List<AiKnowledgeChunk> chunks, EmbeddingTarget target,
                              long startMs) {
-        int batchSize = Math.max(1, properties.getEmbeddingBatchSize());
-        int maxRetries = Math.max(0, properties.getEmbeddingMaxRetries());
-        int promptTokens = 0;
-        String requestId = UUID.randomUUID().toString().replace("-", "");
-        String traceId = MDC.get(TraceIdGenerator.TRACE_ID);
-        try {
-            for (int from = 0; from < chunks.size(); from += batchSize) {
-                int to = Math.min(from + batchSize, chunks.size());
-                List<AiKnowledgeChunk> batch = chunks.subList(from, to);
-                List<String> texts = batch.stream().map(AiKnowledgeChunk::getContent).toList();
-                EmbeddingClientRegistry.EmbeddingBatchResult result = embedBatchWithRetry(
-                        target, texts, maxRetries, doc.getId());
-                promptTokens += result.promptTokens();
-                for (int i = 0; i < batch.size(); i++) {
-                    batch.get(i).applyEmbedding(result.vectors().get(i));
-                }
+        Long docId = doc.getId();
+        KnowledgeIngestProgress progress = new KnowledgeIngestProgress() {
+            @Override
+            public boolean beforeBatch(int processedChunks, int totalChunks) {
+                return AiKnowledgeDoc.STATUS_PROCESSING.equals(docRepository.findStatus(docId));
             }
-        } catch (RuntimeException e) {
-            persistRecord(AiCallRecord.failure(requestId, doc.getCreateBy(), KnowledgeErrorCode.SCENE_INGEST,
-                    target.provider().getProviderCode(), KnowledgeErrorCode.CALL_TYPE_EMBEDDING,
-                    target.model().getModelCode(), errorCodeOf(e),
-                    System.currentTimeMillis() - startMs, null, traceId));
-            if (e instanceof KnowledgeProcessException kpe) {
-                throw kpe;
-            }
-            throw new KnowledgeProcessException(KnowledgeErrorCode.EMBED_FAILED,
-                    "Embedding failed: docId=" + doc.getId(), e);
-        }
-        persistRecord(AiCallRecord.success(requestId, doc.getCreateBy(), KnowledgeErrorCode.SCENE_INGEST,
-                target.provider().getProviderCode(), KnowledgeErrorCode.CALL_TYPE_EMBEDDING,
-                target.model().getModelCode(), promptTokens, 0,
-                target.model().getEmbeddingPricePer1k(), 0,
-                System.currentTimeMillis() - startMs, null, null, traceId));
-    }
 
-    private EmbeddingClientRegistry.EmbeddingBatchResult embedBatchWithRetry(EmbeddingTarget target,
-                                                                             List<String> texts, int maxRetries,
-                                                                             Long docId) {
-        long timeoutMs = Math.max(1000L, target.provider().getTimeoutMs());
-        RuntimeException last = null;
-        for (int attempt = 0; attempt <= maxRetries; attempt++) {
-            try {
-                return embeddingClientRegistry.embed(target.provider(), target.model(), texts, timeoutMs);
-            } catch (RuntimeException e) {
-                last = e;
-                if (e instanceof KnowledgeProcessException kpe
-                        && KnowledgeErrorCode.EMBED_NOT_CONFIGURED.equals(kpe.getErrorCode())) {
-                    throw kpe;
-                }
-                log.warn("知识库 embedding 批次失败: docId={}, attempt={}/{}, size={}",
-                        docId, attempt + 1, maxRetries + 1, texts.size(), e);
-                if (attempt < maxRetries) {
-                    sleepBackoff(attempt);
-                }
+            @Override
+            public void afterBatch(int processedChunks, int totalChunks) {
+                docRepository.updateProgress(docId, processedChunks, totalChunks, LocalDateTime.now());
             }
-        }
-        throw new KnowledgeProcessException(KnowledgeErrorCode.EMBED_FAILED,
-                "Embedding batch failed after retries: docId=" + docId, last);
-    }
-
-    private void sleepBackoff(int attempt) {
-        long sleepMs = RETRY_BACKOFF_BASE_MS * (long) Math.pow(3, attempt);
-        try {
-            Thread.sleep(sleepMs);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new KnowledgeProcessException(KnowledgeErrorCode.EMBED_FAILED, "Embedding retry interrupted", e);
-        }
+        };
+        embeddingAdapter.embedForIngest(docId, doc.getCreateBy(), chunks, target.model(), target.provider(),
+                Math.max(1, properties.getEmbeddingBatchSize()),
+                Math.max(0, properties.getEmbeddingMaxRetries()), startMs, progress);
     }
 
     /**
@@ -319,24 +250,6 @@ public class AiKnowledgeIngestService {
         } catch (Exception e) {
             log.error("写回知识库资料失败状态异常: docId={}, errorCode={}", docId, errorCode, e);
         }
-    }
-
-    private void persistRecord(AiCallRecord record) {
-        try {
-            callRecordRepository.save(record);
-        } catch (Exception e) {
-            log.error("知识库 embedding 记账失败: requestId={}", record.getRequestId(), e);
-        }
-    }
-
-    private static String errorCodeOf(RuntimeException e) {
-        if (e instanceof KnowledgeProcessException kpe) {
-            return kpe.getErrorCode();
-        }
-        if (e instanceof com.youyu.common.exception.YouyuException youyuException) {
-            return youyuException.code();
-        }
-        return e.getClass().getSimpleName();
     }
 
     private record EmbeddingTarget(AiModelConfig model, AiProviderConfig provider) {

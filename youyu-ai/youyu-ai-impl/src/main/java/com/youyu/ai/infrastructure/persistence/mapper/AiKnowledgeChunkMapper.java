@@ -78,6 +78,9 @@ public interface AiKnowledgeChunkMapper extends BaseDao<AiKnowledgeChunkDO> {
 
     /**
      * TS_RANK 词项通道（PG 原生全文检索 + ts_rank_cd）：search_vector 在 batchInsert 的 INSERT SQL 里用 pdb.jieba 显式计算写入。
+     * <p>
+     * 词项通道不依赖 embedding 模型（不按 embedding_model 过滤）：模型切换 / 停用后 READY 资料仍可被词项命中，
+     * 模型切换只影响向量通道。
      */
     @Select("""
             <script>
@@ -87,7 +90,6 @@ public interface AiKnowledgeChunkMapper extends BaseDao<AiKnowledgeChunkDO> {
             JOIN yy_ai_knowledge_doc d ON d.id = c.doc_id
             WHERE d.delete_time = 0
               AND d.status = 'READY'
-              AND d.embedding_model = #{embeddingModel}
               AND c.search_vector @@ to_tsquery('simple', #{tsQuery})
               <if test="docId != null">AND c.doc_id = #{docId}</if>
             ORDER BY score DESC, c.id ASC
@@ -95,11 +97,10 @@ public interface AiKnowledgeChunkMapper extends BaseDao<AiKnowledgeChunkDO> {
             </script>
             """)
     List<KnowledgeChunkHit> lexicalTsRankSearch(@Param("tsQuery") String tsQuery,
-                                                 @Param("embeddingModel") String embeddingModel,
                                                  @Param("docId") Long docId, @Param("limit") int limit);
 
     /**
-     * BM25 词项通道（ParadeDB pg_search + pdb.jieba）：索引字段为 content 与 section_path。
+     * BM25 词项通道（ParadeDB pg_search + pdb.jieba）：索引字段为 content 与 section_path；不按 embedding_model 过滤。
      */
     @InterceptorIgnore(tenantLine = "true")
     @Select("""
@@ -110,7 +111,6 @@ public interface AiKnowledgeChunkMapper extends BaseDao<AiKnowledgeChunkDO> {
             JOIN yy_ai_knowledge_doc d ON d.id = c.doc_id
             WHERE d.delete_time = 0
               AND d.status = 'READY'
-              AND d.embedding_model = #{embeddingModel}
               AND (c.content ||| CAST(#{query} AS text) OR c.section_path ||| CAST(#{query} AS text))
               <if test="docId != null">AND c.doc_id = #{docId}</if>
             ORDER BY score DESC, c.id ASC
@@ -118,7 +118,6 @@ public interface AiKnowledgeChunkMapper extends BaseDao<AiKnowledgeChunkDO> {
             </script>
             """)
     List<KnowledgeChunkHit> lexicalBm25Search(@Param("query") String query,
-                                              @Param("embeddingModel") String embeddingModel,
                                               @Param("docId") Long docId, @Param("limit") int limit);
 
     /**

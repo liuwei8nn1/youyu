@@ -22,7 +22,12 @@ public final class AiKnowledgeConverter {
                 entity.getContentHash(), entity.getStatus(),
                 entity.getChunkCount() == null ? 0 : entity.getChunkCount(),
                 entity.getErrorCode(), entity.getEffectiveAt(), entity.getEmbeddingModel(),
-                entity.getRawText(), entity.getChunkConfigHash(), entity.getCreateBy(), entity.getUpdateTime());
+                entity.getRawText(), entity.getChunkConfigHash(),
+                entity.getReparseRequested() != null && entity.getReparseRequested() == 1,
+                entity.getTxtSeparator(), entity.getMaxTokens(),
+                entity.getProcessedChunks() == null ? 0 : entity.getProcessedChunks(),
+                entity.getTotalChunks() == null ? 0 : entity.getTotalChunks(),
+                entity.getCreateBy(), entity.getUpdateTime());
     }
 
     public static AiKnowledgeDocDO toDocDO(AiKnowledgeDoc doc) {
@@ -40,6 +45,11 @@ public final class AiKnowledgeConverter {
         entity.setEmbeddingModel(doc.getEmbeddingModel());
         entity.setRawText(doc.getRawText());
         entity.setChunkConfigHash(doc.getChunkConfigHash());
+        entity.setReparseRequested(doc.isReparseRequested() ? 1 : 0);
+        entity.setTxtSeparator(doc.getTxtSeparator());
+        entity.setMaxTokens(doc.getMaxTokens());
+        entity.setProcessedChunks(doc.getProcessedChunks());
+        entity.setTotalChunks(doc.getTotalChunks());
         return entity;
     }
 

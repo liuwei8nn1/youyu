@@ -1,43 +1,54 @@
 package com.youyu.ai.application.service;
 
-import com.youyu.ai.domain.model.AiCallRecord;
 import com.youyu.ai.domain.model.KnowledgeChunkHit;
 import com.youyu.ai.domain.model.KnowledgeLexicalStrategy;
 import com.youyu.ai.domain.model.AiModelConfig;
 import com.youyu.ai.domain.model.AiProviderConfig;
 import com.youyu.ai.domain.model.AiKnowledgeChunk;
-import com.youyu.ai.domain.model.KnowledgeErrorCode;
-import com.youyu.ai.domain.repository.AiCallRecordRepository;
 import com.youyu.ai.domain.repository.AiKnowledgeChunkRepository;
 import com.youyu.ai.domain.service.ModelCatalog;
 import com.youyu.ai.domain.service.ProviderCatalog;
 import com.youyu.ai.domain.service.knowledge.TsQueryBuilder;
 import com.youyu.ai.application.config.KnowledgeProperties;
-import com.youyu.ai.infrastructure.external.adapter.chat.EmbeddingClientRegistry;
-import com.youyu.framework.context.UserContextHolder;
-import com.youyu.framework.context.web.util.TraceIdGenerator;
+import com.youyu.ai.infrastructure.external.adapter.knowledge.KnowledgeEmbeddingAdapter;
 import jakarta.annotation.Resource;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
-import org.slf4j.MDC;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
-import java.util.UUID;
+import java.util.Set;
 
 /**
- * 知识库检索核心（阶段一）：词项通道（PG 全文）+ 向量通道（pgvector 精确扫描）+ Java 侧 RRF 融合。
+ * 知识库检索核心（阶段一）：词项通道（PG 全文）+ 向量通道（pgvector 精确扫描）+ Java 侧 RRF 融合 + 最终注入片段裁剪。
  * <p>
  * 检索调试台与阶段二的会话检索共用这一份实现，避免两套逻辑。
- * 查询 embedding 超时 / 未配置 / 调用失败只记 warn 并降级为仅词项通道，不把异常抛给调用方。
+ * 查询 embedding 超时 / 未配置 / 调用失败只记 warn 并降级为仅词项通道，不把异常抛给调用方；
+ * 词项通道不依赖 embedding 模型（模型停用 / 切换后 READY 资料仍可被词项命中）。
  */
 @Slf4j
 @Service
 public class KnowledgeRetriever {
+
+    /** 降级 / 失败原因码（调试台与日志共用）：未启用 EMBEDDING 模型 */
+    public static final String REASON_NO_EMBEDDING_MODEL = "NO_EMBEDDING_MODEL";
+    /** 降级原因：向量模型所属提供商不可用 */
+    public static final String REASON_PROVIDER_UNAVAILABLE = "PROVIDER_UNAVAILABLE";
+    /** 降级原因：query embedding 调用失败（超时 / 异常） */
+    public static final String REASON_QUERY_EMBED_FAILED = "QUERY_EMBED_FAILED";
+    /** 降级原因：向量 SQL 执行失败 */
+    public static final String REASON_VECTOR_SEARCH_FAILED = "VECTOR_SEARCH_FAILED";
+    /** 降级原因：jieba 分词调用失败 */
+    public static final String REASON_LEXICAL_TOKENIZE_FAILED = "LEXICAL_TOKENIZE_FAILED";
+    /** 降级原因：词项 SQL 执行失败 */
+    public static final String REASON_LEXICAL_SEARCH_FAILED = "LEXICAL_SEARCH_FAILED";
 
     @Resource
     private KnowledgeProperties properties;
@@ -52,10 +63,7 @@ public class KnowledgeRetriever {
     private ProviderCatalog providerCatalog;
 
     @Resource
-    private EmbeddingClientRegistry embeddingClientRegistry;
-
-    @Resource
-    private AiCallRecordRepository callRecordRepository;
+    private KnowledgeEmbeddingAdapter embeddingAdapter;
 
     public enum SearchMode {
         LEXICAL, VECTOR, HYBRID;
@@ -98,10 +106,13 @@ public class KnowledgeRetriever {
         if (lexicalStrategy == null) {
             lexicalStrategy = KnowledgeLexicalStrategy.BM25;
         }
-        List<String> queryTokens = resolveQueryTokens(query, lexicalStrategy);
+        TokenizeOutcome tokenize = resolveQueryTokens(query, lexicalStrategy, stopwordSet());
+        List<String> queryTokens = tokenize.tokens();
         String embeddingModelKey = null;
+        boolean lexicalAvailable = false;
+        String lexicalError = null;
         boolean vectorAvailable = false;
-        boolean degraded = false;
+        String vectorError = null;
         long vectorElapsedMs = 0L;
         long lexicalElapsedMs = 0L;
         List<KnowledgeChunkHit> lexicalHits = List.of();
@@ -116,55 +127,68 @@ public class KnowledgeRetriever {
         AiModelConfig embeddingModel = modelCatalog.findEnabledEmbedding().orElse(null);
         if (embeddingModel != null) {
             embeddingModelKey = embeddingModel.embeddingModelKey();
-        } else if (mode != SearchMode.LEXICAL) {
-            degraded = true;
-            log.warn("知识库检索未启用 EMBEDDING 模型，跳过向量通道: mode={}", mode);
         }
 
         boolean wantLexical = mode == SearchMode.LEXICAL || mode == SearchMode.HYBRID;
         boolean wantVector = mode == SearchMode.VECTOR || mode == SearchMode.HYBRID;
 
-        if (wantLexical && embeddingModelKey != null && !queryTokens.isEmpty()) {
+        if (wantLexical) {
             long lexicalStart = System.nanoTime();
-            try {
-                if (lexicalStrategy == KnowledgeLexicalStrategy.TS_RANK) {
-                    String tsQuery = TsQueryBuilder.orQuery(queryTokens);
-                    if (!tsQuery.isBlank()) {
-                        lexicalHits = chunkRepository.lexicalTsRankSearch(tsQuery, embeddingModelKey, docId,
-                                actualLexicalTopK);
+            if (tokenize.failed()) {
+                lexicalError = REASON_LEXICAL_TOKENIZE_FAILED;
+            } else if (!queryTokens.isEmpty()) {
+                try {
+                    if (lexicalStrategy == KnowledgeLexicalStrategy.TS_RANK) {
+                        String tsQuery = TsQueryBuilder.orQuery(queryTokens);
+                        if (!tsQuery.isBlank()) {
+                            lexicalHits = chunkRepository.lexicalTsRankSearch(tsQuery, docId, actualLexicalTopK);
+                        }
+                    } else {
+                        String bm25Query = String.join(" ", queryTokens);
+                        lexicalHits = chunkRepository.lexicalBm25Search(bm25Query, docId, actualLexicalTopK);
                     }
-                } else {
-                    String bm25Query = String.join(" ", queryTokens);
-                    lexicalHits = chunkRepository.lexicalBm25Search(bm25Query, embeddingModelKey, docId,
-                            actualLexicalTopK);
+                } catch (RuntimeException e) {
+                    log.warn("知识库词项检索失败: strategy={}, query={}", lexicalStrategy, query, e);
+                    lexicalHits = List.of();
+                    lexicalError = REASON_LEXICAL_SEARCH_FAILED;
                 }
-            } catch (RuntimeException e) {
-                log.warn("知识库词项检索失败: strategy={}, query={}", lexicalStrategy, query, e);
-                lexicalHits = List.of();
             }
             lexicalElapsedMs = elapsedMs(lexicalStart);
+            lexicalAvailable = lexicalError == null;
         }
 
         if (wantVector) {
             long vectorStart = System.nanoTime();
             float[] queryVector = null;
-            if (embeddingModel != null) {
-                queryVector = embedQuery(query, embeddingModel);
+            if (embeddingModel == null) {
+                vectorError = REASON_NO_EMBEDDING_MODEL;
+                log.warn("知识库检索未启用 EMBEDDING 模型，跳过向量通道: mode={}", mode);
+            } else {
+                AiProviderConfig provider = resolveProvider(embeddingModel);
+                if (provider == null) {
+                    vectorError = REASON_PROVIDER_UNAVAILABLE;
+                } else {
+                    queryVector = embeddingAdapter.embedQuery(provider, embeddingModel, query,
+                            properties.getQueryEmbedTimeoutMs());
+                    if (queryVector == null) {
+                        vectorError = REASON_QUERY_EMBED_FAILED;
+                    }
+                }
             }
             if (queryVector != null) {
-                vectorAvailable = true;
                 try {
                     vectorHits = chunkRepository.vectorSearch(AiKnowledgeChunk.formatVector(queryVector),
                             embeddingModelKey, actualMaxDistance, docId, actualVectorTopK);
+                    vectorAvailable = true;
                 } catch (RuntimeException e) {
                     log.warn("知识库向量检索失败: query={}", query, e);
                     vectorHits = List.of();
+                    vectorError = REASON_VECTOR_SEARCH_FAILED;
                 }
-            } else {
-                degraded = true;
             }
             vectorElapsedMs = elapsedMs(vectorStart);
         }
+        boolean degraded = lexicalError != null || vectorError != null;
 
         List<FusedHit> fused = List.of();
         if (mode == SearchMode.HYBRID) {
@@ -173,32 +197,58 @@ public class KnowledgeRetriever {
         } else if (mode == SearchMode.VECTOR && vectorAvailable) {
             fused = fuse(List.of(), vectorHits, actualFusionTopK);
         }
+        List<FusedHit> selected = selectForContext(fused);
 
-        return new SearchOutcome(lexicalStrategy, queryTokens, embeddingModelKey, vectorAvailable, degraded,
-                elapsedMs(startNanos), vectorElapsedMs, lexicalElapsedMs,
-                lexicalHits, vectorHits, fused);
+        return new SearchOutcome(lexicalStrategy, queryTokens, embeddingModelKey, lexicalAvailable, lexicalError,
+                vectorAvailable, vectorError, degraded, elapsedMs(startNanos), vectorElapsedMs, lexicalElapsedMs,
+                lexicalHits, vectorHits, fused, selected);
     }
 
     /**
-     * 按词项策略准备查询词元：两种策略统一用数据库 pdb.jieba 分词，并过滤纯标点。
+     * 词项通道查询词元：统一用数据库 pdb.jieba 分词，过滤纯标点与停用词（忽略大小写）。
      */
-    private List<String> resolveQueryTokens(String query, KnowledgeLexicalStrategy strategy) {
+    private TokenizeOutcome resolveQueryTokens(String query, KnowledgeLexicalStrategy strategy,
+                                               Set<String> stopwords) {
         try {
             String raw = chunkRepository.tokenizeJieba(query);
             if (raw == null || raw.isBlank()) {
-                return List.of();
+                return new TokenizeOutcome(List.of(), false);
             }
             List<String> tokens = new ArrayList<>();
             for (String part : raw.split("\n")) {
                 String token = part.trim();
-                if (!token.isEmpty() && hasSearchableChar(token)) {
+                if (!token.isEmpty() && hasSearchableChar(token)
+                        && !stopwords.contains(token.toLowerCase(Locale.ROOT))) {
                     tokens.add(token);
                 }
             }
-            return tokens;
+            return new TokenizeOutcome(tokens, false);
         } catch (RuntimeException e) {
             log.warn("知识库 jieba 分词失败: strategy={}, query={}", strategy, query, e);
-            return List.of();
+            return new TokenizeOutcome(List.of(), true);
+        }
+    }
+
+    private Set<String> stopwordSet() {
+        Set<String> stopwords = new HashSet<>();
+        List<String> configured = properties.getRetrieve().getStopwords();
+        if (configured != null) {
+            for (String word : configured) {
+                if (word != null && !word.isBlank()) {
+                    stopwords.add(word.trim().toLowerCase(Locale.ROOT));
+                }
+            }
+        }
+        return stopwords;
+    }
+
+    private AiProviderConfig resolveProvider(AiModelConfig model) {
+        try {
+            return providerCatalog.require(model.getProviderCode());
+        } catch (RuntimeException e) {
+            log.warn("知识库 query embedding 提供商不可用: provider={}, model={}",
+                    model.getProviderCode(), model.getModelCode(), e);
+            return null;
         }
     }
 
@@ -208,7 +258,7 @@ public class KnowledgeRetriever {
 
     /**
      * 融合排序（RRF）：分数 = Σ 1/(rrfK + rank)，rank 从 1 起；只出现在一路的候选也参与计算。
-     * 调试台与阶段二共用；单资料限条数 / 字符预算不在这里做（调试要看全貌）。
+     * 调试台与阶段二共用；单资料限条数 / 字符预算由 {@link #selectForContext} 单独做（调试要看全貌）。
      */
     public List<FusedHit> fuse(List<KnowledgeChunkHit> lexicalHits, List<KnowledgeChunkHit> vectorHits,
                                int fusionTopK) {
@@ -267,52 +317,42 @@ public class KnowledgeRetriever {
     }
 
     /**
-     * 查询向量化：独立超时（query-embed-timeout-ms），失败只记 warn 降级；成功 / 失败都进账本（KNOWLEDGE_QUERY）。
+     * 最终注入片段裁剪（阶段一检索核心提供，调试台回显与阶段二 prompt 注入共用）：
+     * 按 RRF 顺序逐个加入，同一资料最多 {@code maxPerDoc} 条，总字数不超过 {@code maxContextChars}；
+     * 超预算的切片跳过（不截断正文），保持 RRF 顺序。
      */
-    private float[] embedQuery(String query, AiModelConfig model) {
-        AiProviderConfig provider;
-        try {
-            provider = providerCatalog.require(model.getProviderCode());
-        } catch (RuntimeException e) {
-            log.warn("知识库 query embedding 提供商不可用: provider={}, model={}",
-                    model.getProviderCode(), model.getModelCode(), e);
-            return null;
+    public List<FusedHit> selectForContext(List<FusedHit> fused) {
+        if (fused == null || fused.isEmpty()) {
+            return List.of();
         }
-        long startTime = System.currentTimeMillis();
-        String requestId = UUID.randomUUID().toString().replace("-", "");
-        String traceId = MDC.get(TraceIdGenerator.TRACE_ID);
-        Long userId = UserContextHolder.getUserId();
-        try {
-            EmbeddingClientRegistry.EmbeddingBatchResult result = embeddingClientRegistry.embed(provider, model,
-                    List.of(query), properties.getQueryEmbedTimeoutMs());
-            float[] vector = result.vectors().isEmpty() ? null : result.vectors().get(0);
-            persistRecord(AiCallRecord.success(requestId, userId, KnowledgeErrorCode.SCENE_QUERY,
-                    provider.getProviderCode(), KnowledgeErrorCode.CALL_TYPE_EMBEDDING, model.getModelCode(),
-                    result.promptTokens(), 0, model.getEmbeddingPricePer1k(), 0,
-                    System.currentTimeMillis() - startTime, null, null, traceId));
-            return vector;
-        } catch (RuntimeException e) {
-            log.warn("知识库 query embedding 调用失败，降级为仅词项通道: provider={}, model={}",
-                    provider.getProviderCode(), model.getModelCode(), e);
-            persistRecord(AiCallRecord.failure(requestId, userId, KnowledgeErrorCode.SCENE_QUERY,
-                    provider.getProviderCode(), KnowledgeErrorCode.CALL_TYPE_EMBEDDING, model.getModelCode(),
-                    e instanceof com.youyu.common.exception.YouyuException youyuException
-                            ? youyuException.code() : e.getClass().getSimpleName(),
-                    System.currentTimeMillis() - startTime, null, traceId));
-            return null;
+        int maxPerDoc = Math.max(1, properties.getRetrieve().getMaxPerDoc());
+        int maxContextChars = Math.max(1, properties.getRetrieve().getMaxContextChars());
+        Map<Long, Integer> docCounts = new HashMap<>();
+        List<FusedHit> selected = new ArrayList<>();
+        int usedChars = 0;
+        for (FusedHit hit : fused) {
+            int docCount = hit.docId() == null ? 0 : docCounts.getOrDefault(hit.docId(), 0);
+            if (docCount >= maxPerDoc) {
+                continue;
+            }
+            int chars = hit.content() == null ? 0 : hit.content().codePointCount(0, hit.content().length());
+            if (usedChars + chars > maxContextChars) {
+                continue;
+            }
+            selected.add(hit);
+            usedChars += chars;
+            if (hit.docId() != null) {
+                docCounts.put(hit.docId(), docCount + 1);
+            }
         }
-    }
-
-    private void persistRecord(AiCallRecord record) {
-        try {
-            callRecordRepository.save(record);
-        } catch (Exception e) {
-            log.error("知识库 query embedding 记账失败: requestId={}", record.getRequestId(), e);
-        }
+        return selected;
     }
 
     private static long elapsedMs(long startNanos) {
         return (System.nanoTime() - startNanos) / 1_000_000L;
+    }
+
+    private record TokenizeOutcome(List<String> tokens, boolean failed) {
     }
 
     private static final class FusedAccumulator {
@@ -336,20 +376,23 @@ public class KnowledgeRetriever {
         }
     }
 
-    /** RRF 融合结果项（阶段二按 maxPerDoc / maxContextChars 裁剪后注入 prompt） */
+    /** RRF 融合结果项（{@link #selectForContext} 按 maxPerDoc / maxContextChars 裁剪后注入 prompt） */
     public record FusedHit(long chunkId, Long docId, Integer chunkIndex, String title, String sectionPath,
                            String content, double rrfScore, Integer vectorRank, Integer lexicalRank) {
     }
 
     /**
-     * 检索完整结果（调试台原样回显；阶段二取 fused 再按上限裁剪）。
+     * 检索完整结果：通道明细与 fused 不裁剪（调试台看全貌），selected 是按配置裁剪后的最终注入片段。
      */
     @Getter
     public static final class SearchOutcome {
         private final KnowledgeLexicalStrategy lexicalStrategy;
         private final List<String> queryTokens;
         private final String embeddingModel;
+        private final boolean lexicalAvailable;
+        private final String lexicalError;
         private final boolean vectorAvailable;
+        private final String vectorError;
         private final boolean degraded;
         private final long elapsedMs;
         private final long vectorElapsedMs;
@@ -357,15 +400,20 @@ public class KnowledgeRetriever {
         private final List<KnowledgeChunkHit> lexicalHits;
         private final List<KnowledgeChunkHit> vectorHits;
         private final List<FusedHit> fused;
+        private final List<FusedHit> selected;
 
         public SearchOutcome(KnowledgeLexicalStrategy lexicalStrategy, List<String> queryTokens,
-                             String embeddingModel, boolean vectorAvailable, boolean degraded, long elapsedMs,
+                             String embeddingModel, boolean lexicalAvailable, String lexicalError,
+                             boolean vectorAvailable, String vectorError, boolean degraded, long elapsedMs,
                              long vectorElapsedMs, long lexicalElapsedMs, List<KnowledgeChunkHit> lexicalHits,
-                             List<KnowledgeChunkHit> vectorHits, List<FusedHit> fused) {
+                             List<KnowledgeChunkHit> vectorHits, List<FusedHit> fused, List<FusedHit> selected) {
             this.lexicalStrategy = lexicalStrategy;
             this.queryTokens = queryTokens;
             this.embeddingModel = embeddingModel;
+            this.lexicalAvailable = lexicalAvailable;
+            this.lexicalError = lexicalError;
             this.vectorAvailable = vectorAvailable;
+            this.vectorError = vectorError;
             this.degraded = degraded;
             this.elapsedMs = elapsedMs;
             this.vectorElapsedMs = vectorElapsedMs;
@@ -373,6 +421,7 @@ public class KnowledgeRetriever {
             this.lexicalHits = lexicalHits;
             this.vectorHits = vectorHits;
             this.fused = fused;
+            this.selected = selected;
         }
     }
 }

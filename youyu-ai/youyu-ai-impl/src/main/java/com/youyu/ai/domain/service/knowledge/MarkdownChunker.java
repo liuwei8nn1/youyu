@@ -2,6 +2,7 @@ package com.youyu.ai.domain.service.knowledge;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 
 /**
  * Markdown 切块器（纯函数）：按标题切节 → 节内按段落聚合成片 → 超长段按句/表格拆 → 相邻重叠 → 末片过短合并。
@@ -29,9 +30,31 @@ public final class MarkdownChunker {
      * @param markdown 归一化后的 Markdown 全文
      */
     public static List<ChunkDraft> chunk(String markdown, ChunkConfig config) {
+        return chunk(markdown, config, null);
+    }
+
+    /**
+     * @param separator 文档级自定义分隔符（TXT 上传时可选）：非空时先按分隔符切成独立段落，
+     *                  段内再按标题 / 段落 / 预算切块，切片不跨分隔符（各段独立合并与重叠）
+     */
+    public static List<ChunkDraft> chunk(String markdown, ChunkConfig config, String separator) {
         if (markdown == null || markdown.isBlank()) {
             return List.of();
         }
+        if (separator == null || separator.isEmpty()) {
+            return chunkSingle(markdown, config);
+        }
+        List<ChunkDraft> all = new ArrayList<>();
+        for (String part : markdown.split(Pattern.quote(separator), -1)) {
+            if (part.isBlank()) {
+                continue;
+            }
+            all.addAll(chunkSingle(part, config));
+        }
+        return all;
+    }
+
+    private static List<ChunkDraft> chunkSingle(String markdown, ChunkConfig config) {
         int maxChars = Math.max(100, config.maxChars());
         int targetChars = Math.min(Math.max(50, config.targetChars()), maxChars);
         int overlapChars = Math.max(0, Math.min(config.overlapChars(), maxChars / 2));
@@ -43,32 +66,33 @@ public final class MarkdownChunker {
             if (blocks.isEmpty()) {
                 continue;
             }
-            List<String> rawChunks = packBlocks(blocks, targetChars, maxChars);
+            List<String> rawChunks = new ArrayList<>();
+            for (String raw : packBlocks(blocks, targetChars, maxChars)) {
+                String trimmed = raw.trim();
+                if (!trimmed.isEmpty()) {
+                    rawChunks.add(trimmed);
+                }
+            }
+            // 末片过短并入上一片：必须在加 overlap 之前合并，避免重叠段被夹在两片中间重复出现
+            if (rawChunks.size() > 1) {
+                String last = rawChunks.get(rawChunks.size() - 1);
+                String prev = rawChunks.get(rawChunks.size() - 2);
+                if (last.length() < minChars && prev.length() + 1 + last.length() <= maxChars) {
+                    rawChunks.set(rawChunks.size() - 2, prev + "\n" + last);
+                    rawChunks.remove(rawChunks.size() - 1);
+                }
+            }
             List<String> withOverlap = new ArrayList<>(rawChunks.size());
             for (int i = 0; i < rawChunks.size(); i++) {
-                String raw = rawChunks.get(i).trim();
-                if (raw.isEmpty()) {
-                    continue;
-                }
+                String raw = rawChunks.get(i);
                 String content = raw;
-                if (i > 0 && overlapChars > 0 && !withOverlap.isEmpty()) {
+                if (i > 0 && overlapChars > 0) {
                     String overlap = overlapTail(rawChunks.get(i - 1), overlapChars);
                     if (!overlap.isEmpty()) {
                         content = overlap + "\n" + raw;
                     }
                 }
-                if (!content.isBlank()) {
-                    withOverlap.add(content);
-                }
-            }
-            // 末片过短并入上一片；合并后长度不能超过 max + overlap
-            if (withOverlap.size() > 1) {
-                String last = withOverlap.get(withOverlap.size() - 1);
-                String prev = withOverlap.get(withOverlap.size() - 2);
-                if (last.length() < minChars && prev.length() + 1 + last.length() <= maxChars + overlapChars) {
-                    withOverlap.set(withOverlap.size() - 2, prev + "\n" + last);
-                    withOverlap.remove(withOverlap.size() - 1);
-                }
+                withOverlap.add(content);
             }
             for (String content : withOverlap) {
                 drafts.add(new ChunkDraft(section.path(), content));
@@ -319,43 +343,42 @@ public final class MarkdownChunker {
         StringBuilder current = new StringBuilder(header);
         for (int i = dataStart; i < lines.length; i++) {
             String row = lines[i];
-            String candidate = current + "\n" + row;
-            if (candidate.length() <= maxChars) {
-                current.append('\n').append(row);
-                continue;
-            }
-            if (current.length() > header.length()) {
+            if (current.length() > header.length() && current.length() + 1 + row.length() > maxChars) {
                 pieces.add(current.toString());
                 current = new StringBuilder(header);
             }
             if (current.length() + 1 + row.length() <= maxChars) {
-                current.append('\n').append(row);
-            } else {
-                // 单行超长：强制切片，第一片仍带上表头
-                String prefix = current.toString();
-                String rest = row;
-                boolean first = true;
-                while (!rest.isEmpty()) {
-                    String head = first ? prefix + "\n" : "";
-                    int room = maxChars - head.length();
-                    if (room <= 10) {
-                        pieces.add(prefix);
-                        prefix = header;
-                        first = false;
-                        continue;
-                    }
-                    int cut = Math.min(room, rest.length());
-                    pieces.add(head + rest.substring(0, cut));
-                    rest = rest.substring(cut);
-                    first = false;
+                if (!header.isEmpty() || current.length() > 0) {
+                    current.append('\n');
                 }
-                current = new StringBuilder();
+                current.append(row);
+                continue;
             }
+            // 单行放进表头后仍超长：拆成多片，每片都重复表头两行
+            pieces.addAll(splitOversizedTableRow(row, header, maxChars));
         }
-        if (current.length() > 0) {
+        if (current.length() > header.length()) {
             pieces.add(current.toString());
         }
         return pieces.stream().filter(p -> !p.isBlank()).toList();
+    }
+
+    private static List<String> splitOversizedTableRow(String row, String header, int maxChars) {
+        List<String> pieces = new ArrayList<>();
+        int headerOverhead = header.isEmpty() ? 0 : header.length() + 1;
+        int room = maxChars - headerOverhead;
+        if (room <= 10) {
+            // 极端情况：表头本身接近或超过上限，无法重复表头，退化为不重复表头按上限切，避免死循环
+            for (int from = 0; from < row.length(); from += maxChars) {
+                pieces.add(row.substring(from, Math.min(from + maxChars, row.length())));
+            }
+            return pieces;
+        }
+        for (int from = 0; from < row.length(); from += room) {
+            String part = row.substring(from, Math.min(from + room, row.length()));
+            pieces.add(header.isEmpty() ? part : header + "\n" + part);
+        }
+        return pieces;
     }
 
     private static boolean isSeparatorRow(String line) {

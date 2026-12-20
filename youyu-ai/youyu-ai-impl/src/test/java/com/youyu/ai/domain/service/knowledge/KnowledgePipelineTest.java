@@ -20,6 +20,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -93,6 +94,46 @@ class KnowledgePipelineTest {
     }
 
     @Test
+    @DisplayName("归一化：不可见字符 / 全角空格清理、全角结构字符归一；中文标点保留；围栏内原样")
+    void normalizePunctuationAndInvisibleChars() {
+        String txt = "＃\u3000退货政策\u200B\r\n\r\n全角数字：１２３，中文逗号保留。\u3000第二段";
+        NormalizedDocument doc = new TxtDocumentNormalizer().normalize(txt.getBytes(StandardCharsets.UTF_8), "t");
+        assertTrue(doc.markdown().startsWith("# 退货政策"));
+        assertTrue(doc.markdown().contains("全角数字：123，中文逗号保留。 第二段"));
+        assertFalse(doc.markdown().contains("\u200B"));
+
+        String md = "```md\n＃ 保留\u200B原样\n\n代码段第二段\n```\n\n＃ 全角标题";
+        NormalizedDocument mdDoc = new MarkdownDocumentNormalizer().normalize(md.getBytes(StandardCharsets.UTF_8), "m");
+        assertTrue(mdDoc.markdown().contains("```md\n＃ 保留\u200B原样\n\n代码段第二段\n```"));
+        assertTrue(mdDoc.markdown().contains("# 全角标题"));
+    }
+
+    @Test
+    @DisplayName("切块：TXT 自定义分隔符强制切块边界，切片不跨分隔符")
+    void chunkWithSeparator() {
+        String text = "第一段内容，讲退货规则。\n====\n第二段内容，讲运费规则。";
+        List<MarkdownChunker.ChunkDraft> chunks = MarkdownChunker.chunk(text,
+                new MarkdownChunker.ChunkConfig(400, 500, 0, 50), "====");
+        assertEquals(2, chunks.size());
+        assertTrue(chunks.get(0).content().contains("第一段内容"));
+        assertFalse(chunks.get(0).content().contains("第二段内容"));
+        assertTrue(chunks.get(1).content().contains("第二段内容"));
+    }
+
+    @Test
+    @DisplayName("切块配置：maxTokens 按 charsPerToken 换算字符上限并等比缩放目标长度；参数进入指纹")
+    void chunkConfigFromMaxTokens() {
+        KnowledgeProperties props = new KnowledgeProperties();
+        MarkdownChunker.ChunkConfig cfg = props.getChunk().toChunkConfig(100);
+        assertEquals(200, cfg.maxChars());
+        assertEquals(160, cfg.targetChars());
+        assertEquals(props.getChunk().getMaxChars(), props.getChunk().toChunkConfig(null).maxChars());
+        String base = props.chunkConfigHash(null, null);
+        assertNotEquals(base, props.chunkConfigHash("====", null));
+        assertNotEquals(base, props.chunkConfigHash(null, 100));
+    }
+
+    @Test
     @DisplayName("切块：按标题分节带 sectionPath；围栏内 # 不当标题；超长按上限拆并带句首重叠")
     void chunkSectionsAndLimits() {
         String longParagraph = "签收后七天内可以申请无理由退货，请保持商品完好。".repeat(60);
@@ -128,6 +169,34 @@ class KnowledgePipelineTest {
             assertTrue(chunk.content().startsWith("| 商品 | 规则 |\n| --- | --- |"), "missing table header");
             assertTrue(chunk.content().length() <= 240);
         }
+    }
+
+    @Test
+    @DisplayName("切块：超长 Markdown 表格里单行硬切后，每一片（含后续行）都保留表头且不超上限")
+    void chunkOversizedTableRowKeepsHeaderForFollowingRows() {
+        String longRow = "| 超长行 | " + "签收后七天内可申请无理由退货并保持商品完好。".repeat(12) + " |";
+        String normalRow = "| 普通行 | 运费由买家承担 |";
+        String table = "| 商品 | 规则 |\n| --- | --- |\n" + longRow + "\n" + normalRow;
+        List<MarkdownChunker.ChunkDraft> chunks = MarkdownChunker.chunk("# 政策\n\n" + table,
+                new MarkdownChunker.ChunkConfig(200, 240, 0, 40));
+        assertTrue(chunks.size() >= 2, "expected oversized table row split + normal row chunk");
+        for (MarkdownChunker.ChunkDraft chunk : chunks) {
+            assertTrue(chunk.content().startsWith("| 商品 | 规则 |\n| --- | --- |"), "missing table header");
+            assertTrue(chunk.content().length() <= 240, "chunk too long: " + chunk.content().length());
+        }
+        assertTrue(chunks.stream().anyMatch(c -> c.content().contains("普通行")));
+    }
+
+    @Test
+    @DisplayName("切块：末片过短先与上一片合并且不加重叠，避免重叠段在合并后的正文中间重复")
+    void chunkShortTailMergedBeforeOverlap() {
+        String first = "签收后七天内可以申请无理由退货，请保持商品完好。".repeat(8);
+        String tail = "结尾补充。";
+        String markdown = "# 售后政策\n\n" + first + "\n\n" + tail;
+        List<MarkdownChunker.ChunkDraft> chunks = MarkdownChunker.chunk(markdown,
+                new MarkdownChunker.ChunkConfig(150, 200, 30, 50));
+        assertEquals(1, chunks.size());
+        assertEquals(first + "\n" + tail, chunks.get(0).content());
     }
 
     @Test

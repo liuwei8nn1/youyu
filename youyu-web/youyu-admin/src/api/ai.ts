@@ -278,6 +278,9 @@ export interface KnowledgeDoc {
   embeddingModel: string | null
   /** 是否与当前启用的向量模型不一致（需要重新向量化） */
   stale: boolean
+  /** PROCESSING 进度：已向量化切片数 / 总切片数 */
+  processedChunks: number
+  totalChunks: number
   createBy: number | null
   updateTime: string | null
 }
@@ -291,6 +294,10 @@ export interface KnowledgeChunk {
 
 export interface KnowledgeDetail extends Omit<KnowledgeDoc, 'createBy' | 'updateTime'> {
   searchable: boolean
+  /** TXT 文档级自定义分隔符（可空） */
+  txtSeparator: string | null
+  /** TXT 文档级最大 token（可空） */
+  maxTokens: number | null
   rawTextPreview: string | null
   chunkTotal: number
   page: number
@@ -327,7 +334,12 @@ export interface KnowledgeDebugResult {
   lexicalStrategy: string
   queryTokens: string[]
   embeddingModel: string | null
+  lexicalAvailable: boolean
+  /** 词项通道失败原因码；正常为 null */
+  lexicalError: string | null
   vectorAvailable: boolean
+  /** 向量通道降级 / 失败原因码；正常为 null */
+  vectorError: string | null
   degraded: boolean
   elapsedMs: number
   vectorElapsedMs: number
@@ -335,9 +347,19 @@ export interface KnowledgeDebugResult {
   lexicalHits: (KnowledgeDebugHit & { rank: number })[]
   vectorHits: (KnowledgeDebugHit & { distance: number })[]
   fused: (KnowledgeDebugHit & { rrfScore: number; vectorRank: number | null; lexicalRank: number | null })[]
+  /** 按 maxPerDoc / maxContextChars 裁剪后的最终注入片段 */
+  selected: (KnowledgeDebugHit & { rrfScore: number; vectorRank: number | null; lexicalRank: number | null })[]
 }
 
-export function uploadKnowledgeDoc(data: { title: string; fileId: string; effectiveAt?: string }) {
+export function uploadKnowledgeDoc(data: {
+  title: string
+  fileId: string
+  effectiveAt?: string
+  /** 仅 TXT 生效：自定义分隔符，支持 \\n 转义 */
+  txtSeparator?: string
+  /** 仅 TXT 生效：单切片最大 token（50~2000，估算） */
+  maxTokens?: number
+}) {
   return request<{ docId: number; status: string }>({
     url: '/ai/knowledge/upload',
     method: 'post',
@@ -363,6 +385,22 @@ export function getKnowledgeDocDetail(id: number, page = 1, size = 20) {
 export function reprocessKnowledgeDoc(id: number) {
   return request<{ status: string }>({
     url: '/ai/knowledge/reprocess',
+    method: 'post',
+    params: { id }
+  })
+}
+
+export function reparseKnowledgeDoc(id: number) {
+  return request<{ status: string }>({
+    url: '/ai/knowledge/reparse',
+    method: 'post',
+    params: { id }
+  })
+}
+
+export function stopKnowledgeDoc(id: number) {
+  return request<{ status: string }>({
+    url: '/ai/knowledge/stop',
     method: 'post',
     params: { id }
   })

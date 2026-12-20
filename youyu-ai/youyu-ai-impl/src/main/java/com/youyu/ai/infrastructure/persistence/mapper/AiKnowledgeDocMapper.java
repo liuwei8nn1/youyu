@@ -11,7 +11,9 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * 知识库资料 Mapper：认领 / 状态流转 / 超时收尾走带状态条件的原生 SQL（注解），通用 CRUD 由 BaseDao 提供。
+ * 知识库资料 Mapper：认领 / 状态流转 / 进度更新走带状态条件的原生 SQL（注解），通用 CRUD 由 BaseDao 提供。
+ * <p>
+ * 所有状态迁移都带原状态条件（CAS）：手动停止后 worker 的进度更新、失败恢复、提交 READY 都不会覆盖已停止的状态。
  */
 @Mapper
 public interface AiKnowledgeDocMapper extends BaseDao<AiKnowledgeDocDO> {
@@ -25,10 +27,17 @@ public interface AiKnowledgeDocMapper extends BaseDao<AiKnowledgeDocDO> {
             """)
     List<Long> lockPendingIds(@Param("limit") int limit);
 
+    @Select("""
+            SELECT status FROM yy_ai_knowledge_doc
+            WHERE id = #{id} AND delete_time = 0
+            """)
+    String selectStatus(@Param("id") Long id);
+
     @Update("""
             <script>
             UPDATE yy_ai_knowledge_doc
-            SET status = 'PROCESSING', update_time = #{now}, error_code = NULL
+            SET status = 'PROCESSING', update_time = #{now}, error_code = NULL,
+                processed_chunks = 0, total_chunks = 0
             WHERE delete_time = 0 AND status = 'PENDING' AND id IN
             <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
             </script>
@@ -37,13 +46,37 @@ public interface AiKnowledgeDocMapper extends BaseDao<AiKnowledgeDocDO> {
 
     @Update("""
             UPDATE yy_ai_knowledge_doc
+            SET processed_chunks = #{processed}, total_chunks = #{total}, update_time = #{now}
+            WHERE id = #{id} AND status = 'PROCESSING' AND delete_time = 0
+            """)
+    int updateProgress(@Param("id") Long id, @Param("processed") int processed, @Param("total") int total,
+                       @Param("now") LocalDateTime now);
+
+    @Update("""
+            UPDATE yy_ai_knowledge_doc
             SET status = CASE WHEN chunk_count > 0 THEN 'READY' ELSE 'FAILED' END,
                 error_code = #{errorCode},
+                reparse_requested = 0,
+                processed_chunks = 0,
+                total_chunks = 0,
                 update_time = #{now}
             WHERE id = #{id} AND status = 'PROCESSING' AND delete_time = 0
             """)
     int recoverOnFailure(@Param("id") Long id, @Param("errorCode") String errorCode,
                          @Param("now") LocalDateTime now);
+
+    /** 手动停止：有旧切片恢复 READY（不记失败码），否则 FAILED(CANCELLED)；已不在 PROCESSING 则 0 行 */
+    @Update("""
+            UPDATE yy_ai_knowledge_doc
+            SET status = CASE WHEN chunk_count > 0 THEN 'READY' ELSE 'FAILED' END,
+                error_code = CASE WHEN chunk_count > 0 THEN NULL ELSE 'CANCELLED' END,
+                reparse_requested = 0,
+                processed_chunks = 0,
+                total_chunks = 0,
+                update_time = #{now}
+            WHERE id = #{id} AND status = 'PROCESSING' AND delete_time = 0
+            """)
+    int markStopped(@Param("id") Long id, @Param("now") LocalDateTime now);
 
     @Update("""
             UPDATE yy_ai_knowledge_doc
@@ -53,6 +86,9 @@ public interface AiKnowledgeDocMapper extends BaseDao<AiKnowledgeDocDO> {
                 error_code = NULL,
                 raw_text = #{rawText},
                 chunk_config_hash = #{chunkConfigHash},
+                reparse_requested = 0,
+                processed_chunks = #{chunkCount},
+                total_chunks = #{chunkCount},
                 update_time = #{now}
             WHERE id = #{id} AND status = 'PROCESSING' AND delete_time = 0
             """)
@@ -60,30 +96,33 @@ public interface AiKnowledgeDocMapper extends BaseDao<AiKnowledgeDocDO> {
                   @Param("embeddingModel") String embeddingModel, @Param("rawText") String rawText,
                   @Param("chunkConfigHash") String chunkConfigHash, @Param("now") LocalDateTime now);
 
-    /** 携带上次失败原因（error_code / raw_text 保留，error_code 成功时才清） */
+    /** 重新处理：按现状分支（只重算向量 / 用 raw_text 重切），不强制回源解析 */
     @Update("""
             UPDATE yy_ai_knowledge_doc
-            SET status = 'PENDING', error_code = NULL, update_time = #{now}
+            SET status = 'PENDING', error_code = NULL, reparse_requested = 0,
+                processed_chunks = 0, total_chunks = 0, update_time = #{now}
             WHERE id = #{id} AND status IN ('READY', 'FAILED') AND delete_time = 0
             """)
     int markPending(@Param("id") Long id, @Param("now") LocalDateTime now);
 
+    /** 重解析：置 PENDING + reparse_requested=1，处理链路强制回源文件重新归一化 */
+    @Update("""
+            UPDATE yy_ai_knowledge_doc
+            SET status = 'PENDING', error_code = NULL, reparse_requested = 1,
+                processed_chunks = 0, total_chunks = 0, update_time = #{now}
+            WHERE id = #{id} AND status IN ('READY', 'FAILED') AND delete_time = 0
+            """)
+    int markPendingForReparse(@Param("id") Long id, @Param("now") LocalDateTime now);
+
     @Update("""
             <script>
             UPDATE yy_ai_knowledge_doc
-            SET status = 'PENDING', error_code = NULL, update_time = #{now}
+            SET status = 'PENDING', error_code = NULL, reparse_requested = 0,
+                processed_chunks = 0, total_chunks = 0, update_time = #{now}
             WHERE delete_time = 0 AND status IN ('READY', 'FAILED') AND id IN
             <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
             </script>
             """)
     int markPendingBatch(@Param("ids") List<Long> ids, @Param("now") LocalDateTime now);
 
-    @Update("""
-            UPDATE yy_ai_knowledge_doc
-            SET status = CASE WHEN chunk_count > 0 THEN 'READY' ELSE 'FAILED' END,
-                error_code = 'TIMEOUT',
-                update_time = #{now}
-            WHERE delete_time = 0 AND status = 'PROCESSING' AND update_time < #{deadline}
-            """)
-    int reapTimeout(@Param("deadline") LocalDateTime deadline, @Param("now") LocalDateTime now);
 }

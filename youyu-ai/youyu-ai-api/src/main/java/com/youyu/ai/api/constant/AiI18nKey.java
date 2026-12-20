@@ -204,6 +204,15 @@ public class AiI18nKey extends BaseI18nKey {
     /** 当前状态不允许该操作（仅待处理/已完成/失败状态可操作） */
     public static final String AI_KNOWLEDGE_STATE_INVALID = "ai.knowledge.state.invalid";
 
+    /** 自定义分隔符不能超过 {0} 字符 */
+    public static final String AI_KNOWLEDGE_SEPARATOR_TOO_LONG = "ai.knowledge.separator.too.long";
+
+    /** 最大 token 必须在 {0} 到 {1} 之间 */
+    public static final String AI_KNOWLEDGE_MAX_TOKENS_INVALID = "ai.knowledge.max.tokens.invalid";
+
+    /** 自定义分隔符与最大 token 仅支持 TXT 文件 */
+    public static final String AI_KNOWLEDGE_TXT_OPTIONS_ONLY_TXT = "ai.knowledge.txt.options.only.txt";
+
     /** 检索内容不能为空 */
     public static final String AI_KNOWLEDGE_QUERY_REQUIRED = "ai.knowledge.query.required";
 
@@ -239,8 +248,8 @@ public class AiI18nKey extends BaseI18nKey {
     /** 处理失败码：未配置 Embedding 模型 */
     public static final String AI_KNOWLEDGE_ERROR_EMBED_NOT_CONFIGURED = "ai.knowledge.error.embed.not.configured";
 
-    /** 处理失败码：处理超时 */
-    public static final String AI_KNOWLEDGE_ERROR_TIMEOUT = "ai.knowledge.error.timeout";
+    /** 处理失败码：处理已手动停止 */
+    public static final String AI_KNOWLEDGE_ERROR_CANCELLED = "ai.knowledge.error.cancelled";
 
     /** 处理失败码：其他内部错误 */
     public static final String AI_KNOWLEDGE_ERROR_INTERNAL = "ai.knowledge.error.internal";

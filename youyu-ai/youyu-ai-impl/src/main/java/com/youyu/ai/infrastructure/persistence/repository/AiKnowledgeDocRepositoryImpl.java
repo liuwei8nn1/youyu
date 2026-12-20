@@ -26,6 +26,7 @@ public class AiKnowledgeDocRepositoryImpl
     private static final String[] SUMMARY_COLUMNS = {
             "id", "title", "file_name", "file_id", "file_ext", "file_size", "content_hash", "status",
             "chunk_count", "error_code", "effective_at", "embedding_model", "chunk_config_hash",
+            "txt_separator", "max_tokens", "processed_chunks", "total_chunks",
             "create_time", "update_time", "create_by", "update_by"
     };
 
@@ -76,8 +77,23 @@ public class AiKnowledgeDocRepositoryImpl
     }
 
     @Override
+    public String findStatus(Long id) {
+        return baseDao.selectStatus(id);
+    }
+
+    @Override
+    public int updateProgress(Long id, int processed, int total, LocalDateTime now) {
+        return baseDao.updateProgress(id, processed, total, now);
+    }
+
+    @Override
     public int recoverOnFailure(Long id, String errorCode, LocalDateTime now) {
         return baseDao.recoverOnFailure(id, errorCode, now);
+    }
+
+    @Override
+    public int markStopped(Long id, LocalDateTime now) {
+        return baseDao.markStopped(id, now);
     }
 
     @Override
@@ -92,16 +108,16 @@ public class AiKnowledgeDocRepositoryImpl
     }
 
     @Override
+    public int markPendingForReparse(Long id, LocalDateTime now) {
+        return baseDao.markPendingForReparse(id, now);
+    }
+
+    @Override
     public int markPendingBatch(List<Long> ids, LocalDateTime now) {
         if (ids.isEmpty()) {
             return 0;
         }
         return baseDao.markPendingBatch(ids, now);
-    }
-
-    @Override
-    public int reapTimeout(LocalDateTime deadline, LocalDateTime now) {
-        return baseDao.reapTimeout(deadline, now);
     }
 
     @Override

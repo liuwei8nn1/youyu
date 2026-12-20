@@ -26,14 +26,14 @@ public interface AiKnowledgeChunkRepository {
     List<AiKnowledgeChunk> findNeighbors(Long docId, int chunkIndex);
 
     /**
-     * 词项通道：只检索 READY 且 embedding_model 等于当前模型、未删除的资料切片。
+     * 词项通道：检索 READY 且未删除的资料切片；不按 embedding_model 过滤（模型切换 / 停用不影响词项召回）。
      */
-    List<KnowledgeChunkHit> lexicalTsRankSearch(String tsQuery, String embeddingModel, Long docId, int limit);
+    List<KnowledgeChunkHit> lexicalTsRankSearch(String tsQuery, Long docId, int limit);
 
     /**
-     * BM25 词项通道（ParadeDB pg_search + jieba）：只检索 READY 且 embedding_model 等于当前模型、未删除的资料切片。
+     * BM25 词项通道（ParadeDB pg_search + jieba）：检索 READY 且未删除的资料切片；不按 embedding_model 过滤。
      */
-    List<KnowledgeChunkHit> lexicalBm25Search(String query, String embeddingModel, Long docId, int limit);
+    List<KnowledgeChunkHit> lexicalBm25Search(String query, Long docId, int limit);
 
     /**
      * 使用数据库 pdb.jieba 分词器对查询文本分词，返回非空白词元（换行分隔）。

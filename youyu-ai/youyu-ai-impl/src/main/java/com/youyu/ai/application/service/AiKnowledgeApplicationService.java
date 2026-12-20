@@ -120,8 +120,13 @@ public class AiKnowledgeApplicationService {
             throw BusinessFaultException.of(AiI18nKey.AI_KNOWLEDGE_DUPLICATE);
         }
 
+        String txtSeparator = normalizeSeparator(request.getTxtSeparator());
+        Integer maxTokens = request.getMaxTokens();
+        AssertParam.assertTrue("txt".equals(ext) || (txtSeparator == null && maxTokens == null),
+                AiI18nKey.AI_KNOWLEDGE_TXT_OPTIONS_ONLY_TXT);
+
         AiKnowledgeDoc doc = AiKnowledgeDoc.create(request.getTitle().trim(), fileName, fileId, ext,
-                content.length, contentHash, request.getEffectiveAt());
+                content.length, contentHash, request.getEffectiveAt(), txtSeparator, maxTokens);
         Long docId;
         try {
             docId = docRepository.save(doc);
@@ -170,6 +175,10 @@ public class AiKnowledgeApplicationService {
         boolean stale = doc.isStale(currentModel);
         vo.setStale(stale);
         vo.setSearchable(doc.isSearchable() && currentModel != null && currentModel.equals(doc.getEmbeddingModel()));
+        vo.setTxtSeparator(doc.getTxtSeparator());
+        vo.setMaxTokens(doc.getMaxTokens());
+        vo.setProcessedChunks(doc.getProcessedChunks());
+        vo.setTotalChunks(doc.getTotalChunks());
         vo.setRawTextPreview(truncate(doc.getRawText(), RAW_TEXT_PREVIEW_CHARS));
         long total = chunkRepository.countByDocId(id);
         vo.setChunkTotal(total);
@@ -205,6 +214,40 @@ public class AiKnowledgeApplicationService {
         publishAudit("重新处理知识库资料", Map.of("docId", id));
         log.info("知识库资料已置 PENDING 等待重新处理: docId={}", id);
         return AiKnowledgeDoc.STATUS_PENDING;
+    }
+
+    /**
+     * 重解析：仅 READY / FAILED 可调用；CAS 置 PENDING + reparse_requested=1，强制回源文件重新解析、切块、向量化。
+     * 失败时旧 raw_text 与旧切片保持不动（恢复 READY/FAILED），不会丢掉当前可用版本。
+     */
+    public String reparse(Long id) {
+        AiKnowledgeDoc doc = requireDoc(id);
+        AssertBusiness.assertTrueWithCode(AiKnowledgeDoc.STATUS_READY.equals(doc.getStatus())
+                        || AiKnowledgeDoc.STATUS_FAILED.equals(doc.getStatus()),
+                GenericErrorCode.STATE_NOT_ALLOWED, AiI18nKey.AI_KNOWLEDGE_STATE_INVALID);
+        int updated = docRepository.markPendingForReparse(id, LocalDateTime.now());
+        AssertBusiness.assertTrueWithCode(updated > 0, GenericErrorCode.STATE_NOT_ALLOWED,
+                AiI18nKey.AI_KNOWLEDGE_STATE_INVALID);
+        publishAudit("重解析知识库资料", Map.of("docId", id));
+        log.info("知识库资料已置 PENDING 等待重解析: docId={}", id);
+        return AiKnowledgeDoc.STATUS_PENDING;
+    }
+
+    /**
+     * 手动停止处理中的资料：PROCESSING → chunk_count>0 ? READY（保留旧切片，不记失败码）: FAILED(CANCELLED)；
+     * worker 在下一批 embedding 前发现状态变化即中止，不写切片。
+     */
+    public String stop(Long id) {
+        AiKnowledgeDoc doc = requireDoc(id);
+        AssertBusiness.assertTrueWithCode(AiKnowledgeDoc.STATUS_PROCESSING.equals(doc.getStatus()),
+                GenericErrorCode.STATE_NOT_ALLOWED, AiI18nKey.AI_KNOWLEDGE_STATE_INVALID);
+        int updated = docRepository.markStopped(id, LocalDateTime.now());
+        AssertBusiness.assertTrueWithCode(updated > 0, GenericErrorCode.STATE_NOT_ALLOWED,
+                AiI18nKey.AI_KNOWLEDGE_STATE_INVALID);
+        publishAudit("停止知识库资料处理", Map.of("docId", id));
+        String status = doc.getChunkCount() > 0 ? AiKnowledgeDoc.STATUS_READY : AiKnowledgeDoc.STATUS_FAILED;
+        log.info("知识库资料处理已手动停止: docId={}, restoredStatus={}", id, status);
+        return status;
     }
 
     /**
@@ -291,7 +334,10 @@ public class AiKnowledgeApplicationService {
         vo.setLexicalStrategy(outcome.getLexicalStrategy().name());
         vo.setQueryTokens(outcome.getQueryTokens());
         vo.setEmbeddingModel(outcome.getEmbeddingModel());
+        vo.setLexicalAvailable(outcome.isLexicalAvailable());
+        vo.setLexicalError(outcome.getLexicalError());
         vo.setVectorAvailable(outcome.isVectorAvailable());
+        vo.setVectorError(outcome.getVectorError());
         vo.setDegraded(outcome.isDegraded());
         vo.setElapsedMs(outcome.getElapsedMs());
         vo.setVectorElapsedMs(outcome.getVectorElapsedMs());
@@ -299,6 +345,7 @@ public class AiKnowledgeApplicationService {
         vo.setLexicalHits(outcome.getLexicalHits().stream().map(AiKnowledgeApplicationService::toLexicalHit).toList());
         vo.setVectorHits(outcome.getVectorHits().stream().map(AiKnowledgeApplicationService::toVectorHit).toList());
         vo.setFused(outcome.getFused().stream().map(AiKnowledgeApplicationService::toFusedHit).toList());
+        vo.setSelected(outcome.getSelected().stream().map(AiKnowledgeApplicationService::toFusedHit).toList());
         return vo;
     }
 
@@ -343,6 +390,18 @@ public class AiKnowledgeApplicationService {
             log.warn("读取知识库文件内容失败: fileId={}", fileId, e);
             throw BusinessFaultException.of(AiI18nKey.AI_KNOWLEDGE_FILE_READ_FAILED);
         }
+    }
+
+    /** 自定义分隔符：去首尾空白，支持 \\n / \\t / \\r 转义；空白返回 null */
+    private static String normalizeSeparator(String raw) {
+        if (!StringUtils.hasText(raw)) {
+            return null;
+        }
+        String value = raw.trim()
+                .replace("\\n", "\n")
+                .replace("\\t", "\t")
+                .replace("\\r", "\r");
+        return value.isBlank() ? null : value;
     }
 
     private static String resolveExt(FileMetaVO meta) {

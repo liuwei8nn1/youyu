@@ -34,6 +34,9 @@ public class KnowledgeDocVO implements Serializable {
     private String embeddingModel;
     /** 是否与当前启用的 EMBEDDING 模型不一致（需要重新向量化） */
     private Boolean stale;
+    /** PROCESSING 进度：已向量化切片数 / 总切片数（其余状态为 0 或完成后等于 chunkCount） */
+    private Integer processedChunks;
+    private Integer totalChunks;
     private Long createBy;
     private LocalDateTime updateTime;
 
@@ -52,6 +55,8 @@ public class KnowledgeDocVO implements Serializable {
         vo.setEffectiveAt(doc.getEffectiveAt());
         vo.setEmbeddingModel(doc.getEmbeddingModel());
         vo.setStale(doc.isStale(currentEmbeddingModel));
+        vo.setProcessedChunks(doc.getProcessedChunks());
+        vo.setTotalChunks(doc.getTotalChunks());
         vo.setCreateBy(doc.getCreateBy());
         vo.setUpdateTime(doc.getUpdateTime());
         return vo;

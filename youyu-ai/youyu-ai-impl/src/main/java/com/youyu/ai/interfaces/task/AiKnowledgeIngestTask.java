@@ -15,12 +15,13 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * 知识库资料异步处理（触发适配器）：DB 轮询 + 虚拟线程 + 超时收尾。
+ * 知识库资料异步处理（触发适配器）：DB 轮询 + 虚拟线程。
  * <p>
- * 不引 MQ：DB 状态本身就是投递语义（PENDING 未认领下轮重试，PROCESSING 超时由收尾任务兜底）。
+ * 不引 MQ：DB 状态本身就是投递语义（PENDING 未认领下轮重试）。
  * <ul>
  *   <li><b>认领数量 = 空闲并发槽位</b>：先看信号量可用 permits，再按 permits 认领并立即提交执行，
- *       避免「已置 PROCESSING 但还在排队」的行被 15 分钟超时误判；</li>
+ *       每一条 PROCESSING 都已在执行，不存在排队中的行；</li>
+ *   <li>处理中进度每批落库，页面可看进度并手动停止；不做超时收尾（服务重启留下的 PROCESSING 极低概率，人工点停止即可）；</li>
  *   <li>虚拟线程执行器只建一次，限流靠信号量；不能每轮新建线程池不限速提交；</li>
  *   <li>多实例安全由 {@code FOR UPDATE SKIP LOCKED} + 状态 CAS 保证，不依赖 Redis 锁。</li>
  * </ul>
@@ -62,9 +63,6 @@ public class AiKnowledgeIngestTask {
             return;
         }
         try {
-            // 超时收尾独立于工作槽位：不能被长任务占住轮询线程
-            ingestService.reapTimeout();
-
             int permits = slots.availablePermits();
             if (permits <= 0) {
                 return;

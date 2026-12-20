@@ -21,7 +21,6 @@ import org.springframework.util.StringUtils;
 
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
@@ -71,9 +70,8 @@ public class EmbeddingClientRegistry {
             throw new KnowledgeProcessException(KnowledgeErrorCode.EMBED_NOT_CONFIGURED,
                     "Embedding model is not configured");
         }
-        int dimension = AiModelConfig.EMBEDDING_DIMENSION;
         // 不传 dimensions：BAAI/bge-m3 等模型原生输出 1024 维，硅基流动对 dimensions 参数直接返回 400（code=20015）；
-        // 维度由下方响应校验兜底，非 1024 维立即失败。
+        // 维度由 orderedVectors 校验兜底，非 1024 维立即失败。
         OpenAiEmbeddingOptions options = OpenAiEmbeddingOptions.builder()
                 .model(model.getModelCode())
                 .build();
@@ -85,10 +83,39 @@ public class EmbeddingClientRegistry {
                     + ", actual=" + (response == null || response.getResults() == null
                     ? 0 : response.getResults().size()));
         }
-        List<Embedding> results = new ArrayList<>(response.getResults());
-        results.sort(Comparator.comparing(e -> e.getIndex() == null ? 0 : e.getIndex()));
-        List<float[]> vectors = new ArrayList<>(results.size());
+        List<float[]> vectors = orderedVectors(response.getResults(), texts.size());
+        int promptTokens = 0;
+        if (response.getMetadata() != null && response.getMetadata().getUsage() != null
+                && response.getMetadata().getUsage().getPromptTokens() != null) {
+            promptTokens = response.getMetadata().getUsage().getPromptTokens();
+        }
+        return new EmbeddingBatchResult(vectors, promptTokens);
+    }
+
+    /**
+     * 按 index 严格还原向量顺序：必须恰好覆盖 0..expectedSize-1，index 缺失 / 越界 / 重复 / 向量维度不对都直接拒绝，
+     * 避免把向量错位贴到别的切片上（排序不能容忍 index 缺失被当成 0）。
+     */
+    static List<float[]> orderedVectors(List<Embedding> results, int expectedSize) {
+        int dimension = AiModelConfig.EMBEDDING_DIMENSION;
+        Embedding[] ordered = new Embedding[expectedSize];
         for (Embedding embedding : results) {
+            Integer index = embedding == null ? null : embedding.getIndex();
+            if (index == null || index < 0 || index >= expectedSize) {
+                throw new IllegalStateException("Embedding 返回下标非法: index=" + index
+                        + ", expectedSize=" + expectedSize);
+            }
+            if (ordered[index] != null) {
+                throw new IllegalStateException("Embedding 返回下标重复: index=" + index);
+            }
+            ordered[index] = embedding;
+        }
+        List<float[]> vectors = new ArrayList<>(expectedSize);
+        for (int i = 0; i < expectedSize; i++) {
+            Embedding embedding = ordered[i];
+            if (embedding == null) {
+                throw new IllegalStateException("Embedding 返回下标缺失: index=" + i);
+            }
             float[] output = embedding.getOutput();
             if (output == null || output.length != dimension) {
                 throw new IllegalStateException("Embedding 向量维度不匹配: expected=" + dimension
@@ -96,12 +123,7 @@ public class EmbeddingClientRegistry {
             }
             vectors.add(output);
         }
-        int promptTokens = 0;
-        if (response.getMetadata() != null && response.getMetadata().getUsage() != null
-                && response.getMetadata().getUsage().getPromptTokens() != null) {
-            promptTokens = response.getMetadata().getUsage().getPromptTokens();
-        }
-        return new EmbeddingBatchResult(vectors, promptTokens);
+        return vectors;
     }
 
     private OpenAiEmbeddingModel cachedModel(AiProviderConfig provider, AiModelConfig model,

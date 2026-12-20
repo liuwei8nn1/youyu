@@ -6,22 +6,15 @@ import java.nio.charset.Charset;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.regex.Pattern;
+import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
 
 /**
- * 文本类文档公共清洗工具：解码、二进制检测、页码/页眉清洗、换行压缩、Markdown 行内清洗。
+ * 文本类文档公共工具：解码、二进制检测、围栏感知的按行映射 / 删除、有效字符统计。
+ * 具体清洗规则拆在独立 {@link TextCleanStep} 中。
  */
 final class TextNormalizeSupport {
-
-    /** 独立成行的页码：第 3 页 / 3 / 12 / - 3 - */
-    private static final Pattern PAGE_NUMBER = Pattern.compile("^\\s*(第?\\s*[-—]?\\s*\\d+\\s*页?\\s*[-—]?|\\d+\\s*/\\s*\\d+)\\s*$");
-
-    private static final Pattern MD_IMAGE = Pattern.compile("!\\[[^\\]]*\\]\\([^)]*\\)");
-    private static final Pattern MD_LINK = Pattern.compile("\\[([^\\]]*)\\]\\([^)]*\\)");
-    private static final Pattern HTML_TAG = Pattern.compile("<[^>]+>");
 
     private TextNormalizeSupport() {
     }
@@ -73,64 +66,54 @@ final class TextNormalizeSupport {
     }
 
     /**
-     * 通用行清洗：换行统一、去行尾空白、去页码行、去重复页眉、压连续空行。
+     * 按行映射，跳过围栏代码块（``` / ~~~ 之间的行原样保留，围栏行本身也不动）。
      */
-    static String cleanLines(String text, boolean removeRepeatedHeader) {
-        String normalized = text.replace("\r\n", "\n").replace('\r', '\n');
-        String[] rawLines = normalized.split("\n", -1);
-        List<String> lines = new ArrayList<>(rawLines.length);
-        for (String raw : rawLines) {
-            String line = stripTrailing(raw);
-            if (PAGE_NUMBER.matcher(line).matches()) {
-                continue;
-            }
-            lines.add(line);
-        }
-        if (removeRepeatedHeader) {
-            Map<String, Integer> counts = new HashMap<>();
-            for (String line : lines) {
-                String trimmed = line.trim();
-                if (!trimmed.isEmpty() && trimmed.length() < 30) {
-                    counts.merge(trimmed, 1, Integer::sum);
-                }
-            }
-            lines.removeIf(line -> {
-                String trimmed = line.trim();
-                return !trimmed.isEmpty() && trimmed.length() < 30 && counts.getOrDefault(trimmed, 0) >= 3;
-            });
-        }
-        StringBuilder out = new StringBuilder(text.length());
-        int blank = 0;
+    static String mapLinesOutsideFences(String text, UnaryOperator<String> mapper) {
+        String[] lines = text.split("\n", -1);
+        boolean inFence = false;
+        List<String> out = new ArrayList<>(lines.length);
         for (String line : lines) {
-            if (line.isBlank()) {
-                blank++;
-                if (blank <= 1 && out.length() > 0) {
-                    out.append('\n');
-                }
-                continue;
+            String trimmed = line.trim();
+            if (isFence(trimmed)) {
+                inFence = !inFence;
+                out.add(line);
+            } else if (inFence) {
+                out.add(line);
+            } else {
+                out.add(mapper.apply(line));
             }
-            blank = 0;
-            out.append(line).append('\n');
         }
-        return out.toString().trim();
+        return String.join("\n", out);
     }
 
-    private static String stripTrailing(String line) {
+    /**
+     * 按行删除，跳过围栏代码块。
+     */
+    static String removeLinesOutsideFences(String text, Predicate<String> shouldRemove) {
+        String[] lines = text.split("\n", -1);
+        boolean inFence = false;
+        List<String> out = new ArrayList<>(lines.length);
+        for (String line : lines) {
+            String trimmed = line.trim();
+            if (isFence(trimmed)) {
+                inFence = !inFence;
+                out.add(line);
+                continue;
+            }
+            if (!inFence && shouldRemove.test(line)) {
+                continue;
+            }
+            out.add(line);
+        }
+        return String.join("\n", out);
+    }
+
+    static String stripTrailing(String line) {
         int end = line.length();
         while (end > 0 && Character.isWhitespace(line.charAt(end - 1))) {
             end--;
         }
         return line.substring(0, end);
-    }
-
-    /**
-     * 行内清洗：图片丢弃、链接留文字、HTML 标签去掉（不用于代码块内）。
-     */
-    static String cleanInline(String line) {
-        String result = MD_IMAGE.matcher(line).replaceAll("");
-        result = MD_LINK.matcher(result).replaceAll("$1");
-        result = HTML_TAG.matcher(result).replaceAll("");
-        return result;
     }
 
     /** 有效字符数：去空白后的码点数 */

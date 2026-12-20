@@ -6,7 +6,7 @@ import lombok.Data;
 import java.util.List;
 
 /**
- * 知识库检索调试结果（完整通道结果，不做单资料限条数 / 字符预算裁剪）。
+ * 知识库检索调试结果：通道明细与 fused 为完整结果（不做单资料限条数 / 字符预算裁剪），selected 为按配置裁剪后的最终注入片段。
  */
 @Data
 @Schema(description = "知识库检索调试结果")
@@ -18,7 +18,12 @@ public class KnowledgeDebugVO {
     private String lexicalStrategy;
     private List<String> queryTokens;
     private String embeddingModel;
+    private boolean lexicalAvailable;
+    /** 词项通道失败原因码；正常为 null */
+    private String lexicalError;
     private boolean vectorAvailable;
+    /** 向量通道降级 / 失败原因码；正常为 null */
+    private String vectorError;
     private boolean degraded;
     private long elapsedMs;
     private long vectorElapsedMs;
@@ -26,6 +31,8 @@ public class KnowledgeDebugVO {
     private List<LexicalHit> lexicalHits;
     private List<VectorHit> vectorHits;
     private List<FusedHit> fused;
+    /** 按 maxPerDoc / maxContextChars 裁剪后的最终注入片段（顺序同 fused） */
+    private List<FusedHit> selected;
 
     @Data
     @Schema(description = "词项通道命中")

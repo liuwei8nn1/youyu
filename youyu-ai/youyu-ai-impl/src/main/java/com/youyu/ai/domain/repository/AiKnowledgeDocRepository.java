@@ -26,21 +26,30 @@ public interface AiKnowledgeDocRepository {
      */
     List<Long> claimPending(int limit, LocalDateTime now);
 
+    /** 当前状态（轻量查询，不载入 raw_text）；不存在 / 已删除返回 null */
+    String findStatus(Long id);
+
+    /** 更新处理进度（WHERE status = 'PROCESSING'；已停止 / 删除返回 0） */
+    int updateProgress(Long id, int processed, int total, LocalDateTime now);
+
     /** 处理失败恢复：chunk_count>0 恢复 READY，否则 FAILED；带 error_code */
     int recoverOnFailure(Long id, String errorCode, LocalDateTime now);
+
+    /** 手动停止处理：chunk_count>0 恢复 READY，否则 FAILED(CANCELLED)；CAS 要求当前为 PROCESSING */
+    int markStopped(Long id, LocalDateTime now);
 
     /** 成功事务内写终态 + raw_text + chunk_config_hash；WHERE 命中 0 行说明资料已删或状态被改，调用方须回滚 */
     int markReady(Long id, int chunkCount, String embeddingModel, String rawText, String chunkConfigHash,
                   LocalDateTime now);
 
-    /** READY / FAILED → PENDING（CAS），返回命中行数 */
+    /** READY / FAILED → PENDING（CAS），不强制回源解析，返回命中行数 */
     int markPending(Long id, LocalDateTime now);
+
+    /** READY / FAILED → PENDING 且标记 reparse_requested=1（强制回源文件重新解析） */
+    int markPendingForReparse(Long id, LocalDateTime now);
 
     /** 批量 READY / FAILED → PENDING，返回命中行数 */
     int markPendingBatch(List<Long> ids, LocalDateTime now);
-
-    /** 超时收尾：PROCESSING 且 update_time < deadline → chunk_count>0 ? READY : FAILED，error_code=TIMEOUT */
-    int reapTimeout(LocalDateTime deadline, LocalDateTime now);
 
     /** 逻辑删除（@TableLogic），返回是否命中 */
     boolean removeById(Long id);

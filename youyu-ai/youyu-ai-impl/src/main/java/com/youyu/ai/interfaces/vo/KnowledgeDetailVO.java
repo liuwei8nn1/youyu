@@ -32,6 +32,13 @@ public class KnowledgeDetailVO implements Serializable {
     private Boolean stale;
     /** 当前是否参与检索：READY 且 embedding_model 等于当前启用向量模型 */
     private Boolean searchable;
+    /** TXT 文档级自定义分隔符（可空） */
+    private String txtSeparator;
+    /** TXT 文档级最大 token（可空） */
+    private Integer maxTokens;
+    /** PROCESSING 进度：已向量化切片数 / 总切片数 */
+    private Integer processedChunks;
+    private Integer totalChunks;
     /** 归一化后 Markdown 全文前 2000 字 */
     private String rawTextPreview;
     private Long chunkTotal;

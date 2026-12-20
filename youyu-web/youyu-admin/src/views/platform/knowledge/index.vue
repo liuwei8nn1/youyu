@@ -8,7 +8,7 @@
           :closable="false"
           show-icon
           title="首版仅支持 TXT / Markdown（.md）格式，单文件 ≤ 10MB，归一化后有效字符 ≤ 200000。"
-          description="上传后先落 PENDING，由后台轮询异步完成归一化 / 切块 / 向量化；切片只在 READY 且向量模型与当前启用的 EMBEDDING 模型一致时参与检索。"
+          description="上传后先落 PENDING，由后台轮询异步完成归一化 / 切块 / 向量化；处理中显示已向量化切片数并支持手动停止；切片只在 READY 且向量模型与当前启用的 EMBEDDING 模型一致时参与检索。"
           style="margin-bottom: 12px"
         />
         <div class="toolbar">
@@ -19,7 +19,7 @@
           <el-button v-permission="'ai:knowledge:update'" :icon="RefreshRight" :loading="reembedLoading" @click="handleReembedAll">
             重新向量化过期资料
           </el-button>
-          <span class="hint inline">有 PENDING / PROCESSING 资料时每 5 秒自动刷新状态</span>
+          <span class="hint inline">有 PENDING / PROCESSING 资料时每 2 秒自动刷新状态与进度</span>
         </div>
 
         <el-table v-loading="loading" :data="docs" border stripe>
@@ -37,9 +37,9 @@
           <el-table-column label="大小" width="100">
             <template #default="{ row }">{{ formatSize(row.fileSize) }}</template>
           </el-table-column>
-          <el-table-column label="状态" width="120">
+          <el-table-column label="状态" width="150">
             <template #default="{ row }">
-              <el-tag :type="statusTagType(row.status)" size="small">{{ statusLabel(row.status) }}</el-tag>
+              <el-tag :type="statusTagType(row.status)" size="small">{{ statusText(row) }}</el-tag>
             </template>
           </el-table-column>
           <el-table-column label="切片数" width="80" prop="chunkCount" />
@@ -59,9 +59,18 @@
           <el-table-column label="更新时间" width="160">
             <template #default="{ row }">{{ formatDateTime(row.updateTime) }}</template>
           </el-table-column>
-          <el-table-column label="操作" width="210" fixed="right">
+          <el-table-column label="操作" width="320" fixed="right">
             <template #default="{ row }">
               <el-button link type="primary" @click="openDetail(row)">详情</el-button>
+              <el-button
+                v-if="row.status === 'PROCESSING'"
+                v-permission="'ai:knowledge:update'"
+                link
+                type="warning"
+                @click="handleStop(row)"
+              >
+                停止
+              </el-button>
               <el-button
                 v-permission="'ai:knowledge:update'"
                 link
@@ -70,6 +79,15 @@
                 @click="handleReprocess(row)"
               >
                 重新处理
+              </el-button>
+              <el-button
+                v-permission="'ai:knowledge:update'"
+                link
+                type="warning"
+                :disabled="row.status !== 'READY' && row.status !== 'FAILED'"
+                @click="handleReparse(row)"
+              >
+                重解析
               </el-button>
               <el-button v-permission="'ai:knowledge:delete'" link type="danger" @click="handleDelete(row)">删除</el-button>
             </template>
@@ -91,7 +109,7 @@
           type="info"
           :closable="false"
           show-icon
-          title="调试台直接走线上同一套检索核心（词项 + 向量 + RRF 融合），返回完整通道明细、不做单资料限 3 条与字符预算裁剪；两种词项策略都用 PG pdb.jieba 分词，区别仅在排序算法，可在这里临时切换对比；生产检索固定使用服务端配置。"
+          title="调试台直接走线上同一套检索核心（词项 + 向量 + RRF 融合），返回完整通道明细、不做单资料限 3 条与字符预算裁剪；另给出按 maxPerDoc / maxContextChars 裁剪后的「最终注入片段」预览；两种词项策略都用 PG pdb.jieba 分词，区别仅在排序算法，可在这里临时切换对比；生产检索固定使用服务端配置。"
           style="margin-bottom: 12px"
         />
         <el-form :model="debugForm" label-width="100px" class="debug-form">
@@ -146,12 +164,14 @@
 
         <template v-if="debugResult">
           <el-alert v-if="debugResult.degraded" type="warning" :closable="false" show-icon style="margin-bottom: 12px"
-            :title="debugResult.mode === 'VECTOR' ? '向量通道不可用（未配置向量模型 / 调用失败），本次没有结果' : '向量通道不可用（未配置向量模型 / 调用失败 / 超时），已降级为仅词项结果'" />
+            :title="degradedTitle(debugResult)" />
           <el-descriptions :column="4" border size="small" style="margin-bottom: 12px">
             <el-descriptions-item label="检索方式">{{ debugResult.mode }}</el-descriptions-item>
             <el-descriptions-item label="词项策略">{{ debugResult.lexicalStrategy }}</el-descriptions-item>
             <el-descriptions-item label="向量模型">{{ debugResult.embeddingModel || '未启用' }}</el-descriptions-item>
-            <el-descriptions-item label="向量通道">{{ debugResult.vectorAvailable ? '可用' : '未调用 / 不可用' }}</el-descriptions-item>
+            <el-descriptions-item label="词项 / 向量通道">
+              词项 {{ debugResult.lexicalAvailable ? '可用' : '不可用' }} · 向量 {{ debugResult.vectorAvailable ? '可用' : '不可用' }}
+            </el-descriptions-item>
             <el-descriptions-item label="耗时">
               总 {{ debugResult.elapsedMs }} ms · 词项 {{ debugResult.lexicalElapsedMs }} ms · 向量 {{ debugResult.vectorElapsedMs }} ms
             </el-descriptions-item>
@@ -173,6 +193,23 @@
               <template #default="{ row }">
                 向量 {{ row.vectorRank ?? '-' }} / 词项 {{ row.lexicalRank ?? '-' }}
               </template>
+            </el-table-column>
+            <el-table-column label="资料 / 章节" min-width="200">
+              <template #default="{ row }">
+                <div>{{ row.title }} <span class="muted">#{{ row.chunkIndex + 1 }}</span></div>
+                <div class="muted">{{ row.sectionPath || '-' }}</div>
+              </template>
+            </el-table-column>
+            <el-table-column label="内容" min-width="320">
+              <template #default="{ row }"><div class="content-cell">{{ row.content }}</div></template>
+            </el-table-column>
+          </el-table>
+
+          <h4 class="section-title">最终注入片段（{{ debugResult.selected.length }} 条 · 单资料最多 3 条、总字数不超 3000，不截断正文）</h4>
+          <el-table :data="debugResult.selected" border stripe size="small">
+            <el-table-column label="#" type="index" width="50" />
+            <el-table-column label="RRF" width="90">
+              <template #default="{ row }">{{ row.rrfScore.toFixed(4) }}</template>
             </el-table-column>
             <el-table-column label="资料 / 章节" min-width="200">
               <template #default="{ row }">
@@ -253,6 +290,28 @@
             style="width: 100%"
           />
         </el-form-item>
+        <template v-if="uploadIsTxt">
+          <el-form-item label="自定义分隔符">
+            <el-input
+              v-model="uploadForm.txtSeparator"
+              maxlength="32"
+              placeholder="可选，如 ==== 或 \n\n；按它强制切块边界"
+            />
+            <div class="hint">按分隔符强制断开切片（切片不跨分隔符）；支持 \n / \t 转义</div>
+          </el-form-item>
+          <el-form-item label="最大 token">
+            <el-input-number
+              v-model="uploadForm.maxTokens"
+              :min="50"
+              :max="2000"
+              :step="50"
+              controls-position="right"
+              placeholder="可选，默认按字符预算"
+              style="width: 100%"
+            />
+            <div class="hint">按 1 token ≈ 2 字符估算换算为单切片上限（50~2000）；留空使用服务端默认值</div>
+          </el-form-item>
+        </template>
       </el-form>
       <template #footer>
         <el-button @click="uploadDialogVisible = false">取消</el-button>
@@ -265,7 +324,7 @@
       <template v-if="detail">
         <el-descriptions :column="3" border size="small">
           <el-descriptions-item label="状态">
-            <el-tag :type="statusTagType(detail.status)" size="small">{{ statusLabel(detail.status) }}</el-tag>
+            <el-tag :type="statusTagType(detail.status)" size="small">{{ statusText(detail) }}</el-tag>
           </el-descriptions-item>
           <el-descriptions-item label="切片数">{{ detail.chunkCount }}</el-descriptions-item>
           <el-descriptions-item label="当前可检索">{{ detail.searchable ? '是' : '否' }}</el-descriptions-item>
@@ -278,6 +337,14 @@
           <el-descriptions-item label="生效时间">{{ formatDateTime(detail.effectiveAt) }}</el-descriptions-item>
           <el-descriptions-item v-if="detail.errorMessage" label="失败原因" :span="3">
             <span class="danger-text">{{ detail.errorMessage }}</span>
+          </el-descriptions-item>
+          <el-descriptions-item
+            v-if="detail.fileExt === 'txt' && (detail.txtSeparator || detail.maxTokens)"
+            label="TXT 切块选项"
+            :span="3"
+          >
+            <span>分隔符：<span class="mono">{{ formatSeparator(detail.txtSeparator) }}</span></span>
+            <span style="margin-left: 16px">最大 token：{{ detail.maxTokens ?? '默认' }}</span>
           </el-descriptions-item>
         </el-descriptions>
 
@@ -323,7 +390,9 @@ import {
   getKnowledgeDocDetail,
   getKnowledgeDocList,
   reembedKnowledgeDocs,
+  reparseKnowledgeDoc,
   reprocessKnowledgeDoc,
+  stopKnowledgeDoc,
   uploadKnowledgeDoc,
   type KnowledgeDebugRequest,
   type KnowledgeDebugResult,
@@ -359,7 +428,7 @@ function startPolling() {
     if (docs.value.some((d) => d.status === 'PENDING' || d.status === 'PROCESSING')) {
       loadDocs(true).catch(() => {})
     }
-  }, 5000)
+  }, 2000)
 }
 
 function stopPolling() {
@@ -376,6 +445,28 @@ async function handleReprocess(row: KnowledgeDoc) {
     { type: 'warning' }
   )
   await reprocessKnowledgeDoc(row.id)
+  ElMessage.success('已提交，等待后台处理')
+  await loadDocs()
+}
+
+async function handleStop(row: KnowledgeDoc) {
+  await ElMessageBox.confirm(
+    `停止处理「${row.title}」？当前批次完成后停止、不写入本次新切片；已有旧切片会保留。`,
+    '停止处理',
+    { type: 'warning' }
+  )
+  const res = await stopKnowledgeDoc(row.id)
+  ElMessage.success(res.data.status === 'READY' ? '已停止，保留原切片' : '已停止，资料标记为失败')
+  await loadDocs()
+}
+
+async function handleReparse(row: KnowledgeDoc) {
+  await ElMessageBox.confirm(
+    `重解析「${row.title}」？将重新读取原始文件、归一化并切块后重新向量化（会覆盖当前切片，失败时保留原切片）。`,
+    '重解析',
+    { type: 'warning' }
+  )
+  await reparseKnowledgeDoc(row.id)
   ElMessage.success('已提交，等待后台处理')
   await loadDocs()
 }
@@ -413,12 +504,21 @@ const uploadRef = ref<UploadInstance>()
 const uploadFileObj = ref<File | null>(null)
 const uploadForm = reactive({
   title: '',
-  effectiveAt: '' as string
+  effectiveAt: '' as string,
+  txtSeparator: '',
+  maxTokens: undefined as number | undefined
+})
+
+const uploadIsTxt = computed(() => {
+  const name = uploadFileObj.value?.name || ''
+  return name.slice(name.lastIndexOf('.') + 1).toLowerCase() === 'txt'
 })
 
 function openUploadDialog() {
   uploadForm.title = ''
   uploadForm.effectiveAt = ''
+  uploadForm.txtSeparator = ''
+  uploadForm.maxTokens = undefined
   uploadFileObj.value = null
   uploadDialogVisible.value = true
 }
@@ -462,7 +562,13 @@ async function handleSubmitUpload() {
     const res = await uploadKnowledgeDoc({
       title: uploadForm.title.trim(),
       fileId: info.fileId,
-      effectiveAt: uploadForm.effectiveAt || undefined
+      effectiveAt: uploadForm.effectiveAt || undefined,
+      ...(ext === 'txt'
+        ? {
+            txtSeparator: uploadForm.txtSeparator.trim() || undefined,
+            maxTokens: uploadForm.maxTokens ?? undefined
+          }
+        : {})
     })
     ElMessage.success(`已登记（docId=${res.data.docId}），等待后台处理`)
     uploadDialogVisible.value = false
@@ -542,6 +648,34 @@ async function handleDebug() {
 }
 
 // ==================== 展示工具 ====================
+
+const DEGRADE_REASON_LABELS: Record<string, string> = {
+  NO_EMBEDDING_MODEL: '未启用向量模型',
+  PROVIDER_UNAVAILABLE: '向量模型所属提供商不可用',
+  QUERY_EMBED_FAILED: '查询向量化失败（超时 / 异常）',
+  VECTOR_SEARCH_FAILED: '向量检索 SQL 执行失败',
+  LEXICAL_TOKENIZE_FAILED: '查询分词失败',
+  LEXICAL_SEARCH_FAILED: '词项检索 SQL 执行失败'
+}
+
+function degradedTitle(result: KnowledgeDebugResult) {
+  const parts: string[] = []
+  if (result.lexicalError) parts.push(`词项通道不可用（${DEGRADE_REASON_LABELS[result.lexicalError] ?? result.lexicalError}）`)
+  if (result.vectorError) parts.push(`向量通道不可用（${DEGRADE_REASON_LABELS[result.vectorError] ?? result.vectorError}）`)
+  return parts.length ? `通道降级：${parts.join('；')}` : '通道降级'
+}
+
+function statusText(row: Pick<KnowledgeDoc, 'status' | 'processedChunks' | 'totalChunks'>) {
+  if (row.status === 'PROCESSING') {
+    return row.totalChunks > 0 ? `处理中 ${row.processedChunks}/${row.totalChunks}` : '处理中'
+  }
+  return statusLabel(row.status)
+}
+
+function formatSeparator(value: string | null | undefined) {
+  if (!value) return '-'
+  return value.replace(/\n/g, '\\n').replace(/\t/g, '\\t').replace(/\r/g, '\\r')
+}
 
 function statusLabel(status: string) {
   switch (status) {

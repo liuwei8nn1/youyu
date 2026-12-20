@@ -82,6 +82,18 @@ public class AiCallRecord {
                 STATUS_FAIL, errorCode, processingTimeMs, requestContent, null, traceId);
     }
 
+    /**
+     * 失败但已产生 token 消耗（如批量 embedding 中途失败）：保留已成功批次的 promptTokens 与成本，避免账本漏记。
+     */
+    public static AiCallRecord failureWithUsage(String requestId, Long userId, String sceneCode, String providerCode,
+                                                String callType, String model, int promptTokens,
+                                                int inputPricePer1k, String errorCode, long processingTimeMs,
+                                                String traceId) {
+        return new AiCallRecord(requestId, userId, sceneCode, providerCode, callType, model, promptTokens, 0,
+                costMicros(promptTokens, 0, inputPricePer1k, 0), false, STATUS_FAIL, errorCode, processingTimeMs,
+                null, null, traceId);
+    }
+
     /** 流式开流前插入：状态 RUNNING，未结算 token */
     public static AiCallRecord running(String requestId, Long userId, String sceneCode, String providerCode,
                                        String callType, String model, String requestContent, String traceId) {

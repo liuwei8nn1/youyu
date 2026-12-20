@@ -335,6 +335,11 @@ CREATE TABLE IF NOT EXISTS yy_ai_knowledge_doc (
     embedding_model VARCHAR(100) DEFAULT NULL,
     raw_text TEXT DEFAULT NULL,
     chunk_config_hash VARCHAR(64) DEFAULT NULL,
+    reparse_requested SMALLINT NOT NULL DEFAULT 0,
+    txt_separator VARCHAR(64) DEFAULT NULL,
+    max_tokens INT DEFAULT NULL,
+    processed_chunks INT NOT NULL DEFAULT 0,
+    total_chunks INT NOT NULL DEFAULT 0,
     create_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     update_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     create_by BIGINT DEFAULT NULL,
@@ -358,13 +363,18 @@ COMMENT ON COLUMN yy_ai_knowledge_doc.file_size IS '文件字节数';
 COMMENT ON COLUMN yy_ai_knowledge_doc.content_hash IS '文件内容 SHA-256（未删除资料唯一，用于重复上传拒绝）';
 COMMENT ON COLUMN yy_ai_knowledge_doc.status IS '处理状态: PENDING / PROCESSING / READY / FAILED';
 COMMENT ON COLUMN yy_ai_knowledge_doc.chunk_count IS '当前生效切片数（重处理期间保留旧值，成功后更新）';
-COMMENT ON COLUMN yy_ai_knowledge_doc.error_code IS '最近一次处理失败码: PARSE_FAILED / EMPTY_TEXT / TOO_LONG / EMBED_FAILED / EMBED_NOT_CONFIGURED / TIMEOUT / INTERNAL_ERROR';
+COMMENT ON COLUMN yy_ai_knowledge_doc.error_code IS '最近一次处理失败码: PARSE_FAILED / EMPTY_TEXT / TOO_LONG / EMBED_FAILED / EMBED_NOT_CONFIGURED / CANCELLED / INTERNAL_ERROR';
 COMMENT ON COLUMN yy_ai_knowledge_doc.effective_at IS '政策生效时间（可选，冲突时优先较新者）';
 COMMENT ON COLUMN yy_ai_knowledge_doc.embedding_model IS '当前生效切片的向量模型标识 provider_code:model_code';
 COMMENT ON COLUMN yy_ai_knowledge_doc.raw_text IS '归一化后的 Markdown 全文（与切片同事务在最终成功时写入）';
-COMMENT ON COLUMN yy_ai_knowledge_doc.chunk_config_hash IS '切块参数指纹（归一化器版本 + 切块参数）';
+COMMENT ON COLUMN yy_ai_knowledge_doc.chunk_config_hash IS '切块参数指纹（归一化器版本 + 切块参数 + 文档级 TXT 分隔符/最大 token）';
+COMMENT ON COLUMN yy_ai_knowledge_doc.reparse_requested IS '是否要求下次处理回源文件重新解析: 0-否, 1-是（重解析按钮置 1，成功/失败/手动停止后清 0）';
+COMMENT ON COLUMN yy_ai_knowledge_doc.txt_separator IS 'TXT 文档级自定义分隔符（按它强制切块边界），可空';
+COMMENT ON COLUMN yy_ai_knowledge_doc.max_tokens IS 'TXT 文档级单切片最大 token（估算，按 chars-per-token 换算字符上限），可空';
+COMMENT ON COLUMN yy_ai_knowledge_doc.processed_chunks IS '处理进度：本轮已完成 embedding 的切片数（PROCESSING 时展示，终态清零或等于 chunk_count）';
+COMMENT ON COLUMN yy_ai_knowledge_doc.total_chunks IS '处理进度：本轮切出的切片总数';
 COMMENT ON COLUMN yy_ai_knowledge_doc.create_time IS '创建时间';
-COMMENT ON COLUMN yy_ai_knowledge_doc.update_time IS '更新时间（兼作 PROCESSING 超时判定）';
+COMMENT ON COLUMN yy_ai_knowledge_doc.update_time IS '更新时间';
 COMMENT ON COLUMN yy_ai_knowledge_doc.create_by IS '创建人（操作人 ID）';
 COMMENT ON COLUMN yy_ai_knowledge_doc.update_by IS '更新人';
 COMMENT ON COLUMN yy_ai_knowledge_doc.delete_time IS '逻辑删除: 0-未删除, 非0-删除时间戳（秒）';

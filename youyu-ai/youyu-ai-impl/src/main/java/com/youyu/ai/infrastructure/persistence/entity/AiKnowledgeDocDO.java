@@ -32,6 +32,11 @@ public class AiKnowledgeDocDO extends LogicDeleteBaseDO {
     private String embeddingModel;
     private String rawText;
     private String chunkConfigHash;
+    private Integer reparseRequested;
+    private String txtSeparator;
+    private Integer maxTokens;
+    private Integer processedChunks;
+    private Integer totalChunks;
 
     public static final String TITLE = "title";
     public static final String FILE_NAME = "file_name";
@@ -46,4 +51,9 @@ public class AiKnowledgeDocDO extends LogicDeleteBaseDO {
     public static final String EMBEDDING_MODEL = "embedding_model";
     public static final String RAW_TEXT = "raw_text";
     public static final String CHUNK_CONFIG_HASH = "chunk_config_hash";
+    public static final String REPARSE_REQUESTED = "reparse_requested";
+    public static final String TXT_SEPARATOR = "txt_separator";
+    public static final String MAX_TOKENS = "max_tokens";
+    public static final String PROCESSED_CHUNKS = "processed_chunks";
+    public static final String TOTAL_CHUNKS = "total_chunks";
 }

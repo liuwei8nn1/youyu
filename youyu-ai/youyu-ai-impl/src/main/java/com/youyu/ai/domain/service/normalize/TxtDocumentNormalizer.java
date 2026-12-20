@@ -14,8 +14,8 @@ import java.util.regex.Pattern;
 /**
  * 纯文本归一化器：UTF-8（去 BOM）优先、失败回退 GBK；乱码 / 解码失败 → PARSE_FAILED。
  * <p>
- * 无结构信息，标题只识别 {@code #} 开头行与常见编号标题（第X章 / 一、），其余按正文；
- * 转成 Markdown 后再交给统一切块器。
+ * 先走通用清洗流水线（换行 / 不可见字符 / 全角结构字符 / 页码 / 重复页眉 / 空行），再把
+ * {@code #} 开头行与常见编号标题（第X章 / 一、）转成 Markdown 标题；其余按正文，转成 Markdown 后交给统一切块器。
  */
 @Slf4j
 @Component
@@ -24,6 +24,15 @@ public class TxtDocumentNormalizer implements DocumentNormalizer {
     private static final Pattern HASH_HEADING = Pattern.compile("^(#{1,6})\\s*(.*)$");
     private static final Pattern CHAPTER_HEADING = Pattern.compile("^第[一二三四五六七八九十百零〇0-9]+[章节部分条]\\s*.*$");
     private static final Pattern CN_ORDER_HEADING = Pattern.compile("^[一二三四五六七八九十]+、\\s*.*$");
+
+    /** TXT 通用清洗流水线：顺序即执行顺序 */
+    private static final TextCleanPipeline CLEAN_PIPELINE = new TextCleanPipeline(
+            new NewlineCleanStep(),
+            new InvisibleCharCleanStep(),
+            new FullWidthCharCleanStep(),
+            new PageNumberCleanStep(),
+            new RepeatedHeaderCleanStep(),
+            new BlankLineCleanStep());
 
     @Override
     public String extension() {
@@ -45,7 +54,7 @@ public class TxtDocumentNormalizer implements DocumentNormalizer {
         if (TextNormalizeSupport.looksBinary(decoded)) {
             throw new KnowledgeProcessException(KnowledgeErrorCode.PARSE_FAILED, "TXT contains binary content");
         }
-        String cleaned = TextNormalizeSupport.cleanLines(decoded, true);
+        String cleaned = CLEAN_PIPELINE.apply(decoded);
         String[] lines = cleaned.split("\n", -1);
         List<String> out = new ArrayList<>(lines.length);
         for (String raw : lines) {

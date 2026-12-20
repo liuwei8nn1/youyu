@@ -32,6 +32,15 @@ public class AiKnowledgeDoc {
     private String embeddingModel;
     private String rawText;
     private String chunkConfigHash;
+    /** TXT 文档级自定义分隔符（按它强制切块边界），可空 */
+    private String txtSeparator;
+    /** TXT 文档级最大 token 上限（按 chars-per-token 估算换算成字符上限），可空 */
+    private Integer maxTokens;
+    /** 本次处理进度：已向量化切片数 / 总切片数（只用于 PROCESSING 展示） */
+    private int processedChunks;
+    private int totalChunks;
+    /** 下次处理是否强制回源文件重新解析（重解析按钮置位，成功 / 失败 / 手动停止后清零） */
+    private boolean reparseRequested;
     private Long createBy;
     private LocalDateTime updateTime;
 
@@ -39,7 +48,8 @@ public class AiKnowledgeDoc {
     }
 
     public static AiKnowledgeDoc create(String title, String fileName, String fileId, String fileExt,
-                                        long fileSize, String contentHash, LocalDateTime effectiveAt) {
+                                        long fileSize, String contentHash, LocalDateTime effectiveAt,
+                                        String txtSeparator, Integer maxTokens) {
         AiKnowledgeDoc doc = new AiKnowledgeDoc();
         doc.title = title;
         doc.fileName = fileName;
@@ -50,14 +60,19 @@ public class AiKnowledgeDoc {
         doc.status = STATUS_PENDING;
         doc.chunkCount = 0;
         doc.effectiveAt = effectiveAt;
+        doc.txtSeparator = txtSeparator;
+        doc.maxTokens = maxTokens;
         return doc;
     }
 
     public static AiKnowledgeDoc restore(Long id, String title, String fileName, String fileId, String fileExt,
                                          long fileSize, String contentHash, String status, int chunkCount,
                                          String errorCode, LocalDateTime effectiveAt, String embeddingModel,
-                                         String rawText, String chunkConfigHash, Long createBy,
-                                         LocalDateTime updateTime) {
+                                         String rawText, String chunkConfigHash,
+                                         boolean reparseRequested,
+                                         String txtSeparator, Integer maxTokens,
+                                         int processedChunks, int totalChunks,
+                                         Long createBy, LocalDateTime updateTime) {
         AiKnowledgeDoc doc = new AiKnowledgeDoc();
         doc.id = id;
         doc.title = title;
@@ -73,6 +88,11 @@ public class AiKnowledgeDoc {
         doc.embeddingModel = embeddingModel;
         doc.rawText = rawText;
         doc.chunkConfigHash = chunkConfigHash;
+        doc.reparseRequested = reparseRequested;
+        doc.txtSeparator = txtSeparator;
+        doc.maxTokens = maxTokens;
+        doc.processedChunks = processedChunks;
+        doc.totalChunks = totalChunks;
         doc.createBy = createBy;
         doc.updateTime = updateTime;
         return doc;
@@ -84,10 +104,11 @@ public class AiKnowledgeDoc {
 
     /**
      * 已生成过切片的资料，其向量模型与当前启用模型不一致（旧模型，需要重新向量化）。
-     * 从未处理成功（embeddingModel 为空）的资料不算 stale，状态列已经表达它未就绪。
+     * 从未处理成功（embeddingModel 为空）或当前未启用向量模型（currentEmbeddingModel 为空）都不算 stale：
+     * 前者由状态列表达未就绪，后者是模型被停用而非切换。
      */
     public boolean isStale(String currentEmbeddingModel) {
-        if (embeddingModel == null) {
+        if (embeddingModel == null || currentEmbeddingModel == null) {
             return false;
         }
         return !embeddingModel.equals(currentEmbeddingModel);

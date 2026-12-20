@@ -13,7 +13,7 @@ public final class KnowledgeErrorCode {
     public static final String TOO_LONG = "TOO_LONG";
     public static final String EMBED_FAILED = "EMBED_FAILED";
     public static final String EMBED_NOT_CONFIGURED = "EMBED_NOT_CONFIGURED";
-    public static final String TIMEOUT = "TIMEOUT";
+    public static final String CANCELLED = "CANCELLED";
     public static final String INTERNAL_ERROR = "INTERNAL_ERROR";
 
     /** 账本 scene_code：资料切片 embedding */
@@ -39,7 +39,7 @@ public final class KnowledgeErrorCode {
             case TOO_LONG -> com.youyu.ai.api.constant.AiI18nKey.AI_KNOWLEDGE_ERROR_TOO_LONG;
             case EMBED_FAILED -> com.youyu.ai.api.constant.AiI18nKey.AI_KNOWLEDGE_ERROR_EMBED_FAILED;
             case EMBED_NOT_CONFIGURED -> com.youyu.ai.api.constant.AiI18nKey.AI_KNOWLEDGE_ERROR_EMBED_NOT_CONFIGURED;
-            case TIMEOUT -> com.youyu.ai.api.constant.AiI18nKey.AI_KNOWLEDGE_ERROR_TIMEOUT;
+            case CANCELLED -> com.youyu.ai.api.constant.AiI18nKey.AI_KNOWLEDGE_ERROR_CANCELLED;
             default -> com.youyu.ai.api.constant.AiI18nKey.AI_KNOWLEDGE_ERROR_INTERNAL;
         };
     }
