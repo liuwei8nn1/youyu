@@ -32,6 +32,13 @@ public class DocumentNormalizerRegistry {
         return ext != null && normalizers.containsKey(ext.toLowerCase(Locale.ROOT));
     }
 
+    /**
+     * 当前已注册归一化器支持的扩展名（小写、有序）：上传白名单直接以此为准，不再单独维护配置。
+     */
+    public List<String> supportedExtensions() {
+        return normalizers.keySet().stream().sorted().toList();
+    }
+
     public NormalizedDocument normalize(String ext, byte[] bytes, String title) {
         DocumentNormalizer normalizer = ext == null ? null : normalizers.get(ext.toLowerCase(Locale.ROOT));
         if (normalizer == null) {

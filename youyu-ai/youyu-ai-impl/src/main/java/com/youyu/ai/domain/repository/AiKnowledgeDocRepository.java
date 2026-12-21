@@ -48,6 +48,12 @@ public interface AiKnowledgeDocRepository {
     /** READY / FAILED → PENDING 且标记 reparse_requested=1（强制回源文件重新解析） */
     int markPendingForReparse(Long id, LocalDateTime now);
 
+    /**
+     * READY / FAILED → PENDING 并覆盖文档级切块参数（同时清空 TXT maxTokens，保留旧 chunk_config_hash 使处理链路按 raw_text / 回源重切）
+     */
+    int markPendingForChunkConfig(Long id, int targetChars, int maxChars, int overlapChars, int minChars,
+                                  LocalDateTime now);
+
     /** 批量 READY / FAILED → PENDING，返回命中行数 */
     int markPendingBatch(List<Long> ids, LocalDateTime now);
 

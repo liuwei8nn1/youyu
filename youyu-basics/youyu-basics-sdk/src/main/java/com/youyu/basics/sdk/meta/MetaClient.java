@@ -30,6 +30,8 @@ import java.util.Objects;
  * CustomerServiceConfig config = metaClient.get(MetaType.CUSTOMER_SERVICE);
  * // 平台级配置（merchantId=0）
  * CustomerServiceConfig platformConfig = metaClient.getAsPlatform(MetaType.CUSTOMER_SERVICE);
+ * // 平台默认层（merchantId=-1，仅平台默认参数，如 AI 知识库检索调优）
+ * KnowledgeRetrieveConfig retrieve = metaClient.getDefault(MetaType.AI_KNOWLEDGE_RETRIEVE);
  * }</pre>
  * <p>
  * <b>返回值的类型</b>：按 {@link MetaType#getValueType()} 反序列化后返回。枚举无法按常量携带
@@ -106,6 +108,17 @@ public class MetaClient implements CacheCleanHandler {
     @Nullable
     public <T> T getAsPlatform(MetaType type) {
         return get(MerchantContextHolder.PLATFORM_MERCHANT_ID, type);
+    }
+
+    /**
+     * 读取平台默认层配置（{@code merchantId = -1}，仅平台默认值本身，不读商户 / 平台自营覆盖）。
+     * <p>
+     * 只给「平台级默认参数」使用（如 AI 知识库检索调优）；普通业务配置读取用
+     * {@link #get(MetaType)} 或 {@link #getAsPlatform(MetaType)}。
+     */
+    @Nullable
+    public <T> T getDefault(MetaType type) {
+        return get(MetaType.DEFAULT_MERCHANT_ID, type);
     }
 
     /**

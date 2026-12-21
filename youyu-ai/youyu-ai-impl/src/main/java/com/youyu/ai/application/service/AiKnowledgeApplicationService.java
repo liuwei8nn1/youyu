@@ -1,19 +1,20 @@
 package com.youyu.ai.application.service;
 
 import com.youyu.ai.api.constant.AiI18nKey;
-import com.youyu.ai.application.config.KnowledgeProperties;
+import com.youyu.ai.application.dto.KnowledgeChunkConfigRequest;
 import com.youyu.ai.application.dto.KnowledgeDebugRequest;
 import com.youyu.ai.application.dto.KnowledgeReembedRequest;
 import com.youyu.ai.application.dto.KnowledgeUploadRequest;
-import com.youyu.ai.domain.model.AiKnowledgeChunk;
 import com.youyu.ai.domain.model.AiKnowledgeDoc;
 import com.youyu.ai.domain.model.AiModelConfig;
-import com.youyu.ai.domain.model.KnowledgeChunkHit;
-import com.youyu.ai.domain.model.KnowledgeErrorCode;
+import com.youyu.ai.domain.model.KnowledgeChunkParams;
 import com.youyu.ai.domain.model.KnowledgeLexicalStrategy;
 import com.youyu.ai.domain.repository.AiKnowledgeChunkRepository;
 import com.youyu.ai.domain.repository.AiKnowledgeDocRepository;
 import com.youyu.ai.domain.service.ModelCatalog;
+import com.youyu.ai.domain.service.knowledge.KnowledgeChunkPolicy;
+import com.youyu.ai.domain.service.normalize.DocumentNormalizerRegistry;
+import com.youyu.ai.interfaces.converter.KnowledgeVoConverter;
 import com.youyu.ai.interfaces.vo.KnowledgeDebugVO;
 import com.youyu.ai.interfaces.vo.KnowledgeDetailVO;
 import com.youyu.ai.interfaces.vo.KnowledgeDocVO;
@@ -21,6 +22,7 @@ import com.youyu.ai.interfaces.vo.KnowledgeUploadVO;
 import com.youyu.basics.api.file.FileFeignClient;
 import com.youyu.basics.api.file.dto.FileMetaVO;
 import com.youyu.basics.api.file.dto.FileOwnershipRequest;
+import com.youyu.basics.api.meta.model.KnowledgeRetrieveConfig;
 import com.youyu.basics.api.operlog.dto.OperLogMessage;
 import com.youyu.basics.sdk.operlog.OperLogParams;
 import com.youyu.basics.sdk.operlog.OperLogPublisher;
@@ -29,7 +31,6 @@ import com.youyu.common.exception.ClientFaultException;
 import com.youyu.common.exception.GenericErrorCode;
 import com.youyu.common.i18n.AssertBusiness;
 import com.youyu.common.i18n.AssertParam;
-import com.youyu.common.i18n.I18N;
 import com.youyu.common.model.Result;
 import com.youyu.framework.context.UserContextHolder;
 import jakarta.annotation.Resource;
@@ -59,14 +60,14 @@ import java.util.Map;
 @Service
 public class AiKnowledgeApplicationService {
 
-    private static final int RAW_TEXT_PREVIEW_CHARS = 2000;
-    private static final int CHUNK_PREVIEW_CHARS = 300;
     private static final int DEFAULT_PAGE_SIZE = 20;
     private static final int MAX_PAGE_SIZE = 100;
     private static final int MAX_DEBUG_QUERY_CHARS = 500;
+    /** 单文件上传上限（字节，10MB）：与文件服务配置及页面提示保持一致 */
+    private static final long MAX_FILE_SIZE_BYTES = 10_485_760L;
 
     @Resource
-    private KnowledgeProperties properties;
+    private DocumentNormalizerRegistry normalizerRegistry;
 
     @Resource
     private AiKnowledgeDocRepository docRepository;
@@ -108,12 +109,12 @@ public class AiKnowledgeApplicationService {
         List<String> allowed = allowedExtensions();
         AssertParam.assertTrue(allowed.contains(ext), AiI18nKey.AI_KNOWLEDGE_UNSUPPORTED_TYPE,
                 String.join(" / ", allowed.stream().map(e -> e.toUpperCase(Locale.ROOT)).toList()));
-        AssertParam.assertTrue(meta.getFileSize() == null || meta.getFileSize() <= properties.getMaxFileSize(),
+        AssertParam.assertTrue(meta.getFileSize() == null || meta.getFileSize() <= MAX_FILE_SIZE_BYTES,
                 AiI18nKey.AI_KNOWLEDGE_FILE_TOO_LARGE, maxFileSizeMb());
 
         byte[] content = fetchContent(fileId);
         AssertParam.assertTrue(content.length > 0, AiI18nKey.AI_KNOWLEDGE_FILE_EMPTY);
-        AssertParam.assertTrue(content.length <= properties.getMaxFileSize(),
+        AssertParam.assertTrue(content.length <= MAX_FILE_SIZE_BYTES,
                 AiI18nKey.AI_KNOWLEDGE_FILE_TOO_LARGE, maxFileSizeMb());
 
         String contentHash = sha256Hex(content);
@@ -126,8 +127,12 @@ public class AiKnowledgeApplicationService {
         AssertParam.assertTrue("txt".equals(ext) || (txtSeparator == null && maxTokens == null),
                 AiI18nKey.AI_KNOWLEDGE_TXT_OPTIONS_ONLY_TXT);
 
+        // 参数范围与相互关系已在请求校验（KnowledgeUploadRequest#validate）统一拦截，这里只解析落库快照
+        KnowledgeChunkParams chunkParams = KnowledgeChunkPolicy.resolve(request.getTargetChars(),
+                request.getMaxChars(), request.getOverlapChars(), request.getMinChars(), maxTokens);
+
         AiKnowledgeDoc doc = AiKnowledgeDoc.create(request.getTitle().trim(), fileName, fileId, ext,
-                content.length, contentHash, request.getEffectiveAt(), txtSeparator, maxTokens);
+                content.length, contentHash, request.getEffectiveAt(), txtSeparator, maxTokens, chunkParams);
         Long docId;
         try {
             docId = docRepository.save(doc);
@@ -147,7 +152,7 @@ public class AiKnowledgeApplicationService {
     public List<KnowledgeDocVO> list() {
         String currentModel = currentEmbeddingModelKey();
         return docRepository.findAllSummaries().stream()
-                .map(doc -> KnowledgeDocVO.of(doc, currentModel))
+                .map(doc -> KnowledgeVoConverter.INSTANCE.toDocVO(doc, currentModel))
                 .toList();
     }
 
@@ -156,47 +161,20 @@ public class AiKnowledgeApplicationService {
      */
     public KnowledgeDetailVO detail(Long id, Integer page, Integer size) {
         AiKnowledgeDoc doc = requireDoc(id);
-        String currentModel = currentEmbeddingModelKey();
         int actualPage = page == null || page < 1 ? 1 : page;
         int actualSize = size == null || size < 1 ? DEFAULT_PAGE_SIZE : Math.min(size, MAX_PAGE_SIZE);
-
-        KnowledgeDetailVO vo = new KnowledgeDetailVO();
-        vo.setId(doc.getId());
-        vo.setTitle(doc.getTitle());
-        vo.setFileName(doc.getFileName());
-        vo.setFileExt(doc.getFileExt());
-        vo.setFileSize(doc.getFileSize());
-        vo.setStatus(doc.getStatus());
-        vo.setChunkCount(doc.getChunkCount());
-        vo.setErrorCode(doc.getErrorCode());
-        String errorKey = KnowledgeErrorCode.messageKey(doc.getErrorCode());
-        vo.setErrorMessage(errorKey == null ? null : I18N.msg(errorKey));
-        vo.setEffectiveAt(doc.getEffectiveAt());
-        vo.setEmbeddingModel(doc.getEmbeddingModel());
-        boolean stale = doc.isStale(currentModel);
-        vo.setStale(stale);
-        vo.setSearchable(doc.isSearchable() && currentModel != null && currentModel.equals(doc.getEmbeddingModel()));
-        vo.setTxtSeparator(doc.getTxtSeparator());
-        vo.setMaxTokens(doc.getMaxTokens());
-        vo.setProcessedChunks(doc.getProcessedChunks());
-        vo.setTotalChunks(doc.getTotalChunks());
-        vo.setRawTextPreview(truncate(doc.getRawText(), RAW_TEXT_PREVIEW_CHARS));
         long total = chunkRepository.countByDocId(id);
+        int offset = (actualPage - 1) * actualSize;
+        List<KnowledgeDetailVO.KnowledgeChunkVO> chunks = offset < total
+                ? chunkRepository.findPage(id, offset, actualSize).stream()
+                        .map(KnowledgeVoConverter.INSTANCE::toChunkVO)
+                        .toList()
+                : List.of();
+
+        KnowledgeDetailVO vo = KnowledgeVoConverter.INSTANCE.toDetailVO(doc, currentEmbeddingModelKey());
         vo.setChunkTotal(total);
         vo.setPage(actualPage);
         vo.setSize(actualSize);
-        int offset = (actualPage - 1) * actualSize;
-        List<KnowledgeDetailVO.KnowledgeChunkVO> chunks = new ArrayList<>();
-        if (offset < total) {
-            for (AiKnowledgeChunk chunk : chunkRepository.findPage(id, offset, actualSize)) {
-                KnowledgeDetailVO.KnowledgeChunkVO cvo = new KnowledgeDetailVO.KnowledgeChunkVO();
-                cvo.setChunkId(chunk.getId());
-                cvo.setChunkIndex(chunk.getChunkIndex());
-                cvo.setSectionPath(chunk.getSectionPath());
-                cvo.setContent(truncate(chunk.getContent(), CHUNK_PREVIEW_CHARS));
-                chunks.add(cvo);
-            }
-        }
         vo.setChunks(chunks);
         return vo;
     }
@@ -231,6 +209,29 @@ public class AiKnowledgeApplicationService {
                 AiI18nKey.AI_KNOWLEDGE_STATE_INVALID);
         publishAudit("重解析知识库资料", Map.of("docId", id));
         log.info("知识库资料已置 PENDING 等待重解析: docId={}", id);
+        return AiKnowledgeDoc.STATUS_PENDING;
+    }
+
+    /**
+     * 修改资料切块参数并重新切块：仅 READY / FAILED 可调用；四项参数全量覆盖（请求校验已拦截范围与相互关系）。
+     * 落 PENDING 并保留旧指纹，处理链路指纹不一致时用 raw_text 重切（raw_text 为空则回源文件），成功后替换切片。
+     */
+    public String updateChunkConfig(KnowledgeChunkConfigRequest request) {
+        AiKnowledgeDoc doc = requireDoc(request.getId());
+        AssertBusiness.assertTrueWithCode(AiKnowledgeDoc.STATUS_READY.equals(doc.getStatus())
+                        || AiKnowledgeDoc.STATUS_FAILED.equals(doc.getStatus()),
+                GenericErrorCode.STATE_NOT_ALLOWED, AiI18nKey.AI_KNOWLEDGE_STATE_INVALID);
+        KnowledgeChunkParams params = new KnowledgeChunkParams(request.getTargetChars(), request.getMaxChars(),
+                request.getOverlapChars(), request.getMinChars());
+        int updated = docRepository.markPendingForChunkConfig(doc.getId(), params.targetChars(), params.maxChars(),
+                params.overlapChars(), params.minChars(), LocalDateTime.now());
+        AssertBusiness.assertTrueWithCode(updated > 0, GenericErrorCode.STATE_NOT_ALLOWED,
+                AiI18nKey.AI_KNOWLEDGE_STATE_INVALID);
+        publishAudit("修改知识库资料切块参数", Map.of("docId", doc.getId(), "targetChars", params.targetChars(),
+                "maxChars", params.maxChars(), "overlapChars", params.overlapChars(),
+                "minChars", params.minChars()));
+        log.info("知识库资料切块参数已更新并置 PENDING: docId={}, target={}, max={}, overlap={}, min={}",
+                doc.getId(), params.targetChars(), params.maxChars(), params.overlapChars(), params.minChars());
         return AiKnowledgeDoc.STATUS_PENDING;
     }
 
@@ -313,12 +314,13 @@ public class AiKnowledgeApplicationService {
             lexicalStrategy = KnowledgeLexicalStrategy.of(request.getLexicalStrategy());
             AssertParam.assertTrue(lexicalStrategy != null, AiI18nKey.AI_KNOWLEDGE_LEXICAL_STRATEGY_INVALID);
         }
-        int maxTopK = Math.max(1, properties.getDebug().getMaxTopK());
+        int maxTopK = KnowledgeRetrieveConfig.MAX_TOP_K;
         validateTopK(request.getVectorTopK(), maxTopK);
         validateTopK(request.getLexicalTopK(), maxTopK);
         validateTopK(request.getFusionTopK(), maxTopK);
         if (request.getMaxDistance() != null) {
-            AssertParam.assertTrue(request.getMaxDistance() >= 0 && request.getMaxDistance() <= 2,
+            AssertParam.assertTrue(request.getMaxDistance() >= KnowledgeRetrieveConfig.MIN_DISTANCE
+                            && request.getMaxDistance() <= KnowledgeRetrieveConfig.MAX_DISTANCE,
                     AiI18nKey.AI_KNOWLEDGE_MAX_DISTANCE_INVALID);
         }
         String query = request.getQuery().trim();
@@ -328,26 +330,7 @@ public class AiKnowledgeApplicationService {
         KnowledgeRetriever.SearchOutcome outcome = knowledgeRetriever.search(query, mode,
                 request.getVectorTopK(), request.getLexicalTopK(), request.getFusionTopK(),
                 request.getMaxDistance(), request.getDocId(), lexicalStrategy);
-
-        KnowledgeDebugVO vo = new KnowledgeDebugVO();
-        vo.setQuery(query);
-        vo.setMode(mode.name());
-        vo.setLexicalStrategy(outcome.getLexicalStrategy().name());
-        vo.setQueryTokens(outcome.getQueryTokens());
-        vo.setEmbeddingModel(outcome.getEmbeddingModel());
-        vo.setLexicalAvailable(outcome.isLexicalAvailable());
-        vo.setLexicalError(outcome.getLexicalError());
-        vo.setVectorAvailable(outcome.isVectorAvailable());
-        vo.setVectorError(outcome.getVectorError());
-        vo.setDegraded(outcome.isDegraded());
-        vo.setElapsedMs(outcome.getElapsedMs());
-        vo.setVectorElapsedMs(outcome.getVectorElapsedMs());
-        vo.setLexicalElapsedMs(outcome.getLexicalElapsedMs());
-        vo.setLexicalHits(outcome.getLexicalHits().stream().map(AiKnowledgeApplicationService::toLexicalHit).toList());
-        vo.setVectorHits(outcome.getVectorHits().stream().map(AiKnowledgeApplicationService::toVectorHit).toList());
-        vo.setFused(outcome.getFused().stream().map(AiKnowledgeApplicationService::toFusedHit).toList());
-        vo.setSelected(outcome.getSelected().stream().map(AiKnowledgeApplicationService::toFusedHit).toList());
-        return vo;
+        return KnowledgeVoConverter.INSTANCE.toDebugVO(outcome, query, mode.name());
     }
 
     // ==================== 内部 ====================
@@ -416,16 +399,13 @@ public class AiKnowledgeApplicationService {
         return ext == null ? "" : ext.trim().toLowerCase(Locale.ROOT);
     }
 
+    /** 支持的上传扩展名直接取归一化器注册表，不再单独维护配置（新增格式 = 新增 Normalizer Bean） */
     private List<String> allowedExtensions() {
-        List<String> allowed = properties.getAllowedExtensions();
-        if (allowed == null || allowed.isEmpty()) {
-            return List.of();
-        }
-        return allowed.stream().map(e -> e.trim().toLowerCase(Locale.ROOT)).toList();
+        return normalizerRegistry.supportedExtensions();
     }
 
     private long maxFileSizeMb() {
-        return Math.max(1L, properties.getMaxFileSize() / (1024L * 1024L));
+        return Math.max(1L, MAX_FILE_SIZE_BYTES / (1024L * 1024L));
     }
 
     private String currentEmbeddingModelKey() {
@@ -449,17 +429,6 @@ public class AiKnowledgeApplicationService {
                 AiI18nKey.AI_KNOWLEDGE_TOP_K_INVALID, 1, maxTopK);
     }
 
-    private static String truncate(String text, int maxChars) {
-        if (text == null) {
-            return null;
-        }
-        if (text.length() <= maxChars) {
-            return text;
-        }
-        int end = text.offsetByCodePoints(0, Math.min(maxChars, text.codePointCount(0, text.length())));
-        return text.substring(0, end);
-    }
-
     private static String sha256Hex(byte[] bytes) {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
@@ -467,44 +436,6 @@ public class AiKnowledgeApplicationService {
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 不可用", e);
         }
-    }
-
-    private static KnowledgeDebugVO.LexicalHit toLexicalHit(KnowledgeChunkHit hit) {
-        KnowledgeDebugVO.LexicalHit vo = new KnowledgeDebugVO.LexicalHit();
-        vo.setChunkId(hit.getChunkId());
-        vo.setDocId(hit.getDocId());
-        vo.setTitle(hit.getTitle());
-        vo.setSectionPath(hit.getSectionPath());
-        vo.setRank(hit.getScore());
-        vo.setChunkIndex(hit.getChunkIndex());
-        vo.setContent(hit.getContent());
-        return vo;
-    }
-
-    private static KnowledgeDebugVO.VectorHit toVectorHit(KnowledgeChunkHit hit) {
-        KnowledgeDebugVO.VectorHit vo = new KnowledgeDebugVO.VectorHit();
-        vo.setChunkId(hit.getChunkId());
-        vo.setDocId(hit.getDocId());
-        vo.setTitle(hit.getTitle());
-        vo.setSectionPath(hit.getSectionPath());
-        vo.setDistance(hit.getScore());
-        vo.setChunkIndex(hit.getChunkIndex());
-        vo.setContent(hit.getContent());
-        return vo;
-    }
-
-    private static KnowledgeDebugVO.FusedHit toFusedHit(KnowledgeRetriever.FusedHit hit) {
-        KnowledgeDebugVO.FusedHit vo = new KnowledgeDebugVO.FusedHit();
-        vo.setChunkId(hit.chunkId());
-        vo.setDocId(hit.docId());
-        vo.setTitle(hit.title());
-        vo.setSectionPath(hit.sectionPath());
-        vo.setRrfScore(hit.rrfScore());
-        vo.setVectorRank(hit.vectorRank());
-        vo.setLexicalRank(hit.lexicalRank());
-        vo.setChunkIndex(hit.chunkIndex());
-        vo.setContent(hit.content());
-        return vo;
     }
 
     private void publishAudit(String operation, Object params) {

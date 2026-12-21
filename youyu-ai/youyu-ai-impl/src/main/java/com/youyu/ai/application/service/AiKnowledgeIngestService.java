@@ -1,10 +1,10 @@
 package com.youyu.ai.application.service;
 
-import com.youyu.ai.application.config.KnowledgeProperties;
 import com.youyu.ai.domain.model.AiKnowledgeChunk;
 import com.youyu.ai.domain.model.AiKnowledgeDoc;
 import com.youyu.ai.domain.model.AiModelConfig;
 import com.youyu.ai.domain.model.AiProviderConfig;
+import com.youyu.ai.domain.model.KnowledgeChunkParams;
 import com.youyu.ai.domain.model.KnowledgeErrorCode;
 import com.youyu.ai.domain.model.KnowledgeIngestProgress;
 import com.youyu.ai.domain.model.KnowledgeProcessException;
@@ -12,6 +12,7 @@ import com.youyu.ai.domain.repository.AiKnowledgeChunkRepository;
 import com.youyu.ai.domain.repository.AiKnowledgeDocRepository;
 import com.youyu.ai.domain.service.ModelCatalog;
 import com.youyu.ai.domain.service.ProviderCatalog;
+import com.youyu.ai.domain.service.knowledge.KnowledgeChunkPolicy;
 import com.youyu.ai.domain.service.knowledge.MarkdownChunker;
 import com.youyu.ai.domain.service.normalize.DocumentNormalizerRegistry;
 import com.youyu.ai.domain.service.normalize.NormalizedDocument;
@@ -39,9 +40,10 @@ public class AiKnowledgeIngestService {
 
     /** 有效字符下限（去空白），低于此值视为没有可提取文本 */
     private static final int MIN_EFFECTIVE_CHARS = 20;
-
-    @Resource
-    private KnowledgeProperties properties;
+    /** 单篇文档归一化后最大有效字符数，超过判 TOO_LONG（与页面提示的 200000 字符一致） */
+    private static final int MAX_DOC_CHARS = 200_000;
+    /** embedding 单批切片数（与模型单个请求的批量 / token 上限解耦：超限时适配器按 400/413/422 自动拆半） */
+    private static final int EMBEDDING_BATCH_SIZE = 16;
 
     @Resource
     private AiKnowledgeDocRepository docRepository;
@@ -97,7 +99,8 @@ public class AiKnowledgeIngestService {
         long startMs = System.currentTimeMillis();
         try {
             EmbeddingTarget target = resolveEmbeddingTarget();
-            String currentConfigHash = properties.chunkConfigHash(doc.getTxtSeparator(), doc.getMaxTokens());
+            KnowledgeChunkParams chunkParams = doc.getChunkParams();
+            String currentConfigHash = KnowledgeChunkPolicy.fingerprint(chunkParams, doc.getTxtSeparator());
             String rawText = doc.getRawText();
             List<AiKnowledgeChunk> chunks;
 
@@ -115,7 +118,7 @@ public class AiKnowledgeIngestService {
                         throw new KnowledgeProcessException(KnowledgeErrorCode.EMPTY_TEXT,
                                 "No effective text extracted: docId=" + docId + ", chars=" + normalized.charCount());
                     }
-                    if (normalized.charCount() > properties.getMaxDocChars()) {
+                    if (normalized.charCount() > MAX_DOC_CHARS) {
                         throw new KnowledgeProcessException(KnowledgeErrorCode.TOO_LONG,
                                 "Document too long: docId=" + docId + ", chars=" + normalized.charCount());
                     }
@@ -166,7 +169,7 @@ public class AiKnowledgeIngestService {
     }
 
     private MarkdownChunker.ChunkConfig chunkConfig(AiKnowledgeDoc doc) {
-        return properties.getChunk().toChunkConfig(doc.getMaxTokens());
+        return KnowledgeChunkPolicy.toChunkConfig(doc.getChunkParams());
     }
 
     private byte[] fetchFileContent(AiKnowledgeDoc doc) {
@@ -218,8 +221,7 @@ public class AiKnowledgeIngestService {
             }
         };
         embeddingAdapter.embedForIngest(docId, doc.getCreateBy(), chunks, target.model(), target.provider(),
-                Math.max(1, properties.getEmbeddingBatchSize()),
-                Math.max(0, properties.getEmbeddingMaxRetries()), startMs, progress);
+                EMBEDDING_BATCH_SIZE, Math.max(0, target.provider().getMaxRetries()), startMs, progress);
     }
 
     /**

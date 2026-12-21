@@ -85,6 +85,20 @@ class MetaClientTest {
     }
 
     @Test
+    void shouldReadPlatformDefaultScopeWithGetDefault() throws Exception {
+        CustomerServiceConfig config = new CustomerServiceConfig();
+        config.setPhone("400-000-0000");
+        StubMetaFeignClient feign = new StubMetaFeignClient(
+                objectMapper.writeValueAsString(config), EnableStatus.ENABLED.getValue(), true);
+        MetaClient client = new MetaClient(feign, true);
+
+        CustomerServiceConfig value = client.getDefault(MetaType.CUSTOMER_SERVICE);
+
+        assertEquals("400-000-0000", value.getPhone());
+        assertEquals(MetaType.DEFAULT_MERCHANT_ID, feign.lastMerchantId);
+    }
+
+    @Test
     void shouldFailFastWhenCacheSyncDisabled() {
         StubMetaFeignClient feign = new StubMetaFeignClient("{}", EnableStatus.ENABLED.getValue(), true);
         IllegalStateException exception = assertThrows(IllegalStateException.class,
@@ -103,6 +117,7 @@ class MetaClientTest {
         private final boolean present;
         private boolean fail;
         private int calls;
+        private Long lastMerchantId;
 
         private StubMetaFeignClient(String json, Integer status, boolean present) {
             this.json = json;
@@ -113,6 +128,7 @@ class MetaClientTest {
         @Override
         public Result<MetaValueVO> get(MetaGetRequest request) {
             calls++;
+            lastMerchantId = request.getMerchantId();
             if (fail) {
                 throw new IllegalStateException("basics down");
             }

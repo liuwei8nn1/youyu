@@ -1,5 +1,7 @@
 package com.youyu.basics.domain.meta.model;
 
+import com.youyu.basics.api.meta.MetaType;
+
 import java.time.LocalDateTime;
 
 /**
@@ -33,5 +35,5 @@ public record MetaConfig(
 ) {
 
     /** 平台默认配置的商户ID（跨商户兜底；只有 {@code yy_meta} 用这个作用域，不要扩散到其它租户表） */
-    public static final long DEFAULT_MERCHANT_ID = -1L;
+    public static final long DEFAULT_MERCHANT_ID = MetaType.DEFAULT_MERCHANT_ID;
 }

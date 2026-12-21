@@ -1,8 +1,8 @@
 package com.youyu.ai.domain.service.knowledge;
 
-import com.youyu.ai.application.config.KnowledgeProperties;
 import com.youyu.ai.application.service.KnowledgeRetriever;
 import com.youyu.ai.domain.model.KnowledgeChunkHit;
+import com.youyu.ai.domain.model.KnowledgeChunkParams;
 import com.youyu.ai.domain.model.KnowledgeErrorCode;
 import com.youyu.ai.domain.model.KnowledgeLexicalStrategy;
 import com.youyu.ai.domain.model.KnowledgeProcessException;
@@ -12,7 +12,6 @@ import com.youyu.ai.domain.service.normalize.NormalizedDocument;
 import com.youyu.ai.domain.service.normalize.TxtDocumentNormalizer;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
@@ -121,16 +120,43 @@ class KnowledgePipelineTest {
     }
 
     @Test
-    @DisplayName("切块配置：maxTokens 按 charsPerToken 换算字符上限并等比缩放目标长度；参数进入指纹")
-    void chunkConfigFromMaxTokens() {
-        KnowledgeProperties props = new KnowledgeProperties();
-        MarkdownChunker.ChunkConfig cfg = props.getChunk().toChunkConfig(100);
+    @DisplayName("切块参数策略：默认值、maxTokens 换算、显式 maxChars 推导目标长度、关系校验与文档级指纹")
+    void chunkPolicy() {
+        KnowledgeChunkParams defaults = KnowledgeChunkPolicy.resolve(null, null, null, null, null);
+        assertEquals(new KnowledgeChunkParams(400, 500, 60, 50), defaults);
+        assertTrue(KnowledgeChunkPolicy.isValid(defaults));
+
+        KnowledgeChunkParams fromTokens = KnowledgeChunkPolicy.resolve(null, null, null, null, 100);
+        assertEquals(200, fromTokens.maxChars());
+        assertEquals(160, fromTokens.targetChars());
+        MarkdownChunker.ChunkConfig cfg = KnowledgeChunkPolicy.toChunkConfig(fromTokens);
         assertEquals(200, cfg.maxChars());
         assertEquals(160, cfg.targetChars());
-        assertEquals(props.getChunk().getMaxChars(), props.getChunk().toChunkConfig(null).maxChars());
-        String base = props.chunkConfigHash(null, null);
-        assertNotEquals(base, props.chunkConfigHash("====", null));
-        assertNotEquals(base, props.chunkConfigHash(null, 100));
+
+        KnowledgeChunkParams tokensUpper = KnowledgeChunkPolicy.resolve(null, null, null, null, 2000);
+        assertEquals(4000, tokensUpper.maxChars());
+        assertEquals(2000, tokensUpper.targetChars(), "目标长度需夹到上限 2000");
+        assertTrue(KnowledgeChunkPolicy.isValid(tokensUpper));
+
+        KnowledgeChunkParams onlyMaxUpper = KnowledgeChunkPolicy.resolve(null, 2501, null, null, null);
+        assertEquals(2000, onlyMaxUpper.targetChars(), "按 80% 推导后仍需夹到上限 2000");
+        assertTrue(KnowledgeChunkPolicy.isValid(onlyMaxUpper));
+
+        KnowledgeChunkParams fromMax = KnowledgeChunkPolicy.resolve(null, 1000, 0, 30, null);
+        assertEquals(800, fromMax.targetChars());
+        assertEquals(1000, fromMax.maxChars());
+        assertEquals(0, fromMax.overlapChars());
+        assertTrue(KnowledgeChunkPolicy.isValid(fromMax));
+        assertFalse(KnowledgeChunkPolicy.isValid(new KnowledgeChunkParams(600, 500, 0, 30)),
+                "目标大于上限应判非法");
+        assertFalse(KnowledgeChunkPolicy.isValid(new KnowledgeChunkParams(200, 500, 200, 30)),
+                "重叠需小于目标");
+
+        String base = KnowledgeChunkPolicy.fingerprint(defaults, null);
+        assertNotEquals(base, KnowledgeChunkPolicy.fingerprint(defaults, "===="));
+        assertNotEquals(base, KnowledgeChunkPolicy.fingerprint(fromMax, null));
+        assertEquals(base, KnowledgeChunkPolicy.fingerprint(KnowledgeChunkPolicy.resolve(null, null, null, null,
+                null), null), "同一有效参数指纹稳定");
     }
 
     @Test
@@ -219,16 +245,13 @@ class KnowledgePipelineTest {
         assertEquals(KnowledgeLexicalStrategy.TS_RANK, KnowledgeLexicalStrategy.of("ts_rank"));
         assertNull(KnowledgeLexicalStrategy.of(""));
         assertNull(KnowledgeLexicalStrategy.of("unknown"));
-        assertEquals(KnowledgeLexicalStrategy.BM25,
-                new KnowledgeProperties().getRetrieve().getLexicalStrategy());
+        assertEquals(KnowledgeLexicalStrategy.BM25, KnowledgeRetriever.DEFAULT_LEXICAL_STRATEGY);
     }
 
     @Test
     @DisplayName("RRF 融合：两路都命中的切片分数更高；单路命中保留；同分按向量排名再词项排名")
     void rrfFusion() {
         KnowledgeRetriever retriever = new KnowledgeRetriever();
-        KnowledgeProperties props = new KnowledgeProperties();
-        ReflectionTestUtils.setField(retriever, "properties", props);
 
         KnowledgeChunkHit l1 = hit(1L, 10L, 0, "文档A");
         KnowledgeChunkHit l2 = hit(2L, 10L, 1, "文档A");

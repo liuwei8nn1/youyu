@@ -1,5 +1,6 @@
 package com.youyu.ai.application.service;
 
+import com.youyu.ai.application.config.KnowledgeProperties;
 import com.youyu.ai.domain.model.KnowledgeChunkHit;
 import com.youyu.ai.domain.model.KnowledgeLexicalStrategy;
 import com.youyu.ai.domain.model.AiModelConfig;
@@ -9,8 +10,10 @@ import com.youyu.ai.domain.repository.AiKnowledgeChunkRepository;
 import com.youyu.ai.domain.service.ModelCatalog;
 import com.youyu.ai.domain.service.ProviderCatalog;
 import com.youyu.ai.domain.service.knowledge.TsQueryBuilder;
-import com.youyu.ai.application.config.KnowledgeProperties;
 import com.youyu.ai.infrastructure.external.adapter.knowledge.KnowledgeEmbeddingAdapter;
+import com.youyu.basics.api.meta.MetaType;
+import com.youyu.basics.api.meta.model.KnowledgeRetrieveConfig;
+import com.youyu.basics.sdk.meta.MetaClient;
 import jakarta.annotation.Resource;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
@@ -50,6 +53,15 @@ public class KnowledgeRetriever {
     /** 降级原因：词项 SQL 执行失败 */
     public static final String REASON_LEXICAL_SEARCH_FAILED = "LEXICAL_SEARCH_FAILED";
 
+    /** 生产词项通道固定策略（调试台仍可传 lexicalStrategyOverride 对比） */
+    public static final KnowledgeLexicalStrategy DEFAULT_LEXICAL_STRATEGY = KnowledgeLexicalStrategy.BM25;
+    /** RRF 平滑常数（标准取值 60）：融合分数 = Σ 1/(k + rank) */
+    private static final int RRF_K = 60;
+
+    @Resource
+    private MetaClient metaClient;
+
+    /** 只取 query embedding 超时等部署运行参数；检索调优参数走 {@link MetaClient} */
     @Resource
     private KnowledgeProperties properties;
 
@@ -83,10 +95,10 @@ public class KnowledgeRetriever {
     /**
      * 执行一次检索（调试台与阶段二共用）。
      *
-     * @param vectorTopK  空则用配置默认值
-     * @param lexicalTopK 空则用配置默认值
-     * @param fusionTopK  空则用配置默认值
-     * @param maxDistance 空则用配置默认值；仅 VECTOR / HYBRID 生效
+     * @param vectorTopK  空则用检索调优配置默认值
+     * @param lexicalTopK 空则用检索调优配置默认值
+     * @param fusionTopK  空则用检索调优配置默认值
+     * @param maxDistance 空则用检索调优配置默认值；仅 VECTOR / HYBRID 生效
      * @param docId       可空；非空时只在该资料的切片内检索
      */
     public SearchOutcome search(String query, SearchMode mode, Integer vectorTopK, Integer lexicalTopK,
@@ -101,12 +113,10 @@ public class KnowledgeRetriever {
                                 Integer fusionTopK, Double maxDistance, Long docId,
                                 KnowledgeLexicalStrategy lexicalStrategyOverride) {
         long startNanos = System.nanoTime();
+        KnowledgeRetrieveConfig config = retrieveConfig();
         KnowledgeLexicalStrategy lexicalStrategy = lexicalStrategyOverride != null
-                ? lexicalStrategyOverride : properties.getRetrieve().getLexicalStrategy();
-        if (lexicalStrategy == null) {
-            lexicalStrategy = KnowledgeLexicalStrategy.BM25;
-        }
-        TokenizeOutcome tokenize = resolveQueryTokens(query, lexicalStrategy, stopwordSet());
+                ? lexicalStrategyOverride : DEFAULT_LEXICAL_STRATEGY;
+        TokenizeOutcome tokenize = resolveQueryTokens(query, lexicalStrategy, stopwordSet(config));
         List<String> queryTokens = tokenize.tokens();
         String embeddingModelKey = null;
         boolean lexicalAvailable = false;
@@ -118,10 +128,10 @@ public class KnowledgeRetriever {
         List<KnowledgeChunkHit> lexicalHits = List.of();
         List<KnowledgeChunkHit> vectorHits = List.of();
 
-        int actualLexicalTopK = lexicalTopK != null ? lexicalTopK : properties.getRetrieve().getLexicalTopK();
-        int actualVectorTopK = vectorTopK != null ? vectorTopK : properties.getRetrieve().getVectorTopK();
-        int actualFusionTopK = fusionTopK != null ? fusionTopK : properties.getRetrieve().getFusionTopK();
-        double actualMaxDistance = maxDistance != null ? maxDistance : properties.getRetrieve().getVectorMaxDistance();
+        int actualLexicalTopK = lexicalTopK != null ? lexicalTopK : config.getLexicalTopK();
+        int actualVectorTopK = vectorTopK != null ? vectorTopK : config.getVectorTopK();
+        int actualFusionTopK = fusionTopK != null ? fusionTopK : config.getFusionTopK();
+        double actualMaxDistance = maxDistance != null ? maxDistance : config.getVectorMaxDistance();
 
         // 当前启用的向量模型（列表 stale 也按同一口径）
         AiModelConfig embeddingModel = modelCatalog.findEnabledEmbedding().orElse(null);
@@ -197,7 +207,7 @@ public class KnowledgeRetriever {
         } else if (mode == SearchMode.VECTOR && vectorAvailable) {
             fused = fuse(List.of(), vectorHits, actualFusionTopK);
         }
-        List<FusedHit> selected = selectForContext(fused);
+        List<FusedHit> selected = selectForContext(fused, config);
 
         return new SearchOutcome(lexicalStrategy, queryTokens, embeddingModelKey, lexicalAvailable, lexicalError,
                 vectorAvailable, vectorError, degraded, elapsedMs(startNanos), vectorElapsedMs, lexicalElapsedMs,
@@ -229,17 +239,23 @@ public class KnowledgeRetriever {
         }
     }
 
-    private Set<String> stopwordSet() {
+    private Set<String> stopwordSet(KnowledgeRetrieveConfig config) {
         Set<String> stopwords = new HashSet<>();
-        List<String> configured = properties.getRetrieve().getStopwords();
-        if (configured != null) {
-            for (String word : configured) {
-                if (word != null && !word.isBlank()) {
-                    stopwords.add(word.trim().toLowerCase(Locale.ROOT));
-                }
-            }
+        for (String word : config.getStopwords()) {
+            stopwords.add(word.trim().toLowerCase(Locale.ROOT));
         }
         return stopwords;
+    }
+
+    /**
+     * 读取平台默认层的检索调优配置（yy_meta，MetaClient 本地缓存 + 广播失效）。
+     * <p>
+     * 未配置（MetaClient 约定返回 {@code null}，含远程不可达）时用代码默认值；
+     * 反序列化 / 类型漂移等异常不在这里吞掉，直接上抛暴露问题（写入侧已校验，出现即代码 / 数据异常）。
+     */
+    private KnowledgeRetrieveConfig retrieveConfig() {
+        KnowledgeRetrieveConfig config = metaClient.getDefault(MetaType.AI_KNOWLEDGE_RETRIEVE);
+        return config != null ? config : new KnowledgeRetrieveConfig();
     }
 
     private AiProviderConfig resolveProvider(AiModelConfig model) {
@@ -285,11 +301,10 @@ public class KnowledgeRetriever {
                 }
             }
         }
-        int rrfK = Math.max(1, properties.getRetrieve().getRrfK());
         List<FusedHit> result = new ArrayList<>(acc.size());
         for (FusedAccumulator item : acc.values()) {
-            double score = (item.lexicalRank == null ? 0.0 : 1.0 / (rrfK + item.lexicalRank))
-                    + (item.vectorRank == null ? 0.0 : 1.0 / (rrfK + item.vectorRank));
+            double score = (item.lexicalRank == null ? 0.0 : 1.0 / (RRF_K + item.lexicalRank))
+                    + (item.vectorRank == null ? 0.0 : 1.0 / (RRF_K + item.vectorRank));
             result.add(new FusedHit(item.chunkId, item.docId, item.chunkIndex, item.title, item.sectionPath,
                     item.content, score, item.vectorRank, item.lexicalRank));
         }
@@ -325,8 +340,15 @@ public class KnowledgeRetriever {
         if (fused == null || fused.isEmpty()) {
             return List.of();
         }
-        int maxPerDoc = Math.max(1, properties.getRetrieve().getMaxPerDoc());
-        int maxContextChars = Math.max(1, properties.getRetrieve().getMaxContextChars());
+        return selectForContext(fused, retrieveConfig());
+    }
+
+    private List<FusedHit> selectForContext(List<FusedHit> fused, KnowledgeRetrieveConfig config) {
+        if (fused == null || fused.isEmpty()) {
+            return List.of();
+        }
+        int maxPerDoc = config.getMaxPerDoc();
+        int maxContextChars = config.getMaxContextChars();
         Map<Long, Integer> docCounts = new HashMap<>();
         List<FusedHit> selected = new ArrayList<>();
         int usedChars = 0;

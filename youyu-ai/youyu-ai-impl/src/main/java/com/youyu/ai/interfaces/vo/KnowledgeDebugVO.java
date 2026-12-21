@@ -1,6 +1,5 @@
 package com.youyu.ai.interfaces.vo;
 
-import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
 import java.util.List;
@@ -9,7 +8,6 @@ import java.util.List;
  * 知识库检索调试结果：通道明细与 fused 为完整结果（不做单资料限条数 / 字符预算裁剪），selected 为按配置裁剪后的最终注入片段。
  */
 @Data
-@Schema(description = "知识库检索调试结果")
 public class KnowledgeDebugVO {
 
     private String query;
@@ -35,7 +33,6 @@ public class KnowledgeDebugVO {
     private List<FusedHit> selected;
 
     @Data
-    @Schema(description = "词项通道命中")
     public static class LexicalHit {
         private Long chunkId;
         private Long docId;
@@ -47,7 +44,6 @@ public class KnowledgeDebugVO {
     }
 
     @Data
-    @Schema(description = "向量通道命中")
     public static class VectorHit {
         private Long chunkId;
         private Long docId;
@@ -59,7 +55,6 @@ public class KnowledgeDebugVO {
     }
 
     @Data
-    @Schema(description = "RRF 融合排序项")
     public static class FusedHit {
         private Long chunkId;
         private Long docId;

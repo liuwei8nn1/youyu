@@ -226,61 +226,50 @@ event: error    data: {"message":"用户可见的提示"}
 
 | 方法 | 路径 | 权限码 | 说明 |
 | --- | --- | --- | --- |
-| POST | `/ai/knowledge/upload` | `ai:knowledge:create` | 上传登记：先走文件服务 presign/put/confirm（`businessType=ai-policy`）拿 `fileId`，再调本接口；校验归属（`/internal/file/owned`）、扩展名（`txt / md`）、大小（≤ 10MB）、非空、SHA-256 内容指纹去重（并发唯一键冲突同样转业务错误）；TXT 可选 `txtSeparator`（≤ 32 字，`\n / \t / \r` 转义）与 `maxTokens`（50–2000），md 传这两项直接 400；落 `PENDING`，返回 `{ docId, status }` |
+| POST | `/ai/knowledge/upload` | `ai:knowledge:create` | 上传登记：先走文件服务 presign/put/confirm（`businessType=ai-policy`）拿 `fileId`，再调本接口；校验归属（`/internal/file/owned`）、扩展名（`txt / md`）、大小（≤ 10MB）、非空、SHA-256 内容指纹去重（并发唯一键冲突同样转业务错误）；文档级切块参数可选 `targetChars`（50–2000，目标长度）/ `maxChars`（100–4000，上限）/ `overlapChars`（0–500，需小于目标长度）/ `minChars`（0–500，不大于目标长度），未传按默认值或按上限 80% 推导并**解析后快照落库**；TXT 另可选 `txtSeparator`（≤ 32 字，`\n / \t / \r` 转义）与 `maxTokens`（50–2000，按 1 token≈2 字符换算成上限与目标，与 `targetChars / maxChars` 互斥），md 传这两项直接 400；扩展名白名单取 `DocumentNormalizerRegistry` 注册集合；落 `PENDING`，返回 `{ docId, status }` |
 | GET | `/ai/knowledge/list` | `ai:knowledge:view` | 全部资料摘要（按 `update_time DESC`），含 `status / errorCode / errorMessage / chunkCount / processedChunks / totalChunks / embeddingModel / stale`；`stale=true` 表示向量模型与当前启用的 EMBEDDING 模型不一致、待重新向量化 |
-| GET | `/ai/knowledge/detail?id=&page=&size=` | `ai:knowledge:view` | 详情：资料信息 + 归一化 `rawTextPreview`（前 2000 字）+ 分页切片预览（正文前 300 字）；`page < 1` 归一为 1，`size` 默认 20、上限 100 |
+| GET | `/ai/knowledge/detail?id=&page=&size=` | `ai:knowledge:view` | 详情：资料信息（含本篇有效切块参数 `targetChars / maxChars / overlapChars / minChars`）+ 归一化 `rawTextPreview`（前 2000 字）+ 分页切片预览（正文前 300 字）；`page < 1` 归一为 1，`size` 默认 20、上限 100 |
 | POST | `/ai/knowledge/reprocess?id=` | `ai:knowledge:update` | 重新处理（仅 `READY / FAILED`）：CAS 置 `PENDING`；处理链路按现状分支——`reparse_requested=1` 或 `raw_text` 为空回源文件重新归一化，`chunk_config_hash` 不一致或没有切片用 `raw_text` 重切，否则只重算向量 |
 | POST | `/ai/knowledge/reparse?id=` | `ai:knowledge:update` | 重解析（仅 `READY / FAILED`）：CAS 置 `PENDING` + `reparse_requested=1`，强制回源文件重新归一化、切块、向量化；失败时保留旧 `raw_text` 与旧切片 |
+| POST | `/ai/knowledge/chunk-config` | `ai:knowledge:update` | 修改切块参数并重新切块（仅 `READY / FAILED`）：body `{ id, targetChars, maxChars, overlapChars, minChars }`，**四项均必填**（入口校验范围与相互关系，全量覆盖）；覆盖资料保存的有效参数、清空 TXT `maxTokens`、CAS 置 `PENDING` 并保留旧指纹，由处理链路按 `raw_text`（为空则回源）重切并重新向量化，返回 `{ status: PENDING }` |
 | POST | `/ai/knowledge/stop?id=` | `ai:knowledge:update` | 停止处理（仅 `PROCESSING`）：`chunk_count > 0` 恢复 `READY` 并保留旧切片，否则 `FAILED(CANCELLED)`；worker 在下一批 embedding 前发现状态变化即退出、不写切片（当前批次无法中途打断） |
 | POST | `/ai/knowledge/reembed` | `ai:knowledge:update` | 重新向量化：body `{ docIds?: number[] }`，为空 = 全部 `stale` 资料；只重算向量、不重切；只处理 `READY / FAILED` 且 `chunkCount > 0` 的资料，返回 `{ queued }` |
 | POST | `/ai/knowledge/delete?id=` | `ai:knowledge:delete` | 删除资料：同一事务内逻辑删资料 + 物理删全部切片（含向量列）；不删文件服务源文件 |
-| POST | `/ai/knowledge/debug` | `ai:knowledge:view` | 检索调试台：body `{ query(≤500), mode: LEXICAL / VECTOR / HYBRID, lexicalStrategy?: BM25 / TS_RANK, vectorTopK?, lexicalTopK?, fusionTopK?, maxDistance?, docId? }`；返回词元、两路命中、RRF 融合（含两路名次）、按 `maxPerDoc / maxContextChars` 裁剪后的 `selected`、耗时与降级原因码；`topK` 上限 `debug.max-top-k`（默认 50），`maxDistance` 0–2 |
+| POST | `/ai/knowledge/debug` | `ai:knowledge:view` | 检索调试台：body `{ query(≤500), mode: LEXICAL / VECTOR / HYBRID, lexicalStrategy?: BM25 / TS_RANK, vectorTopK?, lexicalTopK?, fusionTopK?, maxDistance?, docId? }`；返回词元、两路命中、RRF 融合（含两路名次）、按 `maxPerDoc / maxContextChars` 裁剪后的 `selected`、耗时与降级原因码；`topK` 上限 50（常量），`maxDistance` 0–2 |
 
 **处理链路（`AiKnowledgeIngestTask` + `AiKnowledgeIngestService`）**
 
-- **异步触发**：DB 轮询 + 虚拟线程，不引 MQ；每 5 秒看空闲槽位，认领数量 = 空闲槽位数（`FOR UPDATE SKIP LOCKED`，多实例安全），**不做 PROCESSING 超时收尾**。配置见 `youyu.ai.knowledge.process-*`。
+- **异步触发**：DB 轮询 + 虚拟线程，不引 MQ；每 5 秒看空闲槽位，认领数量 = 空闲槽位数（`FOR UPDATE SKIP LOCKED`，多实例安全），启动后首次轮询延迟固定 15 秒，**不做 PROCESSING 超时收尾**。
 - **归一化（`DocumentNormalizerRegistry` 按扩展名分发，首版 `txt / md`，PDF / DOCX 后置留扩展点）**：TXT 走 UTF-8 优先 / GBK 回退 + 第X章 / 一、编号标题识别；MD 严格 UTF-8 + 图片 / 链接 / HTML 行内清洗 + setext 转 ATX + 标题封顶三级；清洗规则拆成独立 `TextCleanStep`（换行 / 不可见字符 / 全角结构字符 / 页码 / 重复页眉 / 空行等），由 `TextCleanPipeline` 组合，**代码围栏内保持原样**；保守归一不做全量 NFKC、不转换中文标点。
-- **切块（`MarkdownChunker`）**：按标题分节（`sectionPath` 用 `>` 连接），表格整块不拆、超长表格跨片重复表头，代码围栏内 `#` 不当标题；重叠、末片合并；TXT 额外支持文档级 `txtSeparator`（强制切块边界）与 `maxTokens`（按 `chars-per-token` 估算换算字符上限）。
-- **向量化（`KnowledgeEmbeddingAdapter`）**：按批调用当前唯一启用的 EMBEDDING 模型；超时 / 5xx / 429 走重试；批次被 400 / 413 / 422 拒绝时自动拆半；严格校验返回条数、index 覆盖与 1024 维；成功 / 失败都落账本（`call_type=embedding`，`KNOWLEDGE_INGEST`），失败保留已消耗 token。
+- **切块（`MarkdownChunker` + `KnowledgeChunkPolicy`）**：按标题分节（`sectionPath` 用 `>` 连接），表格整块不拆、超长表格跨片重复表头，代码围栏内 `#` 不当标题；重叠、末片合并。代码只保留默认模板（目标 400 / 上限 500 / 重叠 60 / 最小 50，版本 `VERSION=1`），**实际参数按资料保存**：上传时解析有效值，未传字段按默认值 / 上限 80% 推导，并用目标长度收敛默认重叠与最小长度；TXT `maxTokens` 仅作快捷换算（`CHARS_PER_TOKEN=2`）且与显式目标 / 上限互斥。`chunk_config_hash` 只由版本 + 本篇有效参数 + `txtSeparator` 计算，不随全局默认值漂移。
+- **向量化（`KnowledgeEmbeddingAdapter`）**：按批调用当前唯一启用的 EMBEDDING 模型；单批切片数为代码常量 16，超时 / 5xx / 429 按 `AiProviderConfig.maxRetries` 走重试；批次被 400 / 413 / 422 拒绝时自动拆半；严格校验返回条数、index 覆盖与 1024 维；成功 / 失败都落账本（`call_type=embedding`，`KNOWLEDGE_INGEST`），失败保留已消耗 token。
 - **提交与进度**：每批前回调 `KnowledgeIngestProgress` 校验状态并查询停止，每批后更新 `processed_chunks / total_chunks`；最后在一个短事务内「删旧切片 + 批量插新切片（INSERT SQL 用 `pdb.jieba` 显式计算 `search_vector`）+ `markReady`」，`markReady` 带 `status='PROCESSING'` 条件、命中 0 行回滚整个事务，不留孤儿切片。
-- **状态机**：`PENDING → PROCESSING → READY / FAILED`；所有状态迁移带 CAS 条件。失败时 `chunk_count > 0` 恢复 `READY`（保留旧切片）否则 `FAILED`，并写 `error_code`；前端 `errorMessage` 由后端按当前 Locale 渲染。失败码：`PARSE_FAILED / EMPTY_TEXT / TOO_LONG / EMBED_FAILED / EMBED_NOT_CONFIGURED / CANCELLED / INTERNAL_ERROR`；归一化后有效字符 `< 20` 判 `EMPTY_TEXT`、`> max-doc-chars` 判 `TOO_LONG`，均在 embedding 前拦截。
+- **状态机**：`PENDING → PROCESSING → READY / FAILED`；所有状态迁移带 CAS 条件。失败时 `chunk_count > 0` 恢复 `READY`（保留旧切片）否则 `FAILED`，并写 `error_code`；前端 `errorMessage` 由后端按当前 Locale 渲染。失败码：`PARSE_FAILED / EMPTY_TEXT / TOO_LONG / EMBED_FAILED / EMBED_NOT_CONFIGURED / CANCELLED / INTERNAL_ERROR`；归一化后有效字符 `< 20` 判 `EMPTY_TEXT`、`> 200000`（常量）判 `TOO_LONG`，均在 embedding 前拦截。
 
 **检索核心（`KnowledgeRetriever`，调试台与阶段二对话共用）**
 
-- **词项通道**：BM25（ParadeDB `pg_search`）或 TS_RANK（`search_vector` + GIN + `ts_rank_cd`），统一用数据库 `pdb.jieba` 分词；查询词元过滤标点与停用词（`retrieve.stopwords`）；只要求资料 `READY` 且未删除，**不按 `embedding_model` 过滤**（模型停用 / 切换后仍可词项召回）。
-- **向量通道**：当前启用的 EMBEDDING 模型生成 query 向量（独立超时 `query-embed-timeout-ms` 默认 5s，不重试），pgvector `<=>` 精确扫描，只检索 `READY` 且 `embedding_model` 等于当前模型、距离 ≤ `vector-max-distance`（默认 0.35，占位值，阶段三校准）的切片。
-- **融合与裁剪**：Java 侧 RRF（`rrf-k=60`）融合两路 → `fusion-top-k`（默认 8）；`selectForContext` 按 RRF 顺序裁剪：单资料最多 `max-per-doc`（默认 3）条、总预算 `max-context-chars`（默认 3000）字符，超预算切片跳过、不截断正文。
+- **词项通道**：生产固定 BM25（ParadeDB `pg_search`；调试台可传 override 对比 TS_RANK；`search_vector` + GIN + `ts_rank_cd`），统一用数据库 `pdb.jieba` 分词；查询词元过滤标点与停用词（调优配置 `stopwords`）；只要求资料 `READY` 且未删除，**不按 `embedding_model` 过滤**（模型停用 / 切换后仍可词项召回）。
+- **向量通道**：当前启用的 EMBEDDING 模型生成 query 向量（独立超时 `query-embed-timeout-ms` 默认 5s，不重试），pgvector `<=>` 精确扫描，只检索 `READY` 且 `embedding_model` 等于当前模型、距离 ≤ `vectorMaxDistance`（默认 0.35，占位值，阶段三校准）的切片。
+- **融合与裁剪**：Java 侧 RRF（常数 `60`）融合两路 → `fusionTopK`（默认 8）；`selectForContext` 按 RRF 顺序裁剪：单资料最多 `maxPerDoc`（默认 3）条、总预算 `maxContextChars`（默认 3000）字符，超预算切片跳过、不截断正文。
+- **调优配置读表**：`KnowledgeRetriever` 通过 `MetaClient#getDefault(MetaType.AI_KNOWLEDGE_RETRIEVE)` 读取 `yy_meta` 平台默认层（`domain=ai`, `merchant_id=-1`），**单次检索只读一次**并复用给裁剪；未配置（MetaClient 返回 `null`，含远程不可达）时用 `KnowledgeRetrieveConfig` 代码默认值，反序列化 / 类型漂移等异常不吞、直接上抛。该类型标记为平台默认层专属（商户层 `create / update` 拒绝，仅 `/meta/default/save` 可写），修改后台「平台运营 → 默认配置」即时生效，不需要重启。
 - **降级**：query embedding 未配置 / 提供商不可用 / 超时 / 向量 SQL 失败只记 warn 并降级为仅词项通道，返回原因码（`NO_EMBEDDING_MODEL / PROVIDER_UNAVAILABLE / QUERY_EMBED_FAILED / VECTOR_SEARCH_FAILED / LEXICAL_TOKENIZE_FAILED / LEXICAL_SEARCH_FAILED`）；词项通道失败同理标 `degraded`。
 - **账本**：query embedding 记 `KNOWLEDGE_QUERY`（`call_type=embedding`），成功失败都落账；两个场景为知识库常量（`KnowledgeErrorCode`），不进 `AiScene` 枚举。
 
 **库表与模型配置**
 
-- `yy_ai_knowledge_doc`：资料主表（`title / file_name / file_id / file_ext / file_size / content_hash / status / chunk_count / error_code / effective_at / embedding_model / raw_text / chunk_config_hash / reparse_requested / txt_separator / max_tokens / processed_chunks / total_chunks`），未删除资料按 `content_hash` 唯一（重复上传拒绝）。
+- `yy_ai_knowledge_doc`：资料主表（`title / file_name / file_id / file_ext / file_size / content_hash / status / chunk_count / error_code / effective_at / embedding_model / raw_text / chunk_config_hash / reparse_requested / txt_separator / max_tokens / target_chars / max_chars / overlap_chars / min_chars / processed_chunks / total_chunks`），未删除资料按 `content_hash` 唯一（重复上传拒绝）。
 - `yy_ai_knowledge_chunk`：切片表（`doc_id / chunk_index / title / section_path / content / search_vector tsvector / embedding vector(1024)`），`(doc_id, chunk_index)` 唯一，物理删除；`search_vector` 由写入 SQL 显式计算，不使用触发器 / 生成列；依赖 `pg_search` 扩展（`pdb.jieba`）与 `pgvector`。
 - 模型侧：`yy_ai_model_config.model_type` 取 `CHAT / EMBEDDING`，`EMBEDDING` 全局只允许启用一条（写入口分布式锁内校验、读取 `LIMIT 1`），维度固定 1024、单价字段 `embedding_price_per_1k`；`EMBEDDING` 不出现在 H5 模型选择器、也不能被 `modelId` 传进会话。切换 EMBEDDING 模型后旧资料 `stale=true`，需在知识库页面「重新向量化」。
-- 配置项 `youyu.ai.knowledge.*`（`youyu-ai-bootstrap/src/main/resources/application.yml`，可被 Nacos 覆盖）：
+- **运行参数**（`youyu-ai-bootstrap/src/main/resources/application.yml` / Nacos，`KnowledgeProperties`）只保留部署相关项：
 
 | 配置键 | 默认 | 说明 |
 | --- | --- | --- |
-| `max-file-size` | `10485760` | 单文件大小上限（字节，10MB） |
-| `allowed-extensions` | `txt,md` | 首版支持的扩展名（小写、无点）；新增格式 = 新增 `DocumentNormalizer` Bean |
-| `max-doc-chars` | `200000` | 归一化后最大有效字符数，超过置 `TOO_LONG` |
-| `process-poll-interval-ms` | `5000` | PENDING 轮询间隔 |
-| `process-initial-delay-ms` | `15000` | 启动后首次轮询延迟 |
+| `process-poll-interval-ms` | `5000` | PENDING 轮询间隔（首次轮询延迟固定 15 秒） |
 | `process-concurrency` | `2` | 并发工作槽位数（认领数量 = 空闲槽位数） |
-| `embedding-batch-size` | `16` | embedding 单批切片数 |
-| `embedding-max-retries` | `2` | embedding 调用最大重试次数（不含首次） |
 | `query-embed-timeout-ms` | `5000` | 检索时 query embedding 超时，超时降级为仅词项 |
-| `chunk.version` | `1` | 归一化器 / 切块器版本，参与 `chunk_config_hash` |
-| `chunk.target-chars / max-chars / overlap-chars / min-chars` | `400 / 500 / 60 / 50` | 切块参数 |
-| `chunk.chars-per-token` | `2` | TXT `maxTokens` 估算换算（1 token ≈ N 字符） |
-| `retrieve.lexical-strategy` | `BM25` | 生产词项通道固定策略（`BM25` / `TS_RANK`） |
-| `retrieve.vector-top-k / lexical-top-k / fusion-top-k / rrf-k` | `20 / 20 / 8 / 60` | 各通道 TopK 与 RRF 常数 |
-| `retrieve.vector-max-distance` | `0.35` | 向量通道最大余弦距离（占位值，阶段三校准） |
-| `retrieve.max-per-doc / max-context-chars` | `3 / 3000` | 最终注入片段按资料条数 / 总字符预算裁剪 |
-| `retrieve.include-previous-question` | `true` | 阶段二使用：检索 query 拼上一轮提问与当前问题 |
-| `retrieve.stopwords` | 见 yml | 词项查询停用词（忽略大小写），只过滤虚词 / 疑问词 |
-| `debug.max-top-k` | `50` | 调试台允许临时传的最大 topK |
+
+- **代码常量 / 派生**：上传大小上限 10MB、归一化最大有效字符 200000、embedding 单批 16、调试台 topK 上限 50、生产词项策略 BM25、RRF `k=60`；扩展名白名单由 `DocumentNormalizerRegistry` 注册集合派生；切块默认模板与校验范围在 `KnowledgeChunkPolicy`；embedding 重试次数复用 `AiProviderConfig.maxRetries`。
+- **检索调优**（`yy_meta` 平台默认层，`domain=ai` / `merchant_id=-1` / `MetaType.AI_KNOWLEDGE_RETRIEVE`，值类型 `KnowledgeRetrieveConfig`，后台「平台运营 → 默认配置」维护）：`vectorTopK` / `lexicalTopK` / `fusionTopK`（1–50）、`vectorMaxDistance`（0–2）、`maxPerDoc`（1–10）、`maxContextChars`（200–20000）、`stopwords`（每条 1–32 字、最多 500 个）。未配置（返回 `null`）时用代码默认值（20 / 20 / 8 / 0.35 / 3 / 3000 / 默认中文停用词表）；该类型仅平台默认层可写（写入侧 `validate()` 保证合法），读取走 `MetaClient#getDefault`，读取异常直接上抛。
 
 > 阶段二所需的 `youyu.ai.knowledge.intent.*`（规则意图词典 / 开关 / 历史条数）见设计文档第十二章，当前代码未接入、yml 未配置。
 

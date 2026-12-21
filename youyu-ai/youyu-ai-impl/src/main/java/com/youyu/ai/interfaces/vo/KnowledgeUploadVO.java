@@ -1,6 +1,5 @@
 package com.youyu.ai.interfaces.vo;
 
-import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -11,7 +10,6 @@ import lombok.NoArgsConstructor;
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
-@Schema(description = "知识库资料登记结果")
 public class KnowledgeUploadVO {
 
     private Long docId;

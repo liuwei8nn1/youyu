@@ -1,10 +1,10 @@
 package com.youyu.ai.application.service;
 
-import com.youyu.ai.application.config.KnowledgeProperties;
 import com.youyu.ai.domain.model.AiKnowledgeChunk;
 import com.youyu.ai.domain.model.AiKnowledgeDoc;
 import com.youyu.ai.domain.model.AiModelConfig;
 import com.youyu.ai.domain.model.AiProviderConfig;
+import com.youyu.ai.domain.model.KnowledgeChunkParams;
 import com.youyu.ai.domain.model.KnowledgeErrorCode;
 import com.youyu.ai.domain.model.KnowledgeIngestProgress;
 import com.youyu.ai.domain.model.KnowledgeProcessException;
@@ -12,6 +12,7 @@ import com.youyu.ai.domain.repository.AiKnowledgeChunkRepository;
 import com.youyu.ai.domain.repository.AiKnowledgeDocRepository;
 import com.youyu.ai.domain.service.ModelCatalog;
 import com.youyu.ai.domain.service.ProviderCatalog;
+import com.youyu.ai.domain.service.knowledge.KnowledgeChunkPolicy;
 import com.youyu.ai.domain.service.normalize.DocumentNormalizerRegistry;
 import com.youyu.ai.domain.service.normalize.MarkdownDocumentNormalizer;
 import com.youyu.ai.domain.service.normalize.TxtDocumentNormalizer;
@@ -56,7 +57,6 @@ class AiKnowledgeIngestServiceTest {
     private static final long DOC_ID = 10L;
     private static final String MODEL_KEY = "dashscope:text-embedding-v3";
 
-    private KnowledgeProperties properties;
     private AiKnowledgeDocRepository docRepository;
     private AiKnowledgeChunkRepository chunkRepository;
     private ModelCatalog modelCatalog;
@@ -70,7 +70,6 @@ class AiKnowledgeIngestServiceTest {
 
     @BeforeEach
     void setUp() {
-        properties = new KnowledgeProperties();
         docRepository = mock(AiKnowledgeDocRepository.class);
         chunkRepository = mock(AiKnowledgeChunkRepository.class);
         modelCatalog = mock(ModelCatalog.class);
@@ -81,7 +80,6 @@ class AiKnowledgeIngestServiceTest {
         when(txManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
 
         service = new AiKnowledgeIngestService();
-        ReflectionTestUtils.setField(service, "properties", properties);
         ReflectionTestUtils.setField(service, "docRepository", docRepository);
         ReflectionTestUtils.setField(service, "chunkRepository", chunkRepository);
         ReflectionTestUtils.setField(service, "modelCatalog", modelCatalog);
@@ -141,9 +139,31 @@ class AiKnowledgeIngestServiceTest {
 
         ArgumentCaptor<String> rawText = ArgumentCaptor.forClass(String.class);
         verify(docRepository).markReady(eq(DOC_ID), eq(1), eq(MODEL_KEY), rawText.capture(),
-                eq(properties.chunkConfigHash(null, null)), any(LocalDateTime.class));
+                eq(currentHash()), any(LocalDateTime.class));
         assertTrue(rawText.getValue().contains("## 第一章 总则"), "写入的应是归一化后的 Markdown");
         verify(docRepository, never()).recoverOnFailure(anyLong(), anyString(), any());
+    }
+
+    @Test
+    @DisplayName("文档级切块参数生效：按资料保存的 target / max / overlap / min 切块并写回对应指纹")
+    void usesDocChunkParamsForChunkingAndFingerprint() {
+        String rawText = "## 退货规则\n\n" + "生鲜商品签收后七天内可以申请无理由退货，请保持商品完好。".repeat(12);
+        AiKnowledgeDoc doc = AiKnowledgeDoc.restore(DOC_ID, "退货政策", "policy.txt", "file-1", "txt", 100L, "hash",
+                AiKnowledgeDoc.STATUS_PROCESSING, 0, null, null, null, rawText, "old-hash", false, null, null,
+                new KnowledgeChunkParams(120, 180, 0, 30), 0, 0, 100L, LocalDateTime.now());
+        when(docRepository.findById(DOC_ID)).thenReturn(Optional.of(doc));
+        stubEmbeddingSuccess();
+
+        service.process(DOC_ID);
+
+        ArgumentCaptor<List<AiKnowledgeChunk>> inserted = chunkListCaptor();
+        verify(chunkRepository).batchInsert(inserted.capture());
+        assertTrue(inserted.getValue().size() > 1, "更小的上限应切出多片");
+        assertTrue(inserted.getValue().stream().allMatch(c -> c.getContent().length() <= 180));
+        String expectedHash = KnowledgeChunkPolicy.fingerprint(
+                new KnowledgeChunkParams(120, 180, 0, 30), null);
+        verify(docRepository).markReady(eq(DOC_ID), eq(inserted.getValue().size()), eq(MODEL_KEY), eq(rawText),
+                eq(expectedHash), any(LocalDateTime.class));
     }
 
     @Test
@@ -201,7 +221,7 @@ class AiKnowledgeIngestServiceTest {
         assertEquals(1, inserted.getValue().get(1).getChunkIndex());
         assertEquals("原切片正文1", inserted.getValue().get(1).getContent());
         verify(embeddingAdapter).embedForIngest(eq(DOC_ID), any(), eq(inserted.getValue()), eq(embeddingModel),
-                eq(embeddingProvider), anyInt(), anyInt(), anyLong(), any());
+                eq(embeddingProvider), eq(16), eq(2), anyLong(), any());
         verify(docRepository).markReady(eq(DOC_ID), eq(2), eq(MODEL_KEY), eq(rawText), eq(currentHash()), any());
     }
 
@@ -267,10 +287,9 @@ class AiKnowledgeIngestServiceTest {
     }
 
     @Test
-    @DisplayName("归一化后有效字符超过 max-doc-chars 判 TOO_LONG，记失败码且不进入 embedding")
+    @DisplayName("归一化后有效字符超过 200000 判 TOO_LONG，记失败码且不进入 embedding")
     void tooLongContentFailsWithTooLong() {
-        properties.setMaxDocChars(30);
-        String source = "生鲜商品签收后七天内可以申请无理由退货，请保持商品完好。生鲜商品签收后七天内可以申请无理由退货，请保持商品完好。";
+        String source = "生鲜商品签收后七天内可以申请无理由退货，请保持商品完好。".repeat(8000);
         when(docRepository.findById(DOC_ID)).thenReturn(Optional.of(doc(AiKnowledgeDoc.STATUS_PROCESSING,
                 null, null, false, 0)));
         when(fileFeignClient.content("file-1")).thenReturn(source.getBytes(StandardCharsets.UTF_8));
@@ -347,14 +366,20 @@ class AiKnowledgeIngestServiceTest {
     // ==================== 工具 ====================
 
     private String currentHash() {
-        return properties.chunkConfigHash(null, null);
+        return KnowledgeChunkPolicy.fingerprint(
+                new KnowledgeChunkParams(KnowledgeChunkPolicy.DEFAULT_TARGET_CHARS,
+                        KnowledgeChunkPolicy.DEFAULT_MAX_CHARS, KnowledgeChunkPolicy.DEFAULT_OVERLAP_CHARS,
+                        KnowledgeChunkPolicy.DEFAULT_MIN_CHARS), null);
     }
 
     private AiKnowledgeDoc doc(String status, String rawText, String configHash, boolean reparseRequested,
                                int chunkCount) {
         return AiKnowledgeDoc.restore(DOC_ID, "退货政策", "policy.txt", "file-1", "txt", 100L, "hash", status,
-                chunkCount, null, null, null, rawText, configHash, reparseRequested, null, null, 0, 0, 100L,
-                LocalDateTime.now());
+                chunkCount, null, null, null, rawText, configHash, reparseRequested, null, null,
+                new KnowledgeChunkParams(KnowledgeChunkPolicy.DEFAULT_TARGET_CHARS,
+                        KnowledgeChunkPolicy.DEFAULT_MAX_CHARS, KnowledgeChunkPolicy.DEFAULT_OVERLAP_CHARS,
+                        KnowledgeChunkPolicy.DEFAULT_MIN_CHARS),
+                0, 0, 100L, LocalDateTime.now());
     }
 
     private void stubEmbeddingSuccess() {

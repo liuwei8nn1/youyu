@@ -208,6 +208,9 @@ public class MetaApplicationService implements CacheCleanHandler {
     public void create(MetaCreateRequest request) {
         Long merchantId = requireCurrentMerchantId();
         MetaType type = requireType(request.getMetaType());
+        if (type.isPlatformDefaultOnly()) {
+            throw BusinessFaultException.of(BasicsI18nKey.META_TYPE_DEFAULT_ONLY);
+        }
         String name = requireName(request.getName());
         validateValue(type, request.getValue());
         Integer status = request.getStatus() == null ? EnableStatus.ENABLED.getValue() : request.getStatus();
@@ -233,6 +236,9 @@ public class MetaApplicationService implements CacheCleanHandler {
     public void update(MetaUpdateRequest request) {
         MetaConfig meta = requireMeta(request.getId());
         MetaType type = requireType(meta.metaType());
+        if (type.isPlatformDefaultOnly()) {
+            throw BusinessFaultException.of(BasicsI18nKey.META_TYPE_DEFAULT_ONLY);
+        }
         String name = requireName(request.getName());
         validateValue(type, request.getValue());
         requireStatus(request.getStatus());

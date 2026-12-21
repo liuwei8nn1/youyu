@@ -235,6 +235,27 @@ public class MetaApplicationServiceTest {
         assertEquals(1, publisher.calls);
     }
 
+    @Test
+    public void createShouldRejectPlatformDefaultOnlyType() {
+        FakeMetaRepository repository = new FakeMetaRepository();
+        MetaApplicationService service = newService(repository, new FakePublisher());
+        MetaCreateRequest request = new MetaCreateRequest();
+        request.setMetaType(MetaType.AI_KNOWLEDGE_RETRIEVE.getValue());
+        request.setName("检索调优");
+        request.setValue("{}");
+        request.setStatus(EnableStatus.ENABLED.getValue());
+
+        MerchantContextHolder.runAsMerchant(5L, () -> {
+            try {
+                service.create(request);
+                fail("平台默认层专属类型不允许商户自建");
+            } catch (BusinessFaultException expected) {
+                // expected
+            }
+        });
+        assertNull(repository.saved);
+    }
+
     private MetaApplicationService newService(FakeMetaRepository repository, FakePublisher publisher) {
         return new MetaApplicationService(repository, new FakeObjectProvider<>(publisher));
     }

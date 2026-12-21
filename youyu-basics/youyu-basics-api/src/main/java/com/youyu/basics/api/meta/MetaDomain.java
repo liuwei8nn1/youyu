@@ -18,7 +18,9 @@ import lombok.Getter;
 public enum MetaDomain implements LabelI18nProxy<MetaDomain, String> {
 
     /** 基础 / 系统级配置 */
-    BASICS("basics", BasicsI18nKey.META_DOMAIN_BASICS);
+    BASICS("basics", BasicsI18nKey.META_DOMAIN_BASICS),
+    /** AI 服务配置 */
+    AI("ai", BasicsI18nKey.META_DOMAIN_AI);
 
     /** 枚举常量缓存（避免每次 values() 拷贝） */
     public static final MetaDomain[] CACHE = values();

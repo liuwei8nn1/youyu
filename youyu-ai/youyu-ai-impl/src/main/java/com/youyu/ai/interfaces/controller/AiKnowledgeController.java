@@ -1,5 +1,6 @@
 package com.youyu.ai.interfaces.controller;
 
+import com.youyu.ai.application.dto.KnowledgeChunkConfigRequest;
 import com.youyu.ai.application.dto.KnowledgeDebugRequest;
 import com.youyu.ai.application.dto.KnowledgeReembedRequest;
 import com.youyu.ai.application.dto.KnowledgeUploadRequest;
@@ -27,7 +28,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 知识库管理（管理端）：资料上传登记、列表 / 详情、重新处理 / 重解析、停止处理、重新向量化、删除与检索调试台。
+ * 知识库管理（管理端）：资料上传登记、列表 / 详情、重新处理 / 重解析、修改切块参数、停止处理、重新向量化、删除与检索调试台。
  * <p>
  * 网关 {@code /api/ai/knowledge/**} StripPrefix=2；每个方法显式声明 {@code userType = UserType.STAFF}。
  * 调试接口复用 {@code ai:knowledge:view}（只读），不单开权限码。
@@ -76,6 +77,13 @@ public class AiKnowledgeController {
     @Permission(value = "ai:knowledge:update", userType = UserType.STAFF)
     public Result<Map<String, String>> reparse(@RequestParam("id") Long id) {
         return Result.success(Map.of("status", knowledgeApplicationService.reparse(id)));
+    }
+
+    @Operation(summary = "修改切块参数并重新切块")
+    @PostMapping("/chunk-config")
+    @Permission(value = "ai:knowledge:update", userType = UserType.STAFF)
+    public Result<Map<String, String>> updateChunkConfig(@Valid @RequestBody KnowledgeChunkConfigRequest request) {
+        return Result.success(Map.of("status", knowledgeApplicationService.updateChunkConfig(request)));
     }
 
     @Operation(summary = "停止处理")

@@ -2,6 +2,7 @@ package com.youyu.ai;
 
 import com.youyu.auth.api.client.AuthFeignClient;
 import com.youyu.basics.api.file.FileFeignClient;
+import com.youyu.basics.api.meta.MetaFeignClient;
 import com.youyu.basics.api.operlog.OperLogFeignClient;
 import com.youyu.order.api.client.OrderFeignClient;
 import com.youyu.framework.BaseApplication;
@@ -21,6 +22,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
  * {@code @EnableFeignClients} 是显式列表，新增 Feign 客户端必须登记在这里，否则启动时不会生成代理 Bean。
  * <p>
  * {@code FileFeignClient} 用于知识库登记时校验文件归属，以及异步处理时读取文件元信息与字节内容（只读）。
+ * {@code MetaFeignClient} 用于读取平台默认层的知识库检索调优配置（yy_meta，本地缓存 + 广播失效）。
  * <p>
  * {@code @EnableScheduling} 供 {@code interfaces/task} 下的触发入口使用
  * （日用量聚合）；生产换 xxl-job 时把它停掉即可，任务实现不受影响。
@@ -28,7 +30,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @SpringBootApplication
 @EnableDiscoveryClient
 @EnableFeignClients(clients = { AuthFeignClient.class, OperLogFeignClient.class, OrderFeignClient.class,
-        FileFeignClient.class })
+        FileFeignClient.class, MetaFeignClient.class })
 @EnableScheduling
 public class AiApplication extends BaseApplication {
 

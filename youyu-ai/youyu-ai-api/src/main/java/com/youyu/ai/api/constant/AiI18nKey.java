@@ -213,6 +213,23 @@ public class AiI18nKey extends BaseI18nKey {
     /** 自定义分隔符与最大 token 仅支持 TXT 文件 */
     public static final String AI_KNOWLEDGE_TXT_OPTIONS_ONLY_TXT = "ai.knowledge.txt.options.only.txt";
 
+    /** 资料 ID 不能为空 */
+    public static final String AI_KNOWLEDGE_DOC_ID_REQUIRED = "ai.knowledge.doc.id.required";
+    /** 切片目标长度不合法 */
+    public static final String AI_KNOWLEDGE_CHUNK_TARGET_INVALID = "ai.knowledge.chunk.target.invalid";
+    /** 切片最大长度不合法 */
+    public static final String AI_KNOWLEDGE_CHUNK_MAX_INVALID = "ai.knowledge.chunk.max.invalid";
+    /** 切片重叠长度不合法 */
+    public static final String AI_KNOWLEDGE_CHUNK_OVERLAP_INVALID = "ai.knowledge.chunk.overlap.invalid";
+    /** 末片合并最小长度不合法 */
+    public static final String AI_KNOWLEDGE_CHUNK_MIN_INVALID = "ai.knowledge.chunk.min.invalid";
+    /** 最大 token 与目标/上限冲突 */
+    public static final String AI_KNOWLEDGE_CHUNK_MAX_TOKENS_CONFLICT = "ai.knowledge.chunk.max.tokens.conflict";
+    /** 切块参数相互关系不合法 */
+    public static final String AI_KNOWLEDGE_CHUNK_CONFIG_INVALID = "ai.knowledge.chunk.config.invalid";
+    /** 修改切块参数至少填写一项 */
+    public static final String AI_KNOWLEDGE_CHUNK_CONFIG_REQUIRED = "ai.knowledge.chunk.config.required";
+
     /** 检索内容不能为空 */
     public static final String AI_KNOWLEDGE_QUERY_REQUIRED = "ai.knowledge.query.required";
 

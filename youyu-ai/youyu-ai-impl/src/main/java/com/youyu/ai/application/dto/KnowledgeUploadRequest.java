@@ -1,10 +1,10 @@
 package com.youyu.ai.application.dto;
 
 import com.youyu.ai.api.constant.AiI18nKey;
+import com.youyu.ai.domain.service.knowledge.KnowledgeChunkPolicy;
 import com.youyu.common.i18n.AssertParam;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
-import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
 import java.io.Serial;
@@ -18,7 +18,6 @@ import java.time.LocalDateTime;
  */
 @Data
 @CheckForm
-@Schema(description = "知识库资料上传登记请求")
 public class KnowledgeUploadRequest implements Form, Serializable {
 
     @Serial
@@ -28,25 +27,32 @@ public class KnowledgeUploadRequest implements Form, Serializable {
     private static final int MAX_TOKENS_MIN = 50;
     private static final int MAX_TOKENS_MAX = 2000;
 
-    /** 资料标题（展示为来源名） */
-    @Schema(description = "资料标题，必填，最长 200 字")
+    /** 资料标题（展示为来源名），必填，最长 200 字 */
     private String title;
 
-    /** 文件服务 fileId */
-    @Schema(description = "文件服务 fileId（字符串形式）")
+    /** 文件服务 fileId（字符串形式），必填 */
     private String fileId;
 
     /** 政策生效时间，可空 */
-    @Schema(description = "政策生效时间，可空")
     private LocalDateTime effectiveAt;
 
-    /** 仅 TXT 生效：自定义分隔符（按它强制切块边界），支持 \\n / \\t / \\r 转义，可空 */
-    @Schema(description = "TXT 自定义分隔符，可空；按它强制切块边界，支持 \\n 转义")
+    /** 仅 TXT 生效：自定义分隔符（按它强制切块边界），支持 \n / \t / \r 转义，可空，最长 32 字 */
     private String txtSeparator;
 
-    /** 仅 TXT 生效：单切片最大 token（按 chars-per-token 估算换算），50~2000，可空 */
-    @Schema(description = "TXT 单切片最大 token（估算，50~2000），可空")
+    /** 仅 TXT 生效：单切片最大 token（按 chars-per-token 估算换算），50~2000，可空；与 targetChars / maxChars 互斥 */
     private Integer maxTokens;
+
+    /** 单切片目标长度（字），可空；空则用默认值 / 按 maxChars 等比推导 */
+    private Integer targetChars;
+
+    /** 单切片最大长度（字），可空 */
+    private Integer maxChars;
+
+    /** 相邻切片重叠长度（字），可空；范围 0~500，且小于 targetChars */
+    private Integer overlapChars;
+
+    /** 末片合并最小长度（字），可空；范围 0~500，且不大于 targetChars */
+    private Integer minChars;
 
     @Override
     public void validate() {
@@ -58,5 +64,30 @@ public class KnowledgeUploadRequest implements Form, Serializable {
                 AiI18nKey.AI_KNOWLEDGE_SEPARATOR_TOO_LONG, SEPARATOR_MAX_CHARS);
         AssertParam.assertTrue(maxTokens == null || (maxTokens >= MAX_TOKENS_MIN && maxTokens <= MAX_TOKENS_MAX),
                 AiI18nKey.AI_KNOWLEDGE_MAX_TOKENS_INVALID, MAX_TOKENS_MIN, MAX_TOKENS_MAX);
+        AssertParam.assertTrue(targetChars == null
+                        || (targetChars >= KnowledgeChunkPolicy.MIN_TARGET_CHARS
+                        && targetChars <= KnowledgeChunkPolicy.MAX_TARGET_CHARS),
+                AiI18nKey.AI_KNOWLEDGE_CHUNK_TARGET_INVALID,
+                KnowledgeChunkPolicy.MIN_TARGET_CHARS, KnowledgeChunkPolicy.MAX_TARGET_CHARS);
+        AssertParam.assertTrue(maxChars == null
+                        || (maxChars >= KnowledgeChunkPolicy.MIN_MAX_CHARS
+                        && maxChars <= KnowledgeChunkPolicy.MAX_MAX_CHARS),
+                AiI18nKey.AI_KNOWLEDGE_CHUNK_MAX_INVALID,
+                KnowledgeChunkPolicy.MIN_MAX_CHARS, KnowledgeChunkPolicy.MAX_MAX_CHARS);
+        AssertParam.assertTrue(overlapChars == null
+                        || (overlapChars >= KnowledgeChunkPolicy.MIN_OVERLAP_CHARS
+                        && overlapChars <= KnowledgeChunkPolicy.MAX_OVERLAP_CHARS),
+                AiI18nKey.AI_KNOWLEDGE_CHUNK_OVERLAP_INVALID,
+                KnowledgeChunkPolicy.MIN_OVERLAP_CHARS, KnowledgeChunkPolicy.MAX_OVERLAP_CHARS);
+        AssertParam.assertTrue(minChars == null
+                        || (minChars >= KnowledgeChunkPolicy.MIN_MIN_CHARS
+                        && minChars <= KnowledgeChunkPolicy.MAX_MIN_CHARS),
+                AiI18nKey.AI_KNOWLEDGE_CHUNK_MIN_INVALID,
+                KnowledgeChunkPolicy.MIN_MIN_CHARS, KnowledgeChunkPolicy.MAX_MIN_CHARS);
+        AssertParam.assertTrue(maxTokens == null || (targetChars == null && maxChars == null),
+                AiI18nKey.AI_KNOWLEDGE_CHUNK_MAX_TOKENS_CONFLICT);
+        AssertParam.assertTrue(KnowledgeChunkPolicy.isValid(
+                        KnowledgeChunkPolicy.resolve(targetChars, maxChars, overlapChars, minChars, maxTokens)),
+                AiI18nKey.AI_KNOWLEDGE_CHUNK_CONFIG_INVALID);
     }
 }

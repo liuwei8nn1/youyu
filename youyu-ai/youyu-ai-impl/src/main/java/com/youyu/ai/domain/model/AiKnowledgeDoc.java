@@ -36,6 +36,8 @@ public class AiKnowledgeDoc {
     private String txtSeparator;
     /** TXT 文档级最大 token 上限（按 chars-per-token 估算换算成字符上限），可空 */
     private Integer maxTokens;
+    /** 本篇文档级切块参数（上传时按请求与默认值解析成有效值并保存，不随全局配置变化） */
+    private KnowledgeChunkParams chunkParams;
     /** 本次处理进度：已向量化切片数 / 总切片数（只用于 PROCESSING 展示） */
     private int processedChunks;
     private int totalChunks;
@@ -49,7 +51,7 @@ public class AiKnowledgeDoc {
 
     public static AiKnowledgeDoc create(String title, String fileName, String fileId, String fileExt,
                                         long fileSize, String contentHash, LocalDateTime effectiveAt,
-                                        String txtSeparator, Integer maxTokens) {
+                                        String txtSeparator, Integer maxTokens, KnowledgeChunkParams chunkParams) {
         AiKnowledgeDoc doc = new AiKnowledgeDoc();
         doc.title = title;
         doc.fileName = fileName;
@@ -62,6 +64,7 @@ public class AiKnowledgeDoc {
         doc.effectiveAt = effectiveAt;
         doc.txtSeparator = txtSeparator;
         doc.maxTokens = maxTokens;
+        doc.chunkParams = chunkParams;
         return doc;
     }
 
@@ -71,6 +74,7 @@ public class AiKnowledgeDoc {
                                          String rawText, String chunkConfigHash,
                                          boolean reparseRequested,
                                          String txtSeparator, Integer maxTokens,
+                                         KnowledgeChunkParams chunkParams,
                                          int processedChunks, int totalChunks,
                                          Long createBy, LocalDateTime updateTime) {
         AiKnowledgeDoc doc = new AiKnowledgeDoc();
@@ -91,6 +95,7 @@ public class AiKnowledgeDoc {
         doc.reparseRequested = reparseRequested;
         doc.txtSeparator = txtSeparator;
         doc.maxTokens = maxTokens;
+        doc.chunkParams = chunkParams;
         doc.processedChunks = processedChunks;
         doc.totalChunks = totalChunks;
         doc.createBy = createBy;

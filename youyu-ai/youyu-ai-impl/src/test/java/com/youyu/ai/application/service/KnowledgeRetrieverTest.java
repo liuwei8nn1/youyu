@@ -9,6 +9,9 @@ import com.youyu.ai.domain.repository.AiKnowledgeChunkRepository;
 import com.youyu.ai.domain.service.ModelCatalog;
 import com.youyu.ai.domain.service.ProviderCatalog;
 import com.youyu.ai.infrastructure.external.adapter.knowledge.KnowledgeEmbeddingAdapter;
+import com.youyu.basics.api.meta.MetaType;
+import com.youyu.basics.api.meta.model.KnowledgeRetrieveConfig;
+import com.youyu.basics.sdk.meta.MetaClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -20,14 +23,18 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -37,6 +44,8 @@ import static org.mockito.Mockito.when;
 class KnowledgeRetrieverTest {
 
     private KnowledgeProperties properties;
+    private KnowledgeRetrieveConfig retrieveConfig;
+    private MetaClient metaClient;
     private AiKnowledgeChunkRepository chunkRepository;
     private ModelCatalog modelCatalog;
     private ProviderCatalog providerCatalog;
@@ -46,12 +55,16 @@ class KnowledgeRetrieverTest {
     @BeforeEach
     void setUp() {
         properties = new KnowledgeProperties();
+        retrieveConfig = new KnowledgeRetrieveConfig();
+        metaClient = mock(MetaClient.class);
+        doAnswer(inv -> retrieveConfig).when(metaClient).getDefault(any());
         chunkRepository = mock(AiKnowledgeChunkRepository.class);
         modelCatalog = mock(ModelCatalog.class);
         providerCatalog = mock(ProviderCatalog.class);
         embeddingAdapter = mock(KnowledgeEmbeddingAdapter.class);
         retriever = new KnowledgeRetriever();
         ReflectionTestUtils.setField(retriever, "properties", properties);
+        ReflectionTestUtils.setField(retriever, "metaClient", metaClient);
         ReflectionTestUtils.setField(retriever, "chunkRepository", chunkRepository);
         ReflectionTestUtils.setField(retriever, "modelCatalog", modelCatalog);
         ReflectionTestUtils.setField(retriever, "providerCatalog", providerCatalog);
@@ -143,26 +156,75 @@ class KnowledgeRetrieverTest {
     }
 
     @Test
+    @DisplayName("检索调优读取 yy_meta 平台默认层且单次检索只读一次：自定义默认 topK / 最大距离生效")
+    void usesMetaRetrieveConfigOncePerSearch() {
+        retrieveConfig.setVectorTopK(7);
+        retrieveConfig.setVectorMaxDistance(0.6);
+        stubVectorEnvironment();
+
+        retriever.search("退货", KnowledgeRetriever.SearchMode.VECTOR, null, null, null, null, null, null);
+
+        verify(chunkRepository).vectorSearch(anyString(), eq("dashscope:text-embedding-v3"), eq(0.6), isNull(),
+                eq(7));
+        verify(metaClient, times(1)).getDefault(any());
+    }
+
+    @Test
+    @DisplayName("平台默认层未配置（MetaClient 返回 null）时使用代码默认值")
+    void usesDefaultsWhenMetaConfigAbsent() {
+        when(metaClient.getDefault(any())).thenReturn(null);
+        stubVectorEnvironment();
+
+        retriever.search("退货", KnowledgeRetriever.SearchMode.VECTOR, null, null, null, null, null, null);
+
+        verify(chunkRepository).vectorSearch(anyString(), eq("dashscope:text-embedding-v3"), eq(0.35), isNull(),
+                eq(20));
+    }
+
+    @Test
+    @DisplayName("配置读取异常（反序列化 / 类型漂移）直接上抛，不静默吞掉")
+    void propagatesMetaReadException() {
+        when(metaClient.getDefault(any())).thenThrow(new IllegalStateException("meta json broken"));
+
+        assertThrows(IllegalStateException.class, () -> retriever.search("退货",
+                KnowledgeRetriever.SearchMode.VECTOR, null, null, null, null, null, null));
+    }
+
+    private void stubVectorEnvironment() {
+        AiModelConfig model = AiModelConfig.create(AiModelConfig.TYPE_EMBEDDING, "dashscope", "text-embedding-v3",
+                "向量", true, 32000, 20, false, 1000, 6, 2, 1024, 2, null);
+        AiProviderConfig provider = AiProviderConfig.create("dashscope", "通义", "https://example.com", "m",
+                "key", true, true, 30000, 2, 1, 1, 1L);
+        when(modelCatalog.findEnabledEmbedding()).thenReturn(Optional.of(model));
+        when(providerCatalog.require("dashscope")).thenReturn(provider);
+        when(embeddingAdapter.embedQuery(eq(provider), eq(model), anyString(), anyLong()))
+                .thenReturn(new float[1024]);
+        when(chunkRepository.vectorSearch(anyString(), eq("dashscope:text-embedding-v3"), anyDouble(), isNull(),
+                anyInt())).thenReturn(List.of());
+    }
+
+    @Test
     @DisplayName("最终注入裁剪：按 RRF 顺序单资料限条数，超预算跳过不截断且继续尝试后续较小片段")
     void selectForContextHonorsPerDocAndBudget() {
-        properties.getRetrieve().setMaxPerDoc(2);
-        properties.getRetrieve().setMaxContextChars(6);
+        // 预算 200 为 KnowledgeRetrieveConfig 合法下限（校验不通过会回落默认值）
+        retrieveConfig.setMaxPerDoc(2);
+        retrieveConfig.setMaxContextChars(200);
         List<KnowledgeRetriever.FusedHit> fused = List.of(
-                fused(1L, 10L, "12345"),
-                fused(2L, 10L, "1"),
-                fused(3L, 10L, "1"),
-                fused(4L, 20L, "123"),
-                fused(5L, 20L, "1"));
+                fused(1L, 10L, "a".repeat(150)),
+                fused(2L, 10L, "b".repeat(40)),
+                fused(3L, 10L, "c".repeat(5)),
+                fused(4L, 20L, "d".repeat(20)),
+                fused(5L, 20L, "e".repeat(2)));
         List<KnowledgeRetriever.FusedHit> selected = retriever.selectForContext(fused);
-        // 1 加入（5 字）；2 同资料第 2 条加入（5+1=6）；3 同资料超限跳过；4 / 5 超出字符预算跳过
-        assertEquals(List.of(1L, 2L), selected.stream().map(KnowledgeRetriever.FusedHit::chunkId).toList());
+        // 1 加入（150）；2 同资料第 2 条加入（190）；3 同资料超限跳过；4 超预算跳过；5 加入（192）
+        assertEquals(List.of(1L, 2L, 5L), selected.stream().map(KnowledgeRetriever.FusedHit::chunkId).toList());
 
-        properties.getRetrieve().setMaxPerDoc(5);
-        properties.getRetrieve().setMaxContextChars(6);
+        retrieveConfig.setMaxPerDoc(5);
+        retrieveConfig.setMaxContextChars(200);
         List<KnowledgeRetriever.FusedHit> skipThenFit = retriever.selectForContext(List.of(
-                fused(1L, 10L, "12345"),
-                fused(4L, 20L, "123"),
-                fused(5L, 20L, "1")));
+                fused(1L, 10L, "a".repeat(150)),
+                fused(4L, 20L, "b".repeat(60)),
+                fused(5L, 20L, "c".repeat(20))));
         assertEquals(List.of(1L, 5L), skipThenFit.stream().map(KnowledgeRetriever.FusedHit::chunkId).toList(),
                 "超预算的片段跳过，后续更小片段仍可加入");
         assertTrue(retriever.selectForContext(List.of()).isEmpty());

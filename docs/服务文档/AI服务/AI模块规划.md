@@ -4,7 +4,7 @@
 > 第一 ~ 三章回答「做什么、给谁用、边界与阶段」，第四 ~ 九章回答「现状、配置方案、AI-xx 任务与顺序」。
 > 定位：开源脚手架项目，非线上产品。验收标准围绕「别人能跑通、维护者能讲清楚」。
 
-**当前阶段**：Phase B（平台政策资料库与 RAG）**阶段一 地基已完成并验收（2026-12-21）**，下一步 **阶段二 检索接入**（意图路由 / 片段注入 / sources 溯源 / 用户端引用渲染），再做阶段三 评测调优。阶段一已落地：管理端资料库（TXT / MD 归一化 → 切块 → 向量落库、状态流转与手动停止）、检索核心（BM25 / TS_RANK + 向量 + RRF + 上下文裁剪）、检索调试台、管理端 9 个接口与「知识库」页面；首版只支持 TXT / MD（归一化按扩展名分发留扩展点，PDF / DOCX 后置，见 [RAG与知识库设计](./RAG与知识库设计.md)）。Phase 0（AI-00 / 01 / 02 / 03 / 07）与阶段 A（AI-16 / 18 / 14）、阶段 D 的 AI-21 与 AI-08 已完成；2026-12-18 补齐 H5 底部导航 AI 入口与订单摘要上下文注入（受控上下文，非 Function Calling 工具）。2026-12-21 补齐知识库状态机 / 处理编排 / 任务调度 / 清洗步骤 / 模型入参校验单测（AI 模块 125 个测试通过）并修正上传文件校验异常类型（`ClientFaultException` → 400）。工具调用（商品事实 / 订单工具化）归入阶段 C。
+**当前阶段**：Phase B（平台政策资料库与 RAG）**阶段一 地基已完成并验收（2026-12-21）**，下一步 **阶段二 检索接入**（意图路由 / 片段注入 / sources 溯源 / 用户端引用渲染），再做阶段三 评测调优。阶段一已落地：管理端资料库（TXT / MD 归一化 → 切块 → 向量落库、状态流转与手动停止）、检索核心（BM25 / TS_RANK + 向量 + RRF + 上下文裁剪）、检索调试台、管理端 10 个接口与「知识库」页面；首版只支持 TXT / MD（归一化按扩展名分发留扩展点，PDF / DOCX 后置，见 [RAG与知识库设计](./RAG与知识库设计.md)）。Phase 0（AI-00 / 01 / 02 / 03 / 07）与阶段 A（AI-16 / 18 / 14）、阶段 D 的 AI-21 与 AI-08 已完成；2026-12-18 补齐 H5 底部导航 AI 入口与订单摘要上下文注入（受控上下文，非 Function Calling 工具）。2026-12-21 补齐知识库状态机 / 处理编排 / 任务调度 / 清洗步骤 / 模型与切块入参校验单测（AI 模块 136 个测试通过）；收敛知识库配置：切块参数文档级保存 + `chunk-config` 接口，检索调优迁入 `yy_meta`（`AI_KNOWLEDGE_RETRIEVE`，仅平台默认层可写，读取走 `MetaClient#getDefault` 并校验回落默认值），yml 仅留运行参数并修正上传文件校验异常类型（`ClientFaultException` → 400）。工具调用（商品事实 / 订单工具化）归入阶段 C。
 **最后更新**：2026-12-21
 
 ---
@@ -120,7 +120,7 @@
 **目标**：管理端上传平台政策资料（首版 TXT / MD），系统解析、切块、写向量列；用户提问时召回原文片段并带来源，查不到就明说、不虚构。
 
 **推进切分为两段**（三稿修订，详见 [RAG与知识库设计](./RAG与知识库设计.md) 第十一章）：
-- **阶段一 · 地基（已完成，2026-12-21 验收）**：资料上传与处理链路（归一化 MD → 切块 → 写 `embedding` 列；词项索引在切片 INSERT SQL 中显式用 `pdb.jieba` 写入）、检索核心（词项 / 向量 / RRF / `selectForContext` 裁剪）、管理端 9 个接口（`upload / list / detail / reprocess / reparse / stop / reembed / delete / debug`，含检索调试台 `POST /api/ai/knowledge/debug`）、知识库页面（资料列表 + 检索调试两个页签；列表支持状态 / stale 筛选、单篇重新向量化、停止、重解析与失败引导）。**不含聊天接入**；验收证据见 [知识库阶段一验收记录](./知识库阶段一验收记录.md)。
+- **阶段一 · 地基（已完成，2026-12-21 验收）**：资料上传与处理链路（归一化 MD → 切块 → 写 `embedding` 列；词项索引在切片 INSERT SQL 中显式用 `pdb.jieba` 写入）、检索核心（词项 / 向量 / RRF / `selectForContext` 裁剪）、管理端 10 个接口（`upload / list / detail / reprocess / reparse / chunk-config / stop / reembed / delete / debug`，含检索调试台 `POST /api/ai/knowledge/debug`）、知识库页面（资料列表 + 检索调试两个页签；列表支持状态 / stale 筛选、单篇重新向量化、停止、重解析与失败引导）。**不含聊天接入**；验收证据见 [知识库阶段一验收记录](./知识库阶段一验收记录.md)。
 - **阶段二 · 检索接入**：规则意图路由、检索 query 组装、片段注入系统提示、回答 `[1]` 引用与 `sources` 结构化、用户端引用卡片渲染、政策无依据兜底。
 - **阶段三 · 评测调优**：评测集、阈值 / Top-K 校准，跟随不阻塞阶段二合入。
 
@@ -387,7 +387,7 @@
   - **孤儿收尾**：默认阈值 35 分钟（= SSE 超时 30 分钟 + 5 分钟缓冲），每 5 分钟扫一次；阈值必须大于 SSE 超时，否则正常长回答会被误判。配置项 `youyu.ai.stream.orphan-timeout-ms` / `reap-interval-ms` / `reap-initial-delay-ms`。
   - **同会话互斥（2026-12-17 补）**：同一会话已有生成时再发 / 删除返回 `AI_CONVERSATION_BUSY`（多实例用 `RedisUtil.attemptInWatchdogLock`，watchdog 续期，删除覆盖到事务提交之后）。
 - **验收**：真实模型下首字可感知地快于整段返回；已吐字后断流落 `PARTIAL` 且历史保留半截；未吐字失败落 `FAIL`；进程 kill 后孤儿记录被收掉；网关不缓冲整包。
-- **测试**：`AiChatApplicationServiceTest` 覆盖归属拒绝、同会话互斥、事件序列、正文非空落库、账本两段写、断流 PARTIAL；`ReactAgentConversationAdapterTest` 覆盖多轮状态、摘要压缩与降级恢复；知识库阶段一新增 `AiKnowledgeApplicationServiceTest`（上传校验与去重、状态守卫、重新向量化筛选、详情分页截断、删除事务、调试台校验与 VO 映射）、`AiKnowledgeIngestServiceTest`（三分支重做、停止中止、失败恢复、CAS 回滚）、`AiKnowledgeIngestTaskTest`（槽位认领与归还）、`TextCleanStepTest`（7 个清洗步骤）与 `KnowledgePipelineTest` / `KnowledgeRetrieverTest` / `KnowledgeEmbeddingAdapterTest`（纯逻辑、检索降级、拆半重试）。
+- **测试**：`AiChatApplicationServiceTest` 覆盖归属拒绝、同会话互斥、事件序列、正文非空落库、账本两段写、断流 PARTIAL；`ReactAgentConversationAdapterTest` 覆盖多轮状态、摘要压缩与降级恢复；知识库阶段一新增 `AiKnowledgeApplicationServiceTest`（上传校验与去重、状态守卫、重新向量化筛选、详情分页截断、删除事务、调试台校验与 VO 映射）、`AiKnowledgeIngestServiceTest`（三分支重做、停止中止、失败恢复、CAS 回滚）、`AiKnowledgeIngestTaskTest`（槽位认领与归还）、`KnowledgeUploadRequestTest` / `KnowledgeChunkConfigRequestTest`（切块入参校验）、`TextCleanStepTest`（7 个清洗步骤）与 `KnowledgePipelineTest` / `KnowledgeRetrieverTest` / `KnowledgeEmbeddingAdapterTest`（纯逻辑、检索配置读取、降级、拆半重试）。
 
 ---
 
@@ -408,7 +408,7 @@
   - **检索**：`KnowledgeRetriever`（阶段一检索核心，调试台共用）：词项（配置固定策略：默认 BM25 = ParadeDB `pg_search` + `pdb.jieba`；或 TS_RANK = INSERT SQL 显式用 `pdb.jieba` 计算的 `tsvector` + GIN + `ts_rank_cd`）与向量（精确扫描 `<=>`，余弦距离 ≤ 0.35）各 Top 20 → RRF(k=60) → Top 8（单资料最多 3 条），片段总预算 3000 字符；查询 embedding 用 5s 独立超时客户端，超时 / 失败 / 未配置降级仅词项。
   - **回答与溯源（阶段二）**：检索在 `AiChatApplicationService` 完成，片段以 `<reference section-path>` 注入本轮系统提示（不写 Agent 状态 / 聊天表），`ConversationAgent` 端口不变；SSE `sources` 与消息表统一用结构化 `KnowledgeSourceVO`，`MessageVO.sources` 从 String 改列表。
   - **兜底（阶段二）**：意图为政策但无片段 → 只回固定「没查到」文案；意图为订单 / 商品 / 闲聊 → 不注入政策规则，正常回答。
-  - **管理端**：`/api/ai/knowledge/{upload,list,detail,reprocess,reparse,stop,reembed,delete,debug}` + 权限码 `ai:knowledge:{view,create,update,delete}` + 操作日志 + 「平台运营 → 知识库」页面（资料列表 + 检索调试两个页签；列表展示进度 / 失败原因 / stale，支持状态与 stale 筛选、单篇重新向量化、停止与重解析）。
+  - **管理端**：`/api/ai/knowledge/{upload,list,detail,reprocess,reparse,chunk-config,stop,reembed,delete,debug}` + 权限码 `ai:knowledge:{view,create,update,delete}` + 操作日志 + 「平台运营 → 知识库」页面（资料列表 + 检索调试两个页签；列表展示进度 / 失败原因 / stale，支持状态与 stale 筛选、单篇重新向量化、停止与重解析）。
 - **验收**：见 RAG 与知识库设计第十章（Recall@8 ≥ 85%、抽检引用全对、资料外虚构 0、拒答 ≥ 95%、注入 100% 拦截、检索 SQL+RRF P95 < 100ms、检索总耗时 P95 < 800ms）。
 - **依赖**：AI-03（成本）、basics 文件服务（`md` 白名单 + `FileFeignClient` 加 `meta` / `content` + AI 启动类注册 `FileFeignClient`）、`yy_ai_knowledge_doc` / `yy_ai_knowledge_chunk` 建表、`yy_ai_call_record.call_type` 注释（加 `embedding`）——**不引 PDFBox / POI**；`KNOWLEDGE_INGEST` / `KNOWLEDGE_QUERY` 用知识库常量，不进 `AiScene` 枚举 · **预估**：按**阶段一 地基**（资料库 + 向量落库 + 检索核心 + 检索调试台）→ **阶段二 检索接入**（意图路由 / 注入 / 溯源 / 用户端引用渲染）→ **阶段三 评测调优**推进；详见 [RAG与知识库设计](./RAG与知识库设计.md) 第十一章
 

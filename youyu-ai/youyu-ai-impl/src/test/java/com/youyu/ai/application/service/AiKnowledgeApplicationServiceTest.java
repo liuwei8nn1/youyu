@@ -1,7 +1,7 @@
 package com.youyu.ai.application.service;
 
 import com.youyu.ai.api.constant.AiI18nKey;
-import com.youyu.ai.application.config.KnowledgeProperties;
+import com.youyu.ai.application.dto.KnowledgeChunkConfigRequest;
 import com.youyu.ai.application.dto.KnowledgeDebugRequest;
 import com.youyu.ai.application.dto.KnowledgeReembedRequest;
 import com.youyu.ai.application.dto.KnowledgeUploadRequest;
@@ -9,10 +9,14 @@ import com.youyu.ai.domain.model.AiKnowledgeChunk;
 import com.youyu.ai.domain.model.AiKnowledgeDoc;
 import com.youyu.ai.domain.model.AiModelConfig;
 import com.youyu.ai.domain.model.KnowledgeChunkHit;
+import com.youyu.ai.domain.model.KnowledgeChunkParams;
 import com.youyu.ai.domain.model.KnowledgeLexicalStrategy;
 import com.youyu.ai.domain.repository.AiKnowledgeChunkRepository;
 import com.youyu.ai.domain.repository.AiKnowledgeDocRepository;
 import com.youyu.ai.domain.service.ModelCatalog;
+import com.youyu.ai.domain.service.normalize.DocumentNormalizerRegistry;
+import com.youyu.ai.domain.service.normalize.MarkdownDocumentNormalizer;
+import com.youyu.ai.domain.service.normalize.TxtDocumentNormalizer;
 import com.youyu.ai.interfaces.vo.KnowledgeDebugVO;
 import com.youyu.ai.interfaces.vo.KnowledgeDetailVO;
 import com.youyu.ai.interfaces.vo.KnowledgeDocVO;
@@ -75,7 +79,6 @@ class AiKnowledgeApplicationServiceTest {
     private static final String CURRENT_MODEL = "dashscope:text-embedding-v3";
     private static final String OLD_MODEL = "dashscope:text-embedding-v2";
 
-    private KnowledgeProperties properties;
     private AiKnowledgeDocRepository docRepository;
     private AiKnowledgeChunkRepository chunkRepository;
     private ModelCatalog modelCatalog;
@@ -87,7 +90,6 @@ class AiKnowledgeApplicationServiceTest {
 
     @BeforeEach
     void setUp() {
-        properties = new KnowledgeProperties();
         docRepository = mock(AiKnowledgeDocRepository.class);
         chunkRepository = mock(AiKnowledgeChunkRepository.class);
         modelCatalog = mock(ModelCatalog.class);
@@ -98,7 +100,8 @@ class AiKnowledgeApplicationServiceTest {
         when(txManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
 
         service = new AiKnowledgeApplicationService();
-        ReflectionTestUtils.setField(service, "properties", properties);
+        ReflectionTestUtils.setField(service, "normalizerRegistry", new DocumentNormalizerRegistry(
+                List.of(new TxtDocumentNormalizer(), new MarkdownDocumentNormalizer())));
         ReflectionTestUtils.setField(service, "docRepository", docRepository);
         ReflectionTestUtils.setField(service, "chunkRepository", chunkRepository);
         ReflectionTestUtils.setField(service, "modelCatalog", modelCatalog);
@@ -106,7 +109,6 @@ class AiKnowledgeApplicationServiceTest {
         ReflectionTestUtils.setField(service, "knowledgeRetriever", knowledgeRetriever);
         ReflectionTestUtils.setField(service, "transactionTemplate", new TransactionTemplate(txManager));
         ReflectionTestUtils.setField(service, "operLogPublisher", operLogPublisher);
-        ReflectionTestUtils.setField(service, "properties", properties);
 
         UserContextHolder.setUserInfo(UserInfo.builder().userId(USER).build());
         when(modelCatalog.findEnabledEmbedding()).thenReturn(Optional.of(embeddingModel()));
@@ -160,6 +162,11 @@ class AiKnowledgeApplicationServiceTest {
         verify(docRepository).save(saved.capture());
         assertEquals("\n===\n", saved.getValue().getTxtSeparator(), "\\n 转义应转为真实换行");
         assertEquals(300, saved.getValue().getMaxTokens());
+        KnowledgeChunkParams params = saved.getValue().getChunkParams();
+        assertEquals(600, params.maxChars(), "maxTokens=300 按 1 token≈2 字符换算为 600");
+        assertEquals(480, params.targetChars(), "目标长度按默认 80% 比例同步缩放");
+        assertEquals(60, params.overlapChars());
+        assertEquals(50, params.minChars());
 
         // md 传 TXT 选项直接拒绝
         stubFile(FILE_ID, "policy.md", "md", "text/markdown", content);
@@ -181,15 +188,19 @@ class AiKnowledgeApplicationServiceTest {
     }
 
     @Test
-    @DisplayName("上传登记：文件元信息大小超限 / 内容为空 → 参数非法")
+    @DisplayName("上传登记：文件元信息大小超过 10MB / 内容为空 → 参数非法")
     void uploadRejectsTooLargeAndEmptyFile() {
-        properties.setMaxFileSize(10);
         byte[] content = "0123456789abc".getBytes(StandardCharsets.UTF_8);
         stubFile(FILE_ID, "policy.txt", "txt", "text/plain", content);
+        FileMetaVO tooLarge = new FileMetaVO();
+        tooLarge.setFileId(FILE_ID);
+        tooLarge.setFileName("policy.txt");
+        tooLarge.setFileSize(10_485_761L);
+        tooLarge.setExt("txt");
+        when(fileFeignClient.meta(FILE_ID)).thenReturn(com.youyu.common.model.Result.success(tooLarge));
         assertFault(ClientFaultException.class, AiI18nKey.AI_KNOWLEDGE_FILE_TOO_LARGE,
                 () -> service.upload(uploadRequest("退货政策")));
 
-        properties.setMaxFileSize(1024);
         stubFile(FILE_ID, "policy.txt", "txt", "text/plain", new byte[0]);
         assertFault(ClientFaultException.class, AiI18nKey.AI_KNOWLEDGE_FILE_EMPTY,
                 () -> service.upload(uploadRequest("退货政策")));
@@ -248,6 +259,55 @@ class AiKnowledgeApplicationServiceTest {
                 () -> service.upload(uploadRequest("退货政策")));
     }
 
+    @Test
+    @DisplayName("上传登记：自定义文档级切块参数按未传字段补默认值并落库")
+    void uploadSavesCustomChunkParams() {
+        byte[] content = "生鲜商品签收后七天内可以申请无理由退货，请保持商品完好。".getBytes(StandardCharsets.UTF_8);
+        stubFile(FILE_ID, "policy.md", "md", "text/markdown", content);
+        when(docRepository.findByContentHash(anyString())).thenReturn(Optional.empty());
+        when(docRepository.save(any())).thenReturn(88L);
+
+        KnowledgeUploadRequest request = uploadRequest("退货政策");
+        request.setMaxChars(1000);
+        request.setOverlapChars(0);
+        service.upload(request);
+
+        ArgumentCaptor<AiKnowledgeDoc> saved = ArgumentCaptor.forClass(AiKnowledgeDoc.class);
+        verify(docRepository).save(saved.capture());
+        AiKnowledgeDoc doc = saved.getValue();
+        KnowledgeChunkParams params = doc.getChunkParams();
+        assertEquals(800, params.targetChars(), "仅传 maxChars 时目标长度按 80% 推导");
+        assertEquals(1000, params.maxChars());
+        assertEquals(0, params.overlapChars());
+        assertEquals(50, params.minChars());
+    }
+
+    @Test
+    @DisplayName("修改切块参数：仅 READY/FAILED 可改，全量覆盖四项参数，CAS 未命中报状态错误")
+    void updateChunkConfigGuardsAndMarksPending() {
+        when(docRepository.findById(1L)).thenReturn(Optional.of(doc(1L, AiKnowledgeDoc.STATUS_READY, CURRENT_MODEL, 2)));
+        when(docRepository.markPendingForChunkConfig(1L, 600, 800, 80, 50, LocalDateTime.now())).thenReturn(1);
+        when(docRepository.markPendingForChunkConfig(anyLong(), anyInt(), anyInt(), anyInt(), anyInt(), any()))
+                .thenReturn(1);
+
+        KnowledgeChunkConfigRequest request = new KnowledgeChunkConfigRequest();
+        request.setId(1L);
+        request.setTargetChars(600);
+        request.setMaxChars(800);
+        request.setOverlapChars(80);
+        request.setMinChars(50);
+        assertEquals(AiKnowledgeDoc.STATUS_PENDING, service.updateChunkConfig(request));
+        verify(docRepository).markPendingForChunkConfig(eq(1L), eq(600), eq(800), eq(80), eq(50), any());
+        verify(operLogPublisher).publish(any());
+
+        when(docRepository.findById(2L)).thenReturn(Optional.of(doc(2L, AiKnowledgeDoc.STATUS_PROCESSING, null, 2)));
+        request.setId(2L);
+        assertFault(BusinessFaultException.class, AiI18nKey.AI_KNOWLEDGE_STATE_INVALID,
+                () -> service.updateChunkConfig(request));
+        verify(docRepository, never()).markPendingForChunkConfig(eq(2L), anyInt(), anyInt(), anyInt(), anyInt(),
+                any());
+    }
+
     // ==================== 列表 / 详情 ====================
 
     @Test
@@ -273,7 +333,7 @@ class AiKnowledgeApplicationServiceTest {
         String rawText = "退".repeat(2500);
         AiKnowledgeDoc doc = AiKnowledgeDoc.restore(5L, "退货政策", "policy.md", FILE_ID, "md", 100L, "hash",
                 AiKnowledgeDoc.STATUS_READY, 5, null, null, OLD_MODEL, rawText, "cfg", false, null, null,
-                5, 5, USER, LocalDateTime.now());
+                new KnowledgeChunkParams(640, 800, 80, 60), 5, 5, USER, LocalDateTime.now());
         when(docRepository.findById(5L)).thenReturn(Optional.of(doc));
         when(chunkRepository.countByDocId(5L)).thenReturn(5L);
         AiKnowledgeChunk chunk = AiKnowledgeChunk.restore(100L, 5L, 0, "退货政策", "章节A", "正".repeat(400));
@@ -288,6 +348,10 @@ class AiKnowledgeApplicationServiceTest {
         assertEquals(300, vo.getChunks().get(0).getContent().length());
         assertTrue(vo.getStale());
         assertFalse(vo.getSearchable(), "旧模型切片不参与检索");
+        assertEquals(640, vo.getTargetChars());
+        assertEquals(800, vo.getMaxChars());
+        assertEquals(80, vo.getOverlapChars());
+        assertEquals(60, vo.getMinChars());
         verify(chunkRepository).findPage(5L, 0, 100);
 
         // scan 偏移超过总数时不查切片
@@ -522,7 +586,7 @@ class AiKnowledgeApplicationServiceTest {
                 () -> service.debug(base));
 
         base.setLexicalStrategy(null);
-        base.setVectorTopK(properties.getDebug().getMaxTopK() + 1);
+        base.setVectorTopK(51);
         assertFault(ClientFaultException.class, AiI18nKey.AI_KNOWLEDGE_TOP_K_INVALID,
                 () -> service.debug(base));
 
@@ -531,7 +595,7 @@ class AiKnowledgeApplicationServiceTest {
                 () -> service.debug(base));
 
         base.setVectorTopK(null);
-        base.setFusionTopK(properties.getDebug().getMaxTopK() + 1);
+        base.setFusionTopK(51);
         assertFault(ClientFaultException.class, AiI18nKey.AI_KNOWLEDGE_TOP_K_INVALID,
                 () -> service.debug(base));
 
@@ -586,8 +650,8 @@ class AiKnowledgeApplicationServiceTest {
     private static AiKnowledgeDoc docWithError(long id, String status, String errorCode, String embeddingModel,
                                                int chunkCount) {
         return AiKnowledgeDoc.restore(id, "退货政策", "policy.md", FILE_ID, "md", 100L, "hash", status,
-                chunkCount, errorCode, null, embeddingModel, null, null, false, null, null, 0, 0, USER,
-                LocalDateTime.now());
+                chunkCount, errorCode, null, embeddingModel, null, null, false, null, null,
+                new KnowledgeChunkParams(400, 500, 60, 50), 0, 0, USER, LocalDateTime.now());
     }
 
     private static KnowledgeChunkHit hit(long chunkId, long docId, int chunkIndex, String title, String sectionPath,

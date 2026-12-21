@@ -355,13 +355,90 @@
               placeholder="可选，默认按字符预算"
               style="width: 100%"
             />
-            <div class="hint">按 1 token ≈ 2 字符估算换算为单切片上限（50~2000）；留空使用服务端默认值</div>
+            <div class="hint">按 1 token ≈ 2 字符估算换算为单切片上限（50~2000）；留空使用默认值；与目标长度 / 最大长度互斥</div>
           </el-form-item>
         </template>
+        <el-form-item label="切块预设">
+          <el-select v-model="uploadForm.chunkPreset" style="width: 100%" @change="handleChunkPresetChange">
+            <el-option label="默认（目标 400 / 上限 500 / 重叠 60 / 最小 50）" value="default" />
+            <el-option label="长条款（目标 600 / 上限 1000 / 重叠 100 / 最小 60）" value="long" />
+            <el-option label="短问答 FAQ（目标 200 / 上限 300 / 重叠 0 / 最小 30）" value="faq" />
+            <el-option label="表格多（目标 800 / 上限 1200 / 重叠 80 / 最小 80）" value="table" />
+            <el-option label="自定义" value="custom" />
+          </el-select>
+          <div class="hint">切块参数按每篇资料保存，不会随以后调整全局默认值而变化</div>
+        </el-form-item>
+        <el-form-item label="切块参数">
+          <div class="chunk-grid">
+            <el-input-number
+              v-model="uploadForm.targetChars"
+              :min="50"
+              :max="2000"
+              :step="50"
+              controls-position="right"
+              placeholder="目标 400"
+              :disabled="!uploadChunkEditable"
+            />
+            <el-input-number
+              v-model="uploadForm.maxChars"
+              :min="100"
+              :max="4000"
+              :step="100"
+              controls-position="right"
+              placeholder="上限 500"
+              :disabled="!uploadChunkEditable"
+            />
+            <el-input-number
+              v-model="uploadForm.overlapChars"
+              :min="0"
+              :max="500"
+              :step="10"
+              controls-position="right"
+              placeholder="重叠 60"
+              :disabled="!uploadChunkEditable"
+            />
+            <el-input-number
+              v-model="uploadForm.minChars"
+              :min="0"
+              :max="500"
+              :step="10"
+              controls-position="right"
+              placeholder="最小 50"
+              :disabled="!uploadChunkEditable"
+            />
+          </div>
+          <div class="hint">依次为：单切片目标长度 / 最大长度 / 相邻重叠 / 末片合并最小长度（字）；需满足目标 ≤ 上限、重叠 &lt; 目标、最小 ≤ 目标</div>
+        </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="uploadDialogVisible = false">取消</el-button>
         <el-button type="primary" :loading="uploadLoading" @click="handleSubmitUpload">上传并登记</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 修改切块参数并重新切块 -->
+    <el-dialog v-model="chunkDialogVisible" title="修改切块参数并重新切块" width="520px" destroy-on-close>
+      <el-form label-width="110px">
+        <el-form-item label="资料标题">
+          <span>{{ detail?.title }}</span>
+        </el-form-item>
+        <el-form-item label="目标长度（字）">
+          <el-input-number v-model="chunkEditForm.targetChars" :min="50" :max="2000" :step="50" controls-position="right" style="width: 100%" />
+        </el-form-item>
+        <el-form-item label="最大长度（字）">
+          <el-input-number v-model="chunkEditForm.maxChars" :min="100" :max="4000" :step="100" controls-position="right" style="width: 100%" />
+        </el-form-item>
+        <el-form-item label="相邻重叠（字）">
+          <el-input-number v-model="chunkEditForm.overlapChars" :min="0" :max="500" :step="10" controls-position="right" style="width: 100%" />
+        </el-form-item>
+        <el-form-item label="末片最小（字）">
+          <el-input-number v-model="chunkEditForm.minChars" :min="0" :max="500" :step="10" controls-position="right" style="width: 100%" />
+        </el-form-item>
+        <div class="hint">提交后用已保存的归一化原文（没有则回源文件）重新切块并重新向量化，成功前保留旧切片；需满足目标 ≤ 上限、重叠 &lt; 目标、最小 ≤ 目标。</div>
+      </el-form>
+      <template #footer>
+        <el-button @click="chunkDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="chunkEditLoading" @click="handleSubmitChunkConfig">提交并重新切块</el-button>
       </template>
     </el-dialog>
 
@@ -400,6 +477,19 @@
           >
             <span>分隔符：<span class="mono">{{ formatSeparator(detail.txtSeparator) }}</span></span>
             <span style="margin-left: 16px">最大 token：{{ detail.maxTokens ?? '默认' }}</span>
+          </el-descriptions-item>
+          <el-descriptions-item label="切块参数" :span="3">
+            <span>目标 {{ detail.targetChars }} 字 / 上限 {{ detail.maxChars }} 字 / 重叠 {{ detail.overlapChars }} 字 / 末片最小 {{ detail.minChars }} 字</span>
+            <el-button
+              v-permission="'ai:knowledge:update'"
+              link
+              type="primary"
+              size="small"
+              :disabled="detail.status !== 'READY' && detail.status !== 'FAILED'"
+              @click="openChunkConfigDialog"
+            >
+              修改并重新切块
+            </el-button>
           </el-descriptions-item>
         </el-descriptions>
 
@@ -449,6 +539,7 @@ import {
   reparseKnowledgeDoc,
   reprocessKnowledgeDoc,
   stopKnowledgeDoc,
+  updateKnowledgeChunkConfig,
   uploadKnowledgeDoc,
   type KnowledgeDebugRequest,
   type KnowledgeDebugResult,
@@ -584,11 +675,24 @@ const uploadDialogVisible = ref(false)
 const uploadLoading = ref(false)
 const uploadRef = ref<UploadInstance>()
 const uploadFileObj = ref<File | null>(null)
+const CHUNK_PRESETS: Record<string, { targetChars?: number; maxChars?: number; overlapChars?: number; minChars?: number }> = {
+  default: {},
+  long: { targetChars: 600, maxChars: 1000, overlapChars: 100, minChars: 60 },
+  faq: { targetChars: 200, maxChars: 300, overlapChars: 0, minChars: 30 },
+  table: { targetChars: 800, maxChars: 1200, overlapChars: 80, minChars: 80 },
+  custom: { targetChars: 400, maxChars: 500, overlapChars: 60, minChars: 50 }
+}
+
 const uploadForm = reactive({
   title: '',
   effectiveAt: '' as string,
   txtSeparator: '',
-  maxTokens: undefined as number | undefined
+  maxTokens: undefined as number | undefined,
+  chunkPreset: 'default' as string,
+  targetChars: undefined as number | undefined,
+  maxChars: undefined as number | undefined,
+  overlapChars: undefined as number | undefined,
+  minChars: undefined as number | undefined
 })
 
 const uploadIsTxt = computed(() => {
@@ -596,11 +700,23 @@ const uploadIsTxt = computed(() => {
   return name.slice(name.lastIndexOf('.') + 1).toLowerCase() === 'txt'
 })
 
+const uploadChunkEditable = computed(() => uploadForm.chunkPreset === 'custom')
+
+function handleChunkPresetChange(value: string) {
+  const preset = CHUNK_PRESETS[value] || {}
+  uploadForm.targetChars = preset.targetChars
+  uploadForm.maxChars = preset.maxChars
+  uploadForm.overlapChars = preset.overlapChars
+  uploadForm.minChars = preset.minChars
+}
+
 function openUploadDialog() {
   uploadForm.title = ''
   uploadForm.effectiveAt = ''
   uploadForm.txtSeparator = ''
   uploadForm.maxTokens = undefined
+  uploadForm.chunkPreset = 'default'
+  handleChunkPresetChange('default')
   uploadFileObj.value = null
   uploadDialogVisible.value = true
 }
@@ -638,6 +754,14 @@ async function handleSubmitUpload() {
     ElMessage.warning('仅支持 .txt / .md 文件')
     return
   }
+  if (
+    ext === 'txt' &&
+    uploadForm.maxTokens != null &&
+    (uploadForm.targetChars != null || uploadForm.maxChars != null)
+  ) {
+    ElMessage.warning('TXT 填写最大 token 时，不要再填写目标长度 / 最大长度')
+    return
+  }
   uploadLoading.value = true
   try {
     const info = await uploadFile(uploadFileObj.value, 'ai-policy')
@@ -650,13 +774,70 @@ async function handleSubmitUpload() {
             txtSeparator: uploadForm.txtSeparator.trim() || undefined,
             maxTokens: uploadForm.maxTokens ?? undefined
           }
-        : {})
+        : {}),
+      targetChars: uploadForm.targetChars ?? undefined,
+      maxChars: uploadForm.maxChars ?? undefined,
+      overlapChars: uploadForm.overlapChars ?? undefined,
+      minChars: uploadForm.minChars ?? undefined
     })
     ElMessage.success(`已登记（docId=${res.data.docId}），等待后台处理`)
     uploadDialogVisible.value = false
     await loadDocs()
   } finally {
     uploadLoading.value = false
+  }
+}
+
+// ==================== 修改切块参数 ====================
+
+const chunkDialogVisible = ref(false)
+const chunkEditLoading = ref(false)
+const chunkEditForm = reactive({
+  targetChars: 400,
+  maxChars: 500,
+  overlapChars: 60,
+  minChars: 50
+})
+
+function openChunkConfigDialog() {
+  const current = detail.value
+  if (!current) return
+  chunkEditForm.targetChars = current.targetChars
+  chunkEditForm.maxChars = current.maxChars
+  chunkEditForm.overlapChars = current.overlapChars
+  chunkEditForm.minChars = current.minChars
+  chunkDialogVisible.value = true
+}
+
+async function handleSubmitChunkConfig() {
+  const current = detail.value
+  if (!current) return
+  if (chunkEditForm.targetChars > chunkEditForm.maxChars) {
+    ElMessage.warning('目标长度不能大于最大长度')
+    return
+  }
+  if (chunkEditForm.overlapChars >= chunkEditForm.targetChars) {
+    ElMessage.warning('重叠长度必须小于目标长度')
+    return
+  }
+  if (chunkEditForm.minChars > chunkEditForm.targetChars) {
+    ElMessage.warning('末片最小长度不能大于目标长度')
+    return
+  }
+  chunkEditLoading.value = true
+  try {
+    await updateKnowledgeChunkConfig({
+      id: current.id,
+      targetChars: chunkEditForm.targetChars,
+      maxChars: chunkEditForm.maxChars,
+      overlapChars: chunkEditForm.overlapChars,
+      minChars: chunkEditForm.minChars
+    })
+    ElMessage.success('已提交，等待后台重新切块')
+    chunkDialogVisible.value = false
+    await Promise.all([loadDocs(), loadDetailChunks()])
+  } finally {
+    chunkEditLoading.value = false
   }
 }
 
@@ -809,6 +990,12 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.chunk-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+}
 .page-container {
   padding: 16px;
 }

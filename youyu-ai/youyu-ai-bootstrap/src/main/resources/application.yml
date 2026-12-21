@@ -61,36 +61,12 @@ server:
 
 # ========================================
 # 知识库（RAG 阶段一：地基）
+# 只放随部署环境调整的运行参数；切块参数模板 / 业务上限在代码里，
+# 检索调优参数在 yy_meta 的平台默认配置（MetaType.AI_KNOWLEDGE_RETRIEVE），后台可改即时生效。
 # ========================================
 youyu:
   ai:
     knowledge:
-      max-file-size: 10485760          # 10MB
-      allowed-extensions: txt,md       # 首版只支持 TXT / MD；新增格式 = 新增 DocumentNormalizer Bean
-      max-doc-chars: 200000            # 单个文档归一化后的最大字符数，超过置 TOO_LONG
-      process-poll-interval-ms: 5000   # PENDING 轮询间隔
-      process-initial-delay-ms: 15000  # 启动后首次轮询延迟
+      process-poll-interval-ms: 5000   # PENDING 轮询间隔（首次轮询启动后固定延迟 15 秒）
       process-concurrency: 2           # 并发工作槽位数（认领数量 = 空闲槽位数）
-      embedding-batch-size: 16
-      embedding-max-retries: 2
       query-embed-timeout-ms: 5000     # 检索时 query embedding 超时，超时降级仅词项
-      chunk:
-        version: 1                     # 归一化器 / 切块器版本，参与 chunk_config_hash
-        target-chars: 400
-        max-chars: 500
-        overlap-chars: 60
-        min-chars: 50
-        chars-per-token: 2             # TXT 最大 token 换算：1 token ≈ N 字符（中文/英文混合经验值）
-      retrieve:
-        lexical-strategy: BM25         # 生产词项通道固定策略：BM25（BM25 排序）/ TS_RANK（ts_rank_cd 排序），均使用 pdb.jieba 分词
-        vector-top-k: 20
-        lexical-top-k: 20
-        fusion-top-k: 8
-        rrf-k: 60
-        vector-max-distance: 0.35      # 占位值，阶段三用评测集校准
-        max-per-doc: 3
-        max-context-chars: 3000
-        include-previous-question: true
-        stopwords: 的,了,吗,呢,吧,啊,呀,哦,嗯,和,与,及,或,在,是,就,都,也,还,被,把,对,于,为,以,而,其,这,那,个,们,我,你,他,她,它,我们,你们,他们,怎么,如何,什么,哪些,哪里,是否,能否,请问,一下,这个,那个
-      debug:
-        max-top-k: 50                  # 调试台允许临时传的最大 topK

@@ -298,6 +298,11 @@ export interface KnowledgeDetail extends Omit<KnowledgeDoc, 'createBy' | 'update
   txtSeparator: string | null
   /** TXT 文档级最大 token（可空） */
   maxTokens: number | null
+  /** 本篇文档级有效切块参数 */
+  targetChars: number
+  maxChars: number
+  overlapChars: number
+  minChars: number
   rawTextPreview: string | null
   chunkTotal: number
   page: number
@@ -309,7 +314,7 @@ export interface KnowledgeDebugRequest {
   query: string
   /** LEXICAL / VECTOR / HYBRID */
   mode: string
-  /** BM25 / TS_RANK；两者都用 PG pdb.jieba 分词，仅调试台用于对比排序，不传用服务端配置 */
+  /** BM25 / TS_RANK；两者都用 PG pdb.jieba 分词，仅调试台用于对比排序，不传用检索调优配置默认值 */
   lexicalStrategy?: string
   vectorTopK?: number
   lexicalTopK?: number
@@ -357,8 +362,13 @@ export function uploadKnowledgeDoc(data: {
   effectiveAt?: string
   /** 仅 TXT 生效：自定义分隔符，支持 \\n 转义 */
   txtSeparator?: string
-  /** 仅 TXT 生效：单切片最大 token（50~2000，估算） */
+  /** 仅 TXT 生效：单切片最大 token（50~2000，估算）；与 targetChars / maxChars 互斥 */
   maxTokens?: number
+  /** 文档级切块参数（空则用默认值 / 按 maxChars 等比推导） */
+  targetChars?: number
+  maxChars?: number
+  overlapChars?: number
+  minChars?: number
 }) {
   return request<{ docId: number; status: string }>({
     url: '/ai/knowledge/upload',
@@ -395,6 +405,20 @@ export function reparseKnowledgeDoc(id: number) {
     url: '/ai/knowledge/reparse',
     method: 'post',
     params: { id }
+  })
+}
+
+export function updateKnowledgeChunkConfig(data: {
+  id: number
+  targetChars: number
+  maxChars: number
+  overlapChars: number
+  minChars: number
+}) {
+  return request<{ status: string }>({
+    url: '/ai/knowledge/chunk-config',
+    method: 'post',
+    data
   })
 }
 

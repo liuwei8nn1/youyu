@@ -114,6 +114,23 @@ public interface AiKnowledgeDocMapper extends BaseDao<AiKnowledgeDocDO> {
             """)
     int markPendingForReparse(@Param("id") Long id, @Param("now") LocalDateTime now);
 
+    /**
+     * 修改切块参数并重新切块：覆盖文档级有效参数、清空 TXT maxTokens 快捷项；保留旧 chunk_config_hash，
+     * 处理链路对比指纹不一致后用 raw_text（为空则回源文件）重切并重新向量化。
+     */
+    @Update("""
+            UPDATE yy_ai_knowledge_doc
+            SET status = 'PENDING', error_code = NULL, reparse_requested = 0,
+                target_chars = #{targetChars}, max_chars = #{maxChars},
+                overlap_chars = #{overlapChars}, min_chars = #{minChars},
+                max_tokens = NULL,
+                processed_chunks = 0, total_chunks = 0, update_time = #{now}
+            WHERE id = #{id} AND status IN ('READY', 'FAILED') AND delete_time = 0
+            """)
+    int markPendingForChunkConfig(@Param("id") Long id, @Param("targetChars") int targetChars,
+                                  @Param("maxChars") int maxChars, @Param("overlapChars") int overlapChars,
+                                  @Param("minChars") int minChars, @Param("now") LocalDateTime now);
+
     @Update("""
             <script>
             UPDATE yy_ai_knowledge_doc

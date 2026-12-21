@@ -3,6 +3,7 @@ package com.youyu.basics.api.meta;
 import com.youyu.basics.api.constant.BasicsI18nKey;
 
 import com.youyu.basics.api.meta.model.CustomerServiceConfig;
+import com.youyu.basics.api.meta.model.KnowledgeRetrieveConfig;
 import com.youyu.common.enums.LabelI18nProxy;
 import com.youyu.common.enums.ValueProxy;
 import lombok.Getter;
@@ -32,26 +33,41 @@ import lombok.Getter;
 public enum MetaType implements LabelI18nProxy<MetaType, Integer> {
 
     /** 客服联系方式（商户级） */
-    CUSTOMER_SERVICE(1, BasicsI18nKey.META_TYPE_CUSTOMER_SERVICE, CustomerServiceConfig.class);
+    CUSTOMER_SERVICE(1, BasicsI18nKey.META_TYPE_CUSTOMER_SERVICE, CustomerServiceConfig.class),
+
+    /** AI 知识库检索调优（平台默认层专属，domain=ai） */
+    AI_KNOWLEDGE_RETRIEVE(2, MetaDomain.AI.getValue(), BasicsI18nKey.META_TYPE_AI_KNOWLEDGE_RETRIEVE,
+            KnowledgeRetrieveConfig.class, true);
 
     /** 枚举常量缓存（避免每次 values() 拷贝） */
     public static final MetaType[] CACHE = values();
+
+    /** 平台默认配置的商户ID（{@code yy_meta.merchant_id = -1}，跨商户兜底；业务侧读取用 {@code MetaClient#getDefault}） */
+    public static final long DEFAULT_MERCHANT_ID = -1L;
 
     private final Integer value;
     private final String domain;
     private final ValueProxy<MetaType, Integer> proxy;
     private final Class<? extends MetaValue> valueType;
+    /** 仅允许在平台默认层（{@code merchant_id = -1}）维护，商户层 create / update 拒绝 */
+    private final boolean platformDefaultOnly;
 
-    MetaType(Integer value, String domain, String labelCode, Class<? extends MetaValue> valueType) {
+    MetaType(Integer value, String domain, String labelCode, Class<? extends MetaValue> valueType,
+             boolean platformDefaultOnly) {
         this.value = value;
         this.domain = domain;
         this.proxy = new ValueProxy<>(this, value, labelCode);
         this.valueType = valueType;
+        this.platformDefaultOnly = platformDefaultOnly;
+    }
+
+    MetaType(Integer value, String domain, String labelCode, Class<? extends MetaValue> valueType) {
+        this(value, domain, labelCode, valueType, false);
     }
 
     /** 默认归入 {@link MetaDomain#BASICS}；多领域类型用 4 参构造显式指定 */
     MetaType(Integer value, String labelCode, Class<? extends MetaValue> valueType) {
-        this(value, MetaDomain.BASICS.getValue(), labelCode, valueType);
+        this(value, MetaDomain.BASICS.getValue(), labelCode, valueType, false);
     }
 
     /**

@@ -26,7 +26,8 @@ public class AiKnowledgeDocRepositoryImpl
     private static final String[] SUMMARY_COLUMNS = {
             "id", "title", "file_name", "file_id", "file_ext", "file_size", "content_hash", "status",
             "chunk_count", "error_code", "effective_at", "embedding_model", "chunk_config_hash",
-            "txt_separator", "max_tokens", "processed_chunks", "total_chunks",
+            "txt_separator", "max_tokens", "target_chars", "max_chars", "overlap_chars", "min_chars",
+            "processed_chunks", "total_chunks",
             "create_time", "update_time", "create_by", "update_by"
     };
 
@@ -110,6 +111,12 @@ public class AiKnowledgeDocRepositoryImpl
     @Override
     public int markPendingForReparse(Long id, LocalDateTime now) {
         return baseDao.markPendingForReparse(id, now);
+    }
+
+    @Override
+    public int markPendingForChunkConfig(Long id, int targetChars, int maxChars, int overlapChars, int minChars,
+                                         LocalDateTime now) {
+        return baseDao.markPendingForChunkConfig(id, targetChars, maxChars, overlapChars, minChars, now);
     }
 
     @Override

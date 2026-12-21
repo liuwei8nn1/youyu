@@ -1,6 +1,5 @@
 package com.youyu.ai.interfaces.vo;
 
-import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
 import java.io.Serial;
@@ -12,7 +11,6 @@ import java.util.List;
  * 知识库资料详情视图：资料信息 + 归一化 Markdown 预览 + 分页切片。
  */
 @Data
-@Schema(description = "知识库资料详情")
 public class KnowledgeDetailVO implements Serializable {
 
     @Serial
@@ -36,6 +34,11 @@ public class KnowledgeDetailVO implements Serializable {
     private String txtSeparator;
     /** TXT 文档级最大 token（可空） */
     private Integer maxTokens;
+    /** 本篇文档级切块参数（上传时解析保存的有效值） */
+    private Integer targetChars;
+    private Integer maxChars;
+    private Integer overlapChars;
+    private Integer minChars;
     /** PROCESSING 进度：已向量化切片数 / 总切片数 */
     private Integer processedChunks;
     private Integer totalChunks;
@@ -47,7 +50,6 @@ public class KnowledgeDetailVO implements Serializable {
     private List<KnowledgeChunkVO> chunks;
 
     @Data
-    @Schema(description = "知识库切片项")
     public static class KnowledgeChunkVO implements Serializable {
         @Serial
         private static final long serialVersionUID = 1L;

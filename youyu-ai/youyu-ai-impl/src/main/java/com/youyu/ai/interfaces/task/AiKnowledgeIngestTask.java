@@ -31,6 +31,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
 @Component
 public class AiKnowledgeIngestTask {
 
+    /** 启动后首次轮询延迟（毫秒）：避开启动阶段，不需要按环境调整 */
+    private static final long INITIAL_DELAY_MS = 15_000L;
+
     @Resource
     private AiKnowledgeIngestService ingestService;
 
@@ -57,7 +60,7 @@ public class AiKnowledgeIngestTask {
     }
 
     @Scheduled(fixedDelayString = "${youyu.ai.knowledge.process-poll-interval-ms:5000}",
-            initialDelayString = "${youyu.ai.knowledge.process-initial-delay-ms:15000}")
+            initialDelay = INITIAL_DELAY_MS)
     public void poll() {
         if (!polling.compareAndSet(false, true)) {
             return;

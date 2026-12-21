@@ -35,6 +35,10 @@ public class AiKnowledgeDocDO extends LogicDeleteBaseDO {
     private Integer reparseRequested;
     private String txtSeparator;
     private Integer maxTokens;
+    private Integer targetChars;
+    private Integer maxChars;
+    private Integer overlapChars;
+    private Integer minChars;
     private Integer processedChunks;
     private Integer totalChunks;
 
@@ -54,6 +58,10 @@ public class AiKnowledgeDocDO extends LogicDeleteBaseDO {
     public static final String REPARSE_REQUESTED = "reparse_requested";
     public static final String TXT_SEPARATOR = "txt_separator";
     public static final String MAX_TOKENS = "max_tokens";
+    public static final String TARGET_CHARS = "target_chars";
+    public static final String MAX_CHARS = "max_chars";
+    public static final String OVERLAP_CHARS = "overlap_chars";
+    public static final String MIN_CHARS = "min_chars";
     public static final String PROCESSED_CHUNKS = "processed_chunks";
     public static final String TOTAL_CHUNKS = "total_chunks";
 }

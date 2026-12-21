@@ -241,9 +241,25 @@ public class BasicsI18nKey extends BaseI18nKey {
     // ==================== meta 枚举 / 值对象（api 侧，label 与值对象校验用） ====================
     /** 领域：基础服务 */
     public static final String META_DOMAIN_BASICS = "meta.domain.basics";
+    /** 领域：AI 服务 */
+    public static final String META_DOMAIN_AI = "meta.domain.ai";
     /** 类型：客服联系方式 */
     public static final String META_TYPE_CUSTOMER_SERVICE = "meta.type.customer.service";
     /** 客服联系方式至少填写一项 */
     public static final String META_TYPE_CUSTOMER_SERVICE_CONTACT_REQUIRED = "meta.type.customer.service.contact.required";
+    /** 类型：AI 知识库检索调优 */
+    public static final String META_TYPE_AI_KNOWLEDGE_RETRIEVE = "meta.type.ai.knowledge.retrieve";
+    /** 配置类型仅允许平台默认层维护 */
+    public static final String META_TYPE_DEFAULT_ONLY = "meta.type.default.only";
+    /** 检索调优 TopK 越界 */
+    public static final String META_TYPE_AI_KNOWLEDGE_RETRIEVE_TOPK_INVALID = "meta.type.ai.knowledge.retrieve.topk.invalid";
+    /** 检索调优向量最大距离越界 */
+    public static final String META_TYPE_AI_KNOWLEDGE_RETRIEVE_DISTANCE_INVALID = "meta.type.ai.knowledge.retrieve.distance.invalid";
+    /** 检索调优单资料限条数越界 */
+    public static final String META_TYPE_AI_KNOWLEDGE_RETRIEVE_MAX_PER_DOC_INVALID = "meta.type.ai.knowledge.retrieve.max.per.doc.invalid";
+    /** 检索调优上下文字符预算越界 */
+    public static final String META_TYPE_AI_KNOWLEDGE_RETRIEVE_CONTEXT_CHARS_INVALID = "meta.type.ai.knowledge.retrieve.context.chars.invalid";
+    /** 检索调优停用词配置非法 */
+    public static final String META_TYPE_AI_KNOWLEDGE_RETRIEVE_STOPWORDS_INVALID = "meta.type.ai.knowledge.retrieve.stopwords.invalid";
 
 }
