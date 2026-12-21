@@ -17,6 +17,7 @@
 #  - 镜像使用 ParadeDB（PostgreSQL 19），内置 pg_search（BM25 + pdb.jieba 分词）与 pgvector：
 #    init-ai.sql 的 USING paradedb 索引与 vector(1024) 列都依赖它，普通 pgvector 镜像会在初始化时报错
 #  - 容器 PG 映射在宿主机 5433（避开本机 5432 冲突；application-dev.yml 默认连 5432）
+#  - Redis 开启密码认证（--requirepass），密码取 REDIS_PASSWORD，默认值与 application-dev.yml 一致
 #  - RocketMQ 在 dev 默认不启用（youyu.mq.backend=redis_stream），
 #    仅在需要真实 Broker 或 prod 联调时使用
 #  - 端口冲突时改冒号左侧宿主机端口，并同步改 application-dev.yml
@@ -74,13 +75,18 @@ services:
   redis:
     image: redis:7.4-alpine
     container_name: youyu-redis
-    command: ["redis-server", "--appendonly", "yes"]
+    environment:
+      # 与 application-dev.yml 的 REDIS_PASSWORD 默认值保持一致；不写死新密码
+      REDIS_PASSWORD: "${REDIS_PASSWORD:-Xyz123456}"
+    # 用 $$ 让容器内 shell 展开，密码不出现在 docker inspect 的 argv 里
+    command: ["sh", "-c", "exec redis-server --appendonly yes --requirepass \"$$REDIS_PASSWORD\""]
     ports:
       - "6379:6379"
     volumes:
       - youyu-redis-data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      # 开启认证后 ping 必须带密码，否则健康检查恒失败
+      test: ["CMD-SHELL", "redis-cli --no-auth-warning -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
       interval: 10s
       timeout: 3s
       retries: 10
