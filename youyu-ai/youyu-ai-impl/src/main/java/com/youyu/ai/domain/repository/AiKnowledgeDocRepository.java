@@ -20,6 +20,9 @@ public interface AiKnowledgeDocRepository {
     /** 全部未删除资料（不含 raw_text 大字段），按 update_time DESC, id DESC */
     List<AiKnowledgeDoc> findAllSummaries();
 
+    /** 按 id 批量取资料摘要（不含 raw_text 大字段）：会话回答的来源回填 effectiveAt 用 */
+    List<AiKnowledgeDoc> findSummariesByIds(List<Long> ids);
+
     /**
      * 认领一批 PENDING 资料：短事务内 FOR UPDATE SKIP LOCKED 选 id，再 CAS 成 PROCESSING。
      * 数量由调用方按空闲工作槽位传入。

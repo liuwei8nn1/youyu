@@ -70,3 +70,5 @@ youyu:
       process-poll-interval-ms: 5000   # PENDING 轮询间隔（首次轮询启动后固定延迟 15 秒）
       process-concurrency: 2           # 并发工作槽位数（认领数量 = 空闲槽位数）
       query-embed-timeout-ms: 5000     # 检索时 query embedding 超时，超时降级仅词项
+      intent:
+        enabled: true                  # 规则意图路由开关；false = 每轮都检索（词典在代码常量里）

@@ -12,7 +12,7 @@ import java.util.List;
  *
  * @param type           事件类型：meta / delta / sources / done / error
  * @param text           增量文本（delta 时有值）
- * @param sources        引用来源（sources 时有值；阶段 A 为空列表，阶段 B 由检索填充）
+ * @param sources        引用来源（sources 时有值；本轮无片段时为空列表）
  * @param answer         完整回答（done 时有值）
  * @param message        错误信息（error 时有值）
  * @param conversationId 会话 ID（meta 时有值）：新会话由服务端在首条消息时创建，

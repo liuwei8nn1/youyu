@@ -498,7 +498,7 @@ Markdown 约定：
 
 ### 7.1 意图路由与检索 query（阶段二）
 
-**（一）本轮要不要检索**：`KnowledgeIntentRouter`（纯规则，不调模型），输入 = 本轮问题 + 最近 3 条用户消息 + 上一轮意图 + 上一轮是否命中片段。判定顺序，命中即停：
+**（一）本轮要不要检索**：`KnowledgeIntentRouter`（纯规则，不调模型），输入 = 本轮问题 + 本轮之前的最近 3 条用户消息（上一轮意图由这 3 条里的最新一条按同一套词典现算，不落库）。判定顺序，命中即停：
 
 | 顺序 | 条件 | 结果 |
 | --- | --- | --- |
@@ -509,7 +509,7 @@ Markdown 约定：
 | 5 | 纯问候（你好 / 谢谢 / 在吗 / 再见，长度 ≤6） | `CHITCHAT` → 跳过 |
 | 6 | 兜底 | `UNKNOWN` → **检索**（保守） |
 
-- 词典放配置（`youyu.ai.knowledge.intent.*-keywords`），运维可加词；`intent.enabled=false` 退化为每轮都检索。
+- 四类词典是 `KnowledgeIntentRouter` 里的代码常量（改词要发版，换来零额外调用与可单测）；`youyu.ai.knowledge.intent.enabled=false` 退化为每轮都检索（意图按 `UNKNOWN` 处理）。
 - **继承只继承意图，不复用上一轮片段**：用户说「那生鲜呢」和上一轮「退货政策是什么」需要的片段不同，复用会答错。
 - 只读最近 3 条**用户**消息，不读助手回答（避免被上一轮错误回答带偏）。
 - 判不准就检索：漏检索会答错或幻觉，多检索只多几百毫秒与一次 embedding。
@@ -520,7 +520,7 @@ Markdown 约定：
 queryText = 上一轮用户提问 + "\n" + 本轮问题     （合并后截断 500 字）
 ```
 
-例：上一轮「退货政策是什么」+ 本轮「那生鲜呢」→ 检索「退货政策是什么\n那生鲜呢」，才能召回「生鲜类不支持七天无理由退货」这类片段。这是指代消解的**最低成本实现**（拼接，不调模型改写）。配置 `include-previous-question`（默认 `true`）可关；新会话或上一轮为空时只用本轮问题。
+例：上一轮「退货政策是什么」+ 本轮「那生鲜呢」→ 检索「退货政策是什么\n那生鲜呢」，才能召回「生鲜类不支持七天无理由退货」这类片段。这是指代消解的**最低成本实现**（拼接，不调模型改写）；新会话或上一轮为空时只用本轮问题。
 
 ### 7.2 词项通道（BM25 / TS_RANK 双策略，统一 `pdb.jieba` 分词，阶段一）
 
@@ -880,6 +880,8 @@ youyu:
       process-poll-interval-ms: 5000   # PENDING 轮询间隔（首次轮询启动后固定延迟 15 秒）
       process-concurrency: 2           # 并发工作槽位数（认领数量 = 空闲槽位数）
       query-embed-timeout-ms: 5000     # 检索时 query embedding 超时，超时降级仅词项
+      intent:
+        enabled: true                  # 规则意图路由开关；false = 每轮都检索（词典在代码常量里）
 ```
 
 其余配置不再进 yml / 配置中心：
@@ -898,7 +900,7 @@ youyu:
 
 `KnowledgeRetriever` 用 `MetaClient#getDefault` 读取并单次检索只读一次；未配置（返回 `null`，含远程不可达）用代码默认值，读取异常直接上抛；该类型仅平台默认层可写（`MetaType` 标记 `platformDefaultOnly`，商户层 `create / update` 拒绝），写入侧 `validate()` 校验范围：topK 1–50、距离 0–2、maxPerDoc 1–10、maxContextChars 200–20000、停用词每条 1–32 字且最多 500 个。
 
-> 阶段二规划所需的 `youyu.ai.knowledge.intent.*`（规则意图词典 / 开关 / 历史条数）当前未接入、未配置，阶段二落地时同样优先落表（平台默认层）而非 yml。
+> 意图路由的词典与「读最近几条用户提问」都是代码常量（`KnowledgeIntentRouter` + `AiChatApplicationService`），只有开关 `youyu.ai.knowledge.intent.enabled` 进 yml。
 
 ---
 
