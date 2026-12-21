@@ -60,6 +60,12 @@ function formatTokens(tokens) {
   return String(num)
 }
 
+/** 后端 sources 为数组；null / 非数组一律按无来源处理 */
+function normalizeSources(raw) {
+  if (!Array.isArray(raw)) return []
+  return raw.filter((item) => item && typeof item === 'object')
+}
+
 function formatTime(value) {
   const date = parseDateTime(value)
   if (!date) return ''
@@ -136,6 +142,7 @@ async function openConversation(id) {
       role: item.role === 'user' ? 'user' : 'assistant',
       content: item.content || '',
       productId: item.productId,
+      sources: normalizeSources(item.sources),
       pending: false,
       error: ''
     }))
@@ -224,7 +231,7 @@ async function sendMessage(text) {
     content: value,
     productId: productId.value || null
   })
-  messages.value.push({ role: 'assistant', content: '', pending: true, error: '' })
+  messages.value.push({ role: 'assistant', content: '', sources: [], pending: true, error: '' })
   const index = messages.value.length - 1
 
   sending.value = true
@@ -257,6 +264,12 @@ async function sendMessage(text) {
             message.content += chunk
           }
           scrollToBottom()
+        },
+        onSources: (sources) => {
+          const message = messages.value[index]
+          if (message) {
+            message.sources = normalizeSources(sources)
+          }
         },
         onDone: (answer) => {
           doneReceived = true
@@ -458,6 +471,22 @@ onBeforeUnmount(() => {
             </template>
             <template v-else>{{ message.content }}</template>
             <span v-if="message.role === 'assistant' && message.pending && message.content" class="cursor" />
+          </div>
+          <div v-if="message.role === 'assistant' && message.sources && message.sources.length" class="sources">
+            <div class="sources-head">
+              <span class="sources-tag">参考来源</span>
+              <span class="sources-count">{{ message.sources.length }} 条</span>
+            </div>
+            <ol class="source-list">
+              <li v-for="(source, sourceIndex) in message.sources" :key="sourceIndex" class="source-item">
+                <span class="source-index">{{ source.index ?? sourceIndex + 1 }}</span>
+                <div class="source-body">
+                  <p class="source-title">{{ source.title || '未命名资料' }}</p>
+                  <p v-if="source.sectionPath" class="source-path">{{ source.sectionPath }}</p>
+                  <p v-if="source.snippet" class="source-snippet">{{ source.snippet }}</p>
+                </div>
+              </li>
+            </ol>
           </div>
           <p v-if="message.error" class="bubble-error">{{ message.error }}</p>
         </div>
@@ -719,6 +748,7 @@ onBeforeUnmount(() => {
 .bubble-row.assistant {
   align-self: flex-start;
   align-items: flex-start;
+  width: 100%;
 }
 
 .bubble {
@@ -755,6 +785,100 @@ onBeforeUnmount(() => {
   margin: 0;
   font-size: 10px;
   color: var(--tomato-deep);
+}
+
+.sources {
+  width: 100%;
+  padding: 9px 11px;
+  border-radius: 12px;
+  border: 1px dashed var(--line);
+  background: rgba(216, 163, 63, 0.07);
+}
+
+.sources-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.sources-tag {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(216, 163, 63, 0.22);
+  color: var(--gold);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+
+.sources-count {
+  font-size: 9.5px;
+  color: var(--muted);
+}
+
+.source-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.source-item {
+  display: flex;
+  gap: 7px;
+  min-width: 0;
+}
+
+.source-index {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin-top: 1px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--card);
+  border: 1px solid var(--line);
+  font-size: 9px;
+  font-weight: 800;
+  color: var(--ink-soft);
+}
+
+.source-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.source-title {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.5;
+  color: var(--ink);
+  word-break: break-word;
+}
+
+.source-path {
+  margin: 1px 0 0;
+  font-size: 9.5px;
+  line-height: 1.5;
+  color: var(--muted);
+  word-break: break-word;
+}
+
+.source-snippet {
+  margin: 2px 0 0;
+  font-size: 10px;
+  line-height: 1.6;
+  color: var(--ink-soft);
+  word-break: break-word;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .typing span {
