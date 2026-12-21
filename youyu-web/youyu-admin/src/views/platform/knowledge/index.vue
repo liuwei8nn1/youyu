@@ -11,6 +11,15 @@
           description="上传后先落 PENDING，由后台轮询异步完成归一化 / 切块 / 向量化；处理中显示已向量化切片数并支持手动停止；切片只在 READY 且向量模型与当前启用的 EMBEDDING 模型一致时参与检索。"
           style="margin-bottom: 12px"
         />
+        <el-alert
+          v-if="staleCount > 0"
+          type="warning"
+          :closable="false"
+          show-icon
+          style="margin-bottom: 12px"
+          :title="`已有 ${staleCount} 篇资料基于旧模型，需要重新向量化`"
+          description="点击工具栏「重新向量化过期资料」批量处理，或在对应资料行点击「重新向量化」只处理单篇（只重算向量，不重新切块）。"
+        />
         <div class="toolbar">
           <el-button v-permission="'ai:knowledge:create'" type="primary" :icon="Upload" @click="openUploadDialog">
             上传资料
@@ -19,10 +28,17 @@
           <el-button v-permission="'ai:knowledge:update'" :icon="RefreshRight" :loading="reembedLoading" @click="handleReembedAll">
             重新向量化过期资料
           </el-button>
+          <el-select v-model="statusFilter" clearable placeholder="全部状态" style="width: 140px">
+            <el-option label="排队中" value="PENDING" />
+            <el-option label="处理中" value="PROCESSING" />
+            <el-option label="已完成" value="READY" />
+            <el-option label="失败" value="FAILED" />
+          </el-select>
+          <el-checkbox v-model="staleOnly">仅看模型已切换</el-checkbox>
           <span class="hint inline">有 PENDING / PROCESSING 资料时每 2 秒自动刷新状态与进度</span>
         </div>
 
-        <el-table v-loading="loading" :data="docs" border stripe>
+        <el-table v-loading="loading" :data="filteredDocs" border stripe>
           <el-table-column label="标题" min-width="180">
             <template #default="{ row }">
               <span>{{ row.title }}</span>
@@ -50,16 +66,27 @@
               <el-tag v-if="row.stale" type="warning" size="small" style="margin-left: 6px">模型已切换</el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="失败原因" min-width="180">
+          <el-table-column label="失败原因" min-width="220">
             <template #default="{ row }">
-              <span v-if="row.errorMessage" class="danger-text">{{ row.errorMessage }}</span>
+              <template v-if="row.errorMessage">
+                <span class="danger-text">{{ row.errorMessage }}</span>
+                <el-button
+                  v-if="row.errorCode === 'EMBED_NOT_CONFIGURED'"
+                  link
+                  type="primary"
+                  size="small"
+                  @click="goEmbeddingConfig"
+                >
+                  去配置向量模型
+                </el-button>
+              </template>
               <span v-else class="muted">-</span>
             </template>
           </el-table-column>
           <el-table-column label="更新时间" width="160">
             <template #default="{ row }">{{ formatDateTime(row.updateTime) }}</template>
           </el-table-column>
-          <el-table-column label="操作" width="320" fixed="right">
+          <el-table-column label="操作" width="400" fixed="right">
             <template #default="{ row }">
               <el-button link type="primary" @click="openDetail(row)">详情</el-button>
               <el-button
@@ -89,15 +116,27 @@
               >
                 重解析
               </el-button>
+              <el-button
+                v-if="(row.status === 'READY' || row.status === 'FAILED') && row.chunkCount > 0"
+                v-permission="'ai:knowledge:update'"
+                link
+                type="primary"
+                @click="handleReembedRow(row)"
+              >
+                重新向量化
+              </el-button>
               <el-button v-permission="'ai:knowledge:delete'" link type="danger" @click="handleDelete(row)">删除</el-button>
             </template>
           </el-table-column>
           <template #empty>
             <div class="empty">
-              <p>还没有知识库资料。</p>
-              <el-button v-permission="'ai:knowledge:create'" type="primary" :icon="Upload" @click="openUploadDialog">
-                上传第一份资料
-              </el-button>
+              <template v-if="docs.length === 0">
+                <p>还没有知识库资料。</p>
+                <el-button v-permission="'ai:knowledge:create'" type="primary" :icon="Upload" @click="openUploadDialog">
+                  上传第一份资料
+                </el-button>
+              </template>
+              <p v-else>没有符合筛选条件的资料。</p>
             </div>
           </template>
         </el-table>
@@ -110,6 +149,13 @@
           :closable="false"
           show-icon
           title="调试台直接走线上同一套检索核心（词项 + 向量 + RRF 融合），返回完整通道明细、不做单资料限 3 条与字符预算裁剪；另给出按 maxPerDoc / maxContextChars 裁剪后的「最终注入片段」预览；两种词项策略都用 PG pdb.jieba 分词，区别仅在排序算法，可在这里临时切换对比；生产检索固定使用服务端配置。"
+          style="margin-bottom: 12px"
+        />
+        <el-alert
+          type="warning"
+          :closable="false"
+          show-icon
+          title="调试台不限制调用次数：VECTOR / HYBRID 每次检索都会用当前启用的 EMBEDDING 模型真实调用一次 query embedding，并计入 KNOWLEDGE_QUERY 账本消耗 token；仅词项（LEXICAL）不消耗向量额度。"
           style="margin-bottom: 12px"
         />
         <el-form :model="debugForm" label-width="100px" class="debug-form">
@@ -337,6 +383,15 @@
           <el-descriptions-item label="生效时间">{{ formatDateTime(detail.effectiveAt) }}</el-descriptions-item>
           <el-descriptions-item v-if="detail.errorMessage" label="失败原因" :span="3">
             <span class="danger-text">{{ detail.errorMessage }}</span>
+            <el-button
+              v-if="detail.errorCode === 'EMBED_NOT_CONFIGURED'"
+              link
+              type="primary"
+              size="small"
+              @click="goEmbeddingConfig"
+            >
+              去配置向量模型
+            </el-button>
           </el-descriptions-item>
           <el-descriptions-item
             v-if="detail.fileExt === 'txt' && (detail.txtSeparator || detail.maxTokens)"
@@ -382,6 +437,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox, type UploadFile, type UploadInstance, type UploadRawFile } from 'element-plus'
 import { Refresh, RefreshRight, Search, Upload } from '@element-plus/icons-vue'
 import {
@@ -402,15 +458,26 @@ import {
 import { uploadFile } from '@/api/file'
 
 const activeTab = ref<'docs' | 'debug'>('docs')
+const router = useRouter()
 
 // ==================== 资料列表 ====================
 
 const loading = ref(false)
 const reembedLoading = ref(false)
 const docs = ref<KnowledgeDoc[]>([])
+const statusFilter = ref('')
+const staleOnly = ref(false)
 let pollTimer: number | undefined
 
 const readyDocs = computed(() => docs.value.filter((d) => d.status === 'READY'))
+const staleCount = computed(() => docs.value.filter((d) => d.stale).length)
+const filteredDocs = computed(() =>
+  docs.value.filter((d) => {
+    if (statusFilter.value && d.status !== statusFilter.value) return false
+    if (staleOnly.value && !d.stale) return false
+    return true
+  })
+)
 
 async function loadDocs(silent = false) {
   if (!silent) loading.value = true
@@ -485,6 +552,21 @@ async function handleReembedAll() {
   } finally {
     reembedLoading.value = false
   }
+}
+
+async function handleReembedRow(row: KnowledgeDoc) {
+  await ElMessageBox.confirm(
+    `只重新计算「${row.title}」的切片向量（不重新切块）？`,
+    '重新向量化',
+    { type: 'warning' }
+  )
+  const res = await reembedKnowledgeDocs([row.id])
+  ElMessage.success(res.data.queued > 0 ? '已提交，等待后台处理' : '该资料当前不可重新向量化（需为已完成 / 失败且已有切片）')
+  await loadDocs()
+}
+
+function goEmbeddingConfig() {
+  router.push('/platform/ai-provider')
 }
 
 async function handleDelete(row: KnowledgeDoc) {

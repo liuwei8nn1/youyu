@@ -69,6 +69,7 @@ youyu:
       allowed-extensions: txt,md       # 首版只支持 TXT / MD；新增格式 = 新增 DocumentNormalizer Bean
       max-doc-chars: 200000            # 单个文档归一化后的最大字符数，超过置 TOO_LONG
       process-poll-interval-ms: 5000   # PENDING 轮询间隔
+      process-initial-delay-ms: 15000  # 启动后首次轮询延迟
       process-concurrency: 2           # 并发工作槽位数（认领数量 = 空闲槽位数）
       embedding-batch-size: 16
       embedding-max-retries: 2

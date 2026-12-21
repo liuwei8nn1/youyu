@@ -25,6 +25,7 @@ import com.youyu.basics.api.operlog.dto.OperLogMessage;
 import com.youyu.basics.sdk.operlog.OperLogParams;
 import com.youyu.basics.sdk.operlog.OperLogPublisher;
 import com.youyu.common.exception.BusinessFaultException;
+import com.youyu.common.exception.ClientFaultException;
 import com.youyu.common.exception.GenericErrorCode;
 import com.youyu.common.i18n.AssertBusiness;
 import com.youyu.common.i18n.AssertParam;
@@ -101,7 +102,7 @@ public class AiKnowledgeApplicationService {
         FileMetaVO meta = fetchMeta(fileId);
         String fileName = meta.getFileName();
         if (!StringUtils.hasText(fileName)) {
-            throw BusinessFaultException.withKey(GenericErrorCode.PARAM_INVALID, AiI18nKey.AI_KNOWLEDGE_FILE_INVALID);
+            throw ClientFaultException.of(AiI18nKey.AI_KNOWLEDGE_FILE_INVALID);
         }
         String ext = resolveExt(meta);
         List<String> allowed = allowedExtensions();
@@ -364,7 +365,7 @@ public class AiKnowledgeApplicationService {
         }
         if (owned == null || !owned.isSuccess() || owned.getData() == null
                 || !owned.getData().contains(fileId)) {
-            throw BusinessFaultException.withKey(GenericErrorCode.PARAM_INVALID, AiI18nKey.AI_KNOWLEDGE_FILE_INVALID);
+            throw ClientFaultException.of(AiI18nKey.AI_KNOWLEDGE_FILE_INVALID);
         }
     }
 
@@ -377,7 +378,7 @@ public class AiKnowledgeApplicationService {
             throw BusinessFaultException.of(AiI18nKey.AI_KNOWLEDGE_FILE_READ_FAILED);
         }
         if (result == null || !result.isSuccess() || result.getData() == null) {
-            throw BusinessFaultException.withKey(GenericErrorCode.PARAM_INVALID, AiI18nKey.AI_KNOWLEDGE_FILE_INVALID);
+            throw ClientFaultException.of(AiI18nKey.AI_KNOWLEDGE_FILE_INVALID);
         }
         return result.getData();
     }

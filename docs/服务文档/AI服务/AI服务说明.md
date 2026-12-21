@@ -17,7 +17,7 @@ YouYu AI Service 是一个独立的 AI 能力微服务，基于 Spring AI 框架
 
 一次性文本是 `ChatClient.prompt().user(...).call()`，纯函数式；会话交给 Spring AI Alibaba 的 `ReactAgent`（`ReactAgentConversationAdapter` 装配，应用层只依赖 `ConversationAgent` 端口），上下文与执行现场在 Agent 状态（saver 检查点）里，系统提示、商品锚点与窗口裁剪在请求级拦截器完成。两条线都只走 `AiChatClientRegistry` 拿 ChatClient（同一家厂商同一配置版本复用同一个客户端）。
 
-**路线（2026-12-18 更新）**：一次性文本、C 端会话（ReactAgent + SSE + 模型级摘要压缩）、商品描述润色接入、H5 底部导航 AI 入口与订单摘要受控上下文注入均已完成；[RAG与知识库设计](./RAG与知识库设计.md) 已定稿。后续按 [AI 模块规划](./AI模块规划.md) 推进：按定稿实现政策资料库 RAG（AI-11） → 应用内只读工具 → MCP 与写操作。
+**路线（2026-12-21 更新）**：一次性文本、C 端会话（ReactAgent + SSE + 模型级摘要压缩）、商品描述润色接入、H5 底部导航 AI 入口与订单摘要受控上下文注入均已完成；**知识库 RAG 阶段一已落地并验收**（资料库 TXT / MD 归一化 → 切块 → 向量落库、检索核心、检索调试台、管理端页面，见第五章「5. 知识库管理」与 [知识库阶段一验收记录](./知识库阶段一验收记录.md)）。后续按 [AI 模块规划](./AI模块规划.md) 推进：AI-11 阶段二检索接入（意图路由 / 片段注入 / sources 溯源 / 用户端引用渲染）→ 阶段三评测调优 → 应用内只读工具 → MCP 与写操作。
 
 ## 二、模块结构
 
@@ -188,7 +188,7 @@ Content-Type: application/json
 ```
 event: meta     data: {"conversationId":123}   # 第一个事件；新会话从这里拿真实 id，之后续聊都带它
 event: delta    data: {"text":"增量文本"}
-event: sources  data: {"sources":[]}           # 阶段 A 恒为空，阶段 B 由 RAG 填充
+event: sources  data: {"sources":[]}           # 阶段 A 与阶段 B 阶段一恒为空，阶段二由 RAG 填充
 event: done     data: {"answer":"完整回答"}
 event: error    data: {"message":"用户可见的提示"}
 ```
@@ -219,6 +219,72 @@ event: error    data: {"message":"用户可见的提示"}
 | `youyu.ai.usage.rebuild-interval-ms` | `300000` | 用量日聚合间隔（重算今天 + 昨天，先删后插） |
 
 > 用量日聚合**不是接口**，是 `interfaces/task/AiUsageStatsTask` 里的 `@Scheduled`；上生产把 `@EnableScheduling` 关掉、换成 xxl-job 触发 `AiUsageStatsApplicationService#rebuildRecent()` 即可。上下文与摘要参数已改为**模型级配置**（`yy_ai_model_config`），见下一节。
+
+### 5. 知识库管理（管理端，RAG 阶段一）
+
+网关 `/api/ai/knowledge/**` → `ai-service`（`StripPrefix=2`），Controller 映射 `/knowledge/**`；管理端页面「平台运营 → 知识库」（`youyu-admin/src/views/platform/knowledge/index.vue`，含「资料列表 / 检索调试」两个页签）。仅员工（`@Permission(..., userType = UserType.STAFF)`），权限码 `ai:knowledge:{view,create,update,delete}`（检索调试复用 `ai:knowledge:view`，不单开权限码）。
+
+| 方法 | 路径 | 权限码 | 说明 |
+| --- | --- | --- | --- |
+| POST | `/ai/knowledge/upload` | `ai:knowledge:create` | 上传登记：先走文件服务 presign/put/confirm（`businessType=ai-policy`）拿 `fileId`，再调本接口；校验归属（`/internal/file/owned`）、扩展名（`txt / md`）、大小（≤ 10MB）、非空、SHA-256 内容指纹去重（并发唯一键冲突同样转业务错误）；TXT 可选 `txtSeparator`（≤ 32 字，`\n / \t / \r` 转义）与 `maxTokens`（50–2000），md 传这两项直接 400；落 `PENDING`，返回 `{ docId, status }` |
+| GET | `/ai/knowledge/list` | `ai:knowledge:view` | 全部资料摘要（按 `update_time DESC`），含 `status / errorCode / errorMessage / chunkCount / processedChunks / totalChunks / embeddingModel / stale`；`stale=true` 表示向量模型与当前启用的 EMBEDDING 模型不一致、待重新向量化 |
+| GET | `/ai/knowledge/detail?id=&page=&size=` | `ai:knowledge:view` | 详情：资料信息 + 归一化 `rawTextPreview`（前 2000 字）+ 分页切片预览（正文前 300 字）；`page < 1` 归一为 1，`size` 默认 20、上限 100 |
+| POST | `/ai/knowledge/reprocess?id=` | `ai:knowledge:update` | 重新处理（仅 `READY / FAILED`）：CAS 置 `PENDING`；处理链路按现状分支——`reparse_requested=1` 或 `raw_text` 为空回源文件重新归一化，`chunk_config_hash` 不一致或没有切片用 `raw_text` 重切，否则只重算向量 |
+| POST | `/ai/knowledge/reparse?id=` | `ai:knowledge:update` | 重解析（仅 `READY / FAILED`）：CAS 置 `PENDING` + `reparse_requested=1`，强制回源文件重新归一化、切块、向量化；失败时保留旧 `raw_text` 与旧切片 |
+| POST | `/ai/knowledge/stop?id=` | `ai:knowledge:update` | 停止处理（仅 `PROCESSING`）：`chunk_count > 0` 恢复 `READY` 并保留旧切片，否则 `FAILED(CANCELLED)`；worker 在下一批 embedding 前发现状态变化即退出、不写切片（当前批次无法中途打断） |
+| POST | `/ai/knowledge/reembed` | `ai:knowledge:update` | 重新向量化：body `{ docIds?: number[] }`，为空 = 全部 `stale` 资料；只重算向量、不重切；只处理 `READY / FAILED` 且 `chunkCount > 0` 的资料，返回 `{ queued }` |
+| POST | `/ai/knowledge/delete?id=` | `ai:knowledge:delete` | 删除资料：同一事务内逻辑删资料 + 物理删全部切片（含向量列）；不删文件服务源文件 |
+| POST | `/ai/knowledge/debug` | `ai:knowledge:view` | 检索调试台：body `{ query(≤500), mode: LEXICAL / VECTOR / HYBRID, lexicalStrategy?: BM25 / TS_RANK, vectorTopK?, lexicalTopK?, fusionTopK?, maxDistance?, docId? }`；返回词元、两路命中、RRF 融合（含两路名次）、按 `maxPerDoc / maxContextChars` 裁剪后的 `selected`、耗时与降级原因码；`topK` 上限 `debug.max-top-k`（默认 50），`maxDistance` 0–2 |
+
+**处理链路（`AiKnowledgeIngestTask` + `AiKnowledgeIngestService`）**
+
+- **异步触发**：DB 轮询 + 虚拟线程，不引 MQ；每 5 秒看空闲槽位，认领数量 = 空闲槽位数（`FOR UPDATE SKIP LOCKED`，多实例安全），**不做 PROCESSING 超时收尾**。配置见 `youyu.ai.knowledge.process-*`。
+- **归一化（`DocumentNormalizerRegistry` 按扩展名分发，首版 `txt / md`，PDF / DOCX 后置留扩展点）**：TXT 走 UTF-8 优先 / GBK 回退 + 第X章 / 一、编号标题识别；MD 严格 UTF-8 + 图片 / 链接 / HTML 行内清洗 + setext 转 ATX + 标题封顶三级；清洗规则拆成独立 `TextCleanStep`（换行 / 不可见字符 / 全角结构字符 / 页码 / 重复页眉 / 空行等），由 `TextCleanPipeline` 组合，**代码围栏内保持原样**；保守归一不做全量 NFKC、不转换中文标点。
+- **切块（`MarkdownChunker`）**：按标题分节（`sectionPath` 用 `>` 连接），表格整块不拆、超长表格跨片重复表头，代码围栏内 `#` 不当标题；重叠、末片合并；TXT 额外支持文档级 `txtSeparator`（强制切块边界）与 `maxTokens`（按 `chars-per-token` 估算换算字符上限）。
+- **向量化（`KnowledgeEmbeddingAdapter`）**：按批调用当前唯一启用的 EMBEDDING 模型；超时 / 5xx / 429 走重试；批次被 400 / 413 / 422 拒绝时自动拆半；严格校验返回条数、index 覆盖与 1024 维；成功 / 失败都落账本（`call_type=embedding`，`KNOWLEDGE_INGEST`），失败保留已消耗 token。
+- **提交与进度**：每批前回调 `KnowledgeIngestProgress` 校验状态并查询停止，每批后更新 `processed_chunks / total_chunks`；最后在一个短事务内「删旧切片 + 批量插新切片（INSERT SQL 用 `pdb.jieba` 显式计算 `search_vector`）+ `markReady`」，`markReady` 带 `status='PROCESSING'` 条件、命中 0 行回滚整个事务，不留孤儿切片。
+- **状态机**：`PENDING → PROCESSING → READY / FAILED`；所有状态迁移带 CAS 条件。失败时 `chunk_count > 0` 恢复 `READY`（保留旧切片）否则 `FAILED`，并写 `error_code`；前端 `errorMessage` 由后端按当前 Locale 渲染。失败码：`PARSE_FAILED / EMPTY_TEXT / TOO_LONG / EMBED_FAILED / EMBED_NOT_CONFIGURED / CANCELLED / INTERNAL_ERROR`；归一化后有效字符 `< 20` 判 `EMPTY_TEXT`、`> max-doc-chars` 判 `TOO_LONG`，均在 embedding 前拦截。
+
+**检索核心（`KnowledgeRetriever`，调试台与阶段二对话共用）**
+
+- **词项通道**：BM25（ParadeDB `pg_search`）或 TS_RANK（`search_vector` + GIN + `ts_rank_cd`），统一用数据库 `pdb.jieba` 分词；查询词元过滤标点与停用词（`retrieve.stopwords`）；只要求资料 `READY` 且未删除，**不按 `embedding_model` 过滤**（模型停用 / 切换后仍可词项召回）。
+- **向量通道**：当前启用的 EMBEDDING 模型生成 query 向量（独立超时 `query-embed-timeout-ms` 默认 5s，不重试），pgvector `<=>` 精确扫描，只检索 `READY` 且 `embedding_model` 等于当前模型、距离 ≤ `vector-max-distance`（默认 0.35，占位值，阶段三校准）的切片。
+- **融合与裁剪**：Java 侧 RRF（`rrf-k=60`）融合两路 → `fusion-top-k`（默认 8）；`selectForContext` 按 RRF 顺序裁剪：单资料最多 `max-per-doc`（默认 3）条、总预算 `max-context-chars`（默认 3000）字符，超预算切片跳过、不截断正文。
+- **降级**：query embedding 未配置 / 提供商不可用 / 超时 / 向量 SQL 失败只记 warn 并降级为仅词项通道，返回原因码（`NO_EMBEDDING_MODEL / PROVIDER_UNAVAILABLE / QUERY_EMBED_FAILED / VECTOR_SEARCH_FAILED / LEXICAL_TOKENIZE_FAILED / LEXICAL_SEARCH_FAILED`）；词项通道失败同理标 `degraded`。
+- **账本**：query embedding 记 `KNOWLEDGE_QUERY`（`call_type=embedding`），成功失败都落账；两个场景为知识库常量（`KnowledgeErrorCode`），不进 `AiScene` 枚举。
+
+**库表与模型配置**
+
+- `yy_ai_knowledge_doc`：资料主表（`title / file_name / file_id / file_ext / file_size / content_hash / status / chunk_count / error_code / effective_at / embedding_model / raw_text / chunk_config_hash / reparse_requested / txt_separator / max_tokens / processed_chunks / total_chunks`），未删除资料按 `content_hash` 唯一（重复上传拒绝）。
+- `yy_ai_knowledge_chunk`：切片表（`doc_id / chunk_index / title / section_path / content / search_vector tsvector / embedding vector(1024)`），`(doc_id, chunk_index)` 唯一，物理删除；`search_vector` 由写入 SQL 显式计算，不使用触发器 / 生成列；依赖 `pg_search` 扩展（`pdb.jieba`）与 `pgvector`。
+- 模型侧：`yy_ai_model_config.model_type` 取 `CHAT / EMBEDDING`，`EMBEDDING` 全局只允许启用一条（写入口分布式锁内校验、读取 `LIMIT 1`），维度固定 1024、单价字段 `embedding_price_per_1k`；`EMBEDDING` 不出现在 H5 模型选择器、也不能被 `modelId` 传进会话。切换 EMBEDDING 模型后旧资料 `stale=true`，需在知识库页面「重新向量化」。
+- 配置项 `youyu.ai.knowledge.*`（`youyu-ai-bootstrap/src/main/resources/application.yml`，可被 Nacos 覆盖）：
+
+| 配置键 | 默认 | 说明 |
+| --- | --- | --- |
+| `max-file-size` | `10485760` | 单文件大小上限（字节，10MB） |
+| `allowed-extensions` | `txt,md` | 首版支持的扩展名（小写、无点）；新增格式 = 新增 `DocumentNormalizer` Bean |
+| `max-doc-chars` | `200000` | 归一化后最大有效字符数，超过置 `TOO_LONG` |
+| `process-poll-interval-ms` | `5000` | PENDING 轮询间隔 |
+| `process-initial-delay-ms` | `15000` | 启动后首次轮询延迟 |
+| `process-concurrency` | `2` | 并发工作槽位数（认领数量 = 空闲槽位数） |
+| `embedding-batch-size` | `16` | embedding 单批切片数 |
+| `embedding-max-retries` | `2` | embedding 调用最大重试次数（不含首次） |
+| `query-embed-timeout-ms` | `5000` | 检索时 query embedding 超时，超时降级为仅词项 |
+| `chunk.version` | `1` | 归一化器 / 切块器版本，参与 `chunk_config_hash` |
+| `chunk.target-chars / max-chars / overlap-chars / min-chars` | `400 / 500 / 60 / 50` | 切块参数 |
+| `chunk.chars-per-token` | `2` | TXT `maxTokens` 估算换算（1 token ≈ N 字符） |
+| `retrieve.lexical-strategy` | `BM25` | 生产词项通道固定策略（`BM25` / `TS_RANK`） |
+| `retrieve.vector-top-k / lexical-top-k / fusion-top-k / rrf-k` | `20 / 20 / 8 / 60` | 各通道 TopK 与 RRF 常数 |
+| `retrieve.vector-max-distance` | `0.35` | 向量通道最大余弦距离（占位值，阶段三校准） |
+| `retrieve.max-per-doc / max-context-chars` | `3 / 3000` | 最终注入片段按资料条数 / 总字符预算裁剪 |
+| `retrieve.include-previous-question` | `true` | 阶段二使用：检索 query 拼上一轮提问与当前问题 |
+| `retrieve.stopwords` | 见 yml | 词项查询停用词（忽略大小写），只过滤虚词 / 疑问词 |
+| `debug.max-top-k` | `50` | 调试台允许临时传的最大 topK |
+
+> 阶段二所需的 `youyu.ai.knowledge.intent.*`（规则意图词典 / 开关 / 历史条数）见设计文档第十二章，当前代码未接入、yml 未配置。
+
+---
 
 ## 六、多模型配置（库表与操作）
 
@@ -262,7 +328,9 @@ event: error    data: {"message":"用户可见的提示"}
 | 字段 | 说明 |
 | --- | --- |
 | `provider_code` / `model_code` / `display_name` | 所属提供商、模型编码、展示名（H5 bootstrap 的 `models` 列表取自启用项且要求所属提供商可用） |
-| `enabled` | 是否在 H5 可选；指定 `modelId` 时停用项直接拒绝 |
+| `model_type` | `CHAT`（默认，聊天 / 摘要模型）/ `EMBEDDING`（知识库向量模型）；创建后不可改 |
+| `enabled` | 是否在 H5 可选；指定 `modelId` 时停用项直接拒绝；`EMBEDDING` 全局只允许启用一条 |
+| `embedding_dimension` / `embedding_price_per_1k` | 仅 `EMBEDDING`：维度固定 1024；向量单价（分 / 千 token，用于知识库 embedding 账本） |
 | `context_window_tokens` | 该模型上下文窗口（用于校验摘要触发阈值等） |
 | `context_messages` | 请求级兜底窗口（默认 20，0 不限；首条提问与摘要始终保留） |
 | `summary_enabled` / `summary_trigger_tokens` / `summary_keep_messages` / `summary_chars_per_token` | 状态级摘要压缩参数（默认启用、阈值 1000、保留 6 条按整轮对齐、中文 2 字符≈1 token） |
@@ -379,7 +447,7 @@ AI 表与业务表同库（`youyu_db`），脚本只建表、不建库、不 see
 psql -h 127.0.0.1 -p 5432 -U postgres -d youyu_db -v ON_ERROR_STOP=1 -f youyu-ai/sql/init-ai.sql
 ```
 
-验证 `\dt yy_ai*`（psql），应看到：`yy_ai_provider_config`（提供商配置，key 密文落库）、`yy_ai_scene_route`（场景路由）、`yy_ai_model_config`（模型级上下文与摘要策略）、`yy_ai_call_record`、`yy_ai_usage_stats`、`yy_ai_conversation` / `yy_ai_message`（C 端会话与消息）；检查点表 `graphthread` / `graphcheckpoint` 不在 init 脚本中，由 SAA `PostgresSaver` 在 AI 服务启动时自动创建（`createTables=true`）。
+验证 `\dt yy_ai*`（psql），应看到：`yy_ai_provider_config`（提供商配置，key 密文落库）、`yy_ai_scene_route`（场景路由）、`yy_ai_model_config`（模型级上下文与摘要策略，含 `EMBEDDING` 模型）、`yy_ai_call_record`、`yy_ai_usage_stats`、`yy_ai_conversation` / `yy_ai_message`（C 端会话与消息）、`yy_ai_knowledge_doc` / `yy_ai_knowledge_chunk`（知识库资料与切片，依赖 `pgvector` 与 `pg_search` 的 `pdb.jieba` 分词）；检查点表 `graphthread` / `graphcheckpoint` 不在 init 脚本中，由 SAA `PostgresSaver` 在 AI 服务启动时自动创建（`createTables=true`）。
 
 ### 7.3 环境变量
 
@@ -527,6 +595,7 @@ AI 服务不可用时返回友好错误信息，不影响主业务流程，并�
 - [模块结构.md](./模块结构.md) - 目录树、DDD 分层、ReactAgent 与摘要压缩实现细节
 - [AI 模块规划](./AI模块规划.md) - 产品功能全景、工程任务与路线图
 - [RAG与知识库设计](./RAG与知识库设计.md) - 平台政策知识库、向量库选型与实施步骤（Phase B 定稿设计）
+- [知识库阶段一验收记录](./知识库阶段一验收记录.md) - 阶段一自动化测试覆盖与待真实环境逐条复核的 1–11 条验收清单
 - [技术选型.md](./技术选型.md) - 版本矩阵、选型理由与验证结论
 - [SpringAI官方装配笔记](./SpringAI官方装配笔记.md) - 官方 `spring.ai.*` 多 provider 语义（仅供对照）
 - [商品服务 AI 集成示例](../商品服务/AI集成示例.md) - 前端直调示例
