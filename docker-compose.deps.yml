@@ -28,7 +28,7 @@ services:
     container_name: youyu-postgres
     environment:
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: Xyz123456
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-Xyz123456}
       POSTGRES_DB: youyu_db
       TZ: Asia/Shanghai
       # 关闭 ParadeDB 镜像自带的内存自动调参，使用下面显式的小内存参数
@@ -58,14 +58,16 @@ services:
   redis:
     image: redis:7.4-alpine
     container_name: youyu-redis
-    command: ["redis-server", "--appendonly", "yes"]
+    environment:
+      REDIS_PASSWORD: "${REDIS_PASSWORD:-Xyz123456}"
+    command: ["sh", "-c", "exec redis-server --appendonly yes --requirepass \"$$REDIS_PASSWORD\""]
     ports:
       - "6379:6379"
     mem_limit: 128m
     volumes:
       - youyu-redis-data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "redis-cli --no-auth-warning -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
       interval: 10s
       timeout: 3s
       retries: 10
