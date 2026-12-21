@@ -19,6 +19,8 @@ public class ChatMessageDO extends BaseDO {
 
     public static final String CONVERSATION_ID = "conversation_id";
     public static final String REQUEST_ID = "request_id";
+    public static final String ROLE = "role";
+    public static final String CONTENT = "content";
 
     @Serial
     private static final long serialVersionUID = 1L;

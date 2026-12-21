@@ -367,7 +367,7 @@
   - `productId` 来自消息入参（可选）：商品页入口带当前商品，首页入口不带；首版仅把商品 ID 写进系统提示，商品事实由阶段 C 的只读工具注入。
   - **上下文构成（已接入 ReactAgent + 摘要压缩）**：系统提示 + 可选商品锚点 + ReactAgent 检查点内的状态消息；状态消息累计估算 token 达模型阈值时由 `ConversationSummaryHook` 将早期对话压成摘要，保留首条提问与最近几轮；请求级 `context_messages` 作兜底窗口，首个提问与摘要始终保留。
   - SSE 帧的 `data` 由 Jackson 序列化（`JacksonJsonUtil`），不手拼 JSON；业务异常（会话无权 / 同会话忙）透传自身文案，技术异常统一 `ai.unavailable`。
-  - **已知技术债（阶段 B 一并改）**：`MessageVO.sources` 与消息表的 `sources` 列目前是 JSON 文本，前端要自己 parse；阶段 B 引入真实来源时改为结构化 VO。
+  - **技术债已清（RAG 阶段二）**：`MessageVO.sources` 已改为 `List<KnowledgeSourceVO>`，消息表仍存 JSON 文本，由 `MessageVO.of` 反序列化，前端不再自己 parse。
   - 网关要求登录态、C 端与管理端限流分离；入口可用性由后端下发，前端不硬编码。
 - **验收**：未登录调用被拒并页面内引导登录；不可用时 bootstrap 返回不可用、`/ai` 展示不可用态（入口不隐藏）；商品页消息带 `productId`、首页消息不带；SSE 逐片输出且带来源事件（阶段 A 为空列表）。
 - **依赖**：AI-16 · **预估**：1.5 人日（会话 CRUD）+ 流式见 AI-14

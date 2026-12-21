@@ -34,6 +34,11 @@ public class ChatMessageRepositoryImpl
     }
 
     @Override
+    public List<String> listRecentUserContents(Long conversationId, int limit) {
+        return chatMessageMapper.listRecentUserContents(conversationId, limit);
+    }
+
+    @Override
     public void deleteByConversation(Long conversationId) {
         chatMessageMapper.delete(new SmartQueryWrapper<ChatMessageDO>()
                 .eq(ChatMessageDO.CONVERSATION_ID, conversationId));

@@ -60,6 +60,17 @@ public class AiKnowledgeDocRepositoryImpl
         return list.stream().map(AiKnowledgeConverter::toDoc).toList();
     }
 
+    @Override
+    public List<AiKnowledgeDoc> findSummariesByIds(List<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return List.of();
+        }
+        List<AiKnowledgeDocDO> list = baseDao.selectList(new QueryWrapper<AiKnowledgeDocDO>()
+                .select(SUMMARY_COLUMNS)
+                .in(AiKnowledgeDocDO.ID, ids));
+        return list.stream().map(AiKnowledgeConverter::toDoc).toList();
+    }
+
     /**
      * 认领事务要短：FOR UPDATE 行锁直到本方法事务提交；PROCESSING 状态提交后立即由虚拟线程执行。
      */

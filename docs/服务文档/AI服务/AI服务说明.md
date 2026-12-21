@@ -188,10 +188,12 @@ Content-Type: application/json
 ```
 event: meta     data: {"conversationId":123}   # 第一个事件；新会话从这里拿真实 id，之后续聊都带它
 event: delta    data: {"text":"增量文本"}
-event: sources  data: {"sources":[]}           # 阶段 A 与阶段 B 阶段一恒为空，阶段二由 RAG 填充
+event: sources  data: {"sources":[...]}       # 本轮检索到的引用来源；无片段时为空数组
 event: done     data: {"answer":"完整回答"}
 event: error    data: {"message":"用户可见的提示"}
 ```
+
+`sources` 元素结构（SSE 与消息表共用）：`{ index, docId, chunkId, title, sectionPath, snippet, effectiveAt }`，`index` 从 1 起、与系统提示里的 `[1]` 编号一致，`snippet` 取切片正文前 80 字；`GET /ai/conversation/detail` 的 `sources` 也是同一结构数组（历史无来源时为空数组）。
 
 客户端只认这五种事件；`error` 之后连接关闭。业务异常（无权 / 同会话正在生成）透传自己的文案，技术异常统一「AI 服务暂不可用」。前端接入用 `fetch` + `ReadableStream` 逐块解析 `event:` / `data:` 行（`EventSource` 只支持 GET，这里必须用 POST）。
 
@@ -199,6 +201,7 @@ event: error    data: {"message":"用户可见的提示"}
   **摘要压缩（模型级配置，落库 `yy_ai_model_config`）**：`context_window_tokens`、`context_messages`、`summary_enabled`、`summary_trigger_tokens`、`summary_keep_messages`、`summary_chars_per_token` 均按模型维护；状态内消息累计估算 token 达阈值时，由 `ConversationSummaryHook`（委托 SAA `SummarizationHook`）把较早对话压成摘要 `SystemMessage` 写回状态，保留首条用户提问与最近 `summary_keep_messages`（默认 6 条 ≈ 3 轮，按整轮对齐）完整问答；摘要失败/异常保持原历史不压缩。摘要由 `RequestContextInterceptor` 折叠进最前面的系统提示，兼容厂商只看到一条 system。请求级 `context_messages`（默认 20，0 不限）为兜底窗口，首个提问与摘要始终保留；摘要调用复用所选模型，usage 计入本轮账本。
   H5 可在 `bootstrap.models` 选模型并通过 `chat/stream` 的 `modelId` 指定；未指定时沿用场景路由兜底（自动模型路由后续再做），命中同 `providerCode + model` 配置则沿用其策略，否则用默认值。`productId` 按消息携带，同一会话不同消息可指向不同商品，系统提示按轮注入。
   **订单上下文（2026-12-18）**：每轮通过 `OrderFeignClient.listByUser`（内部只读接口 `/internal/orders/listByUser`，2s 读超时）拉取当前登录用户最近 10 条订单摘要，由 `OrderContextProvider` 格式化后拼进本轮系统提示；`userId` 只来自 Controller 登录态，DTO 白名单明确不含收货地址/电话/支付流水号，订单服务按 `user_id` 过滤。拉取失败静默降级为空字符串，不阻塞对话；订单摘要不写会话消息、不写 Agent 状态。
+  **知识库检索（RAG 阶段二）**：每轮先按 `KnowledgeIntentRouter` 判意图（`POLICY` / `UNKNOWN` 检索，`ORDER` / `PRODUCT` / `CHITCHAT` 跳过并只保留订单商品规则；`youyu.ai.knowledge.intent.enabled=false` 退化为每轮检索），检索 query = 上一轮用户提问 + 本轮问题（截断 500 字，新会话只用本轮）；`KnowledgeRetriever` 裁剪后的最终片段以 `<reference index/docId…>` 段落 + 注入防护语 + 回答规则拼进**本轮**系统提示，不写消息正文、不写 Agent 状态、不参与摘要，下一轮重新检索重新编号。`POLICY` 且无片段时只注入固定「没查到」兜底规则。检索异常 / 通道降级不发错误帧，账本仍按 `SUCCESS` 结算并回填 `DEGRADED:<原因码>`。
 - **执行**：`ReactAgentConversationAdapter` 内部装配 Spring AI Alibaba `ReactAgent`（工具等后续按需启用），首段输出前允许一次提供商降级（降级前恢复状态，避免重复追加提问）；检查点每轮只保留最近 `youyu.ai.conversation.checkpoints-retained`（默认 1）条。
 - **同会话互斥**：同一会话已有回答在生成时，再发消息返回 `AI_CONVERSATION_BUSY`（删除会话同理）；多实例用 `RedisUtil.attemptInWatchdogLock` 按会话加锁（watchdog 自动续期），锁覆盖整个流式执行 / 删除提交之后。会话**不限制轮数**，`turn_count` 仅做展示计数，长会话上下文交给摘要压缩。
 - **账本两段写**：开流前 `RUNNING` → `SUCCESS`；首 token 后中断 `PARTIAL`（并保留半截回答）；首 token 前失败 `FAIL`。降级成功时账本回填实际 `provider_code` / `model` 与对应单价、用量。
@@ -215,6 +218,7 @@ event: error    data: {"message":"用户可见的提示"}
 | `youyu.ai.stream.reap-initial-delay-ms` | `60000` | 启动后首次扫描延迟 |
 | `youyu.ai.call-log.content-enabled` | `false` | 是否在**账本**里记对话正文；聊天记录本身不受影响，永远存原文 |
 | `youyu.ai.call-log.content-max-length` | `2000` | 账本正文截断长度 |
+| `youyu.ai.knowledge.intent.enabled` | `true` | 规则意图路由开关；`false` = 每轮都检索 |
 | `youyu.ai.usage.rebuild-initial-delay-ms` | `60000` | 用量日聚合首跑延迟 |
 | `youyu.ai.usage.rebuild-interval-ms` | `300000` | 用量日聚合间隔（重算今天 + 昨天，先删后插） |
 
