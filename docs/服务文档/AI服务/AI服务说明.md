@@ -17,7 +17,7 @@ YouYu AI Service 是一个独立的 AI 能力微服务，基于 Spring AI 框架
 
 一次性文本是 `ChatClient.prompt().user(...).call()`，纯函数式；会话交给 Spring AI Alibaba 的 `ReactAgent`（`ReactAgentConversationAdapter` 装配，应用层只依赖 `ConversationAgent` 端口），上下文与执行现场在 Agent 状态（saver 检查点）里，系统提示、商品锚点与窗口裁剪在请求级拦截器完成。两条线都只走 `AiChatClientRegistry` 拿 ChatClient（同一家厂商同一配置版本复用同一个客户端）。
 
-**路线（2026-12-21 更新）**：一次性文本、C 端会话（ReactAgent + SSE + 模型级摘要压缩）、商品描述润色接入、H5 底部导航 AI 入口与订单摘要受控上下文注入均已完成；**知识库 RAG 阶段一已落地并验收**（资料库 TXT / MD 归一化 → 切块 → 向量落库、检索核心、检索调试台、管理端页面，见第五章「5. 知识库管理」与 [知识库阶段一验收记录](./知识库阶段一验收记录.md)）。后续按 [AI 模块规划](./AI模块规划.md) 推进：AI-11 阶段二检索接入（意图路由 / 片段注入 / sources 溯源 / 用户端引用渲染）→ 阶段三评测调优 → 应用内只读工具 → MCP 与写操作。
+**路线（2026-12-21 更新）**：一次性文本、C 端会话（ReactAgent + SSE + 模型级摘要压缩）、商品描述润色接入、H5 底部导航 AI 入口与订单摘要受控上下文注入均已完成；**知识库 RAG 阶段一已落地并验收**（资料库 TXT / MD 归一化 → 切块 → 向量落库、检索核心、检索调试台、管理端页面，见第五章「5. 知识库管理」与 [知识库阶段一验收记录](./知识库阶段一验收记录.md)）。后续按 [AI 模块规划](./AI模块规划.md) 推进：AI-11 阶段二检索接入（LLM 检索规划 / 片段注入 / sources 溯源 / 用户端引用渲染）→ 阶段三评测调优 → 应用内只读工具 → MCP 与写操作。
 
 ## 二、模块结构
 
@@ -201,7 +201,7 @@ event: error    data: {"message":"用户可见的提示"}
   **摘要压缩（模型级配置，落库 `yy_ai_model_config`）**：`context_window_tokens`、`context_messages`、`summary_enabled`、`summary_trigger_tokens`、`summary_keep_messages`、`summary_chars_per_token` 均按模型维护；状态内消息累计估算 token 达阈值时，由 `ConversationSummaryHook`（委托 SAA `SummarizationHook`）把较早对话压成摘要 `SystemMessage` 写回状态，保留首条用户提问与最近 `summary_keep_messages`（默认 6 条 ≈ 3 轮，按整轮对齐）完整问答；摘要失败/异常保持原历史不压缩。摘要由 `RequestContextInterceptor` 折叠进最前面的系统提示，兼容厂商只看到一条 system。请求级 `context_messages`（默认 20，0 不限）为兜底窗口，首个提问与摘要始终保留；摘要调用复用所选模型，usage 计入本轮账本。
   H5 可在 `bootstrap.models` 选模型并通过 `chat/stream` 的 `modelId` 指定；未指定时沿用场景路由兜底（自动模型路由后续再做），命中同 `providerCode + model` 配置则沿用其策略，否则用默认值。`productId` 按消息携带，同一会话不同消息可指向不同商品，系统提示按轮注入。
   **订单上下文（2026-12-18）**：每轮通过 `OrderFeignClient.listByUser`（内部只读接口 `/internal/orders/listByUser`，2s 读超时）拉取当前登录用户最近 10 条订单摘要，由 `OrderContextProvider` 格式化后拼进本轮系统提示；`userId` 只来自 Controller 登录态，DTO 白名单明确不含收货地址/电话/支付流水号，订单服务按 `user_id` 过滤。拉取失败静默降级为空字符串，不阻塞对话；订单摘要不写会话消息、不写 Agent 状态。
-  **知识库检索（RAG 阶段二）**：每轮先按 `KnowledgeIntentRouter` 判意图（`POLICY` / `UNKNOWN` 检索，`ORDER` / `PRODUCT` / `CHITCHAT` 跳过并只保留订单商品规则；`youyu.ai.knowledge.intent.enabled=false` 退化为每轮检索），检索 query = 上一轮用户提问 + 本轮问题（截断 500 字，新会话只用本轮）；`KnowledgeRetriever` 裁剪后的最终片段以 `<reference index/docId…>` 段落 + 注入防护语 + 回答规则拼进**本轮**系统提示，不写消息正文、不写 Agent 状态、不参与摘要，下一轮重新检索重新编号。`POLICY` 且无片段时只注入固定「没查到」兜底规则。检索异常 / 通道降级不发错误帧，账本仍按 `SUCCESS` 结算并回填 `DEGRADED:<原因码>`。
+  **知识库检索（RAG 阶段二）**：每轮先由 `KnowledgeQueryPlanner` 调 LLM（场景 `KNOWLEDGE_PLAN`，未配置路由回落 `DEFAULT`，账本 `call_type=plan`）结合最近 3 条用户提问判断意图（`POLICY` / `ORDER` / `PRODUCT` / `CHITCHAT` / `UNKNOWN`）、是否需要检索，并在需要时输出改写后的查询 `rewrittenQuery` 与词项关键词 `keywords`；`KnowledgeRetriever` 的向量通道用 `rewrittenQuery`，BM25 / TS_RANK 词项通道优先用 `keywords`（为空回退 `rewrittenQuery` 的 jieba 分词），RRF 融合不变。规划失败或输出无效时降级为直接检索原始问题并回填 `DEGRADED:PLAN_FAILED`；检索裁剪后的最终片段以 `<reference index/docId…>` 段落 + 注入防护语 + 回答规则拼进**本轮**系统提示，不写消息正文、不写 Agent 状态、不参与摘要，下一轮重新检索重新编号。`POLICY`/`UNKNOWN` 且无片段时只注入固定「没查到」兜底规则；`ORDER`/`PRODUCT`/`CHITCHAT` 只保留订单商品规则。检索异常 / 通道降级不发错误帧，账本仍按 `SUCCESS` 结算并回填 `DEGRADED:<原因码>`。
 - **执行**：`ReactAgentConversationAdapter` 内部装配 Spring AI Alibaba `ReactAgent`（工具等后续按需启用），首段输出前允许一次提供商降级（降级前恢复状态，避免重复追加提问）；检查点每轮只保留最近 `youyu.ai.conversation.checkpoints-retained`（默认 1）条。
 - **同会话互斥**：同一会话已有回答在生成时，再发消息返回 `AI_CONVERSATION_BUSY`（删除会话同理）；多实例用 `RedisUtil.attemptInWatchdogLock` 按会话加锁（watchdog 自动续期），锁覆盖整个流式执行 / 删除提交之后。会话**不限制轮数**，`turn_count` 仅做展示计数，长会话上下文交给摘要压缩。
 - **账本两段写**：开流前 `RUNNING` → `SUCCESS`；首 token 后中断 `PARTIAL`（并保留半截回答）；首 token 前失败 `FAIL`。降级成功时账本回填实际 `provider_code` / `model` 与对应单价、用量。
@@ -218,7 +218,6 @@ event: error    data: {"message":"用户可见的提示"}
 | `youyu.ai.stream.reap-initial-delay-ms` | `60000` | 启动后首次扫描延迟 |
 | `youyu.ai.call-log.content-enabled` | `false` | 是否在**账本**里记对话正文；聊天记录本身不受影响，永远存原文 |
 | `youyu.ai.call-log.content-max-length` | `2000` | 账本正文截断长度 |
-| `youyu.ai.knowledge.intent.enabled` | `true` | 规则意图路由开关；`false` = 每轮都检索 |
 | `youyu.ai.usage.rebuild-initial-delay-ms` | `60000` | 用量日聚合首跑延迟 |
 | `youyu.ai.usage.rebuild-interval-ms` | `300000` | 用量日聚合间隔（重算今天 + 昨天，先删后插） |
 
@@ -275,7 +274,7 @@ event: error    data: {"message":"用户可见的提示"}
 - **代码常量 / 派生**：上传大小上限 10MB、归一化最大有效字符 200000、embedding 单批 16、调试台 topK 上限 50、生产词项策略 BM25、RRF `k=60`；扩展名白名单由 `DocumentNormalizerRegistry` 注册集合派生；切块默认模板与校验范围在 `KnowledgeChunkPolicy`；embedding 重试次数复用 `AiProviderConfig.maxRetries`。
 - **检索调优**（`yy_meta` 平台默认层，`domain=ai` / `merchant_id=-1` / `MetaType.AI_KNOWLEDGE_RETRIEVE`，值类型 `KnowledgeRetrieveConfig`，后台「平台运营 → 默认配置」维护）：`vectorTopK` / `lexicalTopK` / `fusionTopK`（1–50）、`vectorMaxDistance`（0–2）、`maxPerDoc`（1–10）、`maxContextChars`（200–20000）、`stopwords`（每条 1–32 字、最多 500 个）。未配置（返回 `null`）时用代码默认值（20 / 20 / 8 / 0.35 / 3 / 3000 / 默认中文停用词表）；该类型仅平台默认层可写（写入侧 `validate()` 保证合法），读取走 `MetaClient#getDefault`，读取异常直接上抛。
 
-> 阶段二所需的 `youyu.ai.knowledge.intent.*`（规则意图词典 / 开关 / 历史条数）见设计文档第十二章，当前代码未接入、yml 未配置。
+> 检索规划走 LLM（场景 `KNOWLEDGE_PLAN`，未配置路由回落 `DEFAULT`），不再提供规则意图开关与词典配置。
 
 ---
 

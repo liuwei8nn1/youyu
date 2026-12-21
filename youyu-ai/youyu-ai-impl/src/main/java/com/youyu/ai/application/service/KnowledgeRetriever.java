@@ -24,6 +24,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -112,11 +113,31 @@ public class KnowledgeRetriever {
     public SearchOutcome search(String query, SearchMode mode, Integer vectorTopK, Integer lexicalTopK,
                                 Integer fusionTopK, Double maxDistance, Long docId,
                                 KnowledgeLexicalStrategy lexicalStrategyOverride) {
+        return searchInternal(query, null, mode, vectorTopK, lexicalTopK, fusionTopK, maxDistance, docId,
+                lexicalStrategyOverride);
+    }
+
+    /**
+     * 执行一次检索（阶段二会话检索）：向量通道用改写后的 query，词项通道优先用模型给出的关键词；
+     * 关键词为空或过滤后为空时回退到对 query 做 jieba 分词。
+     */
+    public SearchOutcome search(String query, List<String> lexicalKeywords, SearchMode mode,
+                                Integer vectorTopK, Integer lexicalTopK, Integer fusionTopK,
+                                Double maxDistance, Long docId) {
+        return searchInternal(query, lexicalKeywords, mode, vectorTopK, lexicalTopK, fusionTopK, maxDistance,
+                docId, null);
+    }
+
+    private SearchOutcome searchInternal(String query, List<String> lexicalKeywords, SearchMode mode,
+                                         Integer vectorTopK, Integer lexicalTopK, Integer fusionTopK,
+                                         Double maxDistance, Long docId,
+                                         KnowledgeLexicalStrategy lexicalStrategyOverride) {
         long startNanos = System.nanoTime();
         KnowledgeRetrieveConfig config = retrieveConfig();
         KnowledgeLexicalStrategy lexicalStrategy = lexicalStrategyOverride != null
                 ? lexicalStrategyOverride : DEFAULT_LEXICAL_STRATEGY;
-        TokenizeOutcome tokenize = resolveQueryTokens(query, lexicalStrategy, stopwordSet(config));
+        TokenizeOutcome tokenize = resolveQueryTokens(query, lexicalKeywords, lexicalStrategy,
+                stopwordSet(config));
         List<String> queryTokens = tokenize.tokens();
         String embeddingModelKey = null;
         boolean lexicalAvailable = false;
@@ -215,28 +236,42 @@ public class KnowledgeRetriever {
     }
 
     /**
-     * 词项通道查询词元：统一用数据库 pdb.jieba 分词，过滤纯标点与停用词（忽略大小写）。
+     * 词项通道查询词元：优先使用 LLM 规划器给出的关键词（过滤标点 / 停用词、去重）；
+     * 未提供或过滤后为空时统一用数据库 pdb.jieba 对 query 分词。
      */
-    private TokenizeOutcome resolveQueryTokens(String query, KnowledgeLexicalStrategy strategy,
-                                               Set<String> stopwords) {
+    private TokenizeOutcome resolveQueryTokens(String query, List<String> lexicalKeywords,
+                                               KnowledgeLexicalStrategy strategy, Set<String> stopwords) {
+        if (lexicalKeywords != null && !lexicalKeywords.isEmpty()) {
+            List<String> keywords = filterTokens(lexicalKeywords, stopwords);
+            if (!keywords.isEmpty()) {
+                return new TokenizeOutcome(keywords, false);
+            }
+        }
         try {
             String raw = chunkRepository.tokenizeJieba(query);
             if (raw == null || raw.isBlank()) {
                 return new TokenizeOutcome(List.of(), false);
             }
-            List<String> tokens = new ArrayList<>();
-            for (String part : raw.split("\n")) {
-                String token = part.trim();
-                if (!token.isEmpty() && hasSearchableChar(token)
-                        && !stopwords.contains(token.toLowerCase(Locale.ROOT))) {
-                    tokens.add(token);
-                }
-            }
-            return new TokenizeOutcome(tokens, false);
+            return new TokenizeOutcome(filterTokens(List.of(raw.split("\n")), stopwords), false);
         } catch (RuntimeException e) {
             log.warn("知识库 jieba 分词失败: strategy={}, query={}", strategy, query, e);
             return new TokenizeOutcome(List.of(), true);
         }
+    }
+
+    private static List<String> filterTokens(List<String> rawTokens, Set<String> stopwords) {
+        LinkedHashSet<String> tokens = new LinkedHashSet<>();
+        for (String raw : rawTokens) {
+            if (raw == null) {
+                continue;
+            }
+            String token = raw.trim();
+            if (!token.isEmpty() && hasSearchableChar(token)
+                    && !stopwords.contains(token.toLowerCase(Locale.ROOT))) {
+                tokens.add(token);
+            }
+        }
+        return new ArrayList<>(tokens);
     }
 
     private Set<String> stopwordSet(KnowledgeRetrieveConfig config) {

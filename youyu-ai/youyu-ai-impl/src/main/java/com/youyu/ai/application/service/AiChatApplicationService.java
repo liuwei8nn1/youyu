@@ -9,7 +9,6 @@ import com.youyu.ai.domain.repository.AiKnowledgeDocRepository;
 import com.youyu.ai.domain.repository.ChatMessageRepository;
 import com.youyu.ai.domain.repository.ConversationRepository;
 import com.youyu.ai.domain.service.*;
-import com.youyu.ai.domain.service.knowledge.KnowledgeIntentRouter;
 import com.youyu.ai.infrastructure.external.adapter.order.OrderContextProvider;
 import com.youyu.ai.interfaces.vo.KnowledgeSourceVO;
 import com.youyu.common.exception.BusinessFaultException;
@@ -42,7 +41,7 @@ import java.util.function.Consumer;
  * 本服务不读 ThreadLocal（SSE 异步线程里上下文会丢），也绝不信任客户端入参里的 userId。
  * <p>
  * 会话执行交给 {@link ConversationAgent}（ReactAgent 适配实现）：本类只负责会话业务规则、
- * 路由选择、同会话在途互斥、本轮知识库检索（意图路由 / query 拼接 / 片段注入 / 来源落库）、
+ * 路由选择、同会话在途互斥、本轮知识库检索（LLM 规划 / 片段注入 / 来源落库）、
  * 调用账本与消息落库的事务边界，不接触图框架的状态结构。
  */
 @Slf4j
@@ -61,14 +60,14 @@ public class AiChatApplicationService {
     /** 注入系统提示的最近订单条数上限：只带摘要、按登录用户查询，避免整段订单历史进入模型上下文 */
     private static final int ORDER_CONTEXT_LIMIT = 10;
 
-    /** 意图判定读取的最近用户提问条数（只读用户消息，不读助手回答，避免被上一轮错误回答带偏） */
-    private static final int INTENT_HISTORY_LIMIT = 3;
-
-    /** 检索 query 字符上限：上一轮用户提问 + 本轮问题合并后截断 */
-    private static final int RETRIEVAL_QUERY_MAX_CHARS = 500;
+    /** 检索规划读取的最近用户提问条数（只读用户消息，不读助手回答，避免被上一轮错误回答带偏） */
+    private static final int PLAN_HISTORY_LIMIT = 3;
 
     /** 来源卡片里的切片摘要长度 */
     private static final int SOURCE_SNIPPET_CHARS = 80;
+
+    /** 检索规划失败原因码：降级为直接检索原始问题 */
+    private static final String REASON_PLAN_FAILED = "PLAN_FAILED";
 
     /** 检索整体失败原因码（读取检索配置 / 检索核心抛错）：本轮按无片段继续回答 */
     private static final String REASON_RETRIEVE_FAILED = "RETRIEVE_FAILED";
@@ -107,6 +106,9 @@ public class AiChatApplicationService {
     private OrderContextProvider orderContextProvider;
 
     @Resource
+    private KnowledgeQueryPlanner knowledgeQueryPlanner;
+
+    @Resource
     private KnowledgeRetriever knowledgeRetriever;
 
     @Resource
@@ -117,10 +119,6 @@ public class AiChatApplicationService {
 
     @Value("${youyu.ai.call-log.content-max-length:2000}")
     private int contentMaxLength;
-
-    /** 规则意图路由开关；关闭后退化为每轮都检索 */
-    @Value("${youyu.ai.knowledge.intent.enabled:true}")
-    private boolean intentEnabled;
 
     // ==================== 会话 CRUD ====================
 
@@ -225,14 +223,14 @@ public class AiChatApplicationService {
         Long productId = request.getProductId();
         String userText = request.getText();
 
-        // 先取本轮之前的用户提问：意图继承与 query 拼接只能看上一轮，落库本条后再取会把自己当成上一轮
-        List<String> recentQuestions = chatMessageRepository.listRecentUserContents(conversationId, INTENT_HISTORY_LIMIT);
+        // 先取本轮之前的用户提问：供检索规划器理解上下文与补全指代，落库本条后再取会把自己当成上一轮
+        List<String> recentQuestions = chatMessageRepository.listRecentUserContents(conversationId, PLAN_HISTORY_LIMIT);
 
         // 用户消息立即落库并关联本次 requestId（删会话清账本正文时可覆盖首段输出前失败的调用）
         chatMessageRepository.save(ChatMessage.userMessage(conversationId, userId, userText, productId, requestId));
 
         // 检索只作用于本轮系统提示与来源；失败 / 降级都不阻断回答
-        RetrievalOutcome retrieval = retrieve(recentQuestions, userText);
+        RetrievalOutcome retrieval = retrieve(userId, recentQuestions, userText);
 
         ChatTarget target = resolved.target();
         AiProviderConfig primary = resolved.provider();
@@ -397,37 +395,44 @@ public class AiChatApplicationService {
     }
 
     /**
-     * 本轮检索：意图路由 → query 拼接 → 检索核心 → 结构化来源。
+     * 本轮检索：LLM 规划（意图 / 是否检索 / 改写查询 / 关键词）→ 检索核心 → 结构化来源。
      * <p>
-     * 检索失败 / 降级都不抛异常、不发错误帧，只把原因码带回给账本；片段为空时本轮按无资料回答。
+     * 规划失败降级为直接检索原始问题；检索失败 / 降级都不抛异常、不发错误帧，只把原因码带回给账本；
+     * 片段为空时本轮按无资料回答。
      */
-    private RetrievalOutcome retrieve(List<String> recentQuestions, String question) {
-        KnowledgeIntentRouter.Intent intent = KnowledgeIntentRouter.route(question, recentQuestions, intentEnabled);
-        if (!intent.requiresRetrieval()) {
-            return RetrievalOutcome.skipped(intent);
-        }
-        String query = retrievalQuery(recentQuestions, question);
+    private RetrievalOutcome retrieve(Long userId, List<String> recentQuestions, String question) {
+        KnowledgeRetrievalPlan plan;
+        String planDegraded = null;
         try {
-            KnowledgeRetriever.SearchOutcome outcome = knowledgeRetriever.search(query,
-                    KnowledgeRetriever.SearchMode.HYBRID, null, null, null, null, null);
-            List<KnowledgeRetriever.FusedHit> fragments = outcome.getSelected();
-            return new RetrievalOutcome(intent, fragments, toSources(fragments), degradationReason(outcome));
+            plan = knowledgeQueryPlanner.plan(userId, question, recentQuestions);
         } catch (RuntimeException e) {
-            log.warn("本轮知识库检索失败，按无参考资料继续回答: intent={}, query={}", intent, query, e);
-            return new RetrievalOutcome(intent, List.of(), List.of(), REASON_RETRIEVE_FAILED);
+            log.warn("本轮知识库检索规划失败，降级为直接检索原始问题: question={}", question, e);
+            plan = KnowledgeRetrievalPlan.fallback(question);
+            planDegraded = REASON_PLAN_FAILED;
+        }
+        if (!plan.needRetrieval()) {
+            return RetrievalOutcome.skipped(plan.intent());
+        }
+        try {
+            KnowledgeRetriever.SearchOutcome outcome = knowledgeRetriever.search(plan.rewrittenQuery(),
+                    plan.keywords(), KnowledgeRetriever.SearchMode.HYBRID, null, null, null, null, null);
+            List<KnowledgeRetriever.FusedHit> fragments = outcome.getSelected();
+            return new RetrievalOutcome(plan.intent(), fragments, toSources(fragments),
+                    combineDegraded(planDegraded, degradationReason(outcome)));
+        } catch (RuntimeException e) {
+            log.warn("本轮知识库检索失败，按无参考资料继续回答: intent={}, query={}",
+                    plan.intent(), plan.rewrittenQuery(), e);
+            return new RetrievalOutcome(plan.intent(), List.of(), List.of(),
+                    combineDegraded(planDegraded, REASON_RETRIEVE_FAILED));
         }
     }
 
-    /**
-     * 检索 query：上一轮用户提问 + 本轮问题，截断 500 字。
-     * 多轮里用户常省略主语（「那生鲜呢」），单看本轮召回极差；拼接是指代消解的最低成本实现（不调模型改写）。
-     */
-    private String retrievalQuery(List<String> recentQuestions, String question) {
-        String current = question.trim();
-        String merged = recentQuestions.isEmpty()
-                ? current
-                : recentQuestions.get(0) + "\n" + current;
-        return StringUtil.truncate(merged, RETRIEVAL_QUERY_MAX_CHARS);
+    /** 合并多个降级原因码（规划失败 + 检索通道降级），无降级返回 null */
+    private static String combineDegraded(String first, String second) {
+        if (first == null) {
+            return second;
+        }
+        return second == null ? first : first + "," + second;
     }
 
     /** 结构化来源：编号与注入顺序一致，effectiveAt 按 docId 回填（只查摘要列，不载入资料全文） */
@@ -494,13 +499,13 @@ public class AiChatApplicationService {
      * @param sources        结构化来源（与 fragments 同序，编号 1 起）
      * @param degradedReason 检索降级 / 失败原因码；未降级为 null
      */
-    private record RetrievalOutcome(KnowledgeIntentRouter.Intent intent,
+    private record RetrievalOutcome(KnowledgeIntent intent,
                                     List<KnowledgeRetriever.FusedHit> fragments,
                                     List<KnowledgeSourceVO> sources,
                                     String degradedReason) {
 
         /** 本轮不检索（订单 / 商品 / 问候）：无片段、无来源、无降级 */
-        static RetrievalOutcome skipped(KnowledgeIntentRouter.Intent intent) {
+        static RetrievalOutcome skipped(KnowledgeIntent intent) {
             return new RetrievalOutcome(intent, List.of(), List.of(), null);
         }
 

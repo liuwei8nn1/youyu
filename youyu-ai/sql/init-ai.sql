@@ -80,7 +80,7 @@ CREATE TABLE IF NOT EXISTS yy_ai_scene_route (
 COMMENT ON TABLE yy_ai_scene_route IS 'AI 场景路由';
 
 COMMENT ON COLUMN yy_ai_scene_route.id IS '主键ID';
-COMMENT ON COLUMN yy_ai_scene_route.scene_code IS '场景编码，如 PRODUCT_DESC / DEFAULT';
+COMMENT ON COLUMN yy_ai_scene_route.scene_code IS '场景编码，如 PRODUCT_DESC / DEFAULT / KNOWLEDGE_PLAN';
 COMMENT ON COLUMN yy_ai_scene_route.provider_code IS '主提供商编码';
 COMMENT ON COLUMN yy_ai_scene_route.fallback_code IS '降级提供商编码，可空';
 COMMENT ON COLUMN yy_ai_scene_route.model_override IS '场景级模型覆盖，空则用 provider 默认模型';
@@ -181,9 +181,9 @@ CREATE INDEX idx_call_record_create_time ON yy_ai_call_record (create_time);
 COMMENT ON COLUMN yy_ai_call_record.id IS '主键ID';
 COMMENT ON COLUMN yy_ai_call_record.request_id IS '单次调用唯一标识（应用生成，用于串联日志）';
 COMMENT ON COLUMN yy_ai_call_record.user_id IS '用户ID，0 = 匿名/未登录';
-COMMENT ON COLUMN yy_ai_call_record.scene_code IS '场景编码，如 PRODUCT_DESC / DEFAULT';
+COMMENT ON COLUMN yy_ai_call_record.scene_code IS '场景编码，如 PRODUCT_DESC / DEFAULT / KNOWLEDGE_PLAN';
 COMMENT ON COLUMN yy_ai_call_record.provider_code IS '实际使用的提供商编码';
-COMMENT ON COLUMN yy_ai_call_record.call_type IS '调用类型: polish-润色, generate-生成, chat-会话问答, embedding-向量化';
+COMMENT ON COLUMN yy_ai_call_record.call_type IS '调用类型: polish-润色, generate-生成, chat-会话问答, plan-检索规划, embedding-向量化';
 COMMENT ON COLUMN yy_ai_call_record.model IS '实际使用的模型';
 COMMENT ON COLUMN yy_ai_call_record.prompt_tokens IS '输入 token（来自模型返回的 usage）';
 COMMENT ON COLUMN yy_ai_call_record.completion_tokens IS '输出 token（来自模型返回的 usage）';

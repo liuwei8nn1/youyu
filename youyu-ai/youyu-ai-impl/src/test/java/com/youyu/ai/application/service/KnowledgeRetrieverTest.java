@@ -156,6 +156,40 @@ class KnowledgeRetrieverTest {
     }
 
     @Test
+    @DisplayName("LLM 关键词直接作为词项查询词元（去重 / 过滤停用词），向量通道用改写后的查询")
+    void keywordsDriveLexicalChannelWhileVectorUsesRewrittenQuery() {
+        stubVectorEnvironment();
+        when(chunkRepository.tokenizeJieba(anyString())).thenReturn("不该用到");
+        KnowledgeChunkHit hit = hit(1L, 10L, "生鲜商品退货范围");
+        when(chunkRepository.lexicalBm25Search("生鲜 退货", null, 20)).thenReturn(List.of(hit));
+
+        KnowledgeRetriever.SearchOutcome outcome = retriever.search("生鲜类商品能否退货",
+                List.of(" 生鲜 ", "退货", "生鲜", "  ", "怎么"), KnowledgeRetriever.SearchMode.HYBRID,
+                null, null, null, null, null);
+
+        assertEquals(List.of("生鲜", "退货"), outcome.getQueryTokens(), "关键词去重、去空白与停用词");
+        verify(chunkRepository).lexicalBm25Search("生鲜 退货", null, 20);
+        verify(chunkRepository, org.mockito.Mockito.never()).tokenizeJieba(anyString());
+        verify(embeddingAdapter).embedQuery(any(), any(), eq("生鲜类商品能否退货"), anyLong());
+        assertEquals(1, outcome.getSelected().size());
+    }
+
+    @Test
+    @DisplayName("LLM 关键词为空或过滤后为空时回退到改写查询的 jieba 分词")
+    void emptyKeywordsFallBackToJiebaTokens() {
+        when(modelCatalog.findEnabledEmbedding()).thenReturn(Optional.empty());
+        when(chunkRepository.tokenizeJieba("生鲜怎么退吗")).thenReturn("生鲜\n怎么\n退\n吗");
+        when(chunkRepository.lexicalBm25Search("生鲜 退", null, 20)).thenReturn(List.of());
+
+        KnowledgeRetriever.SearchOutcome outcome = retriever.search("生鲜怎么退吗",
+                List.of("  ", "！"), KnowledgeRetriever.SearchMode.LEXICAL, null, null, null, null, null);
+
+        assertEquals(List.of("生鲜", "退"), outcome.getQueryTokens());
+        verify(chunkRepository).tokenizeJieba("生鲜怎么退吗");
+        assertTrue(outcome.isLexicalAvailable());
+    }
+
+    @Test
     @DisplayName("检索调优读取 yy_meta 平台默认层且单次检索只读一次：自定义默认 topK / 最大距离生效")
     void usesMetaRetrieveConfigOncePerSearch() {
         retrieveConfig.setVectorTopK(7);

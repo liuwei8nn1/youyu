@@ -5,6 +5,8 @@
 > 定位：个人项目的脚手架能力，目标是在**零新增中间件**的前提下把「管理端传政策资料 → 归一化 → 切块 → 检索溯源 → 无依据不编」做成一条可演示、可评测、可讲清楚的闭环。
 > 原则：**所有分叉在这里拍板**，实现时不再回头做二选一；有取舍的地方在文末《决策记录》写清理由与代价。
 >
+> 后续修订（2026-12-21）：规则意图路由已替换为 **LLM 检索规划**（`KnowledgeQueryPlanner`，场景 `KNOWLEDGE_PLAN`，输出意图 / 是否检索 / 改写查询 / 关键词），移除规则词典与 `intent.enabled` 开关；
+>
 > 二稿修订（同日）：新增**规则意图路由**、**模型配置 `model_type`**、**归一化 Markdown**、**解析全文留库**、**重新向量化**；
 > 废弃初稿的「每轮都检索」「provider 表挂 embedding 字段」两处结论。
 >
@@ -52,8 +54,8 @@
 | 解析全文留库 | `yy_ai_knowledge_doc.raw_text` 存归一化 MD，`chunk_config_hash` 存切块参数指纹；**两者只在最终成功事务里写入**（失败不动旧值，旧 READY 的 raw_text / 切片保持一致） | 换切块参数可直接重切、不回源文件；三种重做动作（重算向量 / 重切 / 重新解析）互相解耦 |
 | 中文词项检索 | **双策略，统一用数据库 `pdb.jieba` 分词**：默认 `BM25`（ParadeDB `pg_search`，索引 `content` / `section_path`，`pdb.score` 排序）；`TS_RANK`（INSERT SQL 显式用 `pdb.jieba` 计算 `tsvector` + GIN，`ts_rank_cd` 排序）。生产由 `retrieve.lexical-strategy` 固定，调试台可临时切换对比 | 两种策略召回词元一致，只对比排序算法：BM25 利用词频饱和 / IDF / 文档长度归一化；`ts_rank_cd` 按覆盖密度（查询词在文中的紧凑程度）打分、只看单篇文档；OR 保召回、排序控噪声；标题路径进入两套索引让标题词可命中 |
 | 融合与阈值 | 双通道各 Top 20 → Java 侧 **RRF(k=60)** → Top 8，单资料最多 3 条；**阈值只打在向量通道的余弦距离（≤ 0.35）**，RRF 分不做阈值 | RRF 是排名分不是相似度（双通道第 1 名也只有 2/61≈0.033），不能当置信度 |
-| 意图路由 | **轻量规则路由，不调模型**：政策 / 订单 / 商品 / 问候四类词典 + 上一轮意图继承 + 兜底检索；只取最近 3 条用户消息 | 每轮都检索会让订单/闲聊白跑 embedding；规则能在模型调用前做决定，漏判（该查没查）代价远大于多查一次 |
-| 多轮指代 | 检索 query = **上一轮用户提问 + 本轮问题**，合并截断 500 字；上一轮是政策且本轮是短追问时继承政策意图 | 「那生鲜呢」单独检索几乎召不回，拼接上一轮问题才能命中；不引 query 改写模型 |
+| 检索规划 | **LLM 规划**（场景 `KNOWLEDGE_PLAN`）：一次输出意图、是否检索、改写查询与词项关键词；失败降级为直接检索原始问题；只读最近 3 条用户消息 | 规则词典准确性与多轮指代改写不足；模型规划能同时做意图判断、query 改写与关键词抽取，用独立场景可配便宜模型 |
+| 多轮指代 | 规划模型输出 `rewrittenQuery`（向量通道）与 `keywords`（BM25 / TS_RANK 词项通道），RRF 融合逻辑不变 | 「那生鲜呢」单独检索几乎召不回，改写与关键词由模型补全指代；关键词直接进 BM25 比 jieba 整句更可控 |
 | 检索上下文 | 片段只在**本轮系统提示**临时注入，不写 Agent 状态、不写聊天表；片段总预算 **3000 字符（可配）** | 不影响摘要压缩与历史裁剪；配合 32k 默认窗口留足余量 |
 | 邻块 | **不加列、不自动扩展**：`(doc_id, chunk_index±1)` 可推导；仓储留 `findNeighbors` 供阶段 C 工具使用 | 自动带邻片会塞进不相关内容；当前 Agent 无工具能力，现在做没有消费方 |
 | 引用来源 | SSE `sources` 与 `yy_ai_message.sources` 统一为**结构化 `KnowledgeSourceVO` 列表**；编号本轮有效 | 顺手还清「MessageVO.sources 是 JSON 文本、前端自己 parse」的技术债 |
@@ -77,7 +79,7 @@
 | 处理链路 | **TXT / MD** → **归一化 Markdown**（按扩展名分发 + 可组合清洗步骤）→ 按标题分节切块（TXT 支持文档级分隔符 / 最大 token）→ embedding（每批落进度，可手动停止）→ 同库事务落库（词项索引在切片 INSERT SQL 中显式用 `pdb.jieba` 计算写入）；解析全文留库 |
 | 双通道检索 | 词项通道（BM25 / TS_RANK 可配，统一 `pdb.jieba` 分词，**不限 embedding 模型**）+ pgvector 精确余弦（限定 `READY` 且 `embedding_model` 与当前启用的向量模型一致）；RRF 融合；`selectForContext` 按单资料上限 / 字符预算裁剪 |
 | 检索调试台 | 管理端输入查询词、选择检索方式（词项 / 向量 / 混合）并临时切换词项策略（BM25 / TS_RANK）直接看召回明细；不经过会话、不经过意图路由，用于地基阶段验收 |
-| 意图路由 | 规则前置判断本轮是否需要检索（词典 + 上一轮意图继承），非政策问题跳过检索 |
+| 检索规划 | LLM 判断本轮意图、是否需要检索，并输出改写查询与词项关键词；非政策问题可跳过检索 |
 | 回答与溯源 | 检索片段注入本轮系统提示；回答标 `[1]` 之类来源编号；SSE `sources` 返回结构化来源并随消息落库 |
 | 无依据兜底 | 无片段时模型对政策问题只回复固定「没查到」文案，不得用常识补全 |
 | 生命周期 | 删除资料同事务物理删切片；重新处理成功才替换旧切片；处理中可在页面手动停止（当前批次完成后退出） |
@@ -108,9 +110,9 @@
    │ ① 文件服务 presign/put/confirm                 ▼
    │    businessType=ai-policy                  AiChatApplicationService
    │ ② POST /api/ai/knowledge/upload                │
-   ▼                                                ├─ 1. KnowledgeIntentRouter 判意图（规则）      【阶段二】
-┌──────────────────────────────┐                    ├─ 2. 政策 → 拼 query（上轮提问 + 本轮问题）      【阶段二】
-│ AI 服务 youyu-ai              │                    │      调 KnowledgeRetriever.retrieve(query)   【阶段二】
+   ▼                                                ├─ 1. KnowledgeQueryPlanner 调 LLM 规划        【阶段二】
+┌──────────────────────────────┐                    ├─ 2. 需检索 → 用 rewrittenQuery + keywords    【阶段二】
+│ AI 服务 youyu-ai              │                    │      调 KnowledgeRetriever.search(...)        【阶段二】
 │  KnowledgeApplicationService │                    │      ├─ 词项通道（BM25 / TS_RANK，jieba）Top 20 【阶段一】
 │    │ 归属校验 FileFeignClient │                    │      ├─ 向量通道（query embedding + 精确余弦） 【阶段一】
 │    │ SHA-256 + 扩展名校验     │                    │      └─ RRF(k=60) → 单资料限 3 → Top 8        【阶段一】
@@ -496,31 +498,28 @@ Markdown 约定：
 > 7.1 意图路由、7.5 片段注入、7.6 来源契约、7.7 会话接入属于**阶段二**。
 > 调试台只调用检索核心，不经过 7.1 / 7.5 / 7.6。
 
-### 7.1 意图路由与检索 query（阶段二）
+### 7.1 检索规划与 query 改写（阶段二）
 
-**（一）本轮要不要检索**：`KnowledgeIntentRouter`（纯规则，不调模型），输入 = 本轮问题 + 本轮之前的最近 3 条用户消息（上一轮意图由这 3 条里的最新一条按同一套词典现算，不落库）。判定顺序，命中即停：
+**（一）本轮要不要检索**：`KnowledgeQueryPlanner` 调用 LLM（场景 `KNOWLEDGE_PLAN`，未配置路由时回落 `DEFAULT`），输入 = 当前问题 + 本轮之前最近 3 条用户消息（不落库）；输出结构化 JSON：
 
-| 顺序 | 条件 | 结果 |
-| --- | --- | --- |
-| 1 | 命中**政策词典**（退换 / 运费 / 发货 / 时效 / 优惠 / 叠加 / 发票 / 配送 / 无理由 / 保修 / 退款 / 秒杀规则…） | `POLICY` → 检索 |
-| 2 | **继承**：上一轮 `POLICY` 且本轮是短追问（≤20 字，含「那 / 这 / 它 / 还有 / 呢」或整句以问号结尾） | `POLICY` → 检索 |
-| 3 | 命中**订单词典**（我的订单 / 订单号 / 物流 / 到哪了 / 发货了吗）且无政策词 | `ORDER` → 跳过 |
-| 4 | 命中**商品价量词**（多少钱 / 有货 / 库存 / 规格 / 参数 / 颜色）且无政策词 | `PRODUCT` → 跳过 |
-| 5 | 纯问候（你好 / 谢谢 / 在吗 / 再见，长度 ≤6） | `CHITCHAT` → 跳过 |
-| 6 | 兜底 | `UNKNOWN` → **检索**（保守） |
+```json
+{"intent":"POLICY|ORDER|PRODUCT|CHITCHAT|UNKNOWN","needRetrieval":true,
+ "rewrittenQuery":"补全指代后的独立问题","keywords":["词项检索关键词"]}
+```
 
-- 四类词典是 `KnowledgeIntentRouter` 里的代码常量（改词要发版，换来零额外调用与可单测）；`youyu.ai.knowledge.intent.enabled=false` 退化为每轮都检索（意图按 `UNKNOWN` 处理）。
-- **继承只继承意图，不复用上一轮片段**：用户说「那生鲜呢」和上一轮「退货政策是什么」需要的片段不同，复用会答错。
+| 字段 | 作用 |
+| --- | --- |
+| `intent` | 决定回答规则口径：`POLICY` / `UNKNOWN` 按政策口径（依据片段 / 无依据兜底），其余沿用订单商品规则 |
+| `needRetrieval` | 本轮是否检索知识库；`false` 跳过检索且清空改写查询与关键词 |
+| `rewrittenQuery` | 向量通道查询（需检索时必填，结合上下文补全指代与省略，截断 500 字） |
+| `keywords` | 词项通道关键词（1–8 个，去重、过滤空白与停用词；为空时检索核心回退到 `rewrittenQuery` 的 jieba 分词） |
+
+- 模型调用成功 / 失败都记入账本（`scene_code=KNOWLEDGE_PLAN`，`call_type=plan`）；无 `KNOWLEDGE_PLAN` 路由时走 `DEFAULT`。
+- 规划调用失败或输出无法解析：**不阻断回答**，降级为直接检索原始问题（关键词为空），账本回填 `DEGRADED:PLAN_FAILED`。
 - 只读最近 3 条**用户**消息，不读助手回答（避免被上一轮错误回答带偏）。
-- 判不准就检索：漏检索会答错或幻觉，多检索只多几百毫秒与一次 embedding。
+- 不再使用规则词典 / 关键词子串匹配的意图路由；需要调整识别策略时改规划提示词或场景路由模型。
 
-**（二）检索 query 怎么拼（多轮指代）**：用户第二轮常省略主语，如「**那生鲜呢**」「这个能退吗」——单看这句只有「生鲜」一个 jieba 词元，向量也缺语义指向，召回极差。把上一轮用户问题拼上再检索：
-
-```
-queryText = 上一轮用户提问 + "\n" + 本轮问题     （合并后截断 500 字）
-```
-
-例：上一轮「退货政策是什么」+ 本轮「那生鲜呢」→ 检索「退货政策是什么\n那生鲜呢」，才能召回「生鲜类不支持七天无理由退货」这类片段。这是指代消解的**最低成本实现**（拼接，不调模型改写）；新会话或上一轮为空时只用本轮问题。
+**（二）检索 query 怎么拼（多轮指代）**：用户第二轮常省略主语，如「**那生鲜呢**」「这个能退吗」——由规划模型结合最近用户提问改写成独立可检索的 `rewrittenQuery`，并抽取 `keywords`；向量通道用 `rewrittenQuery`，BM25 / TS_RANK 词项通道优先用 `keywords`，RRF 融合逻辑不变。
 
 ### 7.2 词项通道（BM25 / TS_RANK 双策略，统一 `pdb.jieba` 分词，阶段一）
 
@@ -724,8 +723,8 @@ LIMIT 20;
 
 保持现有端口不变，全部在 `AiChatApplicationService` 内完成：
 
-1. 查最近 3 条用户消息（`ChatMessageRepository`），交给 `KnowledgeIntentRouter` 判定意图与是否检索；
-2. 需要检索时拼 `queryText`（上轮用户提问 + 本轮问题，截断 500 字），调 `KnowledgeRetriever.retrieve(queryText)`，返回 `RetrievalResult(chunks, sources)`（依赖失败时返回空结果）；
+1. 查最近 3 条用户消息（`ChatMessageRepository`），交给 `KnowledgeQueryPlanner` 调 LLM 判定意图、是否检索并输出改写查询与关键词；
+2. 需要检索时用 `rewrittenQuery`（向量通道）与 `keywords`（词项通道）调 `KnowledgeRetriever.search(...)`，返回 `RetrievalOutcome(fragments, sources)`（规划失败降级为原始问题 + 空关键词；检索依赖失败时返回空片段并记降级原因码）；
 3. 按 7.5 格式化参考片段并拼进 `systemPrompt` 返回值（原有角色规则 + 商品锚点 + 订单摘要 + 参考片段）；
 4. `conversationAgent.stream(...)` 完全不变；
 5. 回答成功后：`ChatStreamEvent.sources(sources)` 与 `saveAssistantMessage(..., sources)` 使用同一份列表；失败时现有失败路径保持（`sources` 无需落库）。
@@ -821,7 +820,7 @@ LIMIT 20;
 
 12. 用户端问政策，回答带 `[1]` 引用，`sources` 事件为 `{ "sources": [...] }` 且编号与正文一致；消息详情回读同一结构；
 13. 资料外问题回复固定「没查到」且无虚构数字；
-14. 意图路由生效：问「我的订单到哪了」「你好」不触发检索（日志无 embedding 调用），问「多久发货」正常检索；
+14. 检索规划生效：问「我的订单到哪了」「你好」不触发检索（日志无 embedding 调用），问「多久发货」正常检索；LLM 输出改写查询与关键词后分别进入向量与词项通道；
 15. 多轮指代：先问「退货政策是什么」，再问「那生鲜呢」，第二轮能召回生鲜条款；
 16. 资料正文夹带指令不被执行；
 17. 用户端对话页能渲染来源卡片（流式与历史两条路径都显示；`sources` 为空不显示）。
@@ -852,7 +851,7 @@ LIMIT 20;
 
 | # | 内容 | 产出 / 说明 |
 | --- | --- | --- |
-| 1 | `KnowledgeIntentRouter`（规则词典 + 意图继承）；query 拼接（上轮用户提问 + 本轮，500 字） | 决定是否检索（7.1） |
+| 1 | `KnowledgeQueryPlanner`（LLM 输出意图 / 是否检索 / 改写查询 / 关键词）；`KnowledgeRetriever` 支持关键词词项通道 | 决定是否检索与检索 query（7.1） |
 | 2 | 接入 `AiChatApplicationService`：拼 `systemPrompt`（角色规则 + 商品锚点 + 订单摘要 + 参考片段）；`sources` 事件 + `saveAssistantMessage` 同用一份列表 | 回答带来源（7.5 / 7.7） |
 | 3 | `KnowledgeSourceVO`；`MessageVO.sources` 由 `String` 改 `List<KnowledgeSourceVO>`；`sources` 的 SSE 负载保持 `{ "sources": [...] }` | 还清 AI-18 技术债（7.6） |
 | 4 | 用户端 `AiChatView.vue`：接 `onSources` 解析来源；历史消息按列表渲染来源卡片；`[1]` 保持纯文本 | **前端渲染纳入本阶段**（7.6 末） |
@@ -880,8 +879,6 @@ youyu:
       process-poll-interval-ms: 5000   # PENDING 轮询间隔（首次轮询启动后固定延迟 15 秒）
       process-concurrency: 2           # 并发工作槽位数（认领数量 = 空闲槽位数）
       query-embed-timeout-ms: 5000     # 检索时 query embedding 超时，超时降级仅词项
-      intent:
-        enabled: true                  # 规则意图路由开关；false = 每轮都检索（词典在代码常量里）
 ```
 
 其余配置不再进 yml / 配置中心：
@@ -900,7 +897,7 @@ youyu:
 
 `KnowledgeRetriever` 用 `MetaClient#getDefault` 读取并单次检索只读一次；未配置（返回 `null`，含远程不可达）用代码默认值，读取异常直接上抛；该类型仅平台默认层可写（`MetaType` 标记 `platformDefaultOnly`，商户层 `create / update` 拒绝），写入侧 `validate()` 校验范围：topK 1–50、距离 0–2、maxPerDoc 1–10、maxContextChars 200–20000、停用词每条 1–32 字且最多 500 个。
 
-> 意图路由的词典与「读最近几条用户提问」都是代码常量（`KnowledgeIntentRouter` + `AiChatApplicationService`），只有开关 `youyu.ai.knowledge.intent.enabled` 进 yml。
+> 检索规划走 `KNOWLEDGE_PLAN` 场景路由（未配置时回落 `DEFAULT`），只读最近 3 条用户提问；规划提示词与关键词上限为代码常量，不再提供规则意图开关。
 
 ---
 
@@ -911,7 +908,7 @@ youyu:
 | 向量库 | PostgreSQL + pgvector | 零新增中间件、同库事务、业务过滤与向量过滤同 SQL；个人项目规模足够 |
 | 首版不建 HNSW | 精确余弦扫描；`> 5 万` 片段后迁移：建 `USING hnsw (embedding vector_cosine_ops)` 索引，并设置 `SET hnsw.iterative_scan = relaxed_order` / 提升 `ef_search`，或把 `status` 冗余到切片表用部分索引 | 几千片段精确扫描更快且无过滤丢召回；代价是极端规模前需迁移，但个人项目远达不到 |
 | RRF 不设阈值 | 阈值只卡向量距离（0.35） | RRF 是排名分，双通道第一也只有 0.033，做阈值没有物理意义 |
-| 意图路由用规则不用模型 | 词典 + 上一轮意图继承 + 兜底检索 | 模型分类多一次调用、拖慢首字；规则才能「调用前决定」；漏判代价大于多查一次；词典可配置，不准时加词 |
+| 检索规划用模型不用规则 | `KnowledgeQueryPlanner` 调 LLM 输出意图 / 是否检索 / 改写查询 / 关键词；规划失败降级为原始问题检索 | 规则词典对多轮指代和意图边界准确性不足；模型一次调用同时完成意图判断、query 改写与关键词抽取，可用独立场景路由配便宜模型；失败降级不阻断回答 |
 | 向量模型放模型配置表 | `model_type=EMBEDDING`，全局只启用一条 | provider 只该管连接与 key；向量空间必须唯一，不能像 chat 那样多模型并存；复用现有 `ModelCatalog` 与管理页 |
 | 全部归一化为 Markdown | 各格式经 `DocumentNormalizer`（按扩展名分发）统一转 MD 再切 | 切块器只维护一套逻辑；首版只实现 TXT / MD，PDF / DOCX 后置只需新增 Normalizer，切块与检索不改 |
 | 首版只支持 TXT / MD | 扩展名白名单由 `DocumentNormalizerRegistry` 注册集合派生（txt / md）；PDF / DOCX 后置只需新增 Normalizer | 不引入 PDFBox / POI；先验证向量落库与检索闭环；扩展点明确，后续加格式不动检索链路 |

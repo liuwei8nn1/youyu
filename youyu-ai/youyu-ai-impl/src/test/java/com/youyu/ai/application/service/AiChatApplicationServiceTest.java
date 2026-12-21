@@ -15,7 +15,9 @@ import com.youyu.ai.domain.model.ChatRunResult;
 import com.youyu.ai.domain.model.ChatStreamEvent;
 import com.youyu.ai.domain.model.Conversation;
 import com.youyu.ai.domain.model.ConversationPolicy;
+import com.youyu.ai.domain.model.KnowledgeIntent;
 import com.youyu.ai.domain.model.KnowledgeLexicalStrategy;
+import com.youyu.ai.domain.model.KnowledgeRetrievalPlan;
 import com.youyu.ai.domain.repository.AiCallRecordRepository;
 import com.youyu.ai.domain.repository.AiKnowledgeDocRepository;
 import com.youyu.ai.domain.repository.ChatMessageRepository;
@@ -63,14 +65,17 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -592,7 +597,7 @@ class AiChatApplicationServiceTest {
     // ==================== RAG 阶段二：检索接入 ====================
 
     @Test
-    @DisplayName("政策问题：片段只注入本轮系统提示，来源同时进 sources 事件与消息表")
+    @DisplayName("政策问题：规划结果驱动检索，片段只注入本轮系统提示，来源同时进 sources 事件与消息表")
     void policyQuestionInjectsReferencesAndPersistsSources() {
         ConversationRepository conversations = mock(ConversationRepository.class);
         when(conversations.findByIdAndUser(CONVERSATION_ID, USER)).thenReturn(Optional.of(conversation(USER, 1)));
@@ -601,18 +606,24 @@ class AiChatApplicationServiceTest {
         AiCallRecordRepository ledger = mock(AiCallRecordRepository.class);
         ConversationAgent agent = streamingAgent(List.of("生鲜类不支持"), result("mock", "base-model", 10, 2));
         AiChatApplicationService service = service(conversations, messages, ledger, agent);
+        ReflectionTestUtils.setField(service, "knowledgeQueryPlanner", plannerReturning(
+                new KnowledgeRetrievalPlan(KnowledgeIntent.POLICY, true, "生鲜类商品能否退货",
+                        List.of("生鲜", "退货"))));
 
         KnowledgeRetriever.FusedHit hit = new KnowledgeRetriever.FusedHit(3456L, 12L, 5, "退换货政策",
                 "售后政策 > 退换货", "自签收之日起 7 天内，商品未拆封且不影响二次销售的可申请无理由退货。",
                 0.0328, 1, 1);
         KnowledgeRetriever retriever = mock(KnowledgeRetriever.class);
-        when(retriever.search(any(), any(), any(), any(), any(), any(), any()))
+        when(retriever.search(anyString(), anyList(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(outcome(List.of(hit)));
         ReflectionTestUtils.setField(service, "knowledgeRetriever", retriever);
         stubEffectiveAt(service, 12L, LocalDateTime.of(2026, 12, 1, 0, 0));
 
         List<ChatStreamEvent> events = new ArrayList<>();
         service.streamMessage(USER, sendRequest(CONVERSATION_ID, "生鲜能退吗", null), events::add);
+
+        verify(retriever).search(eq("生鲜类商品能否退货"), eq(List.of("生鲜", "退货")),
+                eq(KnowledgeRetriever.SearchMode.HYBRID), isNull(), isNull(), isNull(), isNull(), isNull());
 
         // 片段以 <reference> 段落进本轮系统提示，并带注入防护语与回答规则
         ArgumentCaptor<ChatRunRequest> runRequest = ArgumentCaptor.forClass(ChatRunRequest.class);
@@ -649,7 +660,7 @@ class AiChatApplicationServiceTest {
         assertEquals(3456L, storedSources.get(0).getChunkId());
         assertEquals("自签收之日起 7 天内，商品未拆封且不影响二次销售的可申请无理由退货。",
                 storedSources.get(0).getSnippet(), "摘要取切片正文（不超过 80 字）");
-        assertEquals("生鲜类不支持", assistantMessage.getContent(), "片段不写消息正文");
+        assertEquals("你好世界", assistantMessage.getContent(), "片段不写消息正文");
 
         // 未降级：账本不记降级原因码
         ArgumentCaptor<CallSettlement> settlement = ArgumentCaptor.forClass(CallSettlement.class);
@@ -658,7 +669,7 @@ class AiChatApplicationServiceTest {
     }
 
     @Test
-    @DisplayName("订单问题：不检索、不注入政策规则，来源为空数组")
+    @DisplayName("规划不检索：不调用检索、不注入政策规则，来源为空数组")
     void orderQuestionSkipsRetrievalAndPolicyRules() {
         ConversationRepository conversations = mock(ConversationRepository.class);
         when(conversations.findByIdAndUser(CONVERSATION_ID, USER)).thenReturn(Optional.of(conversation(USER, 1)));
@@ -666,6 +677,8 @@ class AiChatApplicationServiceTest {
         AiCallRecordRepository ledger = mock(AiCallRecordRepository.class);
         ConversationAgent agent = streamingAgent(List.of("已发货"), result("mock", "base-model", 10, 2));
         AiChatApplicationService service = service(conversations, messages, ledger, agent);
+        ReflectionTestUtils.setField(service, "knowledgeQueryPlanner",
+                plannerReturning(new KnowledgeRetrievalPlan(KnowledgeIntent.ORDER, false, "", List.of())));
 
         KnowledgeRetriever retriever = mock(KnowledgeRetriever.class);
         ReflectionTestUtils.setField(service, "knowledgeRetriever", retriever);
@@ -673,7 +686,7 @@ class AiChatApplicationServiceTest {
         List<ChatStreamEvent> events = new ArrayList<>();
         service.streamMessage(USER, sendRequest(CONVERSATION_ID, "我的订单到哪了", null), events::add);
 
-        verify(retriever, never()).search(any(), any(), any(), any(), any(), any(), any());
+        verifyNoInteractions(retriever);
 
         ArgumentCaptor<ChatRunRequest> runRequest = ArgumentCaptor.forClass(ChatRunRequest.class);
         verify(agent).stream(runRequest.capture(), any());
@@ -697,6 +710,8 @@ class AiChatApplicationServiceTest {
         AiCallRecordRepository ledger = mock(AiCallRecordRepository.class);
         ConversationAgent agent = streamingAgent(List.of("没查到这条信息"), result("mock", "base-model", 10, 2));
         AiChatApplicationService service = service(conversations, messages, ledger, agent);
+        ReflectionTestUtils.setField(service, "knowledgeQueryPlanner", plannerReturning(
+                new KnowledgeRetrievalPlan(KnowledgeIntent.POLICY, true, "运费怎么算", List.of())));
 
         List<ChatStreamEvent> events = new ArrayList<>();
         service.streamMessage(USER, sendRequest(CONVERSATION_ID, "运费怎么算", null), events::add);
@@ -716,8 +731,8 @@ class AiChatApplicationServiceTest {
     }
 
     @Test
-    @DisplayName("检索 query：上一轮用户提问 + 本轮问题")
-    void retrievalQueryMergesPreviousQuestion() {
+    @DisplayName("LLM 规划：最近用户提问进入规划器，改写查询与关键词直接驱动检索")
+    void llmPlanDrivesRewrittenQueryAndKeywords() {
         ConversationRepository conversations = mock(ConversationRepository.class);
         when(conversations.findByIdAndUser(CONVERSATION_ID, USER)).thenReturn(Optional.of(conversation(USER, 1)));
         ChatMessageRepository messages = mock(ChatMessageRepository.class);
@@ -725,16 +740,51 @@ class AiChatApplicationServiceTest {
         AiCallRecordRepository ledger = mock(AiCallRecordRepository.class);
         ConversationAgent agent = streamingAgent(List.of("答"), result("mock", "base-model", 1, 1));
         AiChatApplicationService service = service(conversations, messages, ledger, agent);
+
+        KnowledgeQueryPlanner planner = mock(KnowledgeQueryPlanner.class);
+        when(planner.plan(USER, "那生鲜呢", List.of("退货政策是什么"))).thenReturn(
+                new KnowledgeRetrievalPlan(KnowledgeIntent.POLICY, true, "生鲜类商品退货政策是什么",
+                        List.of("生鲜", "退货")));
+        ReflectionTestUtils.setField(service, "knowledgeQueryPlanner", planner);
         KnowledgeRetriever retriever = mock(KnowledgeRetriever.class);
-        when(retriever.search(any(), any(), any(), any(), any(), any(), any())).thenReturn(outcome());
+        when(retriever.search(anyString(), anyList(), any(), any(), any(), any(), any(), any())).thenReturn(outcome());
+        ReflectionTestUtils.setField(service, "knowledgeRetriever", retriever);
+
+        service.streamMessage(USER, sendRequest(CONVERSATION_ID, "那生鲜呢", null), event -> { });
+
+        verify(planner).plan(USER, "那生鲜呢", List.of("退货政策是什么"));
+        verify(retriever).search(eq("生鲜类商品退货政策是什么"), eq(List.of("生鲜", "退货")),
+                eq(KnowledgeRetriever.SearchMode.HYBRID), isNull(), isNull(), isNull(), isNull(), isNull());
+    }
+
+    @Test
+    @DisplayName("规划失败降级：直接检索原始问题，账本落 PLAN_FAILED 原因码")
+    void plannerFailureFallsBackToRawQuestion() {
+        ConversationRepository conversations = mock(ConversationRepository.class);
+        when(conversations.findByIdAndUser(CONVERSATION_ID, USER)).thenReturn(Optional.of(conversation(USER, 1)));
+        ChatMessageRepository messages = mock(ChatMessageRepository.class);
+        AiCallRecordRepository ledger = mock(AiCallRecordRepository.class);
+        ConversationAgent agent = streamingAgent(List.of("答"), result("mock", "base-model", 10, 2));
+        AiChatApplicationService service = service(conversations, messages, ledger, agent);
+
+        KnowledgeQueryPlanner planner = mock(KnowledgeQueryPlanner.class);
+        when(planner.plan(any(), anyString(), anyList())).thenThrow(new IllegalStateException("llm down"));
+        ReflectionTestUtils.setField(service, "knowledgeQueryPlanner", planner);
+        KnowledgeRetriever retriever = mock(KnowledgeRetriever.class);
+        when(retriever.search(anyString(), anyList(), any(), any(), any(), any(), any(), any())).thenReturn(outcome());
         ReflectionTestUtils.setField(service, "knowledgeRetriever", retriever);
 
         List<ChatStreamEvent> events = new ArrayList<>();
-        service.streamMessage(USER, sendRequest(CONVERSATION_ID, "那生鲜呢", null), events::add);
+        service.streamMessage(USER, sendRequest(CONVERSATION_ID, "运费怎么算", null), events::add);
 
-        ArgumentCaptor<String> query = ArgumentCaptor.forClass(String.class);
-        verify(retriever).search(query.capture(), any(), any(), any(), any(), any(), any());
-        assertEquals("退货政策是什么\n那生鲜呢", query.getValue());
+        verify(retriever).search(eq("运费怎么算"), eq(List.of()), eq(KnowledgeRetriever.SearchMode.HYBRID),
+                isNull(), isNull(), isNull(), isNull(), isNull());
+        assertEquals(ChatStreamEvent.TYPE_DONE, events.get(events.size() - 1).type());
+
+        ArgumentCaptor<CallSettlement> settlement = ArgumentCaptor.forClass(CallSettlement.class);
+        verify(ledger).settle(anyString(), settlement.capture());
+        assertEquals(AiCallRecord.STATUS_SUCCESS, settlement.getValue().status());
+        assertEquals("DEGRADED:PLAN_FAILED", settlement.getValue().errorCode());
     }
 
     @Test
@@ -746,9 +796,11 @@ class AiChatApplicationServiceTest {
         AiCallRecordRepository ledger = mock(AiCallRecordRepository.class);
         ConversationAgent agent = streamingAgent(List.of("答"), result("mock", "base-model", 10, 2));
         AiChatApplicationService service = service(conversations, messages, ledger, agent);
+        ReflectionTestUtils.setField(service, "knowledgeQueryPlanner", plannerReturning(
+                new KnowledgeRetrievalPlan(KnowledgeIntent.POLICY, true, "运费怎么算", List.of())));
 
         KnowledgeRetriever retriever = mock(KnowledgeRetriever.class);
-        when(retriever.search(any(), any(), any(), any(), any(), any(), any()))
+        when(retriever.search(anyString(), anyList(), any(), any(), any(), any(), any(), any()))
                 .thenThrow(new IllegalStateException("pg down"));
         ReflectionTestUtils.setField(service, "knowledgeRetriever", retriever);
 
@@ -774,9 +826,12 @@ class AiChatApplicationServiceTest {
         AiCallRecordRepository ledger = mock(AiCallRecordRepository.class);
         ConversationAgent agent = streamingAgent(List.of("答"), result("mock", "base-model", 10, 2));
         AiChatApplicationService service = service(conversations, messages, ledger, agent);
+        ReflectionTestUtils.setField(service, "knowledgeQueryPlanner", plannerReturning(
+                new KnowledgeRetrievalPlan(KnowledgeIntent.POLICY, true, "运费怎么算", List.of())));
 
         KnowledgeRetriever retriever = mock(KnowledgeRetriever.class);
-        when(retriever.search(any(), any(), any(), any(), any(), any(), any())).thenReturn(degradedOutcome());
+        when(retriever.search(anyString(), anyList(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(degradedOutcome());
         ReflectionTestUtils.setField(service, "knowledgeRetriever", retriever);
 
         service.streamMessage(USER, sendRequest(CONVERSATION_ID, "运费怎么算", null), event -> { });
@@ -882,18 +937,27 @@ class AiChatApplicationServiceTest {
         OrderContextProvider orderContextProvider = mock(OrderContextProvider.class);
         when(orderContextProvider.buildOrderContext(anyLong(), anyInt())).thenReturn("");
         ReflectionTestUtils.setField(service, "orderContextProvider", orderContextProvider);
+        ReflectionTestUtils.setField(service, "knowledgeQueryPlanner",
+                plannerReturning(new KnowledgeRetrievalPlan(KnowledgeIntent.CHITCHAT, false, "", List.of())));
         ReflectionTestUtils.setField(service, "knowledgeRetriever", emptyRetriever());
         ReflectionTestUtils.setField(service, "knowledgeDocRepository", mock(AiKnowledgeDocRepository.class));
-        ReflectionTestUtils.setField(service, "intentEnabled", true);
         ReflectionTestUtils.setField(service, "logContent", false);
         ReflectionTestUtils.setField(service, "contentMaxLength", 2000);
         return service;
     }
 
+    /** 默认规划回报：不检索（大多数用例不关心检索，只验证不干扰原行为） */
+    private KnowledgeQueryPlanner plannerReturning(KnowledgeRetrievalPlan plan) {
+        KnowledgeQueryPlanner planner = mock(KnowledgeQueryPlanner.class);
+        when(planner.plan(any(), anyString(), anyList())).thenReturn(plan);
+        return planner;
+    }
+
     /** 默认检索回报：两路都可用、无片段（大多数用例不关心检索，只验证不干扰原行为） */
     private KnowledgeRetriever emptyRetriever() {
         KnowledgeRetriever retriever = mock(KnowledgeRetriever.class);
-        when(retriever.search(any(), any(), any(), any(), any(), any(), any())).thenReturn(outcome());
+        when(retriever.search(anyString(), anyList(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(outcome());
         return retriever;
     }
 
