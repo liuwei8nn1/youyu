@@ -164,6 +164,23 @@ IDE 一键跳到实现。放在 `interfaces/controller/internal/`，类名 `XxxI
 
 详见 `docs/规范/开发规范.md#参数对象规范`。
 
+### 13. 先看现成组件：有就不许手搓
+
+写任何一个功能前，先按场景查 [`docs/速查/场景到组件映射.md`](../速查/场景到组件映射.md) —— 框架组件、已有注解、项目工具类能做的，不许自己再写一套。最常踩的几条：
+
+| 需求 | 别自己写，用 | 
+|---|---|
+| 发 MQ / 补偿 | `YouYuMqTemplate`（禁 `RocketMQTemplate`） |
+| 幂等 / 防重复提交 | `@Idempotent` / `@AntiShake` |
+| 接口鉴权 | `@Permission` |
+| 商户数据隔离 | `MerchantScoped` + 租户插件（禁手写 `merchant_id` 过滤） |
+| 文件上传 / 导出 | 三段式上传 / `@Export` |
+| 加密 / 敏感配置 | `@EncryptedField` / `@EncryptResponse` / `yy-encr:` |
+| 并发更新 / 乐观锁 | `@Version` / `updateChecked` |
+| 分页 / 请求封装 | `ProxyRequest` + `Page` + `page.transform()` |
+
+确实没有，才自己写；通用能力（≥2 个调用点）先说明再抽到 common / framework，不私藏业务模块。完整规则见 `docs/规范/AI开发规范.md` §四。
+
 ## 文档索引
 
 | 找什么 | 去哪 |
@@ -178,6 +195,7 @@ IDE 一键跳到实现。放在 `interfaces/controller/internal/`，类名 `XxxI
 | Redis Key / 缓存 / 锁 | `docs/规范/Redis使用规范.md` |
 | 安全红线（验签 / JWT / 设备标识 / 文件上传） | `docs/规范/安全规范.md` |
 | 模块职责划分 | `docs/架构/模块职责划分.md` |
+| **按场景找现成组件（禁止手搓）** | `docs/速查/场景到组件映射.md` |
 | **框架能力总索引（20 余篇）** | `docs/README.md` → 「框架组件」表 |
 | 文件上传 / 下载 / 短链 | `docs/框架组件/文件上传.md` |
 | 文件导出（CSV，同步/异步） | `docs/框架组件/文件导出.md` |

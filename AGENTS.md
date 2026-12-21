@@ -24,6 +24,9 @@
 - **服务间调用**：通过 Feign + SDK，禁止直接依赖其他服务的 impl 模块
 - **API 模块纯净**：`*-api` 只能依赖 youyu-common。跨服务共享的数据契约（`UserInfo` / `UserType` 等）放 common 的 `com.youyu.common.context`，不放 framework；唯一例外是 `auth-api` 为 `PermissionCodeResolver` 声明 `jakarta.servlet-api`（provided，不传递）
 - **循环依赖**：严禁模块间循环依赖
+- **复用优先，禁止手搓**：框架组件 / 已有注解 / 项目工具类能做的，不许自己写一套。
+  动手前先查 [`docs/速查/场景到组件映射.md`](docs/速查/场景到组件映射.md)（按场景）和 [`docs/速查/公共工具类清单.md`](docs/速查/公共工具类清单.md)（按类名），
+  都没有才自己写；通用能力（预计 ≥2 个调用点）先说明再抽到 common / framework，不私藏在业务模块
 - **Lombok + MapStruct**：不要手动修改 annotationProcessorPaths 顺序
 - **无历史包袱**：个人项目、尚未上线。不需要考虑存量数据/存量环境兼容/历史数据表的修改ddl。不写兼容性分支、不写“旧版本曾经…”式叙述、不在 SQL 里附存量升级脚本；发现问题直接改到当前最优形态，文档只描述现状
 - **AI 编码纪律**（详见 `docs/规范/AI开发规范.md`）：
@@ -57,12 +60,13 @@
 | 🚦 **抛异常 / 写断言 / HTTP 状态该定几** | `docs/框架组件/异常处理.md`（使用指南）；维护出口 / Gateway / 指标时看 `docs/框架组件/异常处理实现.md` |
 | 🌏 **写异常文案 / 提示语** | `docs/规范/国际化规范.md`（key 命名、常量类位置、中英文两份文案） |
 | 🖊️ **写接口文档描述（@Tag/@Operation/javadoc）** | `docs/规范/SpringDoc使用指南.md`（therapi 已接入：DTO 优先 javadoc，@Schema 按需；Controller 必配 @Tag/@Operation；排错清单） |
+| 🧰 **要写某个功能，先看有没有现成组件（MQ / 幂等 / 权限 / 商户隔离 / 导出 / 加密 / 分页…）** | `docs/速查/场景到组件映射.md`（**按场景查，有现成的不许手搓**） |
 | 🧰 **找现成的工具类（判空 / 集合 / 日期 / JSON / 金额）** | `docs/速查/公共工具类清单.md`（**写之前先扫，别重复实现**） |
 | 🤖 **AI 写代码 / 约束 AI 行为** | `docs/规范/AI开发规范.md`（校验边界、过度设计、try-catch、复用优先） |
 | 🧪 **写 / 改测试** | `docs/规范/测试规范.md`（默认不启动服务，先看改动分级） |
 | 🗄️ **建表 / 改表** | `docs/规范/数据库设计规范.md` |
 | ⚙️ **加配置 / 用 Redis** | `docs/规范/配置规范.md` + `docs/规范/Redis使用规范.md` |
-| 🧰 **查有哪些项目技能** | `node docs/agents/scripts/list-skills.mjs`（`--check` 校验，`--markdown` 出目录表） |
+| 🧰 **查有哪些项目技能** | `node docs/agents/scripts/list-skills.mjs`（`--check` 校验，`--markdown` 出目录表）；改动后按类型跑：`i18n-check`（改文案/国际化资源）、`db-init-check`（改 DDL）、`new-service`（新增服务）、`test-runner`（跑测试）、`pre-commit-check`（提交前） |
 | 🔌 **配置 MCP（dbx / java-class-analyzer）** | `docs/agents/mcp/`（`README.md` 参数说明 + `mcp.json.example` 模板，模板不是复制即用，按 README 填参） |
 | 🏛️ **理解 DDD 分层** | `docs/架构/DDD分层.md` |
 | 🧱 **理解模块职责** | `docs/架构/模块职责划分.md` |
@@ -88,7 +92,10 @@
 | 📊 **加指标 / 改指标名 / 选指标类型** | `docs/规范/指标埋点规范.md`（类型选型、命名 tag 规则、指标字典） |
 | 🧩 **新增服务 / 模块** | [新服务10分钟接入指南](docs/架构/新服务10分钟接入指南.md)（最短路径）+ `docs/规范/新增模块检查清单.md`（全量检查） |
 | 🏢 **组织架构数据模型** | `docs/服务文档/用户服务/组织架构数据模型.md` |
-| 🖥️ **改管理后台前端** | `docs/前端文档/管理后台/管理后台说明.md`（`youyu-web/youyu-admin`） |
+| 🖥️ **改管理后台 / C 端前端** | `docs/规范/前端开发规范.md`（编码约定）+ `docs/前端文档/管理后台/管理后台说明.md`（接口与功能） |
+| 🪵 **打日志 / 写日志文案** | `docs/规范/日志规范.md`（级别、内容、脱敏、禁止项） |
+| 🧭 **做架构取舍 / 写 ADR** | `docs/adr/README.md`（何时写、模板、编号规则） |
+| 🗂️ **不了解 agents 目录有什么** | `docs/agents/README.md`（agent 资产总览与阅读顺序） |
 | 🔍 **Code Review** | `docs/规范/代码审查.md`（判定口径、变更分级、证据要求、清单） |
 | 📝 **提交代码 / 写提交说明** | `docs/规范/Git提交规范.md`（type/scope、提交粒度、提交前检查） |
 | ✅ **提交前检查（脚本）** | `node docs/agents/skills/pre-commit-check/scripts/check.mjs`（三个静态校验并行 + `-T` 并行编译 + 前端 type-check；`--incremental` 跳过 clean） |
