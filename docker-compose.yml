@@ -14,7 +14,8 @@
 #
 #  说明：
 #  - PostgreSQL 首次启动按 00（库级时区与 vector 扩展）→ 00a/00b（框架 MQ 表）→ 01~10（各服务 init SQL）顺序执行，库名 youyu_db
-#  - 镜像使用 pgvector/pgvector（内置 vector 扩展）
+#  - 镜像使用 ParadeDB（PostgreSQL 19），内置 pg_search（BM25 + pdb.jieba 分词）与 pgvector：
+#    init-ai.sql 的 USING paradedb 索引与 vector(1024) 列都依赖它，普通 pgvector 镜像会在初始化时报错
 #  - 容器 PG 映射在宿主机 5433（避开本机 5432 冲突；application-dev.yml 默认连 5432）
 #  - RocketMQ 在 dev 默认不启用（youyu.mq.backend=redis_stream），
 #    仅在需要真实 Broker 或 prod 联调时使用
@@ -25,17 +26,28 @@ name: youyu
 
 services:
   postgres:
-    image: pgvector/pgvector:pg18
+    # ParadeDB（PostgreSQL 19）：内置 pg_search 与 pgvector，BM25 索引与向量列都靠它
+    image: paradedb/paradedb:latest
     container_name: youyu-postgres
     environment:
       POSTGRES_USER: ${DB_USERNAME:-postgres}
       POSTGRES_PASSWORD: ${DB_PASSWORD:-Xyz123456}
       POSTGRES_DB: youyu_db
       TZ: Asia/Shanghai
+      # 关闭 ParadeDB 镜像自带的内存自动调参，改用下面显式的小内存参数
+      PDB_TUNE: "false"
+    # pg_search 必须预加载才能建 BM25 索引；ParadeDB 镜像的 bootstrap 还需要 pg_cron
+    command: [
+      "postgres",
+      "-c", "shared_preload_libraries=pg_search,pg_cron,pg_stat_statements",
+      "-c", "shared_buffers=64MB",
+      "-c", "work_mem=4MB",
+      "-c", "maintenance_work_mem=64MB"
+    ]
     ports:
       - "5433:5432"
     volumes:
-      # PostgreSQL 18 官方镜像的默认 PGDATA 在 /var/lib/postgresql/18/docker，数据卷挂父目录
+      # PostgreSQL 18+ 官方系镜像的 PGDATA 在 /var/lib/postgresql/<major>/docker，数据卷挂父目录
       - youyu-pg-data:/var/lib/postgresql
       # 00：库级初始化（时区 Asia/Shanghai + pgvector 扩展），必须最先执行
       - ./youyu-framework/sql/00-init-db.sql:/docker-entrypoint-initdb.d/00-init-db.sql:ro
