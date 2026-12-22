@@ -137,12 +137,15 @@ public class ReactAgentConversationAdapter implements ConversationAgent {
         SummaryUsageTracker summaryUsage = new SummaryUsageTracker();
         RunnableConfig runConfig = runConfigOf(threadId, request, summaryUsage);
         AttemptCapture capture = new AttemptCapture(onEvent);
+        long[] fluxCompletedAt = {0L};
+        long streamStartedAt = System.currentTimeMillis();
         try {
             Flux<NodeOutput> outputs = agent.stream(List.of(new UserMessage(request.question())), runConfig);
             // Reactor timeout 是相邻信号之间的超时（以及首信号超时），不是整次调用总时长；
             // 整体请求超时由 ClientOptions.timeout(Duration) 设置为 Timeout.request 保证。
             outputs.timeout(Duration.ofMillis(config.getTimeoutMs()))
                     .doOnNext(capture::accept)
+                    .doOnComplete(() -> fluxCompletedAt[0] = System.currentTimeMillis())
                     .blockLast();
         } catch (GraphRunnerException e) {
             // 仅兜底 agent.stream 同步初始化异常；当前 SAA 实现返回 Flux 前不会抛该异常，
@@ -158,6 +161,16 @@ public class ReactAgentConversationAdapter implements ConversationAgent {
             restoreState(graph, runConfig, messagesBeforeTurn, null, null);
             throw e;
         }
+        long streamReturnedAt = System.currentTimeMillis();
+        long lastDeltaAt = capture.lastDeltaAt();
+        long fluxCompleted = fluxCompletedAt[0];
+        log.info("AI 会话图收尾耗时: conversationId={}, provider={}, model={}, streamMs={}, "
+                        + "lastDeltaToFluxCompleteMs={}, fluxCompleteToReturnMs={}, lastDeltaToReturnMs={}",
+                request.conversationId(), config.getProviderCode(), model,
+                streamReturnedAt - streamStartedAt,
+                lastDeltaAt == 0L ? -1L : fluxCompleted - lastDeltaAt,
+                fluxCompleted == 0L ? -1L : streamReturnedAt - fluxCompleted,
+                lastDeltaAt == 0L ? -1L : streamReturnedAt - lastDeltaAt);
         return new ChatRunResult(capture.answer(), metaOf(config, model, capture, summaryUsage));
     }
 
@@ -275,6 +288,7 @@ public class ReactAgentConversationAdapter implements ConversationAgent {
         private final StringBuilder answer = new StringBuilder();
         private int promptTokens;
         private int completionTokens;
+        private long lastDeltaAt;
 
         private AttemptCapture(Consumer<ChatStreamEvent> onEvent) {
             this.onEvent = onEvent;
@@ -298,6 +312,7 @@ public class ReactAgentConversationAdapter implements ConversationAgent {
                 String text = message.getText();
                 if (StringUtils.hasLength(text)) {
                     answer.append(text);
+                    lastDeltaAt = System.currentTimeMillis();
                     onEvent.accept(ChatStreamEvent.delta(text));
                 }
             }
@@ -317,6 +332,10 @@ public class ReactAgentConversationAdapter implements ConversationAgent {
 
         private int completionTokens() {
             return completionTokens;
+        }
+
+        private long lastDeltaAt() {
+            return lastDeltaAt;
         }
     }
 }

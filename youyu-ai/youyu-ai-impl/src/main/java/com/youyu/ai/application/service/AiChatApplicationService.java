@@ -231,6 +231,7 @@ public class AiChatApplicationService {
 
         // 检索只作用于本轮系统提示与来源；失败 / 降级都不阻断回答
         RetrievalOutcome retrieval = retrieve(userId, recentQuestions, userText);
+        long retrieveDoneAt = System.currentTimeMillis();
 
         ChatTarget target = resolved.target();
         AiProviderConfig primary = resolved.provider();
@@ -244,15 +245,28 @@ public class AiChatApplicationService {
 
         ChatRunRequest runRequest = new ChatRunRequest(userId, conversationId, requestId, userText, productId,
                 systemPrompt, target, resolved.policy());
+        long[] firstDeltaAt = {0L};
+        long[] lastDeltaAt = {0L};
+        Consumer<ChatStreamEvent> timedOnEvent = event -> {
+            onEvent.accept(event);
+            if (ChatStreamEvent.TYPE_DELTA.equals(event.type())) {
+                long now = System.currentTimeMillis();
+                if (firstDeltaAt[0] == 0L) {
+                    firstDeltaAt[0] = now;
+                }
+                lastDeltaAt[0] = now;
+            }
+        };
         ChatRunResult result;
         try {
-            result = conversationAgent.stream(runRequest, onEvent);
+            result = conversationAgent.stream(runRequest, timedOnEvent);
         } catch (RuntimeException e) {
             handleStreamFailure(e, requestId, conversationId, userId, productId, primary, primaryModel,
                     startTime, traceId);
             // error 事件由接口层统一发出（首 token 前/后客户端都只认 event: error），这里只抛异常
             throw e;
         }
+        long agentDoneAt = System.currentTimeMillis();
 
         long costTime = System.currentTimeMillis() - startTime;
         try {
@@ -266,12 +280,31 @@ public class AiChatApplicationService {
                     conversationId, requestId, traceId, saveError);
             throw saveError;
         }
+        long assistantSavedAt = System.currentTimeMillis();
         persist(() -> settle(requestId, AiCallRecord.STATUS_SUCCESS, result.meta(), costTime,
                 degradationCode(retrieval), result.answer()));
+        long settledAt = System.currentTimeMillis();
 
         // 来源事件与消息表落库用同一份列表；无片段时是空数组
         onEvent.accept(ChatStreamEvent.sources(retrieval.sources()));
         onEvent.accept(ChatStreamEvent.done(result.answer()));
+        long doneAt = System.currentTimeMillis();
+
+        // 临时耗时埋点：定位「最后一段 delta → done」之间的耗时分布
+        long firstDelta = firstDeltaAt[0];
+        long lastDelta = lastDeltaAt[0];
+        log.info("AI 流式阶段耗时: conversationId={}, requestId={}, retrieveMs={}, firstDeltaMs={}, "
+                        + "lastDeltaMs={}, lastDeltaToAgentDoneMs={}, agentDoneToSavedMs={}, "
+                        + "savedToSettledMs={}, settledToDoneMs={}, lastDeltaToDoneMs={}",
+                conversationId, requestId,
+                retrieveDoneAt - startTime,
+                firstDelta == 0L ? -1L : firstDelta - startTime,
+                lastDelta == 0L ? -1L : lastDelta - startTime,
+                lastDelta == 0L ? -1L : agentDoneAt - lastDelta,
+                assistantSavedAt - agentDoneAt,
+                settledAt - assistantSavedAt,
+                doneAt - settledAt,
+                lastDelta == 0L ? -1L : doneAt - lastDelta);
     }
 
     /** 模型执行失败：吐过字按 PARTIAL 保存半截回答，首段输出前失败按 FAIL 记账且不增加轮数 */
