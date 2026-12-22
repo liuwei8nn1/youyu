@@ -23,7 +23,7 @@ import java.util.Map;
  *         max-size: 16
  *         queue-capacity: 200   # 仅启动时生效，运行时不可改
  *         keep-alive-seconds: 60
- *         await-termination-seconds: 5
+ *         await-termination-seconds: 10
  *         rejected-execution-policy: caller-runs
  * }</pre>
  * <p>
@@ -59,8 +59,8 @@ public class DynamicThreadPoolProperties {
         /** 空闲线程存活秒数，最小 0。 */
         private int keepAliveSeconds = 60;
 
-        /** 停机时等待在途任务的秒数，默认 5；仅启动生效。 */
-        private int awaitTerminationSeconds = 5;
+        /** 停机时等待在途任务的秒数，默认 10；仅启动生效。 */
+        private int awaitTerminationSeconds = 10;
 
         /** 是否设为首选 Bean，只影响按类型注入；{@code @Async} 默认执行器由 Boot 的 AsyncConfigurer 决定。 */
         private boolean primary = false;

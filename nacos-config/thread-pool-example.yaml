@@ -17,7 +17,7 @@ youyu:
         max-size: 8
         queue-capacity: 200
         keep-alive-seconds: 60
-        await-termination-seconds: 5
+        await-termination-seconds: 10
         rejected-execution-policy: caller-runs
         # primary: true   # 只影响按类型注入 Executor，不影响 @Async 默认执行器
 

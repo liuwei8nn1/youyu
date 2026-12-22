@@ -63,6 +63,8 @@ RUN mkdir -p /app/logs \
  && echo 'app:x:1000:1000::/app:/sbin/nologin' >> /etc/passwd \
  && echo 'app:x:1000:' >> /etc/group \
  && chown 1000:1000 /app/logs
+# K8s preStop 钩子要调本机 /actuator/serviceregistry 摘 Nacos 流量；基础镜像不保证带 curl，缺了就装
+RUN (command -v curl >/dev/null 2>&1 || (dnf install -y curl-minimal && dnf clean all))
 USER app
 
 EXPOSE 9010

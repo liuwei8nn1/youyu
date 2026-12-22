@@ -15,15 +15,17 @@ import org.springframework.core.env.MapPropertySource;
  * 以最低优先级 {@code addLast} 加入，application.yml / profile / Nacos / 环境变量 /
  * 命令行的显式配置都能覆盖。
  * <p>
- * Spring Boot 4 默认已经是 {@code server.shutdown=graceful} 与
- * {@code spring.lifecycle.timeout-per-shutdown-phase=30s}，这里显式写出来，
- * 避免未来 Boot 默认值变化导致行为漂移，也让停机预算在代码里可见。
+ * 优雅停机：{@code server.shutdown=graceful}（Boot 4 默认）。每阶段等待上限显式写成
+ * {@code spring.lifecycle.timeout-per-shutdown-phase=10s}，避免未来 Boot 默认值变化，
+ * 也让 K8s 的停机预算在代码里可见。
  * <p>
  * 不在本类的停机相关配置：
  * <ul>
- *   <li>动态线程池的 {@code await-termination-seconds}：默认 5s，可按池配置，在
+ *   <li>Nacos 注销后的等待 {@code spring.cloud.nacos.discovery.graceful-shutdown-wait-time}：
+ *       不覆盖，保留 SCA 默认的 10s（preStop 已摘过流，这段作为兜底等待）；</li>
+ *   <li>动态线程池的 {@code await-termination-seconds}：默认 10s，可按池配置，在
  *       {@code DynamicThreadPoolManager} 注册 Bean 时生效；多个池串行等待；</li>
- *   <li>K8s 的 {@code terminationGracePeriodSeconds}：部署侧配置，建议 60–90s。</li>
+ *   <li>K8s 的 {@code terminationGracePeriodSeconds}：部署侧配置，建议 90s。</li>
  * </ul>
  */
 public class RuntimeDefaultsEnvironmentPostProcessor implements EnvironmentPostProcessor, Ordered {
@@ -39,9 +41,9 @@ public class RuntimeDefaultsEnvironmentPostProcessor implements EnvironmentPostP
 	public void postProcessEnvironment(ConfigurableEnvironment environment, SpringApplication application) {
 		Map<String, Object> defaults = new LinkedHashMap<>();
 
-		// 优雅停机：显式声明，避免升级后 Boot 默认值变化
+		// 优雅停机：显式声明，避免升级后 Boot 默认值变化；在途 HTTP 上限 10s（Boot 默认 30s）
 		defaults.put("server.shutdown", "graceful");
-		defaults.put("spring.lifecycle.timeout-per-shutdown-phase", "30s");
+		defaults.put("spring.lifecycle.timeout-per-shutdown-phase", "10s");
 
 		// Actuator / 探针 / 指标
 		defaults.put("management.endpoints.web.exposure.include", "health,info,prometheus,serviceregistry");
@@ -51,9 +53,9 @@ public class RuntimeDefaultsEnvironmentPostProcessor implements EnvironmentPostP
 
 		// 定时任务 / 平台 @Async 执行器停机等待；虚拟线程执行器不读这组参数
 		defaults.put("spring.task.scheduling.shutdown.await-termination", "true");
-		defaults.put("spring.task.scheduling.shutdown.await-termination-period", "5s");
+		defaults.put("spring.task.scheduling.shutdown.await-termination-period", "10s");
 		defaults.put("spring.task.execution.shutdown.await-termination", "true");
-		defaults.put("spring.task.execution.shutdown.await-termination-period", "5s");
+		defaults.put("spring.task.execution.shutdown.await-termination-period", "10s");
 
 		environment.getPropertySources().addLast(new MapPropertySource(PROPERTY_SOURCE_NAME, defaults));
 	}

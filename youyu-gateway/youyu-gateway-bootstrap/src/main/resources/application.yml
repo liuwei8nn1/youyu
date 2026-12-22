@@ -9,6 +9,9 @@ spring:
   # 默认激活 dev 环境（开发环境）
   profiles:
     active: dev
+  lifecycle:
+    # 与业务服务对齐：在途 HTTP 等待上限 10s（Boot 默认 30s）
+    timeout-per-shutdown-phase: 10s
   cloud:
     gateway:
       # Spring Cloud Gateway 5.0 的指标配置前缀（不是旧版的 spring.cloud.gateway.metrics）
@@ -28,9 +31,9 @@ management:
   endpoints:
     web:
       exposure:
-        # 不暴露 serviceregistry：网关端口对外，写端点可能被公网调用；
-        # 网关 preStop 用 sleep 等 K8s 端点摘除即可，Nacos 注销由业务服务侧的 starter 默认暴露。
-        include: health,info,prometheus
+        # 含 serviceregistry：K8s preStop 钩子会 POST /actuator/serviceregistry（body DOWN）主动从 Nacos 摘流。
+        # 网关端口对外，必须由 Nginx/Ingress 显式屏蔽 /actuator/**（见 docs/规范/上线安全基线.md）。
+        include: health,info,prometheus,serviceregistry
   endpoint:
     health:
       # 强制开启 /actuator/health/liveness 与 /actuator/health/readiness
