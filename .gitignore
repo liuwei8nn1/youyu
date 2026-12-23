@@ -39,3 +39,4 @@ youyu-ai/youyu-ai-bootstrap/logs/webapp.log
 mcp.json
 /*.log
 docs/assets/prototypes/*
+/.openidea/*
