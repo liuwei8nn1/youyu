@@ -11,6 +11,8 @@
 | 文件 | 内容 | 什么时候读 |
 |------|------|-----------|
 | [知识库地基约定.md](知识库地基约定.md) | RAG 地基的稳定约束：重做三分支 / 手动停止与进度 / 词项通道不限模型 / 归一化流水线与 TXT 选项 / 改表同步 | 改 `youyu-ai` 知识库处理链路、归一化、切块或建表字段前 |
+| [数据库布尔与JSONB约定.md](数据库布尔与JSONB约定.md) | 5 列布尔改 `BOOLEAN` 并删全局 `BooleanSmallintTypeHandler`；去掉 `stringtype=unspecified`，9 个 JSONB 字段挂 `JsonbStringTypeHandler`（含 `UpdateWrapper.set` 坑） | 改表字段类型、新增 JSONB 列、排查 PostgreSQL 隐式转换/类型报错时 |
+| [AI厂商与模型配置约定.md](AI厂商与模型配置约定.md) | 模型表改 `provider_id` 关联、`sort_order`/`weight`（`weight=0` 不参与自动路由）、`max_model_calls_per_run`；`AiVendor` 枚举 + 单一大全类 `VendorParams`（已删 `OpenAiCompatParams`/`DashScopeParams`） | 改 AI 厂商/模型配置、排查 `provider_id` 关联或思考字段提取时 |
 
 ## 写入约定
 

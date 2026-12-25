@@ -6,6 +6,8 @@ import com.youyu.ai.application.dto.ModelOption;
 import com.youyu.ai.domain.model.*;
 import com.youyu.ai.domain.repository.AiCallRecordRepository;
 import com.youyu.ai.domain.repository.AiKnowledgeDocRepository;
+import com.youyu.ai.domain.repository.AiToolCallRepository;
+import com.youyu.ai.domain.repository.AiTurnRepository;
 import com.youyu.ai.domain.repository.ChatMessageRepository;
 import com.youyu.ai.domain.repository.ConversationRepository;
 import com.youyu.ai.domain.service.*;
@@ -24,6 +26,7 @@ import org.springframework.ai.chat.prompt.PromptTemplate;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -31,7 +34,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 /**
@@ -56,12 +59,14 @@ public class AiChatApplicationService {
 
     /** 调用账本里的调用类型 */
     private static final String CALL_TYPE_CHAT = "chat";
+    /** 会话摘要调用的调用类型（同一轮内与正文调用分开记账） */
+    private static final String CALL_TYPE_SUMMARY = "summary";
 
     /** 注入系统提示的最近订单条数上限：只带摘要、按登录用户查询，避免整段订单历史进入模型上下文 */
     private static final int ORDER_CONTEXT_LIMIT = 10;
 
-    /** 检索规划读取的最近用户提问条数（只读用户消息，不读助手回答，避免被上一轮错误回答带偏） */
-    private static final int PLAN_HISTORY_LIMIT = 3;
+    /** 检索规划读取的最近轮数（每轮包含 user 提问与其后的 assistant 回答） */
+    private static final int PLAN_HISTORY_TURNS = 3;
 
     /** 来源卡片里的切片摘要长度 */
     private static final int SOURCE_SNIPPET_CHARS = 80;
@@ -72,9 +77,6 @@ public class AiChatApplicationService {
     /** 检索整体失败原因码（读取检索配置 / 检索核心抛错）：本轮按无片段继续回答 */
     private static final String REASON_RETRIEVE_FAILED = "RETRIEVE_FAILED";
 
-    /** 账本里的降级原因码前缀：状态仍是 SUCCESS，只标记「回答成功但检索降级」 */
-    private static final String DEGRADED_PREFIX = "DEGRADED:";
-
     @Resource
     private ConversationRepository conversationRepository;
 
@@ -83,6 +85,15 @@ public class AiChatApplicationService {
 
     @Resource
     private AiCallRecordRepository callRecordRepository;
+
+    @Resource
+    private AiTurnRepository aiTurnRepository;
+
+    @Resource
+    private AiToolCallRepository aiToolCallRepository;
+
+    @Resource
+    private ChatTurnAssembler chatTurnAssembler;
 
     @Resource
     private ProviderCatalog providerCatalog;
@@ -133,6 +144,24 @@ public class AiChatApplicationService {
         return chatMessageRepository.listByConversation(conversationId);
     }
 
+    /** 会话下全部工具调用（历史消息详情用；按 turn_id、call_index 排序） */
+    public List<AiToolCall> conversationToolCalls(Long userId, Long conversationId) {
+        requireOwned(userId, conversationId);
+        return aiToolCallRepository.listByConversationId(conversationId);
+    }
+
+    /** 按消息 ID 取该轮完整工具调用（校验消息归属当前用户；供 H5 展开截断结果） */
+    public List<AiToolCall> messageToolCalls(Long userId, Long messageId) {
+        ChatMessage message = chatMessageRepository.findById(messageId)
+                .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND,
+                        AiI18nKey.AI_CONVERSATION_FORBIDDEN));
+        requireOwned(userId, message.getConversationId());
+        if (message.getTurnId() == null) {
+            return List.of();
+        }
+        return aiToolCallRepository.listByTurnId(message.getTurnId());
+    }
+
     /**
      * 删除会话：会话软删 + 消息物理删 + 抹掉账本里的对话正文，同一事务。
      * 账本其余元数据（时间、用户、场景、模型、token、成本、耗时、状态、错误码、trace）保留，供统计。
@@ -145,11 +174,12 @@ public class AiChatApplicationService {
         // 与发消息共用会话锁（watchdog 续期，覆盖到事务提交及状态清理完成）；抢不到锁说明同会话正在生成或删除
         Boolean acquired = RedisUtil.attemptInWatchdogLock(lockKey, () -> {
             requireOwned(userId, conversationId);
-            List<String> requestIds = chatMessageRepository.listRequestIds(conversationId);
             transactionTemplate.executeWithoutResult(status -> {
                 conversationRepository.softDelete(conversationId, userId);
                 chatMessageRepository.deleteByConversation(conversationId);
-                callRecordRepository.clearContent(requestIds);
+                aiToolCallRepository.deleteByConversation(conversationId);
+                aiTurnRepository.deleteByConversation(conversationId);
+                callRecordRepository.clearContentByConversation(conversationId);
             });
             String threadId = ConversationAgent.threadId(userId, conversationId);
             try {
@@ -188,19 +218,27 @@ public class AiChatApplicationService {
      * @param onEvent 事件回调（按到达顺序调用）
      */
     public void streamMessage(Long userId, ChatSendRequest request, Consumer<ChatStreamEvent> onEvent) {
+        streamMessage(userId, request, onEvent, () -> false);
+    }
+
+    /**
+     * 发送一条消息并以流式事件回调推进；{@code cancelled} 由 SSE 层提供，
+     * 客户端断开/超时后返回 true，流式回调据此主动中止模型生成并按 PARTIAL 保存已产生的半截内容。
+     */
+    public void streamMessage(Long userId, ChatSendRequest request, Consumer<ChatStreamEvent> onEvent,
+                              BooleanSupplier cancelled) {
         // 先只读解析目标：模型/提供商配置错误时直接失败，不建会话、不落消息、不发 meta
         ResolvedTarget resolved = resolveTarget(request.getModelId());
         Long existingId = request.getConversationId();
         Long conversationId = existingId != null ? existingId
-                : conversationRepository.save(Conversation.create(userId,
-                        StringUtil.truncate(request.getText(), TITLE_MAX_LENGTH)));
+                : conversationRepository.save(Conversation.create(userId, StringUtil.truncate(request.getText(), TITLE_MAX_LENGTH)));
         String lockKey = conversationLockKey(conversationId);
         // 同会话互斥：watchdog 续期覆盖整条流式回答（模型耗时不可预估）；抢不到锁直接拒绝
         Boolean acquired = RedisUtil.attemptInWatchdogLock(lockKey, () -> {
             if (existingId != null) {
                 requireOwned(userId, conversationId);
             }
-            doStreamMessage(userId, conversationId, request, resolved, onEvent);
+            doStreamMessage(userId, conversationId, request, resolved, onEvent, cancelled);
             return Boolean.TRUE;
         }, () -> Boolean.FALSE);
         if (!Boolean.TRUE.equals(acquired)) {
@@ -208,29 +246,33 @@ public class AiChatApplicationService {
         }
     }
 
-    private String conversationLockKey(Long conversationId) {
+    private static String conversationLockKey(Long conversationId) {
         return CONVERSATION_LOCK_PREFIX + conversationId;
     }
 
     private void doStreamMessage(Long userId, Long conversationId, ChatSendRequest request,
-                                 ResolvedTarget resolved, Consumer<ChatStreamEvent> onEvent) {
+                                 ResolvedTarget resolved, Consumer<ChatStreamEvent> onEvent,
+                                 BooleanSupplier cancelled) {
         // 第一个事件先回话身份：新会话的客户端从这里拿真实 id，之后续聊都带它
         onEvent.accept(ChatStreamEvent.meta(conversationId));
 
         long startTime = System.currentTimeMillis();
-        String requestId = UUID.randomUUID().toString().replace("-", "");
         String traceId = TraceIdGenerator.getCurFullTraceId();
         Long productId = request.getProductId();
         String userText = request.getText();
 
-        // 先取本轮之前的用户提问：供检索规划器理解上下文与补全指代，落库本条后再取会把自己当成上一轮
-        List<String> recentQuestions = chatMessageRepository.listRecentUserContents(conversationId, PLAN_HISTORY_LIMIT);
+        // 先取本轮之前的历史对话（user + assistant）：落库本轮消息后再取会把自己当成上一轮
+        List<ChatHistoryTurn> history = chatMessageRepository.listRecentTurns(conversationId, PLAN_HISTORY_TURNS);
 
-        // 用户消息立即落库并关联本次 requestId（删会话清账本正文时可覆盖首段输出前失败的调用）
-        chatMessageRepository.save(ChatMessage.userMessage(conversationId, userId, userText, productId, requestId));
+        // 开流前预插 RUNNING 轮次拿到 turnId，本轮所有调用、消息、工具调用都挂到它下面
+        Long turnId = aiTurnRepository.insertRunning(conversationId, userId, traceId);
+        AiCallContext callContext = AiCallContext.of(conversationId, turnId);
+
+        // 用户消息立即落库并关联 turnId
+        chatMessageRepository.save(ChatMessage.userMessage(conversationId, userId, turnId, userText, productId));
 
         // 检索只作用于本轮系统提示与来源；失败 / 降级都不阻断回答
-        RetrievalOutcome retrieval = retrieve(userId, recentQuestions, userText);
+        RetrievalOutcome retrieval = retrieve(userId, callContext, history, userText);
         long retrieveDoneAt = System.currentTimeMillis();
 
         ChatTarget target = resolved.target();
@@ -238,16 +280,18 @@ public class AiChatApplicationService {
         String systemPrompt = systemPrompt(userId, productId, retrieval);
         String primaryModel = target.modelOrDefault(primary.getModel());
 
-        // 开流前插入 RUNNING 账本（正文受调用日志开关控制）
-        persist(() -> callRecordRepository.save(AiCallRecord.running(requestId, userId,
-                AiScene.PRODUCT_QA.getCode(), primary.getProviderCode(), CALL_TYPE_CHAT,
-                primaryModel, contentOf(systemPrompt + "\n用户：" + userText), traceId)));
+        // 开流前插入首条 chat RUNNING 账本（按主键 id 结算，进程异常时能看见这一轮跑过）
+        final Long runningCallId = persistRunningChatCall(callContext, userId, primary.getProviderCode(),
+                primaryModel, systemPrompt + "\n用户：" + userText, traceId);
 
-        ChatRunRequest runRequest = new ChatRunRequest(userId, conversationId, requestId, userText, productId,
+        ChatRunRequest runRequest = new ChatRunRequest(userId, conversationId, turnId, userText, productId,
                 systemPrompt, target, resolved.policy());
         long[] firstDeltaAt = {0L};
         long[] lastDeltaAt = {0L};
         Consumer<ChatStreamEvent> timedOnEvent = event -> {
+            if (cancelled != null && cancelled.getAsBoolean()) {
+                throw new AiStreamCancelledException();
+            }
             onEvent.accept(event);
             if (ChatStreamEvent.TYPE_DELTA.equals(event.type())) {
                 long now = System.currentTimeMillis();
@@ -259,44 +303,54 @@ public class AiChatApplicationService {
         };
         ChatRunResult result;
         try {
+            if (cancelled != null && cancelled.getAsBoolean()) {
+                throw new AiStreamCancelledException();
+            }
             result = conversationAgent.stream(runRequest, timedOnEvent);
         } catch (RuntimeException e) {
-            handleStreamFailure(e, requestId, conversationId, userId, productId, primary, primaryModel,
-                    startTime, traceId);
+            handleStreamFailure(e, runningCallId, callContext, conversationId, userId, productId,
+                    primary, primaryModel, retrieval, startTime, traceId);
             // error 事件由接口层统一发出（首 token 前/后客户端都只认 event: error），这里只抛异常
             throw e;
         }
+        final ChatRunResult runResult = result;
         long agentDoneAt = System.currentTimeMillis();
 
         long costTime = System.currentTimeMillis() - startTime;
+        Long assistantMessageId;
         try {
-            saveAssistantMessage(conversationId, userId, productId, result.answer(), result.meta(), costTime,
-                    requestId, retrieval.sources());
+            assistantMessageId = saveAssistantMessage(conversationId, userId, productId, turnId, runResult.answer(),
+                    runResult.reasoning(), runResult.meta(), costTime, retrieval.sources(), runResult.toolCalls(),
+                    ChatTurn.STATUS_SUCCESS, null, retrieval);
         } catch (RuntimeException saveError) {
-            // 模型已完整成功：账本仍按真实成功与费用结算，不回退为模型失败，也不重复保存回答
-            persist(() -> settle(requestId, AiCallRecord.STATUS_SUCCESS, result.meta(), costTime,
-                    degradationCode(retrieval), result.answer()));
-            log.error("AI 会话回答保存失败: conversationId={}, requestId={}, traceId={}",
-                    conversationId, requestId, traceId, saveError);
+            // 模型已完整成功：账本仍按真实成功与费用结算；但用户没拿到回答，轮次记为失败
+            persist(() -> settleChatCalls(runningCallId, callContext, userId, AiCallRecord.STATUS_SUCCESS,
+                    runResult.meta(), runResult.modelCalls(), runResult.summaryCalls(), runResult.answer(),
+                    costTime, null, traceId));
+            persist(() -> finalizeTurn(turnId, conversationId, userId, ChatTurn.STATUS_FAIL,
+                    "SAVE_FAILED", retrieval));
+            log.error("AI 会话回答保存失败: conversationId={}, turnId={}, traceId={}",
+                    conversationId, turnId, traceId, saveError);
             throw saveError;
         }
         long assistantSavedAt = System.currentTimeMillis();
-        persist(() -> settle(requestId, AiCallRecord.STATUS_SUCCESS, result.meta(), costTime,
-                degradationCode(retrieval), result.answer()));
+        persist(() -> settleChatCalls(runningCallId, callContext, userId, AiCallRecord.STATUS_SUCCESS,
+                runResult.meta(), runResult.modelCalls(), runResult.summaryCalls(), runResult.answer(),
+                costTime, null, traceId));
         long settledAt = System.currentTimeMillis();
 
         // 来源事件与消息表落库用同一份列表；无片段时是空数组
         onEvent.accept(ChatStreamEvent.sources(retrieval.sources()));
-        onEvent.accept(ChatStreamEvent.done(result.answer()));
+        onEvent.accept(ChatStreamEvent.done(runResult.answer(), assistantMessageId));
         long doneAt = System.currentTimeMillis();
 
         // 临时耗时埋点：定位「最后一段 delta → done」之间的耗时分布
         long firstDelta = firstDeltaAt[0];
         long lastDelta = lastDeltaAt[0];
-        log.info("AI 流式阶段耗时: conversationId={}, requestId={}, retrieveMs={}, firstDeltaMs={}, "
+        log.info("AI 流式阶段耗时: conversationId={}, turnId={}, retrieveMs={}, firstDeltaMs={}, "
                         + "lastDeltaMs={}, lastDeltaToAgentDoneMs={}, agentDoneToSavedMs={}, "
                         + "savedToSettledMs={}, settledToDoneMs={}, lastDeltaToDoneMs={}",
-                conversationId, requestId,
+                conversationId, turnId,
                 retrieveDoneAt - startTime,
                 firstDelta == 0L ? -1L : firstDelta - startTime,
                 lastDelta == 0L ? -1L : lastDelta - startTime,
@@ -307,27 +361,74 @@ public class AiChatApplicationService {
                 lastDelta == 0L ? -1L : doneAt - lastDelta);
     }
 
-    /** 模型执行失败：吐过字按 PARTIAL 保存半截回答，首段输出前失败按 FAIL 记账且不增加轮数 */
-    private void handleStreamFailure(RuntimeException e, String requestId, Long conversationId, Long userId,
-                                     Long productId, AiProviderConfig primary, String primaryModel,
+    /** 模型执行失败：吐过字或思考内容按 PARTIAL 保存半截消息，首段输出前失败按 FAIL 记账且不保存助手消息 */
+    private void handleStreamFailure(RuntimeException e, Long runningCallId, AiCallContext context,
+                                     Long conversationId, Long userId, Long productId,
+                                     AiProviderConfig primary, String primaryModel, RetrievalOutcome retrieval,
                                      long startTime, String traceId) {
         long costTime = System.currentTimeMillis() - startTime;
+        Long turnId = context.turnId();
         if (e instanceof AiStreamAbortedException aborted) {
             ChatRunMeta meta = aborted.getMeta();
-            persist(() -> settle(requestId, AiCallRecord.STATUS_PARTIAL, meta, costTime, errorCodeOf(e), aborted.getAnswer()));
+            String errorCode = errorCodeOf(e);
+            persist(() -> settleChatCalls(runningCallId, context, userId, AiCallRecord.STATUS_PARTIAL,
+                    meta, aborted.getModelCalls(), aborted.getSummaryCalls(), aborted.getAnswer(),
+                    costTime, errorCode, traceId));
             try {
-                saveAssistantMessage(conversationId, userId, productId, aborted.getAnswer(), meta, costTime,
-                        requestId, List.of());
+                saveAssistantMessage(conversationId, userId, productId, turnId, aborted.getAnswer(),
+                        aborted.getReasoning(), meta, costTime, retrieval.sources(), aborted.getToolCalls(),
+                        ChatTurn.STATUS_PARTIAL, errorCode, retrieval);
             } catch (RuntimeException saveError) {
-                log.error("AI 半截回答保存失败: conversationId={}, requestId={}, traceId={}",
-                        conversationId, requestId, traceId, saveError);
+                // 半截消息没保存成功：不能把轮次标成 PARTIAL（方案 status=3 要求已保存 assistant 消息）
+                persist(() -> finalizeTurn(turnId, conversationId, userId, ChatTurn.STATUS_FAIL,
+                        "SAVE_FAILED", retrieval));
+                log.error("AI 半截回答保存失败: conversationId={}, turnId={}, traceId={}",
+                        conversationId, turnId, traceId, saveError);
             }
             return;
         }
-        // 首段输出前失败：账本维持开流时记录的主提供商与模型，token 记 0
-        ChatRunMeta failMeta = new ChatRunMeta(primary.getProviderCode(), primaryModel,
-                primary.getInputPricePer1k(), primary.getOutputPricePer1k(), 0, 0);
-        persist(() -> settle(requestId, AiCallRecord.STATUS_FAIL, failMeta, costTime, errorCodeOf(e), null));
+        // 首段输出前失败：优先用异常带出的真实 attempt 事实（失败 attempt 的 usage/提供商/摘要）；
+        // 没有任何调用事实时才退回开流时记录的主提供商与模型
+        ChatRunMeta failMeta;
+        List<ModelCallUsage> failedCalls;
+        List<ModelCallUsage> failedSummaries;
+        if (e instanceof AiStreamFailedException failed) {
+            failMeta = failed.getMeta();
+            failedCalls = failed.getModelCalls();
+            failedSummaries = failed.getSummaryCalls();
+        } else {
+            failMeta = new ChatRunMeta(primary.getProviderCode(), primaryModel,
+                    primary.getInputPricePer1k(), primary.getOutputPricePer1k(), 0, 0);
+            failedCalls = List.of();
+            failedSummaries = List.of();
+        }
+        String errorCode = errorCodeOf(e);
+        persist(() -> settleChatCalls(runningCallId, context, userId, AiCallRecord.STATUS_FAIL,
+                failMeta, failedCalls, failedSummaries, null, costTime, errorCode, traceId));
+        persist(() -> finalizeTurn(turnId, conversationId, userId, ChatTurn.STATUS_FAIL, errorCode, retrieval));
+    }
+
+    /** 开流前插入首条 chat RUNNING 账本；记账失败不影响用户请求，返回 null 表示无首条记录可结算 */
+    private Long persistRunningChatCall(AiCallContext context, Long userId, String providerCode, String model,
+                                        String requestContent, String traceId) {
+        try {
+            return callRecordRepository.saveRunning(AiCallRecord.running(context, userId,
+                    AiScene.PRODUCT_QA.getCode(), providerCode, CALL_TYPE_CHAT, model,
+                    contentOf(requestContent), traceId));
+        } catch (Exception e) {
+            log.error("AI 流式调用开流记账失败: conversationId={}, turnId={}",
+                    context.conversationId(), context.turnId(), e);
+            return null;
+        }
+    }
+
+    /** 把本轮检索快照与最终状态更新到 yy_ai_turn */
+    private void finalizeTurn(Long turnId, Long conversationId, Long userId, int status, String errorCode,
+                              RetrievalOutcome retrieval) {
+        ChatTurn turn = chatTurnAssembler.assemble(turnId, conversationId, userId, status, errorCode,
+                retrieval.plan(), retrieval.degradedReason(), retrieval.outcome(), retrieval.retrieveFailed(),
+                retrieval.effectiveAtByDoc());
+        aiTurnRepository.updateResult(turn);
     }
 
     /** 商品锚点段落模板：{productId} 为商品编号 */
@@ -386,7 +487,7 @@ public class AiChatApplicationService {
     }
 
     /** 参考片段段落：{@code <reference>} 与 sources 同序同编号（1 起） */
-    private void appendReferences(StringBuilder prompt, RetrievalOutcome retrieval) {
+    private static void appendReferences(StringBuilder prompt, RetrievalOutcome retrieval) {
         if (!retrieval.hasFragments()) {
             return;
         }
@@ -410,7 +511,7 @@ public class AiChatApplicationService {
      * 回答规则：政策口径（POLICY / UNKNOWN）才带「依据片段 / 无依据兜底」，
      * 订单 / 商品 / 问候只保留第 4 条，避免模型对这些问答也回「没查到」。
      */
-    private void appendAnswerRules(StringBuilder prompt, RetrievalOutcome retrieval) {
+    private static void appendAnswerRules(StringBuilder prompt, RetrievalOutcome retrieval) {
         prompt.append("\n回答规则：\n");
         if (!retrieval.policyScoped()) {
             prompt.append(RULE_ORDER_PRODUCT).append('\n');
@@ -433,30 +534,35 @@ public class AiChatApplicationService {
      * 规划失败降级为直接检索原始问题；检索失败 / 降级都不抛异常、不发错误帧，只把原因码带回给账本；
      * 片段为空时本轮按无资料回答。
      */
-    private RetrievalOutcome retrieve(Long userId, List<String> recentQuestions, String question) {
+    private RetrievalOutcome retrieve(Long userId, AiCallContext context, List<ChatHistoryTurn> history,
+                                      String question) {
         KnowledgeRetrievalPlan plan;
         String planDegraded = null;
         try {
-            plan = knowledgeQueryPlanner.plan(userId, question, recentQuestions);
+            plan = knowledgeQueryPlanner.plan(userId, context, question, history);
         } catch (RuntimeException e) {
             log.warn("本轮知识库检索规划失败，降级为直接检索原始问题: question={}", question, e);
             plan = KnowledgeRetrievalPlan.fallback(question);
             planDegraded = REASON_PLAN_FAILED;
         }
         if (!plan.needRetrieval()) {
-            return RetrievalOutcome.skipped(plan.intent());
+            return new RetrievalOutcome(plan, null, false, List.of(), List.of(),
+                    combineDegraded(planDegraded, null), Map.of());
         }
         try {
             KnowledgeRetriever.SearchOutcome outcome = knowledgeRetriever.search(plan.rewrittenQuery(),
-                    plan.keywords(), KnowledgeRetriever.SearchMode.HYBRID, null, null, null, null, null);
+                    plan.keywords(), KnowledgeRetriever.SearchMode.HYBRID, null, null, null, null, null,
+                    context);
             List<KnowledgeRetriever.FusedHit> fragments = outcome.getSelected();
-            return new RetrievalOutcome(plan.intent(), fragments, toSources(fragments),
-                    combineDegraded(planDegraded, degradationReason(outcome)));
+            Map<Long, LocalDateTime> effectiveAtByDoc = effectiveAtByDoc(fragments);
+            return new RetrievalOutcome(plan, outcome, false, fragments,
+                    toSources(fragments, effectiveAtByDoc),
+                    combineDegraded(planDegraded, degradationReason(outcome)), effectiveAtByDoc);
         } catch (RuntimeException e) {
             log.warn("本轮知识库检索失败，按无参考资料继续回答: intent={}, query={}",
                     plan.intent(), plan.rewrittenQuery(), e);
-            return new RetrievalOutcome(plan.intent(), List.of(), List.of(),
-                    combineDegraded(planDegraded, REASON_RETRIEVE_FAILED));
+            return new RetrievalOutcome(plan, null, true, List.of(), List.of(),
+                    combineDegraded(planDegraded, REASON_RETRIEVE_FAILED), Map.of());
         }
     }
 
@@ -469,11 +575,11 @@ public class AiChatApplicationService {
     }
 
     /** 结构化来源：编号与注入顺序一致，effectiveAt 按 docId 回填（只查摘要列，不载入资料全文） */
-    private List<KnowledgeSourceVO> toSources(List<KnowledgeRetriever.FusedHit> fragments) {
+    private static List<KnowledgeSourceVO> toSources(List<KnowledgeRetriever.FusedHit> fragments,
+                                              Map<Long, LocalDateTime> effectiveAtByDoc) {
         if (fragments.isEmpty()) {
             return List.of();
         }
-        Map<Long, LocalDateTime> effectiveAtByDoc = effectiveAtByDoc(fragments);
         List<KnowledgeSourceVO> sources = new ArrayList<>(fragments.size());
         for (int i = 0; i < fragments.size(); i++) {
             KnowledgeRetriever.FusedHit hit = fragments.get(i);
@@ -519,27 +625,21 @@ public class AiChatApplicationService {
         return outcome.getLexicalError();
     }
 
-    /** 账本里的降级原因码：状态仍是 SUCCESS，只标记「回答成功但检索降级」 */
-    private static String degradationCode(RetrievalOutcome retrieval) {
-        return retrieval.degradedReason() == null ? null : DEGRADED_PREFIX + retrieval.degradedReason();
-    }
-
+    
     /**
-     * 本轮检索结果：片段只服务本轮系统提示，来源与 SSE / 消息表共用同一份列表。
-     *
-     * @param intent         本轮意图（决定是否注入政策规则）
-     * @param fragments      按 RRF 裁剪后的最终注入片段
-     * @param sources        结构化来源（与 fragments 同序，编号 1 起）
-     * @param degradedReason 检索降级 / 失败原因码；未降级为 null
+     * 本轮检索结果：片段只服务本轮系统提示，来源与 SSE / 消息表共用同一份列表；
+     * 同时携带规划、检索核心原始结果，供 yy_ai_turn 快照落库。
      */
-    private record RetrievalOutcome(KnowledgeIntent intent,
+    private record RetrievalOutcome(KnowledgeRetrievalPlan plan,
+                                    KnowledgeRetriever.SearchOutcome outcome,
+                                    boolean retrieveFailed,
                                     List<KnowledgeRetriever.FusedHit> fragments,
                                     List<KnowledgeSourceVO> sources,
-                                    String degradedReason) {
+                                    String degradedReason,
+                                    Map<Long, LocalDateTime> effectiveAtByDoc) {
 
-        /** 本轮不检索（订单 / 商品 / 问候）：无片段、无来源、无降级 */
-        static RetrievalOutcome skipped(KnowledgeIntent intent) {
-            return new RetrievalOutcome(intent, List.of(), List.of(), null);
+        KnowledgeIntent intent() {
+            return plan.intent();
         }
 
         boolean hasFragments() {
@@ -547,7 +647,7 @@ public class AiChatApplicationService {
         }
 
         boolean policyScoped() {
-            return intent.policyScoped();
+            return intent().policyScoped();
         }
     }
 
@@ -570,14 +670,15 @@ public class AiChatApplicationService {
             AiModelConfig model = modelCatalog.findEnabledChat(modelId)
                     .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND,
                             AiI18nKey.AI_MODEL_NOT_AVAILABLE));
-            AiProviderConfig provider = providerCatalog.require(model.getProviderCode());
+            AiProviderConfig provider = providerCatalog.requireById(model.getProviderId());
+            // 用户显式选了模型就不静默降级：失败直接提示重试；只有自动模式（modelId 为空）才允许首 token 前切降级
             ChatTarget target = new ChatTarget(provider.getProviderCode(), model.getModelCode(),
-                    sceneTarget.temperature(), sceneTarget.maxTokens(), sceneTarget.fallbackCode());
+                    sceneTarget.temperature(), sceneTarget.maxTokens(), null);
             return new ResolvedTarget(target, provider, ConversationPolicy.of(model));
         }
         AiProviderConfig provider = providerCatalog.require(sceneTarget.providerCode());
         String model = sceneTarget.modelOrDefault(provider.getModel());
-        ConversationPolicy policy = modelCatalog.findEnabledChatByProviderAndModel(provider.getProviderCode(), model)
+        ConversationPolicy policy = modelCatalog.findEnabledChatByProviderIdAndModel(provider.getId(), model)
                 .map(ConversationPolicy::of)
                 .orElseGet(ConversationPolicy::defaults);
         return new ResolvedTarget(sceneTarget, provider, policy);
@@ -587,27 +688,130 @@ public class AiChatApplicationService {
     private record ResolvedTarget(ChatTarget target, AiProviderConfig provider, ConversationPolicy policy) {
     }
 
-    /** 助手消息落库 + 会话轮数递增：同一短事务，整个流式调用不持有数据库事务 */
-    private void saveAssistantMessage(Long conversationId, Long userId, Long productId, String answer,
-                                      ChatRunMeta meta, long costTime, String requestId,
-                                      List<KnowledgeSourceVO> sources) {
-        ChatMessage message = ChatMessage.assistantMessage(conversationId, userId, answer, productId,
-                JacksonJsonUtil.toJson(sources), meta.promptTokens(), meta.completionTokens(), costTime, requestId);
+    /** 助手消息（含思考内容）+ 工具调用明细 + 会话轮数递增：同一短事务，整个流式调用不持有数据库事务 */
+    private Long saveAssistantMessage(Long conversationId, Long userId, Long productId, Long turnId,
+                                      String answer, String reasoning, ChatRunMeta meta, long costTime,
+                                      List<KnowledgeSourceVO> sources, List<AiToolCall> toolCalls,
+                                      int turnStatus, String errorCode, RetrievalOutcome retrieval) {
+        String reasoningContent = StringUtils.hasText(reasoning) ? reasoning : null;
+        ChatMessage message = ChatMessage.assistantMessage(conversationId, userId, turnId, answer,
+                reasoningContent, productId, JacksonJsonUtil.toJson(sources), meta.promptTokens(),
+                meta.completionTokens(), costTime);
+        Long[] savedId = {null};
         transactionTemplate.executeWithoutResult(status -> {
-            chatMessageRepository.save(message);
+            savedId[0] = chatMessageRepository.save(message);
+            aiToolCallRepository.saveBatch(toolCalls);
             conversationRepository.touchAfterMessage(conversationId, userId);
+            // 轮次快照与 assistant 消息同一短事务：要么都成功，要么都不落库
+            finalizeTurn(turnId, conversationId, userId, turnStatus, errorCode, retrieval);
         });
+        return savedId[0];
     }
 
-    private void settle(String requestId, int status, ChatRunMeta meta, long costTime,
-                        String errorCode, String responseContent) {
-        callRecordRepository.settle(requestId, new CallSettlement(status, meta.promptTokens(),
-                meta.completionTokens(), meta.costMicros(), costTime, meta.providerCode(), meta.model(),
-                errorCode, contentOf(responseContent)));
+    /**
+     * 结算本轮模型调用账本：每个实际模型调用（含主/备 attempt）按各自事实记一条，
+     * 摘要调用单独记 {@code summary} 记录；预插的 RUNNING 记录只代表首个模型调用。
+     */
+    private void settleChatCalls(Long runningCallId, AiCallContext context, Long userId, int overallStatus,
+                                 ChatRunMeta meta, List<ModelCallUsage> modelCalls,
+                                 List<ModelCallUsage> summaryCalls, String responseContent,
+                                 long costTime, String errorCode, String traceId) {
+        List<ModelCallUsage> calls = modelCalls == null ? List.of() : modelCalls;
+        List<ModelCallUsage> summaries = summaryCalls == null ? List.of() : summaryCalls;
+        int startIndex = 0;
+        if (runningCallId != null) {
+            if (!calls.isEmpty()) {
+                ModelCallUsage first = calls.get(0);
+                int callStatus = callStatus(first, overallStatus);
+                String callError = callStatus == AiCallRecord.STATUS_SUCCESS ? null : errorOf(first, errorCode);
+                String firstResponse = calls.size() == 1 ? contentOf(responseContent) : null;
+                callRecordRepository.settle(runningCallId, new CallSettlement(callStatus,
+                        first.promptTokens(), first.completionTokens(), first.costMicros(),
+                        first.processingTimeMs() > 0 ? first.processingTimeMs() : costTime,
+                        providerOf(first, meta), modelOf(first, meta), callError, firstResponse));
+                startIndex = 1;
+            } else {
+                // meta 的 token 可能包含摘要调用；摘要会单独记 summary 记录，这里扣掉避免重复记账
+                int summaryPrompt = 0;
+                int summaryCompletion = 0;
+                for (ModelCallUsage call : summaries) {
+                    summaryPrompt += call.promptTokens();
+                    summaryCompletion += call.completionTokens();
+                }
+                int promptTokens = Math.max(0, meta.promptTokens() - summaryPrompt);
+                int completionTokens = Math.max(0, meta.completionTokens() - summaryCompletion);
+                long costMicros = AiCallRecord.costMicros(promptTokens, completionTokens,
+                        meta.inputPricePer1k(), meta.outputPricePer1k());
+                callRecordRepository.settle(runningCallId, new CallSettlement(overallStatus,
+                        promptTokens, completionTokens, costMicros, costTime,
+                        meta.providerCode(), meta.model(),
+                        overallStatus == AiCallRecord.STATUS_SUCCESS ? null : errorCode,
+                        contentOf(responseContent)));
+            }
+        }
+        for (int i = startIndex; i < calls.size(); i++) {
+            ModelCallUsage call = calls.get(i);
+            int callStatus = callStatus(call, overallStatus);
+            String callResponse = i == calls.size() - 1 && callStatus == AiCallRecord.STATUS_SUCCESS
+                    ? contentOf(responseContent) : null;
+            callRecordRepository.save(buildCallRecord(context, userId, meta, call, callStatus, callError(call,
+                    errorCode), CALL_TYPE_CHAT, callResponse, traceId));
+        }
+        for (ModelCallUsage call : summaries) {
+            int callStatus = call.success() ? AiCallRecord.STATUS_SUCCESS : AiCallRecord.STATUS_FAIL;
+            callRecordRepository.save(buildCallRecord(context, userId, meta, call, callStatus,
+                    callError(call, errorCode), CALL_TYPE_SUMMARY, null, traceId));
+        }
+    }
+
+    private static AiCallRecord buildCallRecord(AiCallContext context, Long userId, ChatRunMeta meta,
+                                                ModelCallUsage call, int status, String errorCode,
+                                                String callType, String responseContent, String traceId) {
+        if (status == AiCallRecord.STATUS_SUCCESS) {
+            return AiCallRecord.success(context, userId, AiScene.PRODUCT_QA.getCode(),
+                    providerOf(call, meta), callType, modelOf(call, meta), call.promptTokens(),
+                    call.completionTokens(), call.inputPricePer1k(), call.outputPricePer1k(),
+                    call.processingTimeMs(), null, responseContent, traceId);
+        }
+        if (status == AiCallRecord.STATUS_PARTIAL) {
+            return AiCallRecord.partialWithUsage(context, userId, AiScene.PRODUCT_QA.getCode(),
+                    providerOf(call, meta), callType, modelOf(call, meta), call.promptTokens(),
+                    call.completionTokens(), call.inputPricePer1k(), call.outputPricePer1k(),
+                    errorCode, call.processingTimeMs(), traceId);
+        }
+        return AiCallRecord.failureWithUsage(context, userId, AiScene.PRODUCT_QA.getCode(),
+                providerOf(call, meta), callType, modelOf(call, meta), call.promptTokens(),
+                call.completionTokens(), call.inputPricePer1k(), call.outputPricePer1k(),
+                errorCode, call.processingTimeMs(), traceId);
+    }
+
+    /** 单次模型调用状态以该调用自身成败为准；失败时只有整轮是 PARTIAL 才记 PARTIAL */
+    private static int callStatus(ModelCallUsage call, int overallStatus) {
+        if (call.success()) {
+            return AiCallRecord.STATUS_SUCCESS;
+        }
+        return overallStatus == AiCallRecord.STATUS_PARTIAL
+                ? AiCallRecord.STATUS_PARTIAL : AiCallRecord.STATUS_FAIL;
+    }
+
+    private static String callError(ModelCallUsage call, String fallbackErrorCode) {
+        return StringUtils.hasText(call.errorCode()) ? call.errorCode() : fallbackErrorCode;
+    }
+
+    private static String errorOf(ModelCallUsage call, String fallbackErrorCode) {
+        return callError(call, fallbackErrorCode);
+    }
+
+    private static String providerOf(ModelCallUsage call, ChatRunMeta meta) {
+        return StringUtils.hasText(call.providerCode()) ? call.providerCode() : meta.providerCode();
+    }
+
+    private static String modelOf(ModelCallUsage call, ChatRunMeta meta) {
+        return StringUtils.hasText(call.model()) ? call.model() : meta.model();
     }
 
     /** 记账失败不影响用户请求 */
-    private void persist(Runnable action) {
+    private static void persist(Runnable action) {
         try {
             action.run();
         } catch (Exception e) {
@@ -616,12 +820,15 @@ public class AiChatApplicationService {
     }
 
     /** 业务异常用错误码，技术异常用异常类名；账本里只留可分类的短标识 */
-    private String errorCodeOf(RuntimeException e) {
+    private static String errorCodeOf(RuntimeException e) {
         if (e instanceof AiStreamAbortedException aborted) {
             // 记底层原因（超时/断连的类型），而不是异常壳的类名
             return aborted.getCause() != null
                     ? aborted.getCause().getClass().getSimpleName()
                     : "STREAM_ABORTED";
+        }
+        if (e instanceof AiStreamFailedException failed) {
+            return errorCodeOf(failed.getCauseException());
         }
         return e instanceof YouyuException youyu ? youyu.code() : e.getClass().getSimpleName();
     }
@@ -650,7 +857,7 @@ public class AiChatApplicationService {
         List<ModelOption> options = new ArrayList<>();
         for (AiModelConfig model : modelCatalog.listEnabledChat()) {
             try {
-                providerCatalog.require(model.getProviderCode());
+                providerCatalog.requireById(model.getProviderId());
             } catch (RuntimeException e) {
                 continue;
             }

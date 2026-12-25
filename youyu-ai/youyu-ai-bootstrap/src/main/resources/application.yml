@@ -66,6 +66,8 @@ server:
 # ========================================
 youyu:
   ai:
+    conversation:
+      checkpoints-retained: 1          # 每会话保留的最新检查点条数
     knowledge:
       process-poll-interval-ms: 5000   # PENDING 轮询间隔（首次轮询启动后固定延迟 15 秒）
       process-concurrency: 2           # 并发工作槽位数（认领数量 = 空闲槽位数）

@@ -15,9 +15,14 @@ export function fetchConversations() {
   return http.get('/ai/conversation/list')
 }
 
-/** 会话详情（完整消息流） */
+/** 会话详情（完整消息流，含思考内容与工具调用摘要） */
 export function fetchConversationDetail(id) {
   return http.get('/ai/conversation/detail', { params: { id } })
+}
+
+/** 按消息取该轮完整工具调用明细（展开截断结果时使用） */
+export function fetchMessageToolCalls(messageId) {
+  return http.get('/ai/conversation/message/tool-calls', { params: { messageId } })
 }
 
 /** 删除会话 */
@@ -31,7 +36,7 @@ export function deleteConversation(id) {
  * 不能用 axios（无法逐块读流），改为 fetch + 网关签名头；支持 access token 过期自动续期重试一次。
  *
  * @param {object} payload { conversationId?, text, productId?, modelId? }
- * @param {object} handlers { onMeta, onDelta, onSources, onDone, onError }
+ * @param {object} handlers { onMeta, onDelta, onReasoningDelta, onToolCall, onToolResult, onSources, onDone, onError }
  * @param {object} options { signal } 中断信号
  */
 export async function streamChat(payload, handlers = {}, { signal } = {}) {
@@ -61,7 +66,8 @@ export async function streamChat(payload, handlers = {}, { signal } = {}) {
       })
     } catch (e) {
       if (e?.name === 'AbortError') {
-        return
+        // 交给调用方识别为“用户停止生成”，不能当作正常结束
+        throw e
       }
       throw new Error('网络异常，请稍后再试')
     }
@@ -174,10 +180,16 @@ function dispatchEventBlock(block, handlers) {
     handlers.onMeta?.(data)
   } else if (eventName === 'delta') {
     handlers.onDelta?.(data?.text ?? '')
+  } else if (eventName === 'reasoning_delta') {
+    handlers.onReasoningDelta?.(data?.text ?? '')
+  } else if (eventName === 'tool_call') {
+    handlers.onToolCall?.(data && typeof data === 'object' ? data : {})
+  } else if (eventName === 'tool_result') {
+    handlers.onToolResult?.(data && typeof data === 'object' ? data : {})
   } else if (eventName === 'sources') {
     handlers.onSources?.(data?.sources ?? [])
   } else if (eventName === 'done') {
-    handlers.onDone?.(data?.answer ?? '')
+    handlers.onDone?.(data?.answer ?? '', data?.messageId ?? null)
   } else if (eventName === 'error') {
     handlers.onError?.(data?.message || 'AI 服务暂不可用')
   }

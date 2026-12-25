@@ -8,7 +8,9 @@ import com.openai.client.OpenAIClientAsyncImpl;
 import com.openai.client.OpenAIClientImpl;
 import com.openai.core.ClientOptions;
 import com.openai.core.http.HttpClient;
+import com.youyu.ai.api.constant.vendor.VendorParams;
 import com.youyu.ai.domain.model.AiProviderConfig;
+import com.youyu.common.util.JacksonJsonUtil;
 import io.micrometer.observation.ObservationRegistry;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.Resource;
@@ -147,9 +149,14 @@ public class AiChatClientRegistry {
         // 只给同步客户端时它会用 builder 里为空的 apiKey 自己建一个，直接抛「必须指定凭据」
         OpenAIClientAsync openAiClientAsync = new OpenAIClientAsyncImpl(clientOptions);
 
+        // 厂商参数里的 streamUsage 优先；未声明时保持开启，避免 token 静默丢失
+        boolean streamUsage = resolveStreamUsage(config);
         OpenAiChatOptions options = OpenAiChatOptions.builder()
                 .model(config.getModel())
                 .temperature(0.7)
+                // OpenAI 兼容协议只有 stream_options.include_usage=true 才在最后一个 chunk 返回 usage；
+                // Spring AI 2.0.3 默认已开启，这里显式声明避免升级后默认值变化导致 token 静默丢失
+                .streamUsage(streamUsage)
                 .build();
 
         OpenAiChatModel chatModel = OpenAiChatModel.builder()
@@ -162,6 +169,22 @@ public class AiChatClientRegistry {
         log.info("初始化 AI 提供商: code={}, model={}, baseUrl={}", config.getProviderCode(),
                 config.getModel(), baseUrl);
         return chatModel;
+    }
+
+    /**
+     * 从厂商参数里取 streamUsage；未配置或解析失败时默认开启。
+     */
+    private boolean resolveStreamUsage(AiProviderConfig config) {
+        if (config == null || !StringUtils.hasText(config.getVendorParams())) {
+            return true;
+        }
+        try {
+            VendorParams params = JacksonJsonUtil.fromJson(config.getVendorParams(), VendorParams.class);
+            return params.getStreamUsage() == null || params.getStreamUsage();
+        } catch (RuntimeException e) {
+            log.warn("AI 厂商参数解析失败，streamUsage 按默认开启: vendor={}", config.getVendor(), e);
+            return true;
+        }
     }
 
     private record CachedClient(long configVersion, ChatClient client, ChatModel chatModel) {

@@ -60,6 +60,18 @@ public class AiI18nKey extends BaseI18nKey {
     /** 通用字段长度超限: {0} */
     public static final String AI_FIELD_TOO_LONG = "ai.field.too.long";
 
+    /** 厂商标识取值非法: {0} */
+    public static final String AI_VENDOR_INVALID = "ai.vendor.invalid";
+
+    /** 厂商参数 JSON 不合法或含未识别字段 */
+    public static final String AI_VENDOR_PARAMS_INVALID = "ai.vendor.params.invalid";
+
+    /** 排序值必须在 {0} 到 {1} 之间 */
+    public static final String AI_SORT_ORDER_INVALID = "ai.sort.order.invalid";
+
+    /** 权重必须在 {0} 到 {1} 之间 */
+    public static final String AI_WEIGHT_INVALID = "ai.weight.invalid";
+
     /** 默认提供商必须处于启用状态 */
     public static final String AI_PROVIDER_DEFAULT_MUST_ENABLED = "ai.provider.default.must.enabled";
 
@@ -135,6 +147,8 @@ public class AiI18nKey extends BaseI18nKey {
 
     /** 请求窗口条数超出允许区间: {0}-{1} */
     public static final String AI_MODEL_CONTEXT_MESSAGES_INVALID = "ai.model.context.messages.invalid";
+    /** 模型配置：单次用户提问内最多模型迭代次数不合法 */
+    public static final String AI_MODEL_MAX_MODEL_CALLS_INVALID = "ai.model.max.model.calls.invalid";
 
     /** 摘要触发 token 超出允许区间: {0}-{1} */
     public static final String AI_MODEL_SUMMARY_TRIGGER_INVALID = "ai.model.summary.trigger.invalid";

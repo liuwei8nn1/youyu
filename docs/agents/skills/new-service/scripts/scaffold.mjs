@@ -649,7 +649,7 @@ spring:
   # 数据源配置
   datasource:
     driver-class-name: org.postgresql.Driver
-    url: jdbc:postgresql://localhost:5432/youyu_db?stringtype=unspecified&currentSchema=public
+    url: jdbc:postgresql://localhost:5432/youyu_db?currentSchema=public
     username: postgres
     password: Xyz123456
 

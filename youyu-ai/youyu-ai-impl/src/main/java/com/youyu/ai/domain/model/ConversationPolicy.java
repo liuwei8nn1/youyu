@@ -7,16 +7,18 @@ package com.youyu.ai.domain.model;
  * 并作为 Agent 缓存键的一部分（配置版本或策略值变化会重建 Agent）。
  *
  * @param contextMessages      每次模型请求保留的历史消息条数兜底上限（0 表示不做条数上限）
+ * @param maxModelCallsPerRun  单次用户提问内最多模型迭代次数（工具循环每多一轮工具多一次模型调用）
  * @param summaryEnabled       是否启用状态级摘要压缩
  * @param summaryTriggerTokens 摘要触发阈值（估算 token）
  * @param summaryKeepMessages  摘要时保留的最近消息条数
  * @param summaryCharsPerToken 估算 token 的字符/token 比值
  */
-public record ConversationPolicy(int contextMessages, boolean summaryEnabled, int summaryTriggerTokens,
-                                 int summaryKeepMessages, int summaryCharsPerToken) {
+public record ConversationPolicy(int contextMessages, int maxModelCallsPerRun, boolean summaryEnabled,
+                                 int summaryTriggerTokens, int summaryKeepMessages, int summaryCharsPerToken) {
 
     public static ConversationPolicy defaults() {
-        return new ConversationPolicy(AiModelConfig.DEFAULT_CONTEXT_MESSAGES, true,
+        return new ConversationPolicy(AiModelConfig.DEFAULT_CONTEXT_MESSAGES,
+                AiModelConfig.DEFAULT_MAX_MODEL_CALLS_PER_RUN, true,
                 AiModelConfig.DEFAULT_SUMMARY_TRIGGER_TOKENS, AiModelConfig.DEFAULT_SUMMARY_KEEP_MESSAGES,
                 AiModelConfig.DEFAULT_SUMMARY_CHARS_PER_TOKEN);
     }
@@ -25,8 +27,8 @@ public record ConversationPolicy(int contextMessages, boolean summaryEnabled, in
         if (model == null) {
             return defaults();
         }
-        return new ConversationPolicy(model.getContextMessages(), model.isSummaryEnabled(),
-                model.getSummaryTriggerTokens(), model.getSummaryKeepMessages(),
+        return new ConversationPolicy(model.getContextMessages(), model.getMaxModelCallsPerRun(),
+                model.isSummaryEnabled(), model.getSummaryTriggerTokens(), model.getSummaryKeepMessages(),
                 model.getSummaryCharsPerToken());
     }
 }

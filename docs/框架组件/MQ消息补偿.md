@@ -104,7 +104,7 @@ rocketmq:
 # 数据源配置（Spring Boot 自动配置）
 spring:
   datasource:
-    url: jdbc:postgresql://localhost:5432/your_db?stringtype=unspecified&currentSchema=public
+    url: jdbc:postgresql://localhost:5432/your_db?currentSchema=public
     username: postgres
     password: your_password
 ```
@@ -689,7 +689,7 @@ rocketmq:
 
 spring:
   datasource:
-    url: jdbc:postgresql://localhost:5432/youyu_db?stringtype=unspecified&currentSchema=public
+    url: jdbc:postgresql://localhost:5432/youyu_db?currentSchema=public
     username: postgres
     password: your_password
 ```

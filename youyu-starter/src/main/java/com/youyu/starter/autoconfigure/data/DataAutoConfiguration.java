@@ -6,7 +6,6 @@ import com.baomidou.mybatisplus.extension.plugins.inner.OptimisticLockerInnerInt
 import com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.TenantLineInnerInterceptor;
 import com.baomidou.mybatisplus.autoconfigure.ConfigurationCustomizer;
-import com.youyu.framework.datasource.mybatis.BooleanSmallintTypeHandler;
 import com.youyu.framework.datasource.mybatis.DynamicTableNameRegistry;
 import com.youyu.framework.datasource.mybatis.MerchantTenantLineHandler;
 import org.springframework.beans.factory.ObjectProvider;
@@ -43,15 +42,6 @@ public class DataAutoConfiguration {
 	public DynamicTableNameRegistry dynamicTableNameRegistry(
 			ObjectProvider<MybatisPlusInterceptor> interceptorProvider) {
 		return new DynamicTableNameRegistry(interceptorProvider);
-	}
-
-	/**
-	 * Boolean ↔ SMALLINT(0/1) 类型映射（PG 不会像 MySQL 那样把 boolean 隐式转成 smallint）
-	 */
-	@Bean
-	public ConfigurationCustomizer booleanSmallintTypeHandlerCustomizer() {
-		return configuration -> configuration.getTypeHandlerRegistry()
-				.register(Boolean.class, new BooleanSmallintTypeHandler());
 	}
 
 	/**

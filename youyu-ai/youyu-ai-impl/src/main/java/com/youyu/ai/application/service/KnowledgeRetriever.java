@@ -1,6 +1,7 @@
 package com.youyu.ai.application.service;
 
 import com.youyu.ai.application.config.KnowledgeProperties;
+import com.youyu.ai.domain.model.AiCallContext;
 import com.youyu.ai.domain.model.KnowledgeChunkHit;
 import com.youyu.ai.domain.model.KnowledgeLexicalStrategy;
 import com.youyu.ai.domain.model.AiModelConfig;
@@ -114,7 +115,7 @@ public class KnowledgeRetriever {
                                 Integer fusionTopK, Double maxDistance, Long docId,
                                 KnowledgeLexicalStrategy lexicalStrategyOverride) {
         return searchInternal(query, null, mode, vectorTopK, lexicalTopK, fusionTopK, maxDistance, docId,
-                lexicalStrategyOverride);
+                lexicalStrategyOverride, AiCallContext.NONE);
     }
 
     /**
@@ -124,14 +125,23 @@ public class KnowledgeRetriever {
     public SearchOutcome search(String query, List<String> lexicalKeywords, SearchMode mode,
                                 Integer vectorTopK, Integer lexicalTopK, Integer fusionTopK,
                                 Double maxDistance, Long docId) {
+        return search(query, lexicalKeywords, mode, vectorTopK, lexicalTopK, fusionTopK, maxDistance, docId,
+                AiCallContext.NONE);
+    }
+
+    /** 会话检索重载：query embedding 的调用账本归属到本轮 conversationId / turnId */
+    public SearchOutcome search(String query, List<String> lexicalKeywords, SearchMode mode,
+                                Integer vectorTopK, Integer lexicalTopK, Integer fusionTopK,
+                                Double maxDistance, Long docId, AiCallContext context) {
         return searchInternal(query, lexicalKeywords, mode, vectorTopK, lexicalTopK, fusionTopK, maxDistance,
-                docId, null);
+                docId, null, context);
     }
 
     private SearchOutcome searchInternal(String query, List<String> lexicalKeywords, SearchMode mode,
                                          Integer vectorTopK, Integer lexicalTopK, Integer fusionTopK,
                                          Double maxDistance, Long docId,
-                                         KnowledgeLexicalStrategy lexicalStrategyOverride) {
+                                         KnowledgeLexicalStrategy lexicalStrategyOverride,
+                                         AiCallContext context) {
         long startNanos = System.nanoTime();
         KnowledgeRetrieveConfig config = retrieveConfig();
         KnowledgeLexicalStrategy lexicalStrategy = lexicalStrategyOverride != null
@@ -200,7 +210,7 @@ public class KnowledgeRetriever {
                     vectorError = REASON_PROVIDER_UNAVAILABLE;
                 } else {
                     queryVector = embeddingAdapter.embedQuery(provider, embeddingModel, query,
-                            properties.getQueryEmbedTimeoutMs());
+                            properties.getQueryEmbedTimeoutMs(), context);
                     if (queryVector == null) {
                         vectorError = REASON_QUERY_EMBED_FAILED;
                     }

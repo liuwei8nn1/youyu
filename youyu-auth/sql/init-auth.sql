@@ -28,10 +28,10 @@ CREATE TABLE IF NOT EXISTS yy_user_identity (
     -- 冗余到身份表是为了让「角色归属校验」在 auth 内部闭环，不必回查 user 服务。
     -- 0-平台员工，正整数-商户员工，NULL-C 端顾客
     merchant_id BIGINT DEFAULT NULL,
-    enabled SMALLINT NOT NULL DEFAULT 1,
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
     -- 管理员创建账号 / 重置密码后置 1，本人改密后清 0；标记会写进 JWT claim mustChangePwd，
     -- 由网关 PermissionFilter 统一拦截（只放行改密 / 登出 / 刷新）
-    must_change_password SMALLINT NOT NULL DEFAULT 0,
+    must_change_password BOOLEAN NOT NULL DEFAULT FALSE,
     create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     update_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     create_by BIGINT DEFAULT NULL,
@@ -53,7 +53,7 @@ COMMENT ON COLUMN yy_user_identity.phone IS '手机号';
 COMMENT ON COLUMN yy_user_identity.user_type IS '用户类型: 1-顾客, 2-员工(平台员工与商户员工统一)';
 COMMENT ON COLUMN yy_user_identity.merchant_id IS '所属商户ID(0-平台, NULL-顾客)';
 COMMENT ON COLUMN yy_user_identity.enabled IS '是否启用';
-COMMENT ON COLUMN yy_user_identity.must_change_password IS '是否必须先修改密码: 0-否, 1-是(首次登录/管理员重置后)';
+COMMENT ON COLUMN yy_user_identity.must_change_password IS '是否必须先修改密码(首次登录/管理员重置后)';
 COMMENT ON COLUMN yy_user_identity.create_time IS '创建时间';
 COMMENT ON COLUMN yy_user_identity.update_time IS '更新时间';
 COMMENT ON COLUMN yy_user_identity.create_by IS '创建人';
@@ -289,7 +289,7 @@ CREATE TABLE IF NOT EXISTS yy_login_log (
     user_type SMALLINT DEFAULT NULL,
     login_type VARCHAR(20) DEFAULT NULL,
     client_type VARCHAR(32) DEFAULT NULL,
-    success SMALLINT NOT NULL DEFAULT 0,
+    success BOOLEAN NOT NULL DEFAULT FALSE,
     fail_reason VARCHAR(200) DEFAULT NULL,
     ip VARCHAR(64) DEFAULT NULL,
     user_agent VARCHAR(500) DEFAULT NULL,
@@ -311,7 +311,7 @@ COMMENT ON COLUMN yy_login_log.username IS '登录名(手机号/邮箱按脱敏�
 COMMENT ON COLUMN yy_login_log.user_type IS '用户类型: 1-顾客, 2-员工';
 COMMENT ON COLUMN yy_login_log.login_type IS '登录方式: USERNAME/PHONE/EMAIL';
 COMMENT ON COLUMN yy_login_log.client_type IS '终端类型 code(见 TerminalType)，客户端上报';
-COMMENT ON COLUMN yy_login_log.success IS '是否成功: 0-失败, 1-成功';
+COMMENT ON COLUMN yy_login_log.success IS '是否登录成功';
 COMMENT ON COLUMN yy_login_log.fail_reason IS '失败原因';
 COMMENT ON COLUMN yy_login_log.ip IS '客户端IP';
 COMMENT ON COLUMN yy_login_log.user_agent IS 'User-Agent';

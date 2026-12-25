@@ -4,6 +4,8 @@ import com.youyu.ai.application.dto.AiProviderCreateRequest;
 import com.youyu.ai.application.dto.AiProviderUpdateRequest;
 import com.youyu.ai.application.service.AiConfigApplicationService;
 import com.youyu.ai.interfaces.vo.AiProviderVO;
+import com.youyu.ai.interfaces.vo.VendorOptionVO;
+import com.youyu.ai.interfaces.vo.VendorPresetModelVO;
 import com.youyu.auth.api.model.Permission;
 import com.youyu.common.context.UserType;
 import com.youyu.common.model.Result;
@@ -37,6 +39,20 @@ public class AiProviderController {
 
     @Resource
     private AiConfigApplicationService aiConfigApplicationService;
+
+    @Operation(summary = "厂商下拉选项")
+    @GetMapping("/vendors")
+    @Permission(value = "ai:provider:view", userType = UserType.STAFF)
+    public Result<List<VendorOptionVO>> vendorOptions() {
+        return Result.success(aiConfigApplicationService.vendorOptions());
+    }
+
+    @Operation(summary = "厂商预置模型")
+    @GetMapping("/preset-models")
+    @Permission(value = "ai:provider:view", userType = UserType.STAFF)
+    public Result<List<VendorPresetModelVO>> presetModels(@RequestParam("vendor") String vendor) {
+        return Result.success(aiConfigApplicationService.presetModels(vendor));
+    }
 
     @Operation(summary = "提供商列表")
     @GetMapping("/list")

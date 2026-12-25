@@ -7,19 +7,26 @@ import com.youyu.ai.domain.model.AiModelConfig;
 import com.youyu.ai.domain.model.AiProviderConfig;
 import com.youyu.ai.domain.model.AiSceneRoute;
 import com.youyu.ai.domain.model.AiStreamAbortedException;
+import com.youyu.ai.domain.model.AiStreamFailedException;
 import com.youyu.ai.domain.model.CallSettlement;
 import com.youyu.ai.domain.model.ChatMessage;
 import com.youyu.ai.domain.model.ChatRunMeta;
 import com.youyu.ai.domain.model.ChatRunRequest;
 import com.youyu.ai.domain.model.ChatRunResult;
 import com.youyu.ai.domain.model.ChatStreamEvent;
+import com.youyu.ai.domain.model.ChatTurn;
 import com.youyu.ai.domain.model.Conversation;
+import com.youyu.ai.domain.model.ModelCallUsage;
 import com.youyu.ai.domain.model.ConversationPolicy;
+import com.youyu.ai.domain.model.AiCallContext;
+import com.youyu.ai.domain.model.ChatHistoryTurn;
 import com.youyu.ai.domain.model.KnowledgeIntent;
 import com.youyu.ai.domain.model.KnowledgeLexicalStrategy;
 import com.youyu.ai.domain.model.KnowledgeRetrievalPlan;
 import com.youyu.ai.domain.repository.AiCallRecordRepository;
 import com.youyu.ai.domain.repository.AiKnowledgeDocRepository;
+import com.youyu.ai.domain.repository.AiToolCallRepository;
+import com.youyu.ai.domain.repository.AiTurnRepository;
 import com.youyu.ai.domain.repository.ChatMessageRepository;
 import com.youyu.ai.domain.repository.ConversationRepository;
 import com.youyu.ai.domain.service.ConversationAgent;
@@ -90,6 +97,8 @@ class AiChatApplicationServiceTest {
     private static final long OTHER_USER = 9999L;
     private static final long CONVERSATION_ID = 55L;
     private static final long PRODUCT_ID = 888L;
+    private static final long TURN_ID = 7001L;
+    private static final long RUNNING_CALL_ID = 9001L;
 
     /**
      * 会话锁用内存桩实现（同一时刻只允许一个持有者）：走的是 RedisUtil 真实调用链，
@@ -155,10 +164,10 @@ class AiChatApplicationServiceTest {
         assertEquals(7788L, savedMessages.getAllValues().get(0).getConversationId());
         verify(conversations).touchAfterMessage(7788L, USER);
 
-        // 用户消息与助手消息都关联本次 requestId
-        String requestId = savedMessages.getAllValues().get(0).getRequestId();
-        assertNotNull(requestId);
-        assertEquals(requestId, savedMessages.getAllValues().get(1).getRequestId());
+        // 用户消息与助手消息共用本轮 turnId
+        Long turnId = savedMessages.getAllValues().get(0).getTurnId();
+        assertEquals(TURN_ID, turnId);
+        assertEquals(turnId, savedMessages.getAllValues().get(1).getTurnId());
     }
 
     @Test
@@ -198,7 +207,7 @@ class AiChatApplicationServiceTest {
 
         verify(conversations, never()).save(any());
         verify(messages, never()).save(any());
-        verify(ledger, never()).save(any());
+        verify(ledger, never()).saveRunning(any());
         verify(agent, never()).stream(any(), any());
         assertTrue(events.isEmpty(), "目标解析失败前不应发出任何事件");
     }
@@ -285,12 +294,12 @@ class AiChatApplicationServiceTest {
         assertEquals(PRODUCT_ID, assistantMessage.getProductId());
         assertNotNull(assistantMessage.getSources(), "来源列要有值（阶段 A 为 []），不能为 null");
 
-        // 账本：开流前 RUNNING 一条（记主提供商解析出的实际模型），结束时按返回事实 SUCCESS 结算
+        // 账本：开流前 saveRunning 一条（记主提供商解析出的实际模型），结束时按主键结算 SUCCESS
         ArgumentCaptor<AiCallRecord> running = ArgumentCaptor.forClass(AiCallRecord.class);
-        verify(ledger).save(running.capture());
+        verify(ledger).saveRunning(running.capture());
         assertEquals("base-model", running.getValue().getModel());
         ArgumentCaptor<CallSettlement> settlement = ArgumentCaptor.forClass(CallSettlement.class);
-        verify(ledger).settle(anyString(), settlement.capture());
+        verify(ledger).settle(eq(RUNNING_CALL_ID), settlement.capture());
         assertEquals(AiCallRecord.STATUS_SUCCESS, settlement.getValue().status());
         assertEquals("mock", settlement.getValue().providerCode());
         assertEquals("base-model", settlement.getValue().model());
@@ -318,11 +327,138 @@ class AiChatApplicationServiceTest {
         service.streamMessage(USER, sendRequest(CONVERSATION_ID, "问题", null), event -> { });
 
         ArgumentCaptor<CallSettlement> settlement = ArgumentCaptor.forClass(CallSettlement.class);
-        verify(ledger).settle(anyString(), settlement.capture());
+        verify(ledger).settle(eq(RUNNING_CALL_ID), settlement.capture());
         assertEquals(AiCallRecord.STATUS_SUCCESS, settlement.getValue().status());
         assertEquals("backup", settlement.getValue().providerCode(), "按实际使用的提供商结算");
         assertEquals("backup-model", settlement.getValue().model(), "账本模型不能写成主提供商默认模型");
         assertEquals(backupMeta.costMicros(), settlement.getValue().costMicros());
+    }
+
+    @Test
+    @DisplayName("多 attempt + 摘要：主失败调用记 FAIL，备成功调用与摘要调用分别记账")
+    void multiAttemptAndSummarySettlePerCall() {
+        ConversationRepository conversations = mock(ConversationRepository.class);
+        when(conversations.findByIdAndUser(CONVERSATION_ID, USER))
+                .thenReturn(Optional.of(conversation(USER, 0)));
+        ChatMessageRepository messages = mock(ChatMessageRepository.class);
+        AiCallRecordRepository ledger = mock(AiCallRecordRepository.class);
+        ChatRunMeta meta = new ChatRunMeta("backup", "backup-model", 120, 500, 11, 3);
+        List<ModelCallUsage> calls = List.of(
+                new ModelCallUsage("mock", "base-model", 0, 0, 150, 600, 100L, false, "TIMEOUT"),
+                new ModelCallUsage("backup", "backup-model", 7, 2, 120, 500, 80L, true, null));
+        List<ModelCallUsage> summaries = List.of(
+                new ModelCallUsage("backup", "backup-model", 4, 1, 120, 500, 20L, true, null));
+        ChatRunResult result = new ChatRunResult("备", "思考", List.of(), calls, meta, summaries);
+        ConversationAgent agent = streamingAgent(List.of("备"), result);
+
+        AiChatApplicationService service = serviceWithRoute(conversations, messages, ledger, agent);
+        service.streamMessage(USER, sendRequest(CONVERSATION_ID, "问题", null), event -> { });
+
+        ArgumentCaptor<CallSettlement> settlement = ArgumentCaptor.forClass(CallSettlement.class);
+        verify(ledger).settle(eq(RUNNING_CALL_ID), settlement.capture());
+        assertEquals(AiCallRecord.STATUS_FAIL, settlement.getValue().status(),
+                "预插记录代表第一个实际调用，主 attempt 失败应记 FAIL");
+        assertEquals("mock", settlement.getValue().providerCode());
+        assertEquals("base-model", settlement.getValue().model());
+        assertEquals("TIMEOUT", settlement.getValue().errorCode());
+
+        ArgumentCaptor<AiCallRecord> saved = ArgumentCaptor.forClass(AiCallRecord.class);
+        verify(ledger, times(2)).save(saved.capture());
+        AiCallRecord fallback = saved.getAllValues().get(0);
+        assertEquals("backup", fallback.getProviderCode());
+        assertEquals("chat", fallback.getCallType());
+        assertEquals(AiCallRecord.STATUS_SUCCESS, fallback.getStatus());
+        assertEquals(7, fallback.getPromptTokens());
+        assertEquals(2, fallback.getCompletionTokens());
+        AiCallRecord summary = saved.getAllValues().get(1);
+        assertEquals("summary", summary.getCallType());
+        assertEquals(AiCallRecord.STATUS_SUCCESS, summary.getStatus());
+        assertEquals(4, summary.getPromptTokens());
+        assertEquals(1, summary.getCompletionTokens());
+    }
+
+    @Test
+    @DisplayName("纯摘要失败（无正文模型调用）：摘要 usage 只记一次，预插记录扣除摘要用量")
+    void summaryOnlyFailureDoesNotDoubleCountUsage() {
+        ConversationRepository conversations = mock(ConversationRepository.class);
+        when(conversations.findByIdAndUser(CONVERSATION_ID, USER))
+                .thenReturn(Optional.of(conversation(USER, 0)));
+        ChatMessageRepository messages = mock(ChatMessageRepository.class);
+        AiCallRecordRepository ledger = mock(AiCallRecordRepository.class);
+        // meta 含捕获的正文用量 3/2 + 摘要用量 10/2
+        ChatRunMeta meta = new ChatRunMeta("mock", "base-model", 150, 600, 13, 4);
+        List<ModelCallUsage> summaries = List.of(
+                new ModelCallUsage("mock", "base-model", 10, 2, 150, 600, 15L, true, null));
+        ConversationAgent agent = mock(ConversationAgent.class);
+        when(agent.stream(any(), any())).thenThrow(new AiStreamFailedException(
+                new IllegalStateException("主挂"), meta, List.of(), summaries));
+
+        AiChatApplicationService service = service(conversations, messages, ledger, agent);
+        assertThrows(AiStreamFailedException.class,
+                () -> service.streamMessage(USER, sendRequest(CONVERSATION_ID, "问题", null), event -> { }));
+
+        ArgumentCaptor<CallSettlement> settlement = ArgumentCaptor.forClass(CallSettlement.class);
+        verify(ledger).settle(eq(RUNNING_CALL_ID), settlement.capture());
+        assertEquals(AiCallRecord.STATUS_FAIL, settlement.getValue().status());
+        assertEquals(3, settlement.getValue().promptTokens(), "预插记录只保留正文用量，不含摘要");
+        assertEquals(2, settlement.getValue().completionTokens());
+        assertEquals(AiCallRecord.costMicros(3, 2, 150, 600), settlement.getValue().costMicros());
+
+        ArgumentCaptor<AiCallRecord> saved = ArgumentCaptor.forClass(AiCallRecord.class);
+        verify(ledger).save(saved.capture());
+        AiCallRecord summary = saved.getValue();
+        assertEquals("summary", summary.getCallType());
+        assertEquals(10, summary.getPromptTokens());
+        assertEquals(2, summary.getCompletionTokens());
+    }
+
+    @Test
+    @DisplayName("开流预插失败（runningCallId 为空）时，首条模型调用仍要落账")
+    void missingRunningCallStillRecordsFirstCall() {
+        ConversationRepository conversations = mock(ConversationRepository.class);
+        when(conversations.findByIdAndUser(CONVERSATION_ID, USER))
+                .thenReturn(Optional.of(conversation(USER, 0)));
+        ChatMessageRepository messages = mock(ChatMessageRepository.class);
+        AiCallRecordRepository ledger = mock(AiCallRecordRepository.class);
+        ChatRunMeta meta = new ChatRunMeta("mock", "base-model", 150, 600, 10, 2);
+        List<ModelCallUsage> calls = List.of(
+                new ModelCallUsage("mock", "base-model", 10, 2, 150, 600, 50L, true, null));
+        ChatRunResult result = new ChatRunResult("答", "", List.of(), calls, meta, List.of());
+        ConversationAgent agent = streamingAgent(List.of("答"), result);
+        AiChatApplicationService service = service(conversations, messages, ledger, agent);
+        when(ledger.saveRunning(any())).thenThrow(new IllegalStateException("db down"));
+
+        service.streamMessage(USER, sendRequest(CONVERSATION_ID, "问题", null), event -> { });
+
+        verify(ledger, never()).settle(any(), any());
+        ArgumentCaptor<AiCallRecord> saved = ArgumentCaptor.forClass(AiCallRecord.class);
+        verify(ledger).save(saved.capture());
+        assertEquals("chat", saved.getValue().getCallType());
+        assertEquals(10, saved.getValue().getPromptTokens());
+        assertEquals(AiCallRecord.STATUS_SUCCESS, saved.getValue().getStatus());
+    }
+
+    @Test
+    @DisplayName("客户端已取消：不调用模型，轮次记失败")
+    void cancelledBeforeModelDoesNotCallAgent() {
+        ConversationRepository conversations = mock(ConversationRepository.class);
+        when(conversations.findByIdAndUser(CONVERSATION_ID, USER))
+                .thenReturn(Optional.of(conversation(USER, 0)));
+        ChatMessageRepository messages = mock(ChatMessageRepository.class);
+        AiCallRecordRepository ledger = mock(AiCallRecordRepository.class);
+        AiTurnRepository turns = mock(AiTurnRepository.class);
+        ConversationAgent agent = mock(ConversationAgent.class);
+        AiChatApplicationService service = assemble(conversations, messages, ledger, agent,
+                mock(ConversationStateStore.class), null, turns, mock(AiToolCallRepository.class));
+
+        assertThrows(com.youyu.ai.domain.model.AiStreamCancelledException.class,
+                () -> service.streamMessage(USER, sendRequest(CONVERSATION_ID, "问题", null), event -> { },
+                        () -> true));
+
+        verify(agent, never()).stream(any(), any());
+        ArgumentCaptor<ChatTurn> turn = ArgumentCaptor.forClass(ChatTurn.class);
+        verify(turns).updateResult(turn.capture());
+        assertEquals(ChatTurn.STATUS_FAIL, turn.getValue().getStatus());
     }
 
     @Test
@@ -349,7 +485,7 @@ class AiChatApplicationServiceTest {
         assertEquals("半截", thrown.getAnswer());
 
         ArgumentCaptor<CallSettlement> settlement = ArgumentCaptor.forClass(CallSettlement.class);
-        verify(ledger).settle(anyString(), settlement.capture());
+        verify(ledger).settle(eq(RUNNING_CALL_ID), settlement.capture());
         assertEquals(AiCallRecord.STATUS_PARTIAL, settlement.getValue().status());
         assertEquals("backup", settlement.getValue().providerCode(), "按实际吐字的提供商结算");
         assertEquals("backup-model", settlement.getValue().model());
@@ -382,7 +518,7 @@ class AiChatApplicationServiceTest {
         assertEquals("主挂", thrown.getMessage());
 
         ArgumentCaptor<CallSettlement> settlement = ArgumentCaptor.forClass(CallSettlement.class);
-        verify(ledger).settle(anyString(), settlement.capture());
+        verify(ledger).settle(eq(RUNNING_CALL_ID), settlement.capture());
         assertEquals(AiCallRecord.STATUS_FAIL, settlement.getValue().status());
         assertEquals("mock", settlement.getValue().providerCode(), "没吐过字，账本维持开流时记录的主提供商");
         assertEquals("base-model", settlement.getValue().model());
@@ -410,16 +546,18 @@ class AiChatApplicationServiceTest {
             return null;
         }).when(messages).save(any(ChatMessage.class));
         AiCallRecordRepository ledger = mock(AiCallRecordRepository.class);
+        AiTurnRepository turns = mock(AiTurnRepository.class);
         ConversationAgent agent = streamingAgent(List.of("答"), result("mock", "base-model", 10, 2));
 
-        AiChatApplicationService service = service(conversations, messages, ledger, agent);
+        AiChatApplicationService service = assemble(conversations, messages, ledger, agent,
+                mock(ConversationStateStore.class), null, turns, mock(AiToolCallRepository.class));
 
         IllegalStateException thrown = assertThrows(IllegalStateException.class,
                 () -> service.streamMessage(USER, sendRequest(CONVERSATION_ID, "问题", null), event -> { }));
         assertEquals("db down", thrown.getMessage());
 
         ArgumentCaptor<CallSettlement> settlement = ArgumentCaptor.forClass(CallSettlement.class);
-        verify(ledger, times(1)).settle(anyString(), settlement.capture());
+        verify(ledger, times(1)).settle(eq(RUNNING_CALL_ID), settlement.capture());
         assertEquals(AiCallRecord.STATUS_SUCCESS, settlement.getValue().status(),
                 "模型已经成功，不能因保存失败把账本记成 FAIL/PARTIAL");
         assertEquals(10, settlement.getValue().promptTokens());
@@ -428,6 +566,11 @@ class AiChatApplicationServiceTest {
         verify(messages, times(2)).save(saved.capture());
         assertEquals(1, saved.getAllValues().stream().filter(m -> ChatMessage.ROLE_ASSISTANT.equals(m.getRole())).count());
         verify(conversations, never()).touchAfterMessage(any(), any());
+        // 用户没拿到回答：轮次不能记成功
+        ArgumentCaptor<ChatTurn> turn = ArgumentCaptor.forClass(ChatTurn.class);
+        verify(turns).updateResult(turn.capture());
+        assertEquals(ChatTurn.STATUS_FAIL, turn.getValue().getStatus());
+        assertEquals("SAVE_FAILED", turn.getValue().getErrorCode());
     }
 
     @Test
@@ -471,26 +614,29 @@ class AiChatApplicationServiceTest {
     }
 
     @Test
-    @DisplayName("删除会话：软删 + 删消息 + 清账本正文，并按稳定 threadId 清理 Agent 状态")
+    @DisplayName("删除会话：软删 + 删消息/轮次/工具调用 + 清账本正文，并按稳定 threadId 清理 Agent 状态")
     void deleteConversationClearsState() {
         ConversationRepository conversations = mock(ConversationRepository.class);
         when(conversations.findByIdAndUser(CONVERSATION_ID, USER))
                 .thenReturn(Optional.of(conversation(USER, 2)));
         ChatMessageRepository messages = mock(ChatMessageRepository.class);
-        when(messages.listRequestIds(CONVERSATION_ID)).thenReturn(List.of("req-1", "req-2"));
         ConversationStateStore stateStore = mock(ConversationStateStore.class);
         AiCallRecordRepository ledger = mock(AiCallRecordRepository.class);
+        AiTurnRepository turns = mock(AiTurnRepository.class);
+        AiToolCallRepository toolCalls = mock(AiToolCallRepository.class);
 
-        AiChatApplicationService service = service(conversations, messages, ledger,
-                mock(ConversationAgent.class), stateStore);
+        AiChatApplicationService service = assemble(conversations, messages, ledger, mock(ConversationAgent.class),
+                stateStore, null, turns, toolCalls);
 
         service.deleteConversation(USER, CONVERSATION_ID);
 
         verify(stateStore).clear("ai-chat/" + USER + "/" + CONVERSATION_ID);
-        // 产品数据仍按原语义清理：会话软删 + 消息物理删 + 账本正文抹掉
+        // 产品数据仍按原语义清理：会话软删 + 消息/轮次/工具调用物理删 + 账本正文抹掉
         verify(conversations).softDelete(CONVERSATION_ID, USER);
         verify(messages).deleteByConversation(CONVERSATION_ID);
-        verify(ledger).clearContent(List.of("req-1", "req-2"));
+        verify(turns).deleteByConversation(CONVERSATION_ID);
+        verify(toolCalls).deleteByConversation(CONVERSATION_ID);
+        verify(ledger).clearContentByConversation(CONVERSATION_ID);
     }
 
     @Test
@@ -504,8 +650,9 @@ class AiChatApplicationServiceTest {
         ConversationAgent agent = streamingAgent(List.of("答"), result("mock", "custom-model", 5, 2));
         AiChatApplicationService service = service(conversations, messages, ledger, agent);
 
-        AiModelConfig model = AiModelConfig.restore("CHAT", "mock", "custom-model", "自定义模型", true,
+        AiModelConfig model = AiModelConfig.restore("CHAT", 1L, "custom-model", "自定义模型", true,
                 16_000, 12, true, 800, 4, 2, null, 0, "", 3L);
+        model.attachProviderCode("mock");
         model.setId(7L);
         ModelCatalog models = (ModelCatalog) ReflectionTestUtils.getField(service, "modelCatalog");
         when(models.findEnabledChat(7L)).thenReturn(Optional.of(model));
@@ -518,10 +665,11 @@ class AiChatApplicationServiceTest {
         verify(agent).stream(runRequest.capture(), any());
         assertEquals("mock", runRequest.getValue().target().providerCode());
         assertEquals("custom-model", runRequest.getValue().target().model());
+        assertNull(runRequest.getValue().target().fallbackCode(), "用户显式选模型时不能静默降级");
         assertEquals(ConversationPolicy.of(model), runRequest.getValue().policy());
 
         ArgumentCaptor<AiCallRecord> running = ArgumentCaptor.forClass(AiCallRecord.class);
-        verify(ledger).save(running.capture());
+        verify(ledger).saveRunning(running.capture());
         assertEquals("custom-model", running.getValue().getModel());
     }
 
@@ -543,7 +691,7 @@ class AiChatApplicationServiceTest {
         assertThrows(BusinessFaultException.class,
                 () -> service.streamMessage(USER, request, event -> { }));
         verify(agent, never()).stream(any(), any());
-        verify(ledger, never()).save(any());
+        verify(ledger, never()).saveRunning(any());
         verify(messages, never()).save(any());
         verify(conversations, never()).save(any());
     }
@@ -559,10 +707,11 @@ class AiChatApplicationServiceTest {
         ConversationAgent agent = streamingAgent(List.of("答"), result("mock", "base-model", 5, 2));
         AiChatApplicationService service = service(conversations, messages, ledger, agent);
 
-        AiModelConfig model = AiModelConfig.restore("CHAT", "mock", "base-model", "默认模型", true,
+        AiModelConfig model = AiModelConfig.restore("CHAT", 1L, "base-model", "默认模型", true,
                 16_000, 12, true, 800, 4, 2, null, 0, "", 3L);
+        model.attachProviderCode("mock");
         ModelCatalog models = (ModelCatalog) ReflectionTestUtils.getField(service, "modelCatalog");
-        when(models.findEnabledChatByProviderAndModel("mock", "base-model")).thenReturn(Optional.of(model));
+        when(models.findEnabledChatByProviderIdAndModel(1L, "base-model")).thenReturn(Optional.of(model));
 
         service.streamMessage(USER, sendRequest(CONVERSATION_ID, "问题", null), event -> { });
 
@@ -578,14 +727,16 @@ class AiChatApplicationServiceTest {
                 mock(ChatMessageRepository.class), mock(AiCallRecordRepository.class), mock(ConversationAgent.class));
         ModelCatalog models = (ModelCatalog) ReflectionTestUtils.getField(service, "modelCatalog");
         ProviderCatalog providers = (ProviderCatalog) ReflectionTestUtils.getField(service, "providerCatalog");
-        AiModelConfig ok = AiModelConfig.restore("CHAT", "mock", "ok-model", "可用模型", true,
+        AiModelConfig ok = AiModelConfig.restore("CHAT", 1L, "ok-model", "可用模型", true,
                 32_000, 20, true, 1000, 6, 2, null, 0, "", 1L);
         ok.setId(1L);
-        AiModelConfig badProvider = AiModelConfig.restore("CHAT", "missing", "bad-model", "不可用", true,
+        ok.attachProviderCode("mock");
+        AiModelConfig badProvider = AiModelConfig.restore("CHAT", 2L, "bad-model", "不可用", true,
                 32_000, 20, true, 1000, 6, 2, null, 0, "", 1L);
         badProvider.setId(2L);
+        badProvider.attachProviderCode("missing");
         when(models.listEnabledChat()).thenReturn(List.of(ok, badProvider));
-        when(providers.require("missing")).thenThrow(new IllegalStateException("provider unavailable"));
+        when(providers.requireById(2L)).thenThrow(new IllegalStateException("provider unavailable"));
 
         List<ModelOption> options = service.availableModels();
 
@@ -602,7 +753,8 @@ class AiChatApplicationServiceTest {
         ConversationRepository conversations = mock(ConversationRepository.class);
         when(conversations.findByIdAndUser(CONVERSATION_ID, USER)).thenReturn(Optional.of(conversation(USER, 1)));
         ChatMessageRepository messages = mock(ChatMessageRepository.class);
-        when(messages.listRecentUserContents(CONVERSATION_ID, 3)).thenReturn(List.of("退货政策是什么"));
+        when(messages.listRecentTurns(CONVERSATION_ID, 3))
+                .thenReturn(List.of(new ChatHistoryTurn("退货政策是什么", "助手回答")));
         AiCallRecordRepository ledger = mock(AiCallRecordRepository.class);
         ConversationAgent agent = streamingAgent(List.of("生鲜类不支持"), result("mock", "base-model", 10, 2));
         AiChatApplicationService service = service(conversations, messages, ledger, agent);
@@ -614,7 +766,7 @@ class AiChatApplicationServiceTest {
                 "售后政策 > 退换货", "自签收之日起 7 天内，商品未拆封且不影响二次销售的可申请无理由退货。",
                 0.0328, 1, 1);
         KnowledgeRetriever retriever = mock(KnowledgeRetriever.class);
-        when(retriever.search(anyString(), anyList(), any(), any(), any(), any(), any(), any()))
+        when(retriever.search(anyString(), anyList(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(outcome(List.of(hit)));
         ReflectionTestUtils.setField(service, "knowledgeRetriever", retriever);
         stubEffectiveAt(service, 12L, LocalDateTime.of(2026, 12, 1, 0, 0));
@@ -623,7 +775,8 @@ class AiChatApplicationServiceTest {
         service.streamMessage(USER, sendRequest(CONVERSATION_ID, "生鲜能退吗", null), events::add);
 
         verify(retriever).search(eq("生鲜类商品能否退货"), eq(List.of("生鲜", "退货")),
-                eq(KnowledgeRetriever.SearchMode.HYBRID), isNull(), isNull(), isNull(), isNull(), isNull());
+                eq(KnowledgeRetriever.SearchMode.HYBRID), isNull(), isNull(), isNull(), isNull(), isNull(),
+                eq(AiCallContext.of(CONVERSATION_ID, TURN_ID)));
 
         // 片段以 <reference> 段落进本轮系统提示，并带注入防护语与回答规则
         ArgumentCaptor<ChatRunRequest> runRequest = ArgumentCaptor.forClass(ChatRunRequest.class);
@@ -664,7 +817,7 @@ class AiChatApplicationServiceTest {
 
         // 未降级：账本不记降级原因码
         ArgumentCaptor<CallSettlement> settlement = ArgumentCaptor.forClass(CallSettlement.class);
-        verify(ledger).settle(anyString(), settlement.capture());
+        verify(ledger).settle(eq(RUNNING_CALL_ID), settlement.capture());
         assertNull(settlement.getValue().errorCode());
     }
 
@@ -736,25 +889,29 @@ class AiChatApplicationServiceTest {
         ConversationRepository conversations = mock(ConversationRepository.class);
         when(conversations.findByIdAndUser(CONVERSATION_ID, USER)).thenReturn(Optional.of(conversation(USER, 1)));
         ChatMessageRepository messages = mock(ChatMessageRepository.class);
-        when(messages.listRecentUserContents(CONVERSATION_ID, 3)).thenReturn(List.of("退货政策是什么"));
+        when(messages.listRecentTurns(CONVERSATION_ID, 3))
+                .thenReturn(List.of(new ChatHistoryTurn("退货政策是什么", "助手回答")));
         AiCallRecordRepository ledger = mock(AiCallRecordRepository.class);
         ConversationAgent agent = streamingAgent(List.of("答"), result("mock", "base-model", 1, 1));
         AiChatApplicationService service = service(conversations, messages, ledger, agent);
 
         KnowledgeQueryPlanner planner = mock(KnowledgeQueryPlanner.class);
-        when(planner.plan(USER, "那生鲜呢", List.of("退货政策是什么"))).thenReturn(
+        when(planner.plan(USER, AiCallContext.of(CONVERSATION_ID, TURN_ID), "那生鲜呢",
+                List.of(new ChatHistoryTurn("退货政策是什么", "助手回答")))).thenReturn(
                 new KnowledgeRetrievalPlan(KnowledgeIntent.POLICY, true, "生鲜类商品退货政策是什么",
                         List.of("生鲜", "退货")));
         ReflectionTestUtils.setField(service, "knowledgeQueryPlanner", planner);
         KnowledgeRetriever retriever = mock(KnowledgeRetriever.class);
-        when(retriever.search(anyString(), anyList(), any(), any(), any(), any(), any(), any())).thenReturn(outcome());
+        when(retriever.search(anyString(), anyList(), any(), any(), any(), any(), any(), any(), any())).thenReturn(outcome());
         ReflectionTestUtils.setField(service, "knowledgeRetriever", retriever);
 
         service.streamMessage(USER, sendRequest(CONVERSATION_ID, "那生鲜呢", null), event -> { });
 
-        verify(planner).plan(USER, "那生鲜呢", List.of("退货政策是什么"));
+        verify(planner).plan(eq(USER), eq(AiCallContext.of(CONVERSATION_ID, TURN_ID)), eq("那生鲜呢"),
+                eq(List.of(new ChatHistoryTurn("退货政策是什么", "助手回答"))));
         verify(retriever).search(eq("生鲜类商品退货政策是什么"), eq(List.of("生鲜", "退货")),
-                eq(KnowledgeRetriever.SearchMode.HYBRID), isNull(), isNull(), isNull(), isNull(), isNull());
+                eq(KnowledgeRetriever.SearchMode.HYBRID), isNull(), isNull(), isNull(), isNull(), isNull(),
+                eq(AiCallContext.of(CONVERSATION_ID, TURN_ID)));
     }
 
     @Test
@@ -768,23 +925,29 @@ class AiChatApplicationServiceTest {
         AiChatApplicationService service = service(conversations, messages, ledger, agent);
 
         KnowledgeQueryPlanner planner = mock(KnowledgeQueryPlanner.class);
-        when(planner.plan(any(), anyString(), anyList())).thenThrow(new IllegalStateException("llm down"));
+        when(planner.plan(any(), any(), anyString(), anyList())).thenThrow(new IllegalStateException("llm down"));
         ReflectionTestUtils.setField(service, "knowledgeQueryPlanner", planner);
         KnowledgeRetriever retriever = mock(KnowledgeRetriever.class);
-        when(retriever.search(anyString(), anyList(), any(), any(), any(), any(), any(), any())).thenReturn(outcome());
+        when(retriever.search(anyString(), anyList(), any(), any(), any(), any(), any(), any(), any())).thenReturn(outcome());
         ReflectionTestUtils.setField(service, "knowledgeRetriever", retriever);
 
         List<ChatStreamEvent> events = new ArrayList<>();
         service.streamMessage(USER, sendRequest(CONVERSATION_ID, "运费怎么算", null), events::add);
 
         verify(retriever).search(eq("运费怎么算"), eq(List.of()), eq(KnowledgeRetriever.SearchMode.HYBRID),
-                isNull(), isNull(), isNull(), isNull(), isNull());
+                isNull(), isNull(), isNull(), isNull(), isNull(),
+                eq(AiCallContext.of(CONVERSATION_ID, TURN_ID)));
         assertEquals(ChatStreamEvent.TYPE_DONE, events.get(events.size() - 1).type());
 
         ArgumentCaptor<CallSettlement> settlement = ArgumentCaptor.forClass(CallSettlement.class);
-        verify(ledger).settle(anyString(), settlement.capture());
+        verify(ledger).settle(eq(RUNNING_CALL_ID), settlement.capture());
         assertEquals(AiCallRecord.STATUS_SUCCESS, settlement.getValue().status());
-        assertEquals("DEGRADED:PLAN_FAILED", settlement.getValue().errorCode());
+        assertNull(settlement.getValue().errorCode(), "降级原因记在轮次快照，不污染调用账本错误码");
+        AiTurnRepository turns = (AiTurnRepository) ReflectionTestUtils.getField(service, "aiTurnRepository");
+        ArgumentCaptor<ChatTurn> turnCaptor = ArgumentCaptor.forClass(ChatTurn.class);
+        verify(turns).updateResult(turnCaptor.capture());
+        assertEquals("PLAN_FAILED", turnCaptor.getValue().getDegradedCode());
+        assertEquals(ChatTurn.STATUS_SUCCESS, turnCaptor.getValue().getStatus());
     }
 
     @Test
@@ -800,7 +963,7 @@ class AiChatApplicationServiceTest {
                 new KnowledgeRetrievalPlan(KnowledgeIntent.POLICY, true, "运费怎么算", List.of())));
 
         KnowledgeRetriever retriever = mock(KnowledgeRetriever.class);
-        when(retriever.search(anyString(), anyList(), any(), any(), any(), any(), any(), any()))
+        when(retriever.search(anyString(), anyList(), any(), any(), any(), any(), any(), any(), any()))
                 .thenThrow(new IllegalStateException("pg down"));
         ReflectionTestUtils.setField(service, "knowledgeRetriever", retriever);
 
@@ -812,9 +975,13 @@ class AiChatApplicationServiceTest {
         assertEquals(ChatStreamEvent.TYPE_DONE, events.get(events.size() - 1).type());
 
         ArgumentCaptor<CallSettlement> settlement = ArgumentCaptor.forClass(CallSettlement.class);
-        verify(ledger).settle(anyString(), settlement.capture());
+        verify(ledger).settle(eq(RUNNING_CALL_ID), settlement.capture());
         assertEquals(AiCallRecord.STATUS_SUCCESS, settlement.getValue().status());
-        assertEquals("DEGRADED:RETRIEVE_FAILED", settlement.getValue().errorCode());
+        AiTurnRepository turns = (AiTurnRepository) ReflectionTestUtils.getField(service, "aiTurnRepository");
+        ArgumentCaptor<ChatTurn> turnCaptor = ArgumentCaptor.forClass(ChatTurn.class);
+        verify(turns).updateResult(turnCaptor.capture());
+        assertEquals("RETRIEVE_FAILED", turnCaptor.getValue().getDegradedCode());
+        assertTrue(turnCaptor.getValue().getSelectedChunks().equals("[]"));
     }
 
     @Test
@@ -830,24 +997,28 @@ class AiChatApplicationServiceTest {
                 new KnowledgeRetrievalPlan(KnowledgeIntent.POLICY, true, "运费怎么算", List.of())));
 
         KnowledgeRetriever retriever = mock(KnowledgeRetriever.class);
-        when(retriever.search(anyString(), anyList(), any(), any(), any(), any(), any(), any()))
+        when(retriever.search(anyString(), anyList(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(degradedOutcome());
         ReflectionTestUtils.setField(service, "knowledgeRetriever", retriever);
 
         service.streamMessage(USER, sendRequest(CONVERSATION_ID, "运费怎么算", null), event -> { });
 
         ArgumentCaptor<CallSettlement> settlement = ArgumentCaptor.forClass(CallSettlement.class);
-        verify(ledger).settle(anyString(), settlement.capture());
-        assertEquals("DEGRADED:QUERY_EMBED_FAILED", settlement.getValue().errorCode());
+        verify(ledger).settle(eq(RUNNING_CALL_ID), settlement.capture());
+        assertNull(settlement.getValue().errorCode());
+        AiTurnRepository turns = (AiTurnRepository) ReflectionTestUtils.getField(service, "aiTurnRepository");
+        ArgumentCaptor<ChatTurn> turnCaptor = ArgumentCaptor.forClass(ChatTurn.class);
+        verify(turns).updateResult(turnCaptor.capture());
+        assertEquals("QUERY_EMBED_FAILED", turnCaptor.getValue().getDegradedCode());
     }
 
     @Test
     @DisplayName("历史消息来源为空值时不报错，反序列化为空列表")
     void messageSourcesNullSafe() {
-        ChatMessage legacy = ChatMessage.assistantMessage(1L, USER, "旧回答", null, null, 0, 0, 0L, "req");
+        ChatMessage legacy = ChatMessage.assistantMessage(1L, USER, TURN_ID, "旧回答", null, null, null, 0, 0, 0L);
         assertTrue(MessageVO.of(legacy).getSources().isEmpty());
 
-        ChatMessage empty = ChatMessage.assistantMessage(1L, USER, "旧回答", null, "[]", 0, 0, 0L, "req");
+        ChatMessage empty = ChatMessage.assistantMessage(1L, USER, TURN_ID, "旧回答", null, null, "[]", 0, 0, 0L);
         assertTrue(MessageVO.of(empty).getSources().isEmpty());
     }
 
@@ -907,12 +1078,24 @@ class AiChatApplicationServiceTest {
     private AiChatApplicationService assemble(ConversationRepository conversations, ChatMessageRepository messages,
                                               AiCallRecordRepository ledger, ConversationAgent agent,
                                               ConversationStateStore stateStore, AiSceneRoute route) {
+        return assemble(conversations, messages, ledger, agent, stateStore, route, null, null);
+    }
+
+    private AiChatApplicationService assemble(ConversationRepository conversations, ChatMessageRepository messages,
+                                              AiCallRecordRepository ledger, ConversationAgent agent,
+                                              ConversationStateStore stateStore, AiSceneRoute route,
+                                              AiTurnRepository customTurns, AiToolCallRepository customToolCalls) {
+        when(ledger.saveRunning(any())).thenReturn(RUNNING_CALL_ID);
+        AiTurnRepository turns = customTurns != null ? customTurns : mock(AiTurnRepository.class);
+        when(turns.insertRunning(anyLong(), anyLong(), any())).thenReturn(TURN_ID);
+        AiToolCallRepository toolCalls = customToolCalls != null ? customToolCalls : mock(AiToolCallRepository.class);
         ProviderCatalog providers = mock(ProviderCatalog.class);
         when(providers.require(anyString())).thenAnswer(inv -> config(inv.getArgument(0)));
+        when(providers.requireById(anyLong())).thenAnswer(inv -> config("mock"));
 
         ModelCatalog models = mock(ModelCatalog.class);
         when(models.findEnabledChat(any())).thenReturn(Optional.empty());
-        when(models.findEnabledChatByProviderAndModel(anyString(), anyString())).thenReturn(Optional.empty());
+        when(models.findEnabledChatByProviderIdAndModel(anyLong(), anyString())).thenReturn(Optional.empty());
         when(models.listEnabledChat()).thenReturn(List.of());
 
         AiSceneRoute effectiveRoute = route != null
@@ -928,6 +1111,9 @@ class AiChatApplicationServiceTest {
         ReflectionTestUtils.setField(service, "conversationRepository", conversations);
         ReflectionTestUtils.setField(service, "chatMessageRepository", messages);
         ReflectionTestUtils.setField(service, "callRecordRepository", ledger);
+        ReflectionTestUtils.setField(service, "aiTurnRepository", turns);
+        ReflectionTestUtils.setField(service, "aiToolCallRepository", toolCalls);
+        ReflectionTestUtils.setField(service, "chatTurnAssembler", new ChatTurnAssembler());
         ReflectionTestUtils.setField(service, "providerCatalog", providers);
         ReflectionTestUtils.setField(service, "sceneRouteCatalog", routes);
         ReflectionTestUtils.setField(service, "modelCatalog", models);
@@ -949,14 +1135,14 @@ class AiChatApplicationServiceTest {
     /** 默认规划回报：不检索（大多数用例不关心检索，只验证不干扰原行为） */
     private KnowledgeQueryPlanner plannerReturning(KnowledgeRetrievalPlan plan) {
         KnowledgeQueryPlanner planner = mock(KnowledgeQueryPlanner.class);
-        when(planner.plan(any(), anyString(), anyList())).thenReturn(plan);
+        when(planner.plan(any(), any(), anyString(), anyList())).thenReturn(plan);
         return planner;
     }
 
     /** 默认检索回报：两路都可用、无片段（大多数用例不关心检索，只验证不干扰原行为） */
     private KnowledgeRetriever emptyRetriever() {
         KnowledgeRetriever retriever = mock(KnowledgeRetriever.class);
-        when(retriever.search(anyString(), anyList(), any(), any(), any(), any(), any(), any()))
+        when(retriever.search(anyString(), anyList(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(outcome());
         return retriever;
     }
@@ -988,11 +1174,16 @@ class AiChatApplicationServiceTest {
     }
 
     private AiProviderConfig config(String code) {
+        AiProviderConfig config;
         if ("backup".equals(code)) {
-            return AiProviderConfig.create("backup", "Backup", "https://example.com/v1", "backup-model",
+            config = AiProviderConfig.create("backup", "Backup", "https://example.com/v1", "backup-model",
                     "sk-backup123456", true, false, 30_000, 2, 120, 500, 1L);
+            config.setId(2L);
+            return config;
         }
-        return AiProviderConfig.create("mock", "Mock", "https://example.com/v1", "base-model",
+        config = AiProviderConfig.create("mock", "Mock", "https://example.com/v1", "base-model",
                 "sk-1234567890", true, true, 30_000, 2, 150, 600, 1L);
+        config.setId(1L);
+        return config;
     }
 }

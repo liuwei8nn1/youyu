@@ -13,7 +13,6 @@ import jakarta.annotation.Resource;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
-import java.util.List;
 
 /**
  * AI 调用记录仓储实现（追加 + 结算 + 孤儿收尾，不提供业务删除入口）。
@@ -34,6 +33,13 @@ public class AiCallRecordRepositoryImpl
         super.save(AiCallRecordConverter.toDO(record));
     }
 
+    @Override
+    public long saveRunning(AiCallRecord record) {
+        AiCallRecordDO entity = AiCallRecordConverter.toDO(record);
+        aiCallRecordMapper.insert(entity);
+        return entity.getId();
+    }
+
     /**
      * 流式结算：RUNNING → 终态，回填 token / 成本 / 耗时 / 实际提供商与模型 / 错误码 / 响应正文。
      * <p>
@@ -44,7 +50,7 @@ public class AiCallRecordRepositoryImpl
      * 第二次结算只会影响 0 行，不会把已写好的 SUCCESS 覆盖成 PARTIAL。
      */
     @Override
-    public void settle(String requestId, CallSettlement settlement) {
+    public void settle(Long id, CallSettlement settlement) {
         aiCallRecordMapper.update(null, new UpdateWrapper<AiCallRecordDO>()
                 .set(AiCallRecordDO.STATUS, settlement.status())
                 .set(AiCallRecordDO.PROMPT_TOKENS, settlement.promptTokens())
@@ -57,7 +63,7 @@ public class AiCallRecordRepositoryImpl
                 .set(AiCallRecordDO.MODEL, settlement.model())
                 .set(AiCallRecordDO.ERROR_CODE, settlement.errorCode())
                 .set(AiCallRecordDO.RESPONSE_CONTENT, settlement.responseContent())
-                .eq(AiCallRecordDO.REQUEST_ID, requestId)
+                .eq(BaseDO.ID, id)
                 .eq(AiCallRecordDO.STATUS, AiCallRecord.STATUS_RUNNING));
     }
 
@@ -73,16 +79,16 @@ public class AiCallRecordRepositoryImpl
                 .lt(BaseDO.CREATE_TIME, staleThreshold(olderThanMs)));
     }
 
-    /** 抹掉指定调用的对话正文（删会话时用），统计所需的元数据保留 */
+    /** 抹掉指定会话的对话正文（删会话时用），统计所需的元数据保留 */
     @Override
-    public int clearContent(List<String> requestIds) {
-        if (requestIds == null || requestIds.isEmpty()) {
+    public int clearContentByConversation(Long conversationId) {
+        if (conversationId == null) {
             return 0;
         }
         return aiCallRecordMapper.update(null, new UpdateWrapper<AiCallRecordDO>()
                 .set(AiCallRecordDO.REQUEST_CONTENT, null)
                 .set(AiCallRecordDO.RESPONSE_CONTENT, null)
-                .in(AiCallRecordDO.REQUEST_ID, requestIds));
+                .eq(AiCallRecordDO.CONVERSATION_ID, conversationId));
     }
 
     private LocalDateTime staleThreshold(long olderThanMs) {

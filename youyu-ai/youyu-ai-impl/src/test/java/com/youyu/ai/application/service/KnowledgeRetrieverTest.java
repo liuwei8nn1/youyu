@@ -1,6 +1,7 @@
 package com.youyu.ai.application.service;
 
 import com.youyu.ai.application.config.KnowledgeProperties;
+import com.youyu.ai.domain.model.AiCallContext;
 import com.youyu.ai.domain.model.AiKnowledgeChunk;
 import com.youyu.ai.domain.model.AiModelConfig;
 import com.youyu.ai.domain.model.AiProviderConfig;
@@ -132,13 +133,14 @@ class KnowledgeRetrieverTest {
     @Test
     @DisplayName("向量 SQL 失败标记 VECTOR_SEARCH_FAILED，HYBRID 退化为词项结果")
     void vectorSearchFailureIsReported() {
-        AiModelConfig model = AiModelConfig.create(AiModelConfig.TYPE_EMBEDDING, "dashscope", "text-embedding-v3",
+        AiModelConfig model = AiModelConfig.create(AiModelConfig.TYPE_EMBEDDING, 1L, "text-embedding-v3",
                 "向量", true, 32000, 20, false, 1000, 6, 2, 1024, 2, null);
+        model.attachProviderCode("dashscope");
         AiProviderConfig provider = AiProviderConfig.create("dashscope", "通义", "https://example.com", "m",
                 "key", true, true, 30000, 2, 1, 1, 1L);
         when(modelCatalog.findEnabledEmbedding()).thenReturn(Optional.of(model));
         when(providerCatalog.require("dashscope")).thenReturn(provider);
-        when(embeddingAdapter.embedQuery(eq(provider), eq(model), anyString(), anyLong()))
+        when(embeddingAdapter.embedQuery(eq(provider), eq(model), anyString(), anyLong(), any()))
                 .thenReturn(new float[1024]);
         KnowledgeChunkHit hit = hit(1L, 10L, "退货政策正文");
         when(chunkRepository.tokenizeJieba(anyString())).thenReturn("退货");
@@ -170,7 +172,7 @@ class KnowledgeRetrieverTest {
         assertEquals(List.of("生鲜", "退货"), outcome.getQueryTokens(), "关键词去重、去空白与停用词");
         verify(chunkRepository).lexicalBm25Search("生鲜 退货", null, 20);
         verify(chunkRepository, org.mockito.Mockito.never()).tokenizeJieba(anyString());
-        verify(embeddingAdapter).embedQuery(any(), any(), eq("生鲜类商品能否退货"), anyLong());
+        verify(embeddingAdapter).embedQuery(any(), any(), eq("生鲜类商品能否退货"), anyLong(), eq(AiCallContext.NONE));
         assertEquals(1, outcome.getSelected().size());
     }
 
@@ -225,13 +227,14 @@ class KnowledgeRetrieverTest {
     }
 
     private void stubVectorEnvironment() {
-        AiModelConfig model = AiModelConfig.create(AiModelConfig.TYPE_EMBEDDING, "dashscope", "text-embedding-v3",
+        AiModelConfig model = AiModelConfig.create(AiModelConfig.TYPE_EMBEDDING, 1L, "text-embedding-v3",
                 "向量", true, 32000, 20, false, 1000, 6, 2, 1024, 2, null);
+        model.attachProviderCode("dashscope");
         AiProviderConfig provider = AiProviderConfig.create("dashscope", "通义", "https://example.com", "m",
                 "key", true, true, 30000, 2, 1, 1, 1L);
         when(modelCatalog.findEnabledEmbedding()).thenReturn(Optional.of(model));
         when(providerCatalog.require("dashscope")).thenReturn(provider);
-        when(embeddingAdapter.embedQuery(eq(provider), eq(model), anyString(), anyLong()))
+        when(embeddingAdapter.embedQuery(eq(provider), eq(model), anyString(), anyLong(), any()))
                 .thenReturn(new float[1024]);
         when(chunkRepository.vectorSearch(anyString(), eq("dashscope:text-embedding-v3"), anyDouble(), isNull(),
                 anyInt())).thenReturn(List.of());

@@ -1,6 +1,7 @@
 package com.youyu.ai.application.dto;
 
 import com.youyu.ai.api.constant.AiI18nKey;
+import com.youyu.ai.api.constant.AiVendor;
 import com.youyu.common.i18n.AssertParam;
 import com.youyu.common.validator.CheckForm;
 import com.youyu.common.validator.Form;
@@ -8,6 +9,7 @@ import lombok.Data;
 
 import java.io.Serial;
 import java.io.Serializable;
+import java.util.List;
 import java.util.regex.Pattern;
 
 /**
@@ -28,6 +30,11 @@ public class AiProviderCreateRequest implements Form, Serializable {
     private static final int MODEL_MAX = 100;
     private static final int API_KEY_MAX = 512;
     private static final int REMARK_MAX = 255;
+    private static final int VENDOR_PARAMS_MAX = 2048;
+    private static final int SORT_ORDER_MAX = 9999;
+    private static final int WEIGHT_MIN = 0;
+    private static final int WEIGHT_MAX = 100;
+    private static final int PRESET_MODELS_MAX = 50;
 
     /** 编码必填 */
     private String providerCode;
@@ -40,6 +47,21 @@ public class AiProviderCreateRequest implements Form, Serializable {
 
     /** 默认模型，必填 */
     private String model;
+
+    /** 厂商标识，默认 CUSTOM；创建后不可修改 */
+    private String vendor;
+
+    /** 厂商级参数 JSON */
+    private String vendorParams;
+
+    /** 展示排序，升序，0 表示未设置 */
+    private Integer sortOrder;
+
+    /** 自动路由权重 0-100，0 表示不参与自动路由 */
+    private Integer weight;
+
+    /** 快捷加模型：按预置模型编码批量创建（可选） */
+    private List<String> presetModels;
 
     /** API Key 明文，必填（落库前由框架加密） */
     private String apiKey;
@@ -86,6 +108,21 @@ public class AiProviderCreateRequest implements Form, Serializable {
                 AiI18nKey.AI_FIELD_TOO_LONG, API_KEY_MAX);
         AssertParam.assertTrue(remark == null || remark.length() <= REMARK_MAX,
                 AiI18nKey.AI_FIELD_TOO_LONG, REMARK_MAX);
+        AssertParam.assertTrue(AiVendor.isValid(vendor), AiI18nKey.AI_VENDOR_INVALID, vendor);
+        AssertParam.assertTrue(vendorParams == null || vendorParams.length() <= VENDOR_PARAMS_MAX,
+                AiI18nKey.AI_FIELD_TOO_LONG, VENDOR_PARAMS_MAX);
+        AssertParam.assertTrue(sortOrder == null || (sortOrder >= 0 && sortOrder <= SORT_ORDER_MAX),
+                AiI18nKey.AI_SORT_ORDER_INVALID, 0, SORT_ORDER_MAX);
+        AssertParam.assertTrue(weight == null || (weight >= WEIGHT_MIN && weight <= WEIGHT_MAX),
+                AiI18nKey.AI_WEIGHT_INVALID, WEIGHT_MIN, WEIGHT_MAX);
+        AssertParam.assertTrue(presetModels == null || presetModels.size() <= PRESET_MODELS_MAX,
+                AiI18nKey.AI_FIELD_TOO_LONG, PRESET_MODELS_MAX);
+        if (presetModels != null) {
+            for (String preset : presetModels) {
+                AssertParam.assertTrue(preset != null && !preset.isBlank() && preset.length() <= MODEL_MAX,
+                        AiI18nKey.AI_FIELD_TOO_LONG, MODEL_MAX);
+            }
+        }
         AiProviderLimits.checkNumeric(timeoutMs, maxRetries, inputPricePer1k, outputPricePer1k);
     }
 }

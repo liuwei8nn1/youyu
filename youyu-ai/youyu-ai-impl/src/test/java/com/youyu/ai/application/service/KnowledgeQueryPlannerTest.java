@@ -1,8 +1,10 @@
 package com.youyu.ai.application.service;
 
+import com.youyu.ai.domain.model.AiCallContext;
 import com.youyu.ai.domain.model.AiCallRecord;
 import com.youyu.ai.domain.model.AiProviderConfig;
 import com.youyu.ai.domain.model.AiSceneRoute;
+import com.youyu.ai.domain.model.ChatHistoryTurn;
 import com.youyu.ai.domain.model.KnowledgeIntent;
 import com.youyu.ai.domain.model.KnowledgeRetrievalPlan;
 import com.youyu.ai.domain.repository.AiCallRecordRepository;
@@ -44,7 +46,9 @@ class KnowledgeQueryPlannerTest {
         KnowledgeQueryPlanner planner = planner(model, ledger,
                 route("KNOWLEDGE_PLAN", "mock", "plan-model", 0.1, 256));
 
-        KnowledgeRetrievalPlan plan = planner.plan(1001L, "那生鲜呢", List.of("退货政策是什么"));
+        AiCallContext context = AiCallContext.of(55L, 7001L);
+        KnowledgeRetrievalPlan plan = planner.plan(1001L, context, "那生鲜呢",
+                List.of(new ChatHistoryTurn("退货政策是什么", "上一轮助手回答")));
 
         assertEquals(KnowledgeIntent.POLICY, plan.intent());
         assertTrue(plan.needRetrieval());
@@ -53,7 +57,8 @@ class KnowledgeQueryPlannerTest {
         assertEquals(List.of("生鲜", "退货"), plan.keywords());
 
         String prompt = model.getLastPrompt().getInstructions().get(0).getText();
-        assertTrue(prompt.contains("1. 退货政策是什么"), "上一轮提问要进规划提示词");
+        assertTrue(prompt.contains("用户：退货政策是什么"), "上一轮提问要进规划提示词");
+        assertTrue(prompt.contains("助手：上一轮助手回答"), "上一轮回答也要进规划提示词");
         assertTrue(prompt.contains("当前问题：\n那生鲜呢"), prompt);
         ChatOptions options = model.getLastPrompt().getOptions();
         assertEquals("plan-model", options.getModel());
@@ -66,6 +71,8 @@ class KnowledgeQueryPlannerTest {
         assertEquals("mock", record.getProviderCode());
         assertEquals("plan-model", record.getModel());
         assertEquals(Long.valueOf(1001L), record.getUserId());
+        assertEquals(55L, record.getConversationId());
+        assertEquals(7001L, record.getTurnId());
         assertTrue(record.isSuccess());
         assertEquals(150, record.totalTokens());
     }
@@ -79,7 +86,7 @@ class KnowledgeQueryPlannerTest {
         RecordingCallRecordRepository ledger = new RecordingCallRecordRepository();
         KnowledgeQueryPlanner planner = planner(model, ledger, null);
 
-        KnowledgeRetrievalPlan plan = planner.plan(null, "我的订单到哪了", List.of());
+        KnowledgeRetrievalPlan plan = planner.plan(null, AiCallContext.NONE, "我的订单到哪了", List.of());
 
         assertEquals(KnowledgeIntent.ORDER, plan.intent());
         assertFalse(plan.needRetrieval());
@@ -98,7 +105,7 @@ class KnowledgeQueryPlannerTest {
         KnowledgeQueryPlanner planner = planner(model, ledger, route("KNOWLEDGE_PLAN", "mock", null, null, null));
 
         assertThrows(RuntimeException.class,
-                () -> planner.plan(1001L, "运费怎么算", List.of()));
+                () -> planner.plan(1001L, AiCallContext.NONE, "运费怎么算", List.of()));
         assertTrue(ledger.single().isSuccess(), "模型调用本身成功，仍按实际消耗记账");
     }
 
@@ -111,7 +118,7 @@ class KnowledgeQueryPlannerTest {
                 route("KNOWLEDGE_PLAN", "mock", null, null, null));
 
         assertThrows(IllegalStateException.class,
-                () -> planner.plan(1001L, "运费怎么算", List.of()));
+                () -> planner.plan(1001L, AiCallContext.NONE, "运费怎么算", List.of()));
     }
 
     @Test
@@ -122,7 +129,7 @@ class KnowledgeQueryPlannerTest {
         KnowledgeQueryPlanner planner = planner(model, ledger, route("KNOWLEDGE_PLAN", "mock", null, null, null));
 
         assertThrows(IllegalStateException.class,
-                () -> planner.plan(1001L, "运费怎么算", List.of()));
+                () -> planner.plan(1001L, AiCallContext.NONE, "运费怎么算", List.of()));
 
         AiCallRecord record = ledger.single();
         assertFalse(record.isSuccess());

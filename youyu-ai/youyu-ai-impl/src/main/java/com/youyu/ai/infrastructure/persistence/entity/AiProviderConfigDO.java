@@ -38,6 +38,18 @@ public class AiProviderConfigDO extends LogicDeleteBaseDO {
     /** 默认模型 */
     private String model;
 
+    /** 厂商标识，见 {@code AiVendor}；创建后不可改 */
+    private String vendor;
+
+    /** 厂商级参数 JSON 字符串 */
+    private String vendorParams;
+
+    /** 展示排序，升序，0 表示未设置 */
+    private Integer sortOrder;
+
+    /** 自动路由权重 0-100，0 表示不参与自动路由 */
+    private Integer weight;
+
     /** API Key 明文（不落库，框架加解密时读写） */
     @TableField(exist = false)
     @EncryptedField(context = AiProviderConfigDO.API_KEY_CONTEXT,
@@ -94,6 +106,10 @@ public class AiProviderConfigDO extends LogicDeleteBaseDO {
     public static final String DISPLAY_NAME = "display_name";
     public static final String BASE_URL = "base_url";
     public static final String MODEL = "model";
+    public static final String VENDOR = "vendor";
+    public static final String VENDOR_PARAMS = "vendor_params";
+    public static final String SORT_ORDER = "sort_order";
+    public static final String WEIGHT = "weight";
     public static final String API_KEY_CIPHER = "api_key_cipher";
     public static final String ENABLED = "enabled";
     public static final String IS_DEFAULT = "is_default";

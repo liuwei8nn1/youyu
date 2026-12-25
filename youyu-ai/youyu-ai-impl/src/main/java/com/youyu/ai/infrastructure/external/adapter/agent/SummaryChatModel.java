@@ -43,9 +43,11 @@ class SummaryChatModel implements ChatModel {
             if (delegate == null) {
                 throw new IllegalStateException("会话摘要模型未配置");
             }
+            long startMs = System.currentTimeMillis();
             ChatResponse response = delegate.call(withModel(prompt));
+            long elapsedMs = Math.max(0L, System.currentTimeMillis() - startMs);
             if (tracker != null) {
-                recordUsage(tracker, response);
+                recordUsage(tracker, response, elapsedMs);
             }
             String text = response == null || response.getResult() == null
                     || response.getResult().getOutput() == null
@@ -78,12 +80,12 @@ class SummaryChatModel implements ChatModel {
         return delegate.stream(prompt);
     }
 
-    private static void recordUsage(SummaryUsageTracker tracker, ChatResponse response) {
+    private static void recordUsage(SummaryUsageTracker tracker, ChatResponse response, long elapsedMs) {
         if (response == null || response.getMetadata() == null
                 || response.getMetadata().getUsage() == null) {
             return;
         }
         Usage usage = response.getMetadata().getUsage();
-        tracker.record(usage.getPromptTokens(), usage.getCompletionTokens());
+        tracker.record(usage.getPromptTokens(), usage.getCompletionTokens(), elapsedMs);
     }
 }

@@ -27,7 +27,13 @@
                 <el-tag v-if="row.isDefault === 1" type="success" size="small" style="margin-left: 6px">默认</el-tag>
               </template>
             </el-table-column>
+            <el-table-column label="厂商" width="110">
+              <template #default="{ row }">{{ row.vendorDisplayName || row.vendor }}</template>
+            </el-table-column>
             <el-table-column label="模型" prop="model" width="160" />
+            <el-table-column label="排序/权重" width="100">
+              <template #default="{ row }">{{ row.sortOrder }} / {{ row.weight }}</template>
+            </el-table-column>
             <el-table-column label="接口地址" prop="baseUrl" min-width="200" show-overflow-tooltip />
             <el-table-column label="密钥" width="150">
               <template #default="{ row }">
@@ -122,6 +128,9 @@
                 <div class="muted mono">{{ row.modelCode }}</div>
               </template>
             </el-table-column>
+            <el-table-column label="排序/权重" width="100">
+              <template #default="{ row }">{{ row.sortOrder }} / {{ row.weight }}</template>
+            </el-table-column>
             <el-table-column label="上下文窗口" width="120">
               <template #default="{ row }">
                 {{ row.modelType === 'EMBEDDING' ? '-' : `${row.contextWindowTokens} token` }}
@@ -130,6 +139,11 @@
             <el-table-column label="请求历史条数" width="120">
               <template #default="{ row }">
                 {{ row.modelType === 'EMBEDDING' ? '-' : (row.contextMessages === 0 ? '不限' : row.contextMessages) }}
+              </template>
+            </el-table-column>
+            <el-table-column label="最多模型调用" width="120">
+              <template #default="{ row }">
+                {{ row.modelType === 'EMBEDDING' ? '-' : row.maxModelCallsPerRun }}
               </template>
             </el-table-column>
             <el-table-column label="摘要压缩 / 向量参数" width="220">
@@ -250,6 +264,12 @@
           <el-input v-model="providerForm.providerCode" :disabled="!!providerForm.id" placeholder="小写字母/数字/下划线/中划线，如 dashscope" />
           <div class="hint">编码是场景路由和日志里的标识，创建后不可修改。</div>
         </el-form-item>
+        <el-form-item label="厂商" prop="vendor">
+          <el-select v-model="providerForm.vendor" :disabled="!!providerForm.id" placeholder="选择厂商" style="width: 100%">
+            <el-option v-for="item in vendorOptions" :key="item.code" :label="item.displayName" :value="item.code" />
+          </el-select>
+          <div class="hint">厂商决定内置的接口地址与思考内容提取策略，创建后不可修改；非预置厂商选「自定义」。</div>
+        </el-form-item>
         <el-form-item label="名称" prop="displayName">
           <el-input v-model="providerForm.displayName" placeholder="如 阿里百炼" />
         </el-form-item>
@@ -285,6 +305,27 @@
           <el-input-number v-model="providerForm.outputPricePer1k" :min="0" controls-position="right" />
           <span class="hint inline">分 / 千 token</span>
         </el-form-item>
+        <el-form-item label="排序">
+          <el-input-number v-model="providerForm.sortOrder" :min="0" :max="9999" controls-position="right" />
+          <span class="hint inline">升序，数值小的排前面</span>
+        </el-form-item>
+        <el-form-item label="权重">
+          <el-input-number v-model="providerForm.weight" :min="0" :max="100" controls-position="right" />
+          <span class="hint inline">自动路由权重，0 表示不参与自动路由（当前仅存储，尚未生效）</span>
+        </el-form-item>
+        <el-form-item label="厂商参数">
+          <el-input v-model="providerForm.vendorParams" type="textarea" :rows="3" placeholder='如 {"reasoningKey":"reasoningContent","reasoningMode":"CUMULATIVE"}' />
+          <div class="hint">
+            JSON 串，按厂商决定的内置策略覆盖：思考内容字段、思考口径（CUMULATIVE / DELTA）、是否回传 usage；
+            模型级配置会覆盖厂商级同名项。留空用厂商默认。
+          </div>
+        </el-form-item>
+        <el-form-item v-if="!providerForm.id && vendorPresets.length" label="快捷加模型">
+          <el-select v-model="providerForm.presetModels" multiple filterable placeholder="勾选预置模型，保存时一并创建" style="width: 100%">
+            <el-option v-for="item in vendorPresets" :key="item.modelCode" :label="item.displayName" :value="item.modelCode" />
+          </el-select>
+          <div class="hint">只创建模型配置，策略沿用默认值；也可以保存后再到「模型配置」里单独加。</div>
+        </el-form-item>
         <el-form-item label="启用">
           <el-switch v-model="providerForm.enabled" :disabled="isEditingDefaultProvider" />
           <span v-if="isEditingDefaultProvider" class="hint inline">默认提供商不可直接停用，请先把其它提供商设为默认</span>
@@ -315,9 +356,9 @@
           </el-select>
           <div class="hint">EMBEDDING 仅用于知识库向量化，不出现在 H5 模型选择器；全局只能启用一个。创建后类型不可修改。</div>
         </el-form-item>
-        <el-form-item label="所属提供商" prop="providerCode">
-          <el-select v-model="modelForm.providerCode" :disabled="!!modelForm.id" placeholder="选择提供商" style="width: 100%">
-            <el-option v-for="item in providers" :key="item.providerCode" :label="`${item.displayName}（${item.providerCode}）`" :value="item.providerCode" />
+        <el-form-item label="所属提供商" prop="providerId">
+          <el-select v-model="modelForm.providerId" :disabled="!!modelForm.id" placeholder="选择提供商" style="width: 100%">
+            <el-option v-for="item in providers" :key="item.id" :label="`${item.displayName}（${item.providerCode}）`" :value="item.id" />
           </el-select>
         </el-form-item>
         <el-form-item label="模型编码" prop="modelCode">
@@ -327,6 +368,18 @@
         <el-form-item label="展示名称" prop="displayName">
           <el-input v-model="modelForm.displayName" :placeholder="modelForm.modelType === 'EMBEDDING' ? '如 通义 Embedding v3' : 'H5 模型选择器里显示的名称，如 通义千问 Plus'" />
         </el-form-item>
+        <el-form-item label="排序">
+          <el-input-number v-model="modelForm.sortOrder" :min="0" :max="9999" controls-position="right" />
+          <span class="hint inline">升序，影响模型列表与自动路由候选顺序</span>
+        </el-form-item>
+        <el-form-item label="权重">
+          <el-input-number v-model="modelForm.weight" :min="0" :max="100" controls-position="right" />
+          <span class="hint inline">自动路由权重，0 表示不参与自动路由（当前仅存储，尚未生效）</span>
+        </el-form-item>
+        <el-form-item label="厂商参数">
+          <el-input v-model="modelForm.vendorParams" type="textarea" :rows="3" placeholder='如 {"enableThinking":true}' />
+          <div class="hint">JSON 串，覆盖所属厂商的同名参数（思考字段 / 思考口径 / usage 回传）；留空只用厂商级配置。</div>
+        </el-form-item>
         <template v-if="modelForm.modelType === 'CHAT'">
         <el-form-item label="上下文窗口（token）" prop="contextWindowTokens">
           <el-input-number v-model="modelForm.contextWindowTokens" :min="1024" :max="2000000" :step="1000" controls-position="right" />
@@ -335,6 +388,10 @@
         <el-form-item label="请求历史条数上限">
           <el-input-number v-model="modelForm.contextMessages" :min="0" :max="200" controls-position="right" />
           <span class="hint inline">每次请求最多带多少条历史消息（不含本轮提问），0 表示不限</span>
+        </el-form-item>
+        <el-form-item label="单次提问最多模型调用">
+          <el-input-number v-model="modelForm.maxModelCallsPerRun" :min="1" :max="50" controls-position="right" />
+          <span class="hint inline">工具循环每多一轮工具就多一次模型调用，不是会话轮数上限</span>
         </el-form-item>
         <el-form-item label="启用摘要压缩">
           <el-switch v-model="modelForm.summaryEnabled" />
@@ -422,7 +479,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import { Edit, Plus, Refresh } from '@element-plus/icons-vue'
 import {
@@ -435,6 +492,8 @@ import {
   getAiProviderList,
   getAiSceneOptions,
   getAiSceneRouteList,
+  getAiVendorOptions,
+  getAiVendorPresetModels,
   saveAiSceneRoute,
   setDefaultAiProvider,
   testAiProvider,
@@ -446,7 +505,9 @@ import {
   type AiProviderPayload,
   type AiSceneOption,
   type AiSceneRoute,
-  type AiSceneRoutePayload
+  type AiSceneRoutePayload,
+  type AiVendorOption,
+  type AiVendorPresetModel
 } from '@/api/ai'
 
 const activeTab = ref<'provider' | 'model' | 'route'>('provider')
@@ -455,6 +516,8 @@ const providers = ref<AiProvider[]>([])
 const models = ref<AiModel[]>([])
 const routes = ref<AiSceneRoute[]>([])
 const sceneOptions = ref<AiSceneOption[]>([])
+const vendorOptions = ref<AiVendorOption[]>([])
+const vendorPresets = ref<AiVendorPresetModel[]>([])
 const testingId = ref<number | null>(null)
 
 const healthLabelMap: Record<string, string> = {
@@ -476,16 +539,18 @@ function healthTagType(health: string) {
 async function load() {
   loading.value = true
   try {
-    const [providerRes, modelRes, routeRes, sceneRes] = await Promise.all([
+    const [providerRes, modelRes, routeRes, sceneRes, vendorRes] = await Promise.all([
       getAiProviderList(),
       getAiModelList(),
       getAiSceneRouteList(),
-      getAiSceneOptions()
+      getAiSceneOptions(),
+      getAiVendorOptions()
     ])
     providers.value = providerRes.data || []
     models.value = modelRes.data || []
     routes.value = routeRes.data || []
     sceneOptions.value = sceneRes.data || []
+    vendorOptions.value = vendorRes.data || []
   } finally {
     loading.value = false
   }
@@ -503,6 +568,11 @@ const emptyProviderForm = () => ({
   displayName: '',
   baseUrl: '',
   model: '',
+  vendor: 'CUSTOM',
+  vendorParams: '{}',
+  sortOrder: 0,
+  weight: 100,
+  presetModels: [] as string[],
   apiKey: '',
   enabled: true,
   defaultProvider: false,
@@ -514,6 +584,23 @@ const emptyProviderForm = () => ({
 })
 
 const providerForm = reactive(emptyProviderForm())
+
+/** 切换厂商：新增时自动带出默认接口地址，并加载该厂商的预置模型供勾选 */
+watch(
+  () => providerForm.vendor,
+  async (vendor) => {
+    const option = vendorOptions.value.find((item) => item.code === vendor)
+    if (!providerForm.id && option?.defaultBaseUrl) {
+      providerForm.baseUrl = option.defaultBaseUrl
+    }
+    vendorPresets.value = []
+    providerForm.presetModels = []
+    if (!providerForm.id && vendor) {
+      const res = await getAiVendorPresetModels(vendor)
+      vendorPresets.value = res.data || []
+    }
+  }
+)
 
 /** 当前编辑的是否为默认提供商：后端禁止直接停用或取消默认，UI 同步锁住两个开关 */
 const isEditingDefaultProvider = computed(() => {
@@ -563,6 +650,10 @@ function resetProviderForm(row?: AiProvider) {
     providerForm.model = row.model
     providerForm.enabled = row.enabled === 1
     providerForm.defaultProvider = row.isDefault === 1
+    providerForm.vendor = row.vendor || 'CUSTOM'
+    providerForm.vendorParams = row.vendorParams || '{}'
+    providerForm.sortOrder = row.sortOrder ?? 0
+    providerForm.weight = row.weight ?? 100
     providerForm.timeoutMs = row.timeoutMs
     providerForm.maxRetries = row.maxRetries
     providerForm.inputPricePer1k = row.inputPricePer1k
@@ -595,6 +686,9 @@ async function handleSubmitProvider() {
     maxRetries: providerForm.maxRetries,
     inputPricePer1k: providerForm.inputPricePer1k,
     outputPricePer1k: providerForm.outputPricePer1k,
+    vendorParams: providerForm.vendorParams || undefined,
+    sortOrder: providerForm.sortOrder,
+    weight: providerForm.weight,
     remark: providerForm.remark || undefined
   }
   // 编辑时留空 = 不改密钥，空串会把库里的原值覆盖掉
@@ -607,7 +701,13 @@ async function handleSubmitProvider() {
     if (providerForm.id) {
       await updateAiProvider({ ...payload, id: providerForm.id })
     } else {
-      await createAiProvider({ ...payload, providerCode: providerForm.providerCode, apiKey: providerForm.apiKey.trim() })
+      await createAiProvider({
+        ...payload,
+        providerCode: providerForm.providerCode,
+        vendor: providerForm.vendor,
+        presetModels: providerForm.presetModels,
+        apiKey: providerForm.apiKey.trim()
+      })
     }
     ElMessage.success('保存成功')
     providerDialogVisible.value = false
@@ -658,13 +758,17 @@ const modelFormRef = ref<FormInstance>()
 
 const emptyModelForm = () => ({
   id: undefined as number | undefined,
-  providerCode: '',
+  providerId: null as number | null,
   modelCode: '',
   displayName: '',
   modelType: 'CHAT',
   enabled: true,
+  sortOrder: 0,
+  weight: 100,
+  vendorParams: '{}',
   contextWindowTokens: 32000,
   contextMessages: 20,
+  maxModelCallsPerRun: 10,
   summaryEnabled: true,
   summaryTriggerTokens: 1000,
   summaryKeepMessages: 6,
@@ -677,7 +781,7 @@ const emptyModelForm = () => ({
 const modelForm = reactive(emptyModelForm())
 
 const modelRules: FormRules = {
-  providerCode: [{ required: true, message: '请选择提供商', trigger: 'change' }],
+  providerId: [{ required: true, message: '请选择提供商', trigger: 'change' }],
   modelCode: [{ required: true, message: '请填写模型编码', trigger: 'blur' }],
   displayName: [{ required: true, message: '请填写展示名称', trigger: 'blur' }]
 }
@@ -686,13 +790,17 @@ function resetModelForm(row?: AiModel) {
   Object.assign(modelForm, emptyModelForm())
   if (row) {
     modelForm.id = row.id
-    modelForm.providerCode = row.providerCode
+    modelForm.providerId = row.providerId
     modelForm.modelCode = row.modelCode
     modelForm.displayName = row.displayName
     modelForm.modelType = row.modelType || 'CHAT'
     modelForm.enabled = row.enabled === 1
+    modelForm.sortOrder = row.sortOrder ?? 0
+    modelForm.weight = row.weight ?? 100
+    modelForm.vendorParams = row.vendorParams || '{}'
     modelForm.contextWindowTokens = row.contextWindowTokens
     modelForm.contextMessages = row.contextMessages
+    modelForm.maxModelCallsPerRun = row.maxModelCallsPerRun ?? 10
     modelForm.summaryEnabled = row.summaryEnabled === 1
     modelForm.summaryTriggerTokens = row.summaryTriggerTokens
     modelForm.summaryKeepMessages = row.summaryKeepMessages
@@ -718,13 +826,17 @@ async function handleSubmitModel() {
   if (!valid) return
 
   const payload: AiModelPayload = {
-    providerCode: modelForm.providerCode,
+    providerId: modelForm.providerId as number,
     modelCode: modelForm.modelCode,
     displayName: modelForm.displayName,
     modelType: modelForm.modelType,
     enabled: modelForm.enabled,
+    sortOrder: modelForm.sortOrder,
+    weight: modelForm.weight,
+    vendorParams: modelForm.vendorParams || undefined,
     contextWindowTokens: modelForm.contextWindowTokens,
     contextMessages: modelForm.contextMessages,
+    maxModelCallsPerRun: modelForm.maxModelCallsPerRun,
     summaryEnabled: modelForm.summaryEnabled,
     summaryTriggerTokens: modelForm.summaryTriggerTokens,
     summaryKeepMessages: modelForm.summaryKeepMessages,

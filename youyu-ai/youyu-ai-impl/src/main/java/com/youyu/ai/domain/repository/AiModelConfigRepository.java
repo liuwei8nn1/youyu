@@ -26,14 +26,14 @@ public interface AiModelConfigRepository {
     Optional<AiModelConfig> findById(Long id);
 
     /**
-     * {@code providerCode + modelCode} 是否已配置（排除逻辑删除）。
+     * {@code providerId + modelCode} 是否已配置（排除逻辑删除）。
      */
-    boolean existsByProviderAndModel(String providerCode, String modelCode);
+    boolean existsByProviderIdAndModel(Long providerId, String modelCode);
 
     /**
      * 某个提供商下的模型配置（删除提供商前做占用检查）。
      */
-    List<AiModelConfig> findByProviderCode(String providerCode);
+    List<AiModelConfig> findByProviderId(Long providerId);
 
     /**
      * 新建，返回主键。

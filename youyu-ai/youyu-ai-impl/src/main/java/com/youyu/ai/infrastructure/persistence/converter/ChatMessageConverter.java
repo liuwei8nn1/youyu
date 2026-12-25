@@ -19,24 +19,26 @@ public final class ChatMessageConverter {
         entity.setId(message.getId());
         entity.setConversationId(message.getConversationId());
         entity.setUserId(message.getUserId());
+        entity.setTurnId(message.getTurnId());
         entity.setRole(message.getRole());
         entity.setContent(message.getContent());
+        entity.setReasoningContent(message.getReasoningContent());
         entity.setProductId(message.getProductId());
         entity.setSources(message.getSources());
         entity.setPromptTokens(message.getPromptTokens());
         entity.setCompletionTokens(message.getCompletionTokens());
         entity.setProcessingTimeMs(message.getProcessingTimeMs());
-        entity.setRequestId(message.getRequestId());
         return entity;
     }
 
     public static ChatMessage toDomain(ChatMessageDO entity) {
-        return new ChatMessage(entity.getId(), entity.getConversationId(), entity.getUserId(), entity.getRole(),
-                entity.getContent(), entity.getProductId(), entity.getSources(),
+        return new ChatMessage(entity.getId(), entity.getConversationId(), entity.getUserId(), entity.getTurnId(),
+                entity.getRole(), entity.getContent(), entity.getReasoningContent(), entity.getProductId(),
+                entity.getSources(),
                 entity.getPromptTokens() == null ? 0 : entity.getPromptTokens(),
                 entity.getCompletionTokens() == null ? 0 : entity.getCompletionTokens(),
                 entity.getProcessingTimeMs() == null ? 0L : entity.getProcessingTimeMs(),
-                entity.getRequestId(), entity.getCreateTime());
+                entity.getCreateTime());
     }
 
     public static List<ChatMessage> toDomain(List<ChatMessageDO> entities) {

@@ -619,8 +619,10 @@ class AiKnowledgeApplicationServiceTest {
     // ==================== 工具 ====================
 
     private static AiModelConfig embeddingModel() {
-        return AiModelConfig.create(AiModelConfig.TYPE_EMBEDDING, "dashscope", "text-embedding-v3",
+        AiModelConfig model = AiModelConfig.create(AiModelConfig.TYPE_EMBEDDING, 1L, "text-embedding-v3",
                 "向量", true, 32000, 20, false, 1000, 6, 2, 1024, 10, null);
+        model.attachProviderCode("dashscope");
+        return model;
     }
 
     private static KnowledgeUploadRequest uploadRequest(String title) {

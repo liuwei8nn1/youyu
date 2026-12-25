@@ -64,7 +64,7 @@ class AiModelSaveRequestTest {
 
     private static AiModelSaveRequest base() {
         AiModelSaveRequest request = new AiModelSaveRequest();
-        request.setProviderCode("dashscope");
+        request.setProviderId(1L);
         request.setModelCode("text-embedding-v3");
         request.setDisplayName("向量模型");
         return request;

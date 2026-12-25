@@ -6,6 +6,7 @@ import {
   fetchBootstrap,
   fetchConversationDetail,
   fetchConversations,
+  fetchMessageToolCalls,
   streamChat
 } from '@/api/ai'
 import { fetchProductDetail } from '@/api/mall'
@@ -64,6 +65,89 @@ function formatTokens(tokens) {
 function normalizeSources(raw) {
   if (!Array.isArray(raw)) return []
   return raw.filter((item) => item && typeof item === 'object')
+}
+
+function normalizeToolCall(raw) {
+  if (!raw || typeof raw !== 'object') return null
+  return {
+    callIndex: Number(raw.callIndex) || 0,
+    toolCallId: raw.toolCallId || '',
+    toolName: raw.toolName || '工具',
+    arguments: raw.arguments || '',
+    result: raw.result ?? '',
+    status: raw.status ?? null,
+    errorCode: raw.errorCode || '',
+    elapsedMs: raw.elapsedMs ?? null,
+    truncated: !!raw.truncated,
+    loadingFull: false
+  }
+}
+
+function normalizeToolCalls(raw) {
+  if (!Array.isArray(raw)) return []
+  return raw
+    .map(normalizeToolCall)
+    .filter(Boolean)
+    .sort((a, b) => a.callIndex - b.callIndex)
+}
+
+function upsertToolCall(message, data, patch = {}) {
+  if (!message || !data) return
+  const callIndex = Number(data.callIndex)
+  if (!Number.isFinite(callIndex)) return
+  if (!Array.isArray(message.toolCalls)) message.toolCalls = []
+  let tool = message.toolCalls.find((item) => item.callIndex === callIndex)
+  if (!tool) {
+    tool = normalizeToolCall({ ...data, callIndex })
+    message.toolCalls.push(tool)
+    message.toolCalls.sort((a, b) => a.callIndex - b.callIndex)
+  }
+  Object.assign(tool, data, patch, { callIndex })
+}
+
+function toolStatusText(tool) {
+  if (tool.status === 1) return '成功'
+  if (tool.status === 0) return '失败'
+  if (tool.status === 2) return '超时'
+  return '运行中'
+}
+
+function prettyJson(raw) {
+  if (raw === null || raw === undefined || raw === '') return ''
+  if (typeof raw !== 'string') {
+    try {
+      return JSON.stringify(raw, null, 2)
+    } catch {
+      return String(raw)
+    }
+  }
+  try {
+    return JSON.stringify(JSON.parse(raw), null, 2)
+  } catch {
+    return raw
+  }
+}
+
+async function loadFullToolResult(message, tool) {
+  if (!message?.id || !tool?.truncated || tool.loadingFull) return
+  tool.loadingFull = true
+  try {
+    const list = await fetchMessageToolCalls(message.id)
+    const full = Array.isArray(list)
+      ? list.find((item) => Number(item.callIndex) === tool.callIndex)
+      : null
+    if (full) {
+      tool.result = full.result ?? ''
+      tool.truncated = false
+      tool.status = full.status ?? tool.status
+      tool.errorCode = full.errorCode || ''
+      tool.elapsedMs = full.elapsedMs ?? tool.elapsedMs
+    }
+  } catch (e) {
+    toast(e.message || '完整结果加载失败')
+  } finally {
+    tool.loadingFull = false
+  }
 }
 
 function formatTime(value) {
@@ -139,8 +223,13 @@ async function openConversation(id) {
   try {
     const list = await fetchConversationDetail(id)
     messages.value = (Array.isArray(list) ? list : []).map((item) => ({
+      id: item.id,
       role: item.role === 'user' ? 'user' : 'assistant',
       content: item.content || '',
+      reasoning: item.reasoningContent || '',
+      reasoningOpen: false,
+      toolCalls: normalizeToolCalls(item.toolCalls),
+      toolsOpen: false,
       productId: item.productId,
       sources: normalizeSources(item.sources),
       pending: false,
@@ -231,7 +320,7 @@ async function sendMessage(text) {
     content: value,
     productId: productId.value || null
   })
-  messages.value.push({ role: 'assistant', content: '', sources: [], pending: true, error: '' })
+  messages.value.push({ role: 'assistant', content: '', reasoning: '', reasoningOpen: true, toolCalls: [], toolsOpen: true, sources: [], pending: true, error: '' })
   const index = messages.value.length - 1
 
   sending.value = true
@@ -265,17 +354,43 @@ async function sendMessage(text) {
           }
           scrollToBottom()
         },
+        onReasoningDelta: (chunk) => {
+          const message = messages.value[index]
+          if (message) {
+            message.reasoning = (message.reasoning || '') + chunk
+            message.reasoningOpen = true
+          }
+          scrollToBottom()
+        },
+        onToolCall: (data) => {
+          const message = messages.value[index]
+          if (message) {
+            upsertToolCall(message, data, { status: null, errorCode: '', elapsedMs: null, result: '', truncated: false })
+            message.toolsOpen = true
+          }
+          scrollToBottom()
+        },
+        onToolResult: (data) => {
+          const message = messages.value[index]
+          if (message) {
+            upsertToolCall(message, data)
+          }
+          scrollToBottom()
+        },
         onSources: (sources) => {
           const message = messages.value[index]
           if (message) {
             message.sources = normalizeSources(sources)
           }
         },
-        onDone: (answer) => {
+        onDone: (answer, messageId) => {
           doneReceived = true
           const message = messages.value[index]
           if (message && answer) {
             message.content = answer
+          }
+          if (message && messageId) {
+            message.id = messageId
           }
         },
         onError: (message) => {
@@ -465,7 +580,79 @@ onBeforeUnmount(() => {
           class="bubble-row"
           :class="message.role"
         >
-          <div class="bubble" :class="{ error: message.error, pending: message.pending }">
+          <div
+            v-if="message.role === 'assistant' && message.reasoning"
+            class="reasoning"
+          >
+            <button
+              class="fold-head"
+              type="button"
+              @click="message.reasoningOpen = !message.reasoningOpen"
+            >
+              <span class="fold-tag">思考过程</span>
+              <span class="fold-action">{{ message.reasoningOpen ? '收起' : '展开' }}</span>
+            </button>
+            <pre v-if="message.reasoningOpen" class="reasoning-body">{{ message.reasoning }}</pre>
+          </div>
+          <div
+            v-if="message.role === 'assistant' && message.toolCalls && message.toolCalls.length"
+            class="tool-steps"
+          >
+            <button
+              class="fold-head"
+              type="button"
+              @click="message.toolsOpen = !message.toolsOpen"
+            >
+              <span class="fold-tag">工具调用</span>
+              <span class="tool-count">{{ message.toolCalls.length }} 步</span>
+              <span class="fold-action">{{ message.toolsOpen ? '收起' : '展开' }}</span>
+            </button>
+            <ul v-if="message.toolsOpen" class="tool-list">
+              <li
+                v-for="tool in message.toolCalls"
+                :key="tool.callIndex"
+                class="tool-item"
+              >
+                <div class="tool-head">
+                  <span class="tool-name">{{ tool.toolName }}</span>
+                  <span class="tool-status" :class="'status-' + (tool.status ?? 'running')">
+                    {{ toolStatusText(tool) }}
+                  </span>
+                  <span
+                    v-if="tool.elapsedMs !== null && tool.elapsedMs !== undefined"
+                    class="tool-time"
+                  >
+                    {{ tool.elapsedMs }} ms
+                  </span>
+                </div>
+                <div v-if="tool.arguments" class="tool-section">
+                  <span class="tool-section-label">入参</span>
+                  <pre class="tool-json">{{ prettyJson(tool.arguments) }}</pre>
+                </div>
+                <div v-if="tool.result || tool.errorCode" class="tool-section">
+                  <span class="tool-section-label">{{ tool.status === 1 ? '结果' : '错误' }}</span>
+                  <pre class="tool-json">{{ prettyJson(tool.result || tool.errorCode) }}</pre>
+                  <button
+                    v-if="tool.truncated && message.id"
+                    class="tool-expand"
+                    type="button"
+                    :disabled="tool.loadingFull"
+                    @click="loadFullToolResult(message, tool)"
+                  >
+                    {{ tool.loadingFull ? '加载中…' : '查看完整结果' }}
+                  </button>
+                  <span v-else-if="tool.truncated" class="tool-truncated">
+                    结果已截断，重新打开会话可查看完整结果
+                  </span>
+                </div>
+              </li>
+            </ul>
+          </div>
+          <div
+            v-if="message.role === 'user' || message.content || (!message.reasoning && !(message.toolCalls && message.toolCalls.length))"
+            class="bubble"
+            :class="{ error: message.error, pending: message.pending }"
+          >
             <template v-if="message.role === 'assistant' && message.pending && !message.content">
               <span class="typing">正在思考<span>.</span><span>.</span><span>.</span></span>
             </template>
@@ -785,6 +972,171 @@ onBeforeUnmount(() => {
   margin: 0;
   font-size: 10px;
   color: var(--tomato-deep);
+}
+
+.reasoning,
+.tool-steps {
+  width: 100%;
+  border-radius: 12px;
+  border: 1px dashed var(--line);
+  background: var(--card);
+  overflow: hidden;
+}
+
+.reasoning {
+  background: rgba(27, 42, 35, 0.03);
+}
+
+.fold-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  background: transparent;
+  text-align: left;
+}
+
+.fold-tag {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(27, 42, 35, 0.08);
+  color: var(--ink-soft);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+}
+
+.fold-action,
+.tool-count {
+  margin-left: auto;
+  font-size: 9.5px;
+  color: var(--muted);
+}
+
+.tool-count {
+  margin-left: 0;
+}
+
+.reasoning-body {
+  margin: 0;
+  padding: 0 10px 9px;
+  max-height: 180px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: inherit;
+  font-size: 10.5px;
+  line-height: 1.65;
+  color: var(--muted);
+}
+
+.tool-list {
+  margin: 0;
+  padding: 0 10px 9px;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tool-item {
+  padding: 7px 8px;
+  border-radius: 10px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+}
+
+.tool-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.tool-name {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--ink);
+  word-break: break-all;
+}
+
+.tool-status {
+  padding: 1px 5px;
+  border-radius: 999px;
+  font-size: 9px;
+  font-weight: 800;
+  background: rgba(216, 163, 63, 0.18);
+  color: var(--gold);
+}
+
+.tool-status.status-1 {
+  background: rgba(57, 138, 96, 0.14);
+  color: #2f7d57;
+}
+
+.tool-status.status-0 {
+  background: rgba(228, 87, 46, 0.14);
+  color: var(--tomato-deep);
+}
+
+.tool-status.status-2 {
+  background: rgba(228, 87, 46, 0.2);
+  color: var(--tomato-deep);
+}
+
+.tool-time {
+  font-size: 9px;
+  color: var(--muted);
+}
+
+.tool-section {
+  margin-top: 5px;
+}
+
+.tool-section-label {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.tool-json {
+  margin: 0;
+  padding: 6px 7px;
+  max-height: 140px;
+  overflow: auto;
+  border-radius: 7px;
+  background: rgba(27, 42, 35, 0.04);
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 9.5px;
+  line-height: 1.55;
+  color: var(--ink-soft);
+}
+
+.tool-expand {
+  margin-top: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+
+.tool-expand:disabled {
+  opacity: 0.5;
+}
+
+.tool-truncated {
+  display: block;
+  margin-top: 3px;
+  font-size: 9px;
+  color: var(--muted);
 }
 
 .sources {

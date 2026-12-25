@@ -2,6 +2,7 @@ package com.youyu.ai.application.service;
 
 import com.youyu.ai.api.dto.AiGenerateRequest;
 import com.youyu.ai.api.dto.AiPolishRequest;
+import com.youyu.ai.domain.model.AiCallContext;
 import com.youyu.ai.domain.model.AiCallRecord;
 import com.youyu.ai.domain.model.AiProviderConfig;
 import com.youyu.ai.domain.model.AiScene;
@@ -115,7 +116,7 @@ public class AiTextApplicationService {
                     .chatResponse();
         } catch (RuntimeException e) {
             long costTime = System.currentTimeMillis() - startTime;
-            persist(AiCallRecord.failure(requestId, userId, scene.getCode(), config.getProviderCode(),
+            persist(AiCallRecord.failure(AiCallContext.NONE, userId, scene.getCode(), config.getProviderCode(),
                     callType, model, errorCodeOf(e), costTime, contentOf(prompt), traceId));
             throw e;
         }
@@ -129,7 +130,7 @@ public class AiTextApplicationService {
         int completionTokens = usage == null || usage.getCompletionTokens() == null
                 ? 0 : usage.getCompletionTokens();
 
-        AiCallRecord record = AiCallRecord.success(requestId, userId, scene.getCode(),
+        AiCallRecord record = AiCallRecord.success(AiCallContext.NONE, userId, scene.getCode(),
                 config.getProviderCode(), callType, model, promptTokens, completionTokens,
                 config.getInputPricePer1k(), config.getOutputPricePer1k(),
                 costTime, contentOf(prompt), contentOf(content), traceId);
@@ -154,8 +155,8 @@ public class AiTextApplicationService {
         try {
             callRecordRepository.save(record);
         } catch (Exception e) {
-            log.error("AI 调用记账失败: requestId={}, scene={}, provider={}", record.getRequestId(),
-                    record.getSceneCode(), record.getProviderCode(), e);
+            log.error("AI 调用记账失败: scene={}, provider={}, traceId={}",
+                    record.getSceneCode(), record.getProviderCode(), record.getTraceId(), e);
         }
     }
 

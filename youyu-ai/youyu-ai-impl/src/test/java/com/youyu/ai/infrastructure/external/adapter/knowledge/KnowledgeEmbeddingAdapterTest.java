@@ -53,8 +53,9 @@ class KnowledgeEmbeddingAdapterTest {
         adapter = new KnowledgeEmbeddingAdapter();
         ReflectionTestUtils.setField(adapter, "embeddingClientRegistry", registry);
         ReflectionTestUtils.setField(adapter, "callRecordRepository", callRecordRepository);
-        model = AiModelConfig.create(AiModelConfig.TYPE_EMBEDDING, "dashscope", "text-embedding-v3",
+        model = AiModelConfig.create(AiModelConfig.TYPE_EMBEDDING, 1L, "text-embedding-v3",
                 "向量", true, 32000, 20, false, 1000, 6, 2, 1024, 10, null);
+        model.attachProviderCode("dashscope");
         provider = AiProviderConfig.create("dashscope", "通义", "https://example.com", "m",
                 "key", true, true, 30000, 2, 1, 1, 1L);
     }

@@ -3,6 +3,7 @@ package com.youyu.framework.mq.enhancer.dlq.persistence.entity;
 import java.time.LocalDateTime;
 
 import com.baomidou.mybatisplus.annotation.*;
+import com.youyu.framework.datasource.mybatis.JsonbStringTypeHandler;
 import lombok.Data;
 
 /**
@@ -15,7 +16,7 @@ import lombok.Data;
  * 实际表名由 {@code DynamicTableNameInnerInterceptor} 在 SQL prepare 阶段替换。
  */
 @Data
-@TableName(DeadLetterDO.TABLE_NAME)
+@TableName(value = DeadLetterDO.TABLE_NAME, autoResultMap = true)
 public class DeadLetterDO {
 
     /** 默认表名（{@code youyu.mq.dlq.table-name} 未配置时生效） */
@@ -45,7 +46,8 @@ public class DeadLetterDO {
     /** 原始消息体 */
     private String payload;
 
-    /** headers 用 JSON 序列化存储 */
+    /** headers 用 JSON 序列化存储（列类型 JSONB） */
+    @TableField(typeHandler = JsonbStringTypeHandler.class)
     private String headersJson;
 
     /** 耗尽时重试次数 */

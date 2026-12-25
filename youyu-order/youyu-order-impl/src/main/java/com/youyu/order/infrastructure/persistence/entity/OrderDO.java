@@ -8,6 +8,7 @@ import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.youyu.framework.datasource.mybatis.LogicDeleteBaseDO;
 import com.youyu.framework.datasource.mybatis.MerchantScoped;
+import com.youyu.framework.datasource.mybatis.JsonbStringTypeHandler;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
@@ -20,7 +21,7 @@ import java.time.LocalDateTime;
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
-@TableName("yy_order")
+@TableName(value = "yy_order", autoResultMap = true)
 public class OrderDO extends LogicDeleteBaseDO implements MerchantScoped {
 
     /** 所属商户ID */
@@ -64,7 +65,8 @@ public class OrderDO extends LogicDeleteBaseDO implements MerchantScoped {
     /** 支付时间 */
     private LocalDateTime payTime;
 
-    /** 收货信息快照（JSON 字符串，列类型 JSON） */
+    /** 收货信息快照（JSONB，Java 侧用字符串承载） */
+    @TableField(typeHandler = JsonbStringTypeHandler.class)
     private String receiverInfo;
 
     // ==================== 字段常量定义 ====================

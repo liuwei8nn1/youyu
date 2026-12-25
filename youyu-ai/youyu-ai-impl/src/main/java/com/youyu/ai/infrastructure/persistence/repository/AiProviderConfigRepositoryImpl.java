@@ -11,6 +11,8 @@ import com.youyu.framework.datasource.mybatis.SmartQueryWrapper;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 
@@ -35,7 +37,14 @@ public class AiProviderConfigRepositoryImpl
 
     @Override
     public List<AiProviderConfig> findAllProviders() {
-        return CollectionUtil.toList(selectList(null), AiProviderConfigConverter::toModel);
+        List<AiProviderConfig> providers = new ArrayList<>(
+                CollectionUtil.toList(selectList(null), AiProviderConfigConverter::toModel));
+        // 管理端列表排序：展示排序升序 → 权重降序 → 提供商编码 → 主键兜底
+        providers.sort(Comparator.comparingInt(AiProviderConfig::getSortOrder)
+                .thenComparing(Comparator.comparingInt(AiProviderConfig::getWeight).reversed())
+                .thenComparing(AiProviderConfig::getProviderCode, Comparator.nullsLast(String::compareTo))
+                .thenComparing(AiProviderConfig::getId, Comparator.nullsLast(Long::compareTo)));
+        return providers;
     }
 
     @Override

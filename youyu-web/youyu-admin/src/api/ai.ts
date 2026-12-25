@@ -7,6 +7,16 @@ export interface AiProvider {
   displayName: string
   baseUrl: string
   model: string
+  /** 厂商标识：DASHSCOPE / DEEPSEEK / SILICONFLOW / OPENAI / CUSTOM */
+  vendor: string
+  /** 厂商展示名 */
+  vendorDisplayName: string
+  /** 厂商级参数 JSON */
+  vendorParams: string
+  /** 展示排序，升序，0 表示未设置 */
+  sortOrder: number
+  /** 自动路由权重 0-100，0 表示不参与自动路由（当前仅存储） */
+  weight: number
   /** 形如 sk-****abcd */
   maskedApiKey: string
   hasApiKey: boolean
@@ -41,7 +51,47 @@ export interface AiProviderPayload {
   maxRetries?: number
   inputPricePer1k?: number
   outputPricePer1k?: number
+  /** 厂商标识，创建后不可修改 */
+  vendor?: string
+  vendorParams?: string
+  sortOrder?: number
+  weight?: number
+  /** 快捷加模型：新增厂商时勾选的预置模型编码 */
+  presetModels?: string[]
   remark?: string
+}
+
+/** 厂商下拉选项 */
+export interface AiVendorOption {
+  code: string
+  displayName: string
+  /** 默认接口地址；为空表示需要手填 */
+  defaultBaseUrl: string | null
+  customBaseUrl: boolean
+}
+
+/** 厂商预置模型 */
+export interface AiVendorPresetModel {
+  modelCode: string
+  displayName: string
+  contextWindowTokens: number
+  inputPricePer1k: number
+  outputPricePer1k: number
+}
+
+export function getAiVendorOptions() {
+  return request<AiVendorOption[]>({
+    url: '/ai/provider/vendors',
+    method: 'get'
+  })
+}
+
+export function getAiVendorPresetModels(vendor: string) {
+  return request<AiVendorPresetModel[]>({
+    url: '/ai/provider/preset-models',
+    method: 'get',
+    params: { vendor }
+  })
 }
 
 /** 场景路由 */
@@ -127,6 +177,9 @@ export function testAiProvider(id: number) {
 /** AI 模型配置（模型级上下文窗口与摘要压缩策略 / EMBEDDING 向量化参数） */
 export interface AiModel {
   id: number
+  /** 所属提供商主键 */
+  providerId: number
+  /** 所属提供商编码（后端回填，只读） */
   providerCode: string
   modelCode: string
   displayName: string
@@ -134,9 +187,17 @@ export interface AiModel {
   modelType: string
   /** 0-停用 1-启用 */
   enabled: number
+  /** 展示排序 */
+  sortOrder: number
+  /** 自动路由权重 0-100 */
+  weight: number
+  /** 模型级厂商参数 JSON，覆盖厂商级同名配置 */
+  vendorParams: string
   contextWindowTokens: number
   /** 每次模型请求保留的历史消息条数上限，0 不限 */
   contextMessages: number
+  /** 单次用户提问内最多模型迭代次数（工具循环按需调整） */
+  maxModelCallsPerRun: number
   /** 0-否 1-是 */
   summaryEnabled: number
   summaryTriggerTokens: number
@@ -152,14 +213,19 @@ export interface AiModel {
 
 export interface AiModelPayload {
   id?: number
-  providerCode: string
+  /** 所属提供商主键 */
+  providerId: number
   modelCode: string
   displayName: string
   /** CHAT / EMBEDDING */
   modelType: string
   enabled: boolean
+  sortOrder?: number
+  weight?: number
+  vendorParams?: string
   contextWindowTokens: number
   contextMessages: number
+  maxModelCallsPerRun: number
   summaryEnabled: boolean
   summaryTriggerTokens: number
   summaryKeepMessages: number

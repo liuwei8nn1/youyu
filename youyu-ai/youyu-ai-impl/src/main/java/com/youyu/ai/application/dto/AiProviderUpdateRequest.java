@@ -26,6 +26,10 @@ public class AiProviderUpdateRequest implements Form, Serializable {
     private static final int MODEL_MAX = 100;
     private static final int API_KEY_MAX = 512;
     private static final int REMARK_MAX = 255;
+    private static final int VENDOR_PARAMS_MAX = 2048;
+    private static final int SORT_ORDER_MAX = 9999;
+    private static final int WEIGHT_MIN = 0;
+    private static final int WEIGHT_MAX = 100;
 
     /** 主键，必填 */
     private Long id;
@@ -60,6 +64,15 @@ public class AiProviderUpdateRequest implements Form, Serializable {
     /** 输出单价（分/千 token） */
     private Integer outputPricePer1k;
 
+    /** 厂商级参数 JSON */
+    private String vendorParams;
+
+    /** 展示排序，升序，0 表示未设置 */
+    private Integer sortOrder;
+
+    /** 自动路由权重 0-100，0 表示不参与自动路由 */
+    private Integer weight;
+
     /** 备注 */
     private String remark;
 
@@ -81,6 +94,12 @@ public class AiProviderUpdateRequest implements Form, Serializable {
                 AiI18nKey.AI_FIELD_TOO_LONG, API_KEY_MAX);
         AssertParam.assertTrue(remark == null || remark.length() <= REMARK_MAX,
                 AiI18nKey.AI_FIELD_TOO_LONG, REMARK_MAX);
+        AssertParam.assertTrue(vendorParams == null || vendorParams.length() <= VENDOR_PARAMS_MAX,
+                AiI18nKey.AI_FIELD_TOO_LONG, VENDOR_PARAMS_MAX);
+        AssertParam.assertTrue(sortOrder == null || (sortOrder >= 0 && sortOrder <= SORT_ORDER_MAX),
+                AiI18nKey.AI_SORT_ORDER_INVALID, 0, SORT_ORDER_MAX);
+        AssertParam.assertTrue(weight == null || (weight >= WEIGHT_MIN && weight <= WEIGHT_MAX),
+                AiI18nKey.AI_WEIGHT_INVALID, WEIGHT_MIN, WEIGHT_MAX);
         AiProviderLimits.checkNumeric(timeoutMs, maxRetries, inputPricePer1k, outputPricePer1k);
     }
 }

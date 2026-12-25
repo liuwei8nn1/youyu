@@ -33,6 +33,21 @@ public class AiProviderVO implements Serializable {
     /** 默认模型 */
     private String model;
 
+    /** 厂商标识 */
+    private String vendor;
+
+    /** 厂商展示名 */
+    private String vendorDisplayName;
+
+    /** 厂商级参数 JSON */
+    private String vendorParams;
+
+    /** 展示排序 */
+    private Integer sortOrder;
+
+    /** 自动路由权重 */
+    private Integer weight;
+
     /** 密钥掩码，形如 sk-****abcd */
     private String maskedApiKey;
 

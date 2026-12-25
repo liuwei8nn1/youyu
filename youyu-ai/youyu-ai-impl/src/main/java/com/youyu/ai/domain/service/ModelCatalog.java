@@ -19,7 +19,7 @@ import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
 /**
- * AI 模型目录（领域服务）：加载启用的模型配置，按 id 或 provider+model 解析。
+ * AI 模型目录（领域服务）：加载启用的模型配置，按 id 或 providerId+model 解析。
  * <p>
  * 与 {@link ProviderCatalog} 同一套路：本地 Caffeine 懒加载 + 10 分钟兜底过期，
  * 管理端写后广播 {@code ai:config} 或本机 refresh 立即失效。
@@ -27,6 +27,9 @@ import java.util.concurrent.TimeUnit;
  * <b>按类型隔离</b>：聊天链路（{@code findEnabledChat*} / {@code listEnabledChat}）只认 {@code CHAT} 模型，
  * EMBEDDING 模型不会出现在 H5 模型选择器里，也不能被 {@code modelId} 传进会话；
  * 知识库只通过 {@link #findEnabledEmbedding()} 取唯一的启用向量模型（异常多行时取最早一条并记 warn）。
+ * <p>
+ * 排序口径：{@code sort_order} 升序 → {@code weight} 降序 → 提供商编码 → 模型编码，
+ * 供 H5 模型选择器与后续自动路由候选集共用。
  */
 @Slf4j
 @Service
@@ -51,21 +54,24 @@ public class ModelCatalog implements CacheCleanHandler {
     }
 
     /**
-     * 按 provider + model 取启用的 CHAT 模型（兜底场景路由未传 modelId 时匹配模型级策略）。
+     * 按 providerId + model 取启用的 CHAT 模型（兜底场景路由未传 modelId 时匹配模型级策略）。
      */
-    public Optional<AiModelConfig> findEnabledChatByProviderAndModel(String providerCode, String modelCode) {
-        if (providerCode == null || modelCode == null) {
+    public Optional<AiModelConfig> findEnabledChatByProviderIdAndModel(Long providerId, String modelCode) {
+        if (providerId == null || modelCode == null) {
             return Optional.empty();
         }
-        return Optional.ofNullable(snapshot().chatByProviderModel().get(providerModelKey(providerCode, modelCode)));
+        return Optional.ofNullable(snapshot().chatByProviderModel().get(providerModelKey(providerId, modelCode)));
     }
 
     /**
-     * 全部启用的 CHAT 模型，按提供商、模型编码排序。
+     * 全部启用的 CHAT 模型，按排序、权重、提供商编码、模型编码排序。
      */
     public List<AiModelConfig> listEnabledChat() {
         List<AiModelConfig> list = new ArrayList<>(snapshot().chatById().values());
-        list.sort(Comparator.comparing(AiModelConfig::getProviderCode).thenComparing(AiModelConfig::getModelCode));
+        list.sort(Comparator.comparingInt(AiModelConfig::getSortOrder)
+                .thenComparing(Comparator.comparingInt(AiModelConfig::getWeight).reversed())
+                .thenComparing(AiModelConfig::getProviderCode, Comparator.nullsLast(String::compareTo))
+                .thenComparing(AiModelConfig::getModelCode));
         return list;
     }
 
@@ -98,15 +104,15 @@ public class ModelCatalog implements CacheCleanHandler {
                 continue;
             }
             chatById.put(config.getId(), config);
-            chatByProviderModel.put(providerModelKey(config.getProviderCode(), config.getModelCode()), config);
+            chatByProviderModel.put(providerModelKey(config.getProviderId(), config.getModelCode()), config);
         }
         log.info("AI 模型目录已加载，启用 CHAT 数量: {}，EMBEDDING: {}",
                 chatById.size(), embedding == null ? "无" : embedding.embeddingModelKey());
         return new Snapshot(Map.copyOf(chatById), Map.copyOf(chatByProviderModel), embedding);
     }
 
-    private static String providerModelKey(String providerCode, String modelCode) {
-        return providerCode + "\u0000" + modelCode;
+    private static String providerModelKey(Long providerId, String modelCode) {
+        return providerId + "\u0000" + modelCode;
     }
 
     @Override

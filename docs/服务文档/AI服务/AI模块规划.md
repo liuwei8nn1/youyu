@@ -113,7 +113,7 @@
 - **F-A1 入口**：① 商品详情页价格 / 规格区下方一条可展开的「问问 AI」；② 首页按钮 / 横幅；③ 底部导航「AI 助理」Tab；④ 我的页入口。入口常显：未登录进入 `/ai` 页面内引导登录、登录后才能发消息；AI 可用性由后端 bootstrap 下发，不可用时在 `/ai` 页面内展示「暂不可用」（入口不隐藏，前端不硬编码状态）。验收：商品页入口带 `productId`，其余入口不带；点击 1s 内有反馈。
 - **F-A2 会话**：会话只属于创建它的登录用户，接口按登录态取 `userId`（不接客户端传入）；能力含新建（发消息隐式建）、续聊、历史列表（按更新时间倒序）、详情（完整消息流）、删除。**删除会话**时一并删消息、并在事务提交后定向清理 Agent 检查点状态（含摘要）；账本保留非对话元数据（见 3.4）。**不限制会话轮数**（`turn_count` 仅展示）；标题取首条用户消息文本截断（≤200 字），LLM 生成标题后置。
 - **F-A3 商品上下文**：会话不绑死商品，**每条消息可选携带 `productId`**，只在该条回答生效；商品页入口带当前 `productId`，首页不带；模型回答只能基于该消息携带的商品事实，不自行切换商品（商品事实工具见阶段 C）。
-- **F-A4 流式回答**：`POST /api/ai/conversation/chat/stream` SSE；前端 `fetch` + `ReadableStream` 解析 `event:` / `data:`（`EventSource` 只支持 GET）；账本两段写（`RUNNING` → `SUCCESS` / `PARTIAL` / `FAIL`），客户端中途关页不影响服务端继续生成落库；首 token 前可切一次降级，首 token 后只发 `event: error` 且保留半截文本；进程被杀留 `RUNNING` 孤儿由定时任务收尾（默认 35 分钟阈值、5 分钟一扫）。
+- **F-A4 流式回答**：`POST /api/ai/conversation/chat/stream` SSE；前端 `fetch` + `ReadableStream` 解析 `event:` / `data:`（`EventSource` 只支持 GET）；账本两段写（`RUNNING` → `SUCCESS` / `PARTIAL` / `FAIL`），客户端停止/断开 SSE 会取消模型生成，已产生内容按 `PARTIAL` 保存半截回答；仅自动模式（未传 `modelId`）在首 token 前可切一次降级，显式选模型不降级，首 token 后只发 `event: error` 且保留半截文本；进程被杀留 `RUNNING` 孤儿由定时任务收尾（默认 35 分钟阈值、5 分钟一扫）。
 
 #### 阶段 B · 平台政策资料库与 RAG（阶段一已完成，阶段二待开始）
 
@@ -195,7 +195,7 @@
 
 - 用户端 **SSE 流式回答**（首字可感知）；管理端 **JSON 同步**（数据量小，无需流式）。
 - 默认保留成本调用记录作为用量账本（F0-3），所有阶段共用它做验证与成本核算。
-- **删除会话**：并入 3.2 F-A2 口径（删消息 + 事务提交后清理 Agent 检查点状态，含摘要；账本只保留非对话元数据并按会话内 `request_id` 抹掉账本正文）。
+- **删除会话**：并入 3.2 F-A2 口径（删消息、`yy_ai_turn`、`yy_ai_tool_call` + 事务提交后清理 Agent 检查点状态，含摘要；账本只保留非对话元数据并按 `conversation_id` 抹掉账本正文）。
 - **消息正文**：聊天记录**存原文**（不受调用日志开关影响）；只有**调用账本**的正文受 `youyu.ai.call-log.content-enabled` 控制，默认不存、开启后按长度截断。含手机号 / 地址等敏感字段不进上下文摘要。
 - **面向用户的文案**：走 `I18N.msg(key)` + `XxxI18nKey` 常量，中英文两份。
 
@@ -339,10 +339,10 @@
 #### [x] AI-16 会话与消息存储（含历史删除）　`2026-12-13 完成`
 - **目标**：登录用户能新建会话、续聊、翻历史、删会话；消息可选携带 `productId`，商品上下文按消息生效。
 - **改动**：
-  - 会话表（`yy_ai_conversation`）：用户、状态、轮数、最后消息时间；消息表（`yy_ai_message`）：会话 ID、角色、内容、来源、`productId`、`token`、耗时、`request_id`。**会话与消息都带 `user_id`，且以登录态为准，接口不接收客户端传入的 `userId`**。
+  - 会话表（`yy_ai_conversation`）：用户、状态、轮数、最后消息时间；消息表（`yy_ai_message`）：会话 ID、角色、内容、来源、`productId`、`reasoning_content`、`token`、耗时、`turn_id`（关联 `yy_ai_turn`）。**会话与消息都带 `user_id`，且以登录态为准，接口不接收客户端传入的 `userId`**。
   - 能力：新建（发消息隐式创建）、续聊、历史列表（按更新时间倒序）、详情（完整消息流）、**删除会话（一并删消息、事务提交后清理 Agent 检查点）**。
   - **正文口径**：聊天消息存**原文**（聊天记录是业务数据，不受「调用日志正文」开关影响）；只有调用账本的 `request_content` / `response_content` 受开关控制，默认不存。
-  - **删除账本口径**：删会话时按会话内消息的 `request_id` 抹掉账本正文（`clear_content`），账本其余元数据（时间、用户标识、场景、模型、token、成本、耗时、状态、错误码、trace_id）保留供统计。
+  - **删除账本口径**：删会话时按 `conversation_id` 抹掉账本正文（`clear_content_by_conversation`），账本其余元数据（时间、用户标识、场景、模型、token、成本、耗时、状态、错误码、trace_id）保留供统计。
   - 会话不限制轮数（`turn_count` 仅做展示计数）；轮数用 SQL 原子自增（`turn_count = turn_count + 1`），并发下不丢更新。长会话上下文由模型级摘要压缩控制。
   - 会话标题：取首条用户消息文本截断（≤200 字，`StringUtil.truncate`）；`ChatSendRequest` 没有 title 入参，「LLM 生成标题」后置。
 - **验收**：关页再进能接着聊；A 用户拿 B 的会话 ID 查 / 删被拒；删除会话后消息不可查、账本正文被抹掉但统计仍在；默认配置（不记正文）下历史消息内容完整非空。
@@ -380,10 +380,10 @@
 - **改动**：`POST /api/ai/conversation/chat/stream` SSE（`produces=text/event-stream`）；请求线程取 `userId` 后交给虚拟线程（MDC 用 `ContextTaskDecorator` 透传）；前端打字机；来源事件随正文下发。
 - **流式比 JSON 多出来的四件事**（是工作量，不是阻碍）：
   1. **计量改成增量**：边转发边累加；厂商在末块回 `usage`（OpenAI `stream_options.include_usage`）就直接用，不回则用片段累加兜底 —— 不需要估。
-  2. **调用记录两段写**：开流前插 `RUNNING`，正常结束改 `SUCCESS`；**首 token 之后中断**改 `PARTIAL` 并保留半截回答；**首 token 之前失败**改 `FAIL`。客户端断开时服务端继续生成并落库（发送异常只吞，不影响账本与消息）。
-  3. **失败位置分成三种**：首 token 之前 → 可切降级提供商（一次）；首 token 之后 → 只发 `event: error`，客户端保留半截文本；进程被杀 → 没人写终态，靠 `AiStreamReaperTask` 把卡在 `RUNNING` 的记录收掉（只结算账本，不清理检查点）。
+  2. **调用记录两段写**：开流前插 `RUNNING`，正常结束改 `SUCCESS`；**首 token 之后中断**改 `PARTIAL` 并保留半截回答；**首 token 之前失败**改 `FAIL`。客户端停止/断开 SSE 会取消模型生成，已产生内容按 `PARTIAL` 保存半截回答（不再继续跑完整回答）。
+  3. **失败位置分成三种**：首 token 之前 → 仅自动模式（未传 `modelId`）可切降级提供商一次，显式选模型不降级；首 token 之后 → 只发 `event: error`，客户端保留半截文本；进程被杀 → 没人写终态，靠 `AiStreamReaperTask` 把卡在 `RUNNING` 的记录收掉（只结算账本，不清理检查点）。
   4. **重试只在首 token 之前有意义**：吐过字再重试会让用户看到两段回答。
-  - **降级时账本要跟着改**：`settle` 同时回填实际使用的 `provider_code` / `model`，否则成本（按降级单价算）和提供商（记的是主提供商）互相矛盾。
+  - **降级/多调用账本**：每个实际模型调用（含主/备 attempt）按各自事实记一条 `call_type=chat` 记录，失败 attempt 保留 `FAIL` + 真实 errorCode 与已产生 usage，摘要调用单独记 `call_type=summary`，不再用首条记录覆盖整轮状态。
   - **孤儿收尾**：默认阈值 35 分钟（= SSE 超时 30 分钟 + 5 分钟缓冲），每 5 分钟扫一次；阈值必须大于 SSE 超时，否则正常长回答会被误判。配置项 `youyu.ai.stream.orphan-timeout-ms` / `reap-interval-ms` / `reap-initial-delay-ms`。
   - **同会话互斥（2026-12-17 补）**：同一会话已有生成时再发 / 删除返回 `AI_CONVERSATION_BUSY`（多实例用 `RedisUtil.attemptInWatchdogLock`，watchdog 续期，删除覆盖到事务提交之后）。
 - **验收**：真实模型下首字可感知地快于整段返回；已吐字后断流落 `PARTIAL` 且历史保留半截；未吐字失败落 `FAIL`；进程 kill 后孤儿记录被收掉；网关不缓冲整包。

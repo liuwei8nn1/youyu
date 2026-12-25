@@ -33,7 +33,12 @@ public final class AiProviderConfigConverter {
                 intOrDefault(configDO.getMaxRetries(), DEFAULT_MAX_RETRIES),
                 intOrDefault(configDO.getInputPricePer1k(), 0),
                 intOrDefault(configDO.getOutputPricePer1k(), 0),
-                configDO.getConfigVersion() == null ? 0L : configDO.getConfigVersion());
+                null,
+                configDO.getConfigVersion() == null ? 0L : configDO.getConfigVersion(),
+                configDO.getVendor(),
+                intOrDefault(configDO.getSortOrder(), 0),
+                intOrDefault(configDO.getWeight(), AiProviderConfig.DEFAULT_WEIGHT),
+                configDO.getVendorParams());
         config.setId(configDO.getId());
         config.restoreState(configDO.getHealthStatus(), configDO.getLastCheckTime(), configDO.getRemark());
         return config;
@@ -49,6 +54,10 @@ public final class AiProviderConfigConverter {
         configDO.setDisplayName(config.getDisplayName());
         configDO.setBaseUrl(config.getBaseUrl());
         configDO.setModel(config.getModel());
+        configDO.setVendor(config.getVendor());
+        configDO.setVendorParams(config.getVendorParams());
+        configDO.setSortOrder(config.getSortOrder());
+        configDO.setWeight(config.getWeight());
         configDO.setApiKey(config.getApiKey());
         configDO.setEnabled(config.isEnabled() ? 1 : 0);
         configDO.setIsDefault(config.isDefaultProvider() ? 1 : 0);

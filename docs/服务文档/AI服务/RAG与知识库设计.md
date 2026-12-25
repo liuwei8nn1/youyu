@@ -170,7 +170,7 @@ embedding_price_per_1k INT NOT NULL DEFAULT 0,         -- EMBEDDING 单价（分
 
 - **只能启用一个**：`model_type = 'EMBEDDING' AND enabled = 1` 全局最多一条。写入口（新增 / 编辑 / 启用 / 切换）在**锁内**校验唯一启用（项目锁工具，多实例互斥），冲突返回 `AI_EMBEDDING_MULTIPLE_ENABLED`；**读取当前启用项用 `ORDER BY id LIMIT 1`**（不建唯一索引；存量/异常多行时取最早一条并记 warn）。向量必须同空间同维度才可比，多模型并存只会让检索结果不可解释。
 - **维度校验**：`embedding_dimension` 必须等于 `1024`（常量 `KNOWLEDGE_VECTOR_DIMENSION`），其他值拒绝并提示「当前向量列固定 1024 维，修改维度需要数据库迁移」。字段保留是为了将来迁移有落点，不是现在支持多维度。
-- **字段分流**：`context_window_tokens` / `context_messages` / `summary_*` 只对 `CHAT` 生效；DTO 校验按 `model_type` 分流，`EMBEDDING` 行忽略这些字段（存默认值）。聊天链路 `ModelCatalog` 只返回 `CHAT` 模型（`listEnabledChat()` / `findEnabledChat(id)` / `findEnabledChatByProviderAndModel`），H5 `bootstrap.models` 与 `resolveTarget(modelId)` 不会看到也不能传 embedding 模型。
+- **字段分流**：`context_window_tokens` / `context_messages` / `max_model_calls_per_run` / `summary_*` 只对 `CHAT` 生效；DTO 校验按 `model_type` 分流，`EMBEDDING` 行忽略这些字段（存默认值）。聊天链路 `ModelCatalog` 只返回 `CHAT` 模型（`listEnabledChat()` / `findEnabledChat(id)` / `findEnabledChatByProviderIdAndModel`），H5 `bootstrap.models` 与 `resolveTarget(modelId)` 不会看到也不能传 embedding 模型。
 - **切换模型**：同一事务「旧行 `enabled=0` + 新行 `enabled=1`」，`config_version + 1` 广播 `ai:config`。检索侧立刻只用新模型，旧资料因 `embedding_model` 不匹配自动退出检索并标 `stale`。
 - **管理端**：「模型配置」页签增加「类型」下拉（默认对话）；选 EMBEDDING 时展示维度 / 单价并隐藏摘要相关字段；H5 `bootstrap.models` 只返回 `CHAT`。
 - 调用走 OpenAI 兼容 `/embeddings`，固定 `OpenAiEmbeddingOptions.builder().model(...)`（不传 `dimensions`，响应校验 1024 维）。
@@ -195,7 +195,7 @@ embedding_price_per_1k INT NOT NULL DEFAULT 0,         -- EMBEDDING 单价（分
 | 资料切片 embedding | `embedding` | `KNOWLEDGE_INGEST` | 操作人 ID | 实际 usage 记入 `prompt_tokens`，`completion_tokens=0` | `tokens × embedding_price_per_1k × 10` 微元（同 `AiCallRecord#costMicros` 口径，不除 1000） |
 | 用户提问 query embedding | `embedding` | `KNOWLEDGE_QUERY` | 登录用户 ID | 同上 | 同上 |
 
-一次资料处理（可能分多批 API 调用）合并记一条账本，`request_id` 用处理批次 ID；一次用户提问的 query embedding 记一条。记账失败只打日志，不影响主流程（沿用现有 `persist()` 口径）。
+一次资料处理（可能分多批 API 调用）合并记一条账本，非会话调用使用 `conversation_id=0` / `turn_id=0`；一次用户提问的 query embedding 记一条，`conversation_id` / `turn_id` 关联当前会话轮次。记账失败只打日志，不影响主流程（沿用现有 `persist()` 口径）。
 
 ### 4.4 重新向量化（换模型）
 

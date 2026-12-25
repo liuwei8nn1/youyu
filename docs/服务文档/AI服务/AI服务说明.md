@@ -155,13 +155,15 @@ Content-Type: application/json
 | --- | --- | --- | --- |
 | GET | `/ai/provider/list` | `ai:provider:view` | 列表（只回 `maskedApiKey` + `hasApiKey`） |
 | GET | `/ai/provider/detail?id=` | `ai:provider:view` | 详情 |
-| POST | `/ai/provider/create` | `ai:provider:create` | 新增：编码唯一（`^[a-z0-9_-]{1,64}$`），明文密钥必填，落库前加密；不能创建「停用且默认」 |
+| POST | `/ai/provider/create` | `ai:provider:create` | 新增：编码唯一（`^[a-z0-9_-]{1,64}$`），明文密钥必填，落库前加密；不能创建「停用且默认」；可传 `vendor`（见 6.2 厂商枚举，缺省 `CUSTOM`）与 `presetModels` 勾选预置模型一并建模型配置 |
 | POST | `/ai/provider/update` | `ai:provider:update` | 编辑：`apiKey` 留空表示不改；`enabled` / `defaultProvider` 省略保持原值；改密钥、`baseUrl` 或 `model` 把健康状态重置为 `UNKNOWN` 并清空检测时间；默认提供商必须启用且不可直接停用/取消默认 |
 | POST | `/ai/provider/delete?id=` | `ai:provider:delete` | 删除：仍被场景路由（主/降级）引用或仍有模型配置时拒绝（列出 `sceneCode`） |
 | POST | `/ai/provider/set-default?id=` | `ai:provider:update` | 设默认：先清掉其它行的 `is_default`；停用的提供商不允许设默认；切换默认统一走此入口 |
 | POST | `/ai/provider/test?id=` | `ai:provider:test` | 连通性测试：用库里这套配置真打一次（`ping` / `maxTokens=1`），写 `health_status` + `last_check_time`；失败只回固定业务文案（`ai.provider.test.failed`），原始异常进服务端日志 |
+| GET | `/ai/provider/vendors` | `ai:provider:view` | 厂商下拉（`code` / `displayName` / `defaultBaseUrl` / `customBaseUrl`，来自 `AiVendor` 枚举） |
+| GET | `/ai/provider/preset-models?vendor=` | `ai:provider:view` | 该厂商的预置模型（编码 / 展示名 / 上下文窗口 / 单价，来自 `VendorPresetRegistry`）；`CUSTOM` 返回空 |
 | GET | `/ai/model/list` | `ai:provider:view` | 模型配置列表（含停用项） |
-| POST | `/ai/model/create` | `ai:provider:create` | 新增模型配置：`providerCode + modelCode` 唯一，未填的策略值用默认值 |
+| POST | `/ai/model/create` | `ai:provider:create` | 新增模型配置：`providerId + modelCode` 唯一，未填的策略值用默认值 |
 | POST | `/ai/model/update` | `ai:provider:update` | 编辑模型配置：提供商与模型编码不可改，其余字段可改并递增配置版本 |
 | POST | `/ai/model/delete?id=` | `ai:provider:delete` | 删除模型配置（逻辑删除；提供商下仍有模型时提供商也不能删） |
 | GET | `/ai/scene-route/list` | `ai:route:view` | 路由列表（带 `sceneName`；`scene_code` 为 `DEFAULT` / `PRODUCT_DESC` / `PRODUCT_QA`） |
@@ -186,25 +188,28 @@ Content-Type: application/json
 **SSE 事件帧**（`data` 是 JSON）：
 
 ```
-event: meta     data: {"conversationId":123}   # 第一个事件；新会话从这里拿真实 id，之后续聊都带它
-event: delta    data: {"text":"增量文本"}
-event: sources  data: {"sources":[...]}       # 本轮检索到的引用来源；无片段时为空数组
-event: done     data: {"answer":"完整回答"}
-event: error    data: {"message":"用户可见的提示"}
+event: meta            data: {"conversationId":123}   # 第一个事件；新会话从这里拿真实 id，之后续聊都带它
+event: reasoning_delta data: {"text":"思考增量文本"}   # 思考内容增量（后端已兼容 provider 累计口径，只推新增部分）
+event: delta           data: {"text":"增量文本"}
+event: tool_call       data: {"callIndex":1,"toolCallId":"...","toolName":"...","arguments":"{...}"}
+event: tool_result     data: {"callIndex":1,"toolCallId":"...","toolName":"...","status":1,"errorCode":null,"elapsedMs":12,"result":"...","truncated":false}
+event: sources         data: {"sources":[...]}       # 本轮检索到的引用来源；无片段时为空数组
+event: done            data: {"answer":"完整回答","messageId":123}  # messageId 可选，用于流式结束后展开截断工具结果
+event: error           data: {"message":"用户可见的提示"}
 ```
 
 `sources` 元素结构（SSE 与消息表共用）：`{ index, docId, chunkId, title, sectionPath, snippet, effectiveAt }`，`index` 从 1 起、与系统提示里的 `[1]` 编号一致，`snippet` 取切片正文前 80 字；`GET /ai/conversation/detail` 的 `sources` 也是同一结构数组（历史无来源时为空数组）。
 
-客户端只认这五种事件；`error` 之后连接关闭。业务异常（无权 / 同会话正在生成）透传自己的文案，技术异常统一「AI 服务暂不可用」。前端接入用 `fetch` + `ReadableStream` 逐块解析 `event:` / `data:` 行（`EventSource` 只支持 GET，这里必须用 POST）。
+客户端识别上述事件，未知事件忽略；`error` 之后连接关闭。业务异常（无权 / 同会话正在生成）透传自己的文案，技术异常统一「AI 服务暂不可用」。前端接入用 `fetch` + `ReadableStream` 逐块解析 `event:` / `data:` 行（`EventSource` 只支持 GET，这里必须用 POST）。
 
 - **上下文**：同一用户同一会话稳定 `threadId`（`ai-chat/{userId}/{conversationId}`），Agent 状态跨轮累积在 `graphthread` / `graphcheckpoint`（SAA `PostgresSaver` 自建，小写）；每轮只把本轮提问交给 `ReactAgent`，历史作为状态消息参与推理。
-  **摘要压缩（模型级配置，落库 `yy_ai_model_config`）**：`context_window_tokens`、`context_messages`、`summary_enabled`、`summary_trigger_tokens`、`summary_keep_messages`、`summary_chars_per_token` 均按模型维护；状态内消息累计估算 token 达阈值时，由 `ConversationSummaryHook`（委托 SAA `SummarizationHook`）把较早对话压成摘要 `SystemMessage` 写回状态，保留首条用户提问与最近 `summary_keep_messages`（默认 6 条 ≈ 3 轮，按整轮对齐）完整问答；摘要失败/异常保持原历史不压缩。摘要由 `RequestContextInterceptor` 折叠进最前面的系统提示，兼容厂商只看到一条 system。请求级 `context_messages`（默认 20，0 不限）为兜底窗口，首个提问与摘要始终保留；摘要调用复用所选模型，usage 计入本轮账本。
+  **摘要压缩（模型级配置，落库 `yy_ai_model_config`）**：`context_window_tokens`、`context_messages`、`max_model_calls_per_run`、`summary_enabled`、`summary_trigger_tokens`、`summary_keep_messages`、`summary_chars_per_token` 均按模型维护（`max_model_calls_per_run` 默认 10，是单次用户提问内最多模型迭代次数，工具循环按需调整）；状态内消息累计估算 token 达阈值时，由 `ConversationSummaryHook`（委托 SAA `SummarizationHook`）把较早对话压成摘要 `SystemMessage` 写回状态，保留首条用户提问与最近 `summary_keep_messages`（默认 6 条 ≈ 3 轮，按整轮对齐）完整问答；摘要失败/异常保持原历史不压缩。摘要由 `RequestContextInterceptor` 折叠进最前面的系统提示，兼容厂商只看到一条 system。请求级 `context_messages`（默认 20，0 不限）为兜底窗口，首个提问与摘要始终保留；摘要调用复用所选模型，usage 计入本轮账本。
   H5 可在 `bootstrap.models` 选模型并通过 `chat/stream` 的 `modelId` 指定；未指定时沿用场景路由兜底（自动模型路由后续再做），命中同 `providerCode + model` 配置则沿用其策略，否则用默认值。`productId` 按消息携带，同一会话不同消息可指向不同商品，系统提示按轮注入。
   **订单上下文（2026-12-18）**：每轮通过 `OrderFeignClient.listByUser`（内部只读接口 `/internal/orders/listByUser`，2s 读超时）拉取当前登录用户最近 10 条订单摘要，由 `OrderContextProvider` 格式化后拼进本轮系统提示；`userId` 只来自 Controller 登录态，DTO 白名单明确不含收货地址/电话/支付流水号，订单服务按 `user_id` 过滤。拉取失败静默降级为空字符串，不阻塞对话；订单摘要不写会话消息、不写 Agent 状态。
   **知识库检索（RAG 阶段二）**：每轮先由 `KnowledgeQueryPlanner` 调 LLM（场景 `KNOWLEDGE_PLAN`，未配置路由回落 `DEFAULT`，账本 `call_type=plan`）结合最近 3 条用户提问判断意图（`POLICY` / `ORDER` / `PRODUCT` / `CHITCHAT` / `UNKNOWN`）、是否需要检索，并在需要时输出改写后的查询 `rewrittenQuery` 与词项关键词 `keywords`；`KnowledgeRetriever` 的向量通道用 `rewrittenQuery`，BM25 / TS_RANK 词项通道优先用 `keywords`（为空回退 `rewrittenQuery` 的 jieba 分词），RRF 融合不变。规划失败或输出无效时降级为直接检索原始问题并回填 `DEGRADED:PLAN_FAILED`；检索裁剪后的最终片段以 `<reference index/docId…>` 段落 + 注入防护语 + 回答规则拼进**本轮**系统提示，不写消息正文、不写 Agent 状态、不参与摘要，下一轮重新检索重新编号。`POLICY`/`UNKNOWN` 且无片段时只注入固定「没查到」兜底规则；`ORDER`/`PRODUCT`/`CHITCHAT` 只保留订单商品规则。检索异常 / 通道降级不发错误帧，账本仍按 `SUCCESS` 结算并回填 `DEGRADED:<原因码>`。
-- **执行**：`ReactAgentConversationAdapter` 内部装配 Spring AI Alibaba `ReactAgent`（工具等后续按需启用），首段输出前允许一次提供商降级（降级前恢复状态，避免重复追加提问）；检查点每轮只保留最近 `youyu.ai.conversation.checkpoints-retained`（默认 1）条。
+- **执行**：`ReactAgentConversationAdapter` 内部装配 Spring AI Alibaba `ReactAgent`（工具等后续按需启用）；**仅自动模式（未传 `modelId`）**在首段输出前允许一次提供商降级（降级前恢复状态，避免重复追加提问），用户显式选模型时不降级，失败直接提示重试；检查点每轮只保留最近 `youyu.ai.conversation.checkpoints-retained`（默认 1）条。
 - **同会话互斥**：同一会话已有回答在生成时，再发消息返回 `AI_CONVERSATION_BUSY`（删除会话同理）；多实例用 `RedisUtil.attemptInWatchdogLock` 按会话加锁（watchdog 自动续期），锁覆盖整个流式执行 / 删除提交之后。会话**不限制轮数**，`turn_count` 仅做展示计数，长会话上下文交给摘要压缩。
-- **账本两段写**：开流前 `RUNNING` → `SUCCESS`；首 token 后中断 `PARTIAL`（并保留半截回答）；首 token 前失败 `FAIL`。降级成功时账本回填实际 `provider_code` / `model` 与对应单价、用量。
+- **账本两段写**：开流前 `RUNNING` → `SUCCESS`；首 token 后中断 `PARTIAL`（并保留半截回答）；首 token 前失败 `FAIL`。每个实际模型调用（含主/备 attempt）按各自事实记一条 `call_type=chat` 记录，摘要调用单独记 `call_type=summary`，失败 attempt 的 usage 与 errorCode 保留；客户端停止生成/断开 SSE 会取消模型生成并按已产生的半截内容走 `PARTIAL`。轮次状态与 assistant 消息同事务保存：消息保存失败时轮次记 `FAIL(SAVE_FAILED)`，不会标成 `SUCCESS` / `PARTIAL`。
 - **正文口径**：聊天消息存原文；账本正文默认不存（`youyu.ai.call-log.content-enabled=false`）。删会话会抹掉账本里这些调用的正文，并在事务提交后定向删除该会话的 Agent 检查点。
 - **孤儿收尾**：进程被杀留下的 `RUNNING` 由 `AiStreamReaperTask` 定时收成 `FAIL(STREAM_ABANDONED)`（默认阈值 35 分钟、5 分钟一扫），只结算账本、不清理检查点。
 
@@ -298,6 +303,9 @@ event: error    data: {"message":"用户可见的提示"}
 | 字段 | 说明 |
 | --- | --- |
 | `provider_code` | 业务内唯一标识，如 `dashscope` / `deepseek` / `openai` |
+| `vendor` | 厂商标识（`AiVendor` 枚举：`DASHSCOPE` / `DEEPSEEK` / `SILICONFLOW` / `OPENAI` / `CUSTOM`），创建后不可修改；决定默认接口地址与思考内容提取策略 |
+| `vendor_params` | 厂商级参数（JSON 字符串，列 `VARCHAR(2048)`，由代码显式序列化）：`reasoningKey`（思考内容字段，如 `reasoningContent`）、`reasoningMode`（`CUMULATIVE` / `DELTA`）、`streamUsage`（是否回传 usage）、`enableThinking` / `topK`（仅 DASHSCOPE）、`extra`（兜底透传） |
+| `sort_order` / `weight` | 展示排序（升序，默认 0）与自动路由权重（0–100，默认 100）；`weight=0` 表示不参与自动路由（当前仅存储，自动路由后续在 `resolveTarget` 实现） |
 | `base_url` / `model` | OpenAI 兼容端点 + 默认模型 |
 | `api_key_cipher` | 密文，`@EncryptedField(context="ai.provider.api_key")` |
 | `enabled` / `is_default` | 启停 / 默认（全局只允许一个 `is_default=1`；默认提供商必须启用，且不能直接停用或取消默认，需先把其他提供商设为默认） |
@@ -315,24 +323,29 @@ event: error    data: {"message":"用户可见的提示"}
 | `model_override` / `temperature` / `max_tokens` | 场景级参数覆盖 |
 | `daily_quota` | 场景级日额度（预留，未接线） |
 
-`yy_ai_model_config`（`provider_code + model_code` 唯一，逻辑删除；上下文窗口与摘要策略按模型维护）
+`yy_ai_model_config`（`provider_id + model_code` 唯一，逻辑删除；上下文窗口与摘要策略按模型维护）
 
 | 字段 | 说明 |
 | --- | --- |
-| `provider_code` / `model_code` / `display_name` | 所属提供商、模型编码、展示名（H5 bootstrap 的 `models` 列表取自启用项且要求所属提供商可用） |
+| `provider_id` / `model_code` / `display_name` | 所属提供商主键、模型编码、展示名（`provider_code` 由仓储加载时批量回填，不落库；H5 bootstrap 的 `models` 列表取自启用项且要求所属提供商可用） |
+| `sort_order` / `weight` | 展示排序（升序）与自动路由权重（0–100，`0` 不参与自动路由；当前仅存储）；模型列表按 `sort_order ASC → weight DESC → providerCode → modelCode` 排序 |
+| `vendor_params` | 模型级参数 JSON（列 `VARCHAR(2048)`），覆盖所属厂商的同名项，留空只用厂商级配置 |
 | `model_type` | `CHAT`（默认，聊天 / 摘要模型）/ `EMBEDDING`（知识库向量模型）；创建后不可改 |
 | `enabled` | 是否在 H5 可选；指定 `modelId` 时停用项直接拒绝；`EMBEDDING` 全局只允许启用一条 |
 | `embedding_dimension` / `embedding_price_per_1k` | 仅 `EMBEDDING`：维度固定 1024；向量单价（分 / 千 token，用于知识库 embedding 账本） |
 | `context_window_tokens` | 该模型上下文窗口（用于校验摘要触发阈值等） |
 | `context_messages` | 请求级兜底窗口（默认 20，0 不限；首条提问与摘要始终保留） |
+| `max_model_calls_per_run` | 单次用户提问内最多模型迭代次数（默认 10；工具循环每多一轮工具多一次模型调用，不是会话轮数上限） |
 | `summary_enabled` / `summary_trigger_tokens` / `summary_keep_messages` / `summary_chars_per_token` | 状态级摘要压缩参数（默认启用、阈值 1000、保留 6 条按整轮对齐、中文 2 字符≈1 token） |
 | `config_version` | 每次变更 +1，写后广播 `ai:config` 同时刷新 `ModelCatalog` |
+
+**厂商策略（`AiVendor`）**：枚举里声明厂商标识、展示名、默认接口地址、默认思考字段与思考口径（`CUSTOM` 无内置策略）。`vendor_params` 由**单一大全类 `VendorParams`** 承载（`reasoningKey` / `reasoningMode` / `streamUsage` / `enableThinking` / `topK` / `extra`，字段注释标注适用厂商），所有厂商共用一套解析，不再按厂商选参数类；反序列化忽略未声明字段（未知 key 直接丢弃），字段类型不匹配才视为非法。运行时 `VendorParamsResolver` 先取厂商级 `vendor_params`、再用模型级非空字段覆盖，产出 `reasoningKey` / `reasoningMode` 写进 `ModelRequest` 上下文：`ReasoningContentExtractor` 按声明的字段取（message metadata → response metadata），取不到才回落到通用扫描；`AiChatClientRegistry` 按厂商级 `streamUsage`（默认 `true`）决定是否请求 `stream_options.include_usage`。当前 `AiTurnRecorder` 按 `reasoningMode` 消费思考增量（`CUMULATIVE` 取新增后缀 / `DELTA` 直接追加，空或非法值回落前缀启发式）；`enableThinking` / `topK` / `extra` 与模型级 `streamUsage` 尚未接入实际请求参数（见待办清单）。所有厂商都走 OpenAI Chat Completions 协议，差异只在参数与字段，所以新增厂商不必改客户端代码。删除厂商时若仍有子模型，直接报 `AI_PROVIDER_HAS_MODELS`。
 
 ### 6.3 配置操作（页面优先，SQL 兜底）
 
 **首选：管理端页面**「平台运营 → AI 模型配置」：
 
-1. 在「提供商」页签新增：填编码 / 名称 / `base_url` / `model` / 明文 key，保存即加密落库、自动广播、自动写操作日志；
+1. 在「提供商」页签新增：先选**厂商**（决定默认接口地址与思考提取策略，创建后不可改），再填编码 / 名称 / `base_url` / `model` / 明文 key，可按需勾选「快捷加模型」把该厂商的预置模型一并建好；保存即加密落库、自动广播、自动写操作日志；
 2. 点「测试」确认连通（健康状态写回列表；失败原因看服务端日志）；需要再「设默认」；
 3. 「模型配置」页签维护每个模型的上下文窗口与摘要参数；
 4. 「场景路由」页签给个别场景指定提供商 / 降级 / 参数覆盖。
@@ -348,11 +361,11 @@ String cipher = fieldCryptoService.encrypt("sk-xxxx", "ai.provider.api_key", fal
 
 ```sql
 INSERT INTO yy_ai_provider_config
-  (provider_code, display_name, base_url, model, api_key_cipher,
+  (provider_code, vendor, vendor_params, display_name, base_url, model, api_key_cipher,
    enabled, is_default, timeout_ms, max_retries, config_version,
    create_time, update_time, create_by, update_by, delete_time)
 VALUES
-  ('dashscope', '通义千问', 'https://dashscope.aliyuncs.com/compatible-mode/v1', 'qwen-plus',
+  ('dashscope', 'DASHSCOPE', '{}', '通义千问', 'https://dashscope.aliyuncs.com/compatible-mode/v1', 'qwen-plus',
    '<上一步的密文>', 1, 1, 30000, 2, 1, NOW(), NOW(), 0, 0, 0);
 ```
 
@@ -403,7 +416,7 @@ VALUES
 
 解析顺序：**场景自己的路由 → `DEFAULT` 路由 → 注册表默认 provider**。场景没配不算错，静默落下一级。路由指向的 `provider_code` 不在可用列表里时，调用直接报 `AI_PROVIDER_NOT_AVAILABLE`，不会偷偷换一家。
 
-**按模型配上下文与摘要**：在「AI 模型配置 → 模型配置」页签按 `provider_code + model_code` 维护上下文窗口与摘要参数（见 6.2 `yy_ai_model_config`）。H5 未指定 `modelId` 时走上面的场景路由兜底；若 `provider_code + 实际模型` 命中启用的模型配置则沿用其策略，否则用默认值。H5 指定 `modelId` 时直接按该模型配置的提供商 / 模型 / 策略执行（模型停用或提供商不可用直接拒绝，不回落路由）。
+**按模型配上下文与摘要**：在「AI 模型配置 → 模型配置」页签按 `provider_id + model_code` 维护上下文窗口与摘要参数（见 6.2 `yy_ai_model_config`）。H5 未指定 `modelId` 时走上面的场景路由兜底；若所属提供商 + 实际模型命中启用的模型配置则沿用其策略，否则用默认值。H5 指定 `modelId` 时直接按该模型配置的提供商 / 模型 / 策略执行（模型停用或提供商不可用直接拒绝，不回落路由）。
 
 ### 6.6 常见错误码
 
@@ -575,7 +588,7 @@ AI 服务不可用时返回友好错误信息，不影响主业务流程，并�
 
 - Token 取模型返回的真实 usage（`ChatResponse.getMetadata().getUsage()`），模型不返回时记 0，不估算；
 - 成本按 provider 配置的单价计算，落 `cost_micros`（整数微元，1 微元 = 1e-6 元），单价单位是「分 / 千 token」；
-- `yy_ai_call_record`（每次调用明细，含 `request_id` / 场景 / 模型 / token / 成本 / 状态 / 耗时 / `trace_id`）、`yy_ai_usage_stats`（按 `user_id + scene_code + stat_date` 聚合，重算今天 + 昨天、先删后插幂等）；
+- `yy_ai_call_record`（每次调用明细，含 `conversation_id` / `turn_id` / 场景 / 模型 / `call_type` / token / 成本 / 状态 / 耗时 / `trace_id`）、`yy_ai_usage_stats`（按 `user_id + scene_code + stat_date` 聚合，重算今天 + 昨天、先删后插幂等）；
 - 记账失败只打 error 日志，不影响本次调用；调用正文默认不落库。
 
 ## 十一、后续规划

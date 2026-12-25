@@ -17,12 +17,13 @@ public final class AiModelConfigConverter {
         }
         AiModelConfig config = AiModelConfig.restore(
                 configDO.getModelType(),
-                configDO.getProviderCode(),
+                configDO.getProviderId(),
                 configDO.getModelCode(),
                 configDO.getDisplayName(),
                 isTrue(configDO.getEnabled()),
                 intOrDefault(configDO.getContextWindowTokens(), AiModelConfig.DEFAULT_CONTEXT_WINDOW_TOKENS),
                 intOrDefault(configDO.getContextMessages(), AiModelConfig.DEFAULT_CONTEXT_MESSAGES),
+                intOrDefault(configDO.getMaxModelCallsPerRun(), AiModelConfig.DEFAULT_MAX_MODEL_CALLS_PER_RUN),
                 configDO.getSummaryEnabled() == null || configDO.getSummaryEnabled() == 1,
                 intOrDefault(configDO.getSummaryTriggerTokens(), AiModelConfig.DEFAULT_SUMMARY_TRIGGER_TOKENS),
                 intOrDefault(configDO.getSummaryKeepMessages(), AiModelConfig.DEFAULT_SUMMARY_KEEP_MESSAGES),
@@ -30,7 +31,10 @@ public final class AiModelConfigConverter {
                 configDO.getEmbeddingDimension(),
                 intOrDefault(configDO.getEmbeddingPricePer1k(), 0),
                 configDO.getRemark(),
-                configDO.getConfigVersion() == null ? 0L : configDO.getConfigVersion());
+                configDO.getConfigVersion() == null ? 0L : configDO.getConfigVersion(),
+                intOrDefault(configDO.getSortOrder(), 0),
+                intOrDefault(configDO.getWeight(), AiModelConfig.DEFAULT_WEIGHT),
+                configDO.getVendorParams());
         config.setId(configDO.getId());
         return config;
     }
@@ -42,12 +46,16 @@ public final class AiModelConfigConverter {
         AiModelConfigDO configDO = new AiModelConfigDO();
         configDO.setId(config.getId());
         configDO.setModelType(config.getModelType());
-        configDO.setProviderCode(config.getProviderCode());
+        configDO.setProviderId(config.getProviderId());
         configDO.setModelCode(config.getModelCode());
         configDO.setDisplayName(config.getDisplayName());
         configDO.setEnabled(config.isEnabled() ? 1 : 0);
+        configDO.setSortOrder(config.getSortOrder());
+        configDO.setWeight(config.getWeight());
+        configDO.setVendorParams(config.getVendorParams());
         configDO.setContextWindowTokens(config.getContextWindowTokens());
         configDO.setContextMessages(config.getContextMessages());
+        configDO.setMaxModelCallsPerRun(config.getMaxModelCallsPerRun());
         configDO.setSummaryEnabled(config.isSummaryEnabled() ? 1 : 0);
         configDO.setSummaryTriggerTokens(config.getSummaryTriggerTokens());
         configDO.setSummaryKeepMessages(config.getSummaryKeepMessages());

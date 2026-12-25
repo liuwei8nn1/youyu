@@ -149,7 +149,12 @@ class AiTextApplicationServiceTest {
             }
 
             @Override
-            public void settle(String requestId, com.youyu.ai.domain.model.CallSettlement settlement) {
+            public long saveRunning(AiCallRecord record) {
+                throw new IllegalStateException("db down");
+            }
+
+            @Override
+            public void settle(Long id, com.youyu.ai.domain.model.CallSettlement settlement) {
                 throw new IllegalStateException("db down");
             }
 
@@ -159,7 +164,7 @@ class AiTextApplicationServiceTest {
             }
 
             @Override
-            public int clearContent(java.util.List<String> requestIds) {
+            public int clearContentByConversation(Long conversationId) {
                 throw new IllegalStateException("db down");
             }
         };

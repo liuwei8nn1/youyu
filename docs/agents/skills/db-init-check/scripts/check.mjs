@@ -74,7 +74,7 @@ for (const file of sqlFiles) {
   const where0 = rel(file);
 
   // PostgreSQL 索引/约束名在 schema 内全局唯一：跨表重名会在建库时报错
-  for (const m of text.matchAll(/(?:CREATE\s+(?:UNIQUE\s+)?INDEX|CONSTRAINT)\s+(\w+)/gi)) {
+  for (const m of text.matchAll(/(?:CREATE\s+(?:UNIQUE\s+)?INDEX\s+(?:IF\s+NOT\s+EXISTS\s+)?|CONSTRAINT\s+)(\w+)/gi)) {
     if (!globalNames.has(m[1])) globalNames.set(m[1], []);
     globalNames.get(m[1]).push(where0);
     if (!/^(uk_|idx_)/.test(m[1])) {

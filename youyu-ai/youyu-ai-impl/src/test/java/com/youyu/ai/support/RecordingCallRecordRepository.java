@@ -14,6 +14,7 @@ public class RecordingCallRecordRepository implements AiCallRecordRepository {
 
     private final List<AiCallRecord> records = new ArrayList<>();
     private final List<CallSettlement> settlements = new ArrayList<>();
+    private long runningId;
 
     @Override
     public void save(AiCallRecord record) {
@@ -21,7 +22,13 @@ public class RecordingCallRecordRepository implements AiCallRecordRepository {
     }
 
     @Override
-    public void settle(String requestId, CallSettlement settlement) {
+    public long saveRunning(AiCallRecord record) {
+        records.add(record);
+        return ++runningId;
+    }
+
+    @Override
+    public void settle(Long id, CallSettlement settlement) {
         settlements.add(settlement);
     }
 
@@ -31,8 +38,8 @@ public class RecordingCallRecordRepository implements AiCallRecordRepository {
     }
 
     @Override
-    public int clearContent(List<String> requestIds) {
-        return requestIds == null ? 0 : requestIds.size();
+    public int clearContentByConversation(Long conversationId) {
+        return 1;
     }
 
     public List<AiCallRecord> getRecords() {

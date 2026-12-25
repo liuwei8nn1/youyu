@@ -17,7 +17,8 @@ import java.io.Serial;
 @TableName("yy_ai_call_record")
 public class AiCallRecordDO extends BaseDO {
 
-    public static final String REQUEST_ID = "request_id";
+    public static final String CONVERSATION_ID = "conversation_id";
+    public static final String TURN_ID = "turn_id";
     public static final String STATUS = "status";
     public static final String ERROR_CODE = "error_code";
     public static final String PROMPT_TOKENS = "prompt_tokens";
@@ -33,8 +34,11 @@ public class AiCallRecordDO extends BaseDO {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    /** 单次调用唯一标识 */
-    private String requestId;
+    /** 所属会话 ID；0 = 非会话调用 */
+    private Long conversationId;
+
+    /** 所属轮次 ID（yy_ai_turn.id）；0 = 非会话调用 */
+    private Long turnId;
 
     /** 用户 ID，0 = 匿名 */
     private Long userId;
@@ -45,7 +49,7 @@ public class AiCallRecordDO extends BaseDO {
     /** 实际使用的提供商编码 */
     private String providerCode;
 
-    /** 调用类型：polish / generate / chat */
+    /** 调用类型：polish / generate / chat / summary / plan / embedding */
     private String callType;
 
     /** 实际使用的模型 */
@@ -63,7 +67,7 @@ public class AiCallRecordDO extends BaseDO {
     /** 成本（微元，1e-6 元） */
     private Long costMicros;
 
-    /** 状态：0-失败，1-成功，2-运行中（流式未结算），3-部分（流式中断，有半截回答） */
+    /** 状态：0-失败，1-成功，2-运行中（流式未结算），3-部分（流式中断） */
     private Integer status;
 
     /** 失败时的错误码或异常类型 */

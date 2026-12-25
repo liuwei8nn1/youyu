@@ -1,5 +1,6 @@
 package com.youyu.ai.infrastructure.persistence.repository;
 
+import com.youyu.ai.domain.model.ChatHistoryTurn;
 import com.youyu.ai.domain.model.ChatMessage;
 import com.youyu.ai.domain.repository.ChatMessageRepository;
 import com.youyu.ai.infrastructure.persistence.converter.ChatMessageConverter;
@@ -10,7 +11,10 @@ import com.youyu.framework.datasource.mybatis.SmartQueryWrapper;
 import jakarta.annotation.Resource;
 import org.springframework.stereotype.Repository;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * 消息仓储实现：只追加、按会话整段删除。
@@ -24,8 +28,10 @@ public class ChatMessageRepositoryImpl
     private ChatMessageMapper chatMessageMapper;
 
     @Override
-    public void save(ChatMessage message) {
-        super.save(ChatMessageConverter.toDO(message));
+    public Long save(ChatMessage message) {
+        ChatMessageDO entity = ChatMessageConverter.toDO(message);
+        super.save(entity);
+        return entity.getId();
     }
 
     @Override
@@ -34,18 +40,48 @@ public class ChatMessageRepositoryImpl
     }
 
     @Override
-    public List<String> listRecentUserContents(Long conversationId, int limit) {
-        return chatMessageMapper.listRecentUserContents(conversationId, limit);
+    public Optional<ChatMessage> findById(Long id) {
+        ChatMessageDO entity = chatMessageMapper.selectById(id);
+        return entity == null ? Optional.empty() : Optional.of(ChatMessageConverter.toDomain(entity));
+    }
+
+    @Override
+    public List<ChatHistoryTurn> listRecentTurns(Long conversationId, int limitTurns) {
+        if (limitTurns <= 0) {
+            return List.of();
+        }
+        List<ChatMessageDO> rows = chatMessageMapper.listRecentMessages(conversationId, limitTurns * 2);
+        if (rows == null || rows.isEmpty()) {
+            return List.of();
+        }
+        List<ChatMessageDO> ordered = new ArrayList<>(rows);
+        Collections.reverse(ordered);
+
+        List<ChatHistoryTurn> turns = new ArrayList<>();
+        String pendingUser = null;
+        for (ChatMessageDO row : ordered) {
+            if (ChatMessage.ROLE_USER.equals(row.getRole())) {
+                if (pendingUser != null) {
+                    turns.add(new ChatHistoryTurn(pendingUser, null));
+                }
+                pendingUser = row.getContent();
+            } else if (ChatMessage.ROLE_ASSISTANT.equals(row.getRole()) && pendingUser != null) {
+                turns.add(new ChatHistoryTurn(pendingUser, row.getContent()));
+                pendingUser = null;
+            }
+        }
+        if (pendingUser != null) {
+            turns.add(new ChatHistoryTurn(pendingUser, null));
+        }
+        if (turns.size() > limitTurns) {
+            return new ArrayList<>(turns.subList(turns.size() - limitTurns, turns.size()));
+        }
+        return turns;
     }
 
     @Override
     public void deleteByConversation(Long conversationId) {
         chatMessageMapper.delete(new SmartQueryWrapper<ChatMessageDO>()
                 .eq(ChatMessageDO.CONVERSATION_ID, conversationId));
-    }
-
-    @Override
-    public List<String> listRequestIds(Long conversationId) {
-        return chatMessageMapper.listRequestIds(conversationId);
     }
 }

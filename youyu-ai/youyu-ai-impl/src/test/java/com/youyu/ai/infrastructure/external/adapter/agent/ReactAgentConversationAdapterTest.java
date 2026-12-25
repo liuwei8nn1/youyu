@@ -12,6 +12,7 @@ import com.youyu.ai.domain.model.ChatStreamEvent;
 import com.youyu.ai.domain.model.ChatTarget;
 import com.youyu.ai.domain.model.ConversationPolicy;
 import com.youyu.ai.domain.service.ConversationAgent;
+import com.youyu.ai.domain.service.ModelCatalog;
 import com.youyu.ai.domain.service.ProviderCatalog;
 import com.youyu.ai.infrastructure.external.adapter.chat.AiChatClientRegistry;
 import com.youyu.ai.support.MockChatModel;
@@ -34,6 +35,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -48,6 +51,7 @@ class ReactAgentConversationAdapterTest {
     private static final long USER = 1001L;
     private static final long CONVERSATION_ID = 55L;
     private static final long PRODUCT_ID = 888L;
+    private static final long TURN_ID = 7001L;
     private static final String SYSTEM_PROMPT = "你是商城的 AI 助理";
     private static final String THREAD_ID = ConversationAgent.threadId(USER, CONVERSATION_ID);
 
@@ -346,7 +350,7 @@ class ReactAgentConversationAdapterTest {
     private ChatRunRequest request(String providerCode, String question, String model, Double temperature,
                                    Integer maxTokens, String fallbackCode) {
         ChatTarget target = new ChatTarget(providerCode, model, temperature, maxTokens, fallbackCode);
-        return new ChatRunRequest(USER, CONVERSATION_ID, "req-1", question, PRODUCT_ID, SYSTEM_PROMPT, target,
+        return new ChatRunRequest(USER, CONVERSATION_ID, TURN_ID, question, PRODUCT_ID, SYSTEM_PROMPT, target,
                 policy);
     }
 
@@ -370,7 +374,7 @@ class ReactAgentConversationAdapterTest {
     private ReactAgentConversationAdapter summaryAdapter(int windowSize, MemorySaver saver, MockChatModel model,
                                                          int triggerTokens, int keepMessages) {
         ReactAgentConversationAdapter adapter = buildMulti(windowSize, saver, model, null, null);
-        policy = new ConversationPolicy(windowSize, true, triggerTokens, keepMessages, 2);
+        policy = new ConversationPolicy(windowSize, 10, true, triggerTokens, keepMessages, 2);
         return adapter;
     }
 
@@ -388,6 +392,10 @@ class ReactAgentConversationAdapterTest {
                 "backup-model", "sk-backup123456", true, false, 30_000, 2, 120, 500, 1L);
         AiProviderConfig extraConfig = AiProviderConfig.create("extra", "Extra", "https://example.com/v1",
                 "extra-model", "sk-extra123456", true, false, 30_000, 2, 100, 400, 1L);
+
+        mockConfig.setId(1L);
+        backupConfig.setId(2L);
+        extraConfig.setId(3L);
 
         ProviderCatalog providers = mock(ProviderCatalog.class);
         when(providers.require("mock")).thenReturn(mockConfig);
@@ -412,12 +420,26 @@ class ReactAgentConversationAdapterTest {
             };
         });
 
+        AiTurnRecorderRegistry recorderRegistry = new AiTurnRecorderRegistry();
+        ModelCallStreamingInterceptor streamingInterceptor = new ModelCallStreamingInterceptor();
+        ReflectionTestUtils.setField(streamingInterceptor, "recorderRegistry", recorderRegistry);
+        ToolCallInterceptor toolCallInterceptor = new ToolCallInterceptor();
+        ReflectionTestUtils.setField(toolCallInterceptor, "recorderRegistry", recorderRegistry);
+
+        ModelCatalog models = mock(ModelCatalog.class);
+        when(models.findEnabledChatByProviderIdAndModel(anyLong(), anyString())).thenReturn(Optional.empty());
+
         ReactAgentConversationAdapter adapter = new ReactAgentConversationAdapter();
         ReflectionTestUtils.setField(adapter, "providerCatalog", providers);
+        ReflectionTestUtils.setField(adapter, "modelCatalog", models);
         ReflectionTestUtils.setField(adapter, "chatClientRegistry", registry);
         ReflectionTestUtils.setField(adapter, "checkpointSaver", saver);
+        ReflectionTestUtils.setField(adapter, "recorderRegistry", recorderRegistry);
+        ReflectionTestUtils.setField(adapter, "modelCallStreamingInterceptor", streamingInterceptor);
+        ReflectionTestUtils.setField(adapter, "toolCallInterceptor", toolCallInterceptor);
         ReflectionTestUtils.setField(adapter, "checkpointsRetained", 1);
-        policy = new ConversationPolicy(windowSize, false, 1000, 6, 2);
+        ReflectionTestUtils.setField(adapter, "sseResultMaxChars", 2048);
+        policy = new ConversationPolicy(windowSize, 10, false, 1000, 6, 2);
         return adapter;
     }
 

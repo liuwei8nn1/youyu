@@ -31,6 +31,8 @@ public interface AiConfigConverter {
     @Mapping(target = "enabled", expression = "java(toFlag(config.isEnabled()))")
     @Mapping(target = "maskedApiKey", expression = "java(config.maskedApiKey())")
     @Mapping(target = "hasApiKey", expression = "java(!config.maskedApiKey().isEmpty())")
+    @Mapping(target = "vendorDisplayName",
+            expression = "java(com.youyu.ai.api.constant.AiVendor.of(config.getVendor()).getDisplayName())")
     AiProviderVO toProviderVO(AiProviderConfig config);
 
     List<AiProviderVO> toProviderVOList(List<AiProviderConfig> configs);

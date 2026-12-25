@@ -1,6 +1,7 @@
 package com.youyu.ai.infrastructure.external.adapter.knowledge;
 
 import com.openai.errors.OpenAIServiceException;
+import com.youyu.ai.domain.model.AiCallContext;
 import com.youyu.ai.domain.model.AiCallRecord;
 import com.youyu.ai.domain.model.AiKnowledgeChunk;
 import com.youyu.ai.domain.model.AiModelConfig;
@@ -19,7 +20,6 @@ import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
 
 /**
  * 知识库向量化适配器：封装外部 embedding 调用、重试 / 拆批降级与调用账本。
@@ -44,16 +44,16 @@ public class KnowledgeEmbeddingAdapter {
      * 查询向量化：独立超时（query-embed-timeout-ms），失败只记 warn 并返回 null 由调用方降级；
      * 成功 / 失败都进账本（KNOWLEDGE_QUERY）。
      */
-    public float[] embedQuery(AiProviderConfig provider, AiModelConfig model, String query, long timeoutMs) {
+    public float[] embedQuery(AiProviderConfig provider, AiModelConfig model, String query, long timeoutMs,
+                              AiCallContext context) {
         long startTime = System.currentTimeMillis();
-        String requestId = UUID.randomUUID().toString().replace("-", "");
         String traceId = MDC.get(TraceIdGenerator.TRACE_ID);
         Long userId = UserContextHolder.getUserId();
         try {
             EmbeddingClientRegistry.EmbeddingBatchResult result = embeddingClientRegistry.embed(provider, model,
                     List.of(query), timeoutMs);
             float[] vector = result.vectors().isEmpty() ? null : result.vectors().get(0);
-            persistRecord(AiCallRecord.success(requestId, userId, KnowledgeErrorCode.SCENE_QUERY,
+            persistRecord(AiCallRecord.success(context, userId, KnowledgeErrorCode.SCENE_QUERY,
                     provider.getProviderCode(), KnowledgeErrorCode.CALL_TYPE_EMBEDDING, model.getModelCode(),
                     result.promptTokens(), 0, model.getEmbeddingPricePer1k(), 0,
                     System.currentTimeMillis() - startTime, null, null, traceId));
@@ -61,7 +61,7 @@ public class KnowledgeEmbeddingAdapter {
         } catch (RuntimeException e) {
             log.warn("知识库 query embedding 调用失败，降级为仅词项通道: provider={}, model={}",
                     provider.getProviderCode(), model.getModelCode(), e);
-            persistRecord(AiCallRecord.failure(requestId, userId, KnowledgeErrorCode.SCENE_QUERY,
+            persistRecord(AiCallRecord.failure(context, userId, KnowledgeErrorCode.SCENE_QUERY,
                     provider.getProviderCode(), KnowledgeErrorCode.CALL_TYPE_EMBEDDING, model.getModelCode(),
                     errorCodeOf(e), System.currentTimeMillis() - startTime, null, traceId));
             return null;
@@ -80,7 +80,6 @@ public class KnowledgeEmbeddingAdapter {
         int safeBatchSize = Math.max(1, batchSize);
         int safeRetries = Math.max(0, maxRetries);
         long timeoutMs = Math.max(1000L, provider.getTimeoutMs());
-        String requestId = UUID.randomUUID().toString().replace("-", "");
         String traceId = MDC.get(TraceIdGenerator.TRACE_ID);
         IngestAccumulator acc = new IngestAccumulator();
         int total = chunks.size();
@@ -91,7 +90,7 @@ public class KnowledgeEmbeddingAdapter {
                 progress.afterBatch(to, total);
             }
         } catch (RuntimeException e) {
-            persistRecord(AiCallRecord.failureWithUsage(requestId, createBy, KnowledgeErrorCode.SCENE_INGEST,
+            persistRecord(AiCallRecord.failureWithUsage(AiCallContext.NONE, createBy, KnowledgeErrorCode.SCENE_INGEST,
                     provider.getProviderCode(), KnowledgeErrorCode.CALL_TYPE_EMBEDDING, model.getModelCode(),
                     acc.promptTokens, model.getEmbeddingPricePer1k(), errorCodeOf(e),
                     System.currentTimeMillis() - startMs, traceId));
@@ -101,7 +100,7 @@ public class KnowledgeEmbeddingAdapter {
             throw new KnowledgeProcessException(KnowledgeErrorCode.EMBED_FAILED,
                     "Embedding failed: docId=" + docId, e);
         }
-        persistRecord(AiCallRecord.success(requestId, createBy, KnowledgeErrorCode.SCENE_INGEST,
+        persistRecord(AiCallRecord.success(AiCallContext.NONE, createBy, KnowledgeErrorCode.SCENE_INGEST,
                 provider.getProviderCode(), KnowledgeErrorCode.CALL_TYPE_EMBEDDING, model.getModelCode(),
                 acc.promptTokens, 0, model.getEmbeddingPricePer1k(), 0,
                 System.currentTimeMillis() - startMs, null, null, traceId));
@@ -191,7 +190,8 @@ public class KnowledgeEmbeddingAdapter {
         try {
             callRecordRepository.save(record);
         } catch (Exception e) {
-            log.error("知识库 embedding 记账失败: requestId={}", record.getRequestId(), e);
+            log.error("知识库 embedding 记账失败: scene={}, provider={}", record.getSceneCode(),
+                    record.getProviderCode(), e);
         }
     }
 

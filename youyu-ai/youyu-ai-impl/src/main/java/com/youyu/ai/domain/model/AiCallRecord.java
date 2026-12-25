@@ -23,32 +23,48 @@ public class AiCallRecord {
     /** 调用状态：部分返回（流式客户端中断，已计数已发出 token） */
     public static final int STATUS_PARTIAL = 3;
 
-    /** 单次调用唯一标识，用于把日志、记录串起来 */
-    private final String requestId;
-    /** 用户 ID；null 表示匿名，落库时写 0（唯一索引里 NULL 互不相等，不能用 null） */
+    /** 所属会话 ID；0 = 非会话调用 */
+    private final Long conversationId;
+    /** 所属轮次 ID（yy_ai_turn.id）；0 = 非会话调用 */
+    private final Long turnId;
+    /** 用户 ID；null 表示匿名，落库时写 0 */
     private final Long userId;
+    /** 场景编码（如 PRODUCT_QA / PRODUCT_DESC） */
     private final String sceneCode;
+    /** 实际使用的提供商编码 */
     private final String providerCode;
+    /** 调用类型：chat / summary / plan / embedding / polish / generate */
     private final String callType;
+    /** 实际使用的模型编码 */
     private final String model;
+    /** 输入 token 数 */
     private final int promptTokens;
+    /** 输出 token 数 */
     private final int completionTokens;
+    /** 成本（微元，1e-6 元） */
     private final long costMicros;
+    /** 是否成功（仅 success/fail 两个终态使用） */
     private final boolean success;
     /** 调用状态：0失败 1成功 2运行中 3部分（流式）；isSuccess 仅由 success/fail 两个终态使用 */
     private final int status;
+    /** 失败/部分时的错误码或异常类型 */
     private final String errorCode;
+    /** 调用耗时（毫秒） */
     private final long processingTimeMs;
-    /** 默认不记录正文；开启后按长度截断 */
+    /** 请求正文（默认不记录；开启后按长度截断） */
     private final String requestContent;
+    /** 响应正文（默认不记录；开启后按长度截断） */
     private final String responseContent;
+    /** 链路 TraceId */
     private final String traceId;
 
-    private AiCallRecord(String requestId, Long userId, String sceneCode, String providerCode, String callType,
+    private AiCallRecord(AiCallContext context, Long userId, String sceneCode, String providerCode, String callType,
                          String model, int promptTokens, int completionTokens, long costMicros, boolean success,
                          int status, String errorCode, long processingTimeMs, String requestContent,
                          String responseContent, String traceId) {
-        this.requestId = requestId;
+        AiCallContext safeContext = context == null ? AiCallContext.NONE : context;
+        this.conversationId = safeContext.conversationId();
+        this.turnId = safeContext.turnId();
         this.userId = userId;
         this.sceneCode = sceneCode;
         this.providerCode = providerCode;
@@ -66,38 +82,62 @@ public class AiCallRecord {
         this.traceId = traceId;
     }
 
-    public static AiCallRecord success(String requestId, Long userId, String sceneCode, String providerCode,
+    public static AiCallRecord success(AiCallContext context, Long userId, String sceneCode, String providerCode,
                                        String callType, String model, int promptTokens, int completionTokens,
                                        int inputPricePer1k, int outputPricePer1k, long processingTimeMs,
                                        String requestContent, String responseContent, String traceId) {
-        return new AiCallRecord(requestId, userId, sceneCode, providerCode, callType, model, promptTokens,
+        return new AiCallRecord(context, userId, sceneCode, providerCode, callType, model, promptTokens,
                 completionTokens, costMicros(promptTokens, completionTokens, inputPricePer1k, outputPricePer1k),
                 true, STATUS_SUCCESS, null, processingTimeMs, requestContent, responseContent, traceId);
     }
 
-    public static AiCallRecord failure(String requestId, Long userId, String sceneCode, String providerCode,
+    public static AiCallRecord failure(AiCallContext context, Long userId, String sceneCode, String providerCode,
                                        String callType, String model, String errorCode, long processingTimeMs,
                                        String requestContent, String traceId) {
-        return new AiCallRecord(requestId, userId, sceneCode, providerCode, callType, model, 0, 0, 0L, false,
+        return new AiCallRecord(context, userId, sceneCode, providerCode, callType, model, 0, 0, 0L, false,
                 STATUS_FAIL, errorCode, processingTimeMs, requestContent, null, traceId);
     }
 
     /**
      * 失败但已产生 token 消耗（如批量 embedding 中途失败）：保留已成功批次的 promptTokens 与成本，避免账本漏记。
      */
-    public static AiCallRecord failureWithUsage(String requestId, Long userId, String sceneCode, String providerCode,
-                                                String callType, String model, int promptTokens,
-                                                int inputPricePer1k, String errorCode, long processingTimeMs,
-                                                String traceId) {
-        return new AiCallRecord(requestId, userId, sceneCode, providerCode, callType, model, promptTokens, 0,
-                costMicros(promptTokens, 0, inputPricePer1k, 0), false, STATUS_FAIL, errorCode, processingTimeMs,
-                null, null, traceId);
+    public static AiCallRecord failureWithUsage(AiCallContext context, Long userId, String sceneCode,
+                                                String providerCode, String callType, String model,
+                                                int promptTokens, int inputPricePer1k, String errorCode,
+                                                long processingTimeMs, String traceId) {
+        return failureWithUsage(context, userId, sceneCode, providerCode, callType, model, promptTokens, 0,
+                inputPricePer1k, 0, errorCode, processingTimeMs, traceId);
+    }
+
+    /**
+     * 失败但已产生输入/输出 token 消耗（如工具循环中间某次模型调用失败）：
+     * 保留已产生的用量与成本，避免账本漏记。
+     */
+    public static AiCallRecord failureWithUsage(AiCallContext context, Long userId, String sceneCode,
+                                                String providerCode, String callType, String model,
+                                                int promptTokens, int completionTokens,
+                                                int inputPricePer1k, int outputPricePer1k, String errorCode,
+                                                long processingTimeMs, String traceId) {
+        return new AiCallRecord(context, userId, sceneCode, providerCode, callType, model, promptTokens,
+                completionTokens, costMicros(promptTokens, completionTokens, inputPricePer1k, outputPricePer1k),
+                false, STATUS_FAIL, errorCode, processingTimeMs, null, null, traceId);
+    }
+
+    /** 流式中断但已产生 token 消耗（输出后断流）：状态 PARTIAL，保留已产生的用量与成本 */
+    public static AiCallRecord partialWithUsage(AiCallContext context, Long userId, String sceneCode,
+                                                String providerCode, String callType, String model,
+                                                int promptTokens, int completionTokens,
+                                                int inputPricePer1k, int outputPricePer1k, String errorCode,
+                                                long processingTimeMs, String traceId) {
+        return new AiCallRecord(context, userId, sceneCode, providerCode, callType, model, promptTokens,
+                completionTokens, costMicros(promptTokens, completionTokens, inputPricePer1k, outputPricePer1k),
+                false, STATUS_PARTIAL, errorCode, processingTimeMs, null, null, traceId);
     }
 
     /** 流式开流前插入：状态 RUNNING，未结算 token */
-    public static AiCallRecord running(String requestId, Long userId, String sceneCode, String providerCode,
+    public static AiCallRecord running(AiCallContext context, Long userId, String sceneCode, String providerCode,
                                        String callType, String model, String requestContent, String traceId) {
-        return new AiCallRecord(requestId, userId, sceneCode, providerCode, callType, model, 0, 0, 0L, false,
+        return new AiCallRecord(context, userId, sceneCode, providerCode, callType, model, 0, 0, 0L, false,
                 STATUS_RUNNING, null, 0L, requestContent, null, traceId);
     }
 

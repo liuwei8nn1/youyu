@@ -11,7 +11,7 @@ import com.youyu.ai.infrastructure.persistence.entity.AiCallRecordDO;
  */
 public final class AiCallRecordConverter {
 
-    /** 匿名用户统一写 0：唯一索引里 NULL 互不相等，聚合时会分裂成多行 */
+    /** 匿名用户统一写 0：聚合时不会分裂成多行 */
     private static final long ANONYMOUS_USER_ID = 0L;
 
     private AiCallRecordConverter() {
@@ -19,7 +19,8 @@ public final class AiCallRecordConverter {
 
     public static AiCallRecordDO toDO(AiCallRecord record) {
         AiCallRecordDO entity = new AiCallRecordDO();
-        entity.setRequestId(record.getRequestId());
+        entity.setConversationId(record.getConversationId());
+        entity.setTurnId(record.getTurnId());
         entity.setUserId(record.getUserId() == null ? ANONYMOUS_USER_ID : record.getUserId());
         entity.setSceneCode(record.getSceneCode());
         entity.setProviderCode(record.getProviderCode());

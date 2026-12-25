@@ -22,8 +22,8 @@ public class AiModelConfigDO extends LogicDeleteBaseDO {
     /** 模型类型：CHAT / EMBEDDING */
     private String modelType;
 
-    /** 所属提供商编码 */
-    private String providerCode;
+    /** 所属提供商主键 */
+    private Long providerId;
 
     /** 模型编码（API 实际模型名，如 qwen-plus） */
     private String modelCode;
@@ -34,11 +34,23 @@ public class AiModelConfigDO extends LogicDeleteBaseDO {
     /** 是否启用：0-停用，1-启用 */
     private Integer enabled;
 
+    /** 展示排序，升序，0 表示未设置 */
+    private Integer sortOrder;
+
+    /** 自动路由权重 0-100，0 表示不参与自动路由 */
+    private Integer weight;
+
+    /** 模型级厂商参数 JSON 字符串 */
+    private String vendorParams;
+
     /** 模型上下文窗口（token） */
     private Integer contextWindowTokens;
 
     /** 每次模型请求保留的历史消息条数兜底上限 */
     private Integer contextMessages;
+
+    /** 单次用户提问内最多模型迭代次数（工具循环每多一轮工具多一次模型调用） */
+    private Integer maxModelCallsPerRun;
 
     /** 是否启用摘要压缩：0-否，1-是 */
     private Integer summaryEnabled;
@@ -67,12 +79,16 @@ public class AiModelConfigDO extends LogicDeleteBaseDO {
 
     // ==================== 字段常量 ====================
     public static final String MODEL_TYPE = "model_type";
-    public static final String PROVIDER_CODE = "provider_code";
+    public static final String PROVIDER_ID = "provider_id";
     public static final String MODEL_CODE = "model_code";
     public static final String DISPLAY_NAME = "display_name";
     public static final String ENABLED = "enabled";
+    public static final String SORT_ORDER = "sort_order";
+    public static final String WEIGHT = "weight";
+    public static final String VENDOR_PARAMS = "vendor_params";
     public static final String CONTEXT_WINDOW_TOKENS = "context_window_tokens";
     public static final String CONTEXT_MESSAGES = "context_messages";
+    public static final String MAX_MODEL_CALLS_PER_RUN = "max_model_calls_per_run";
     public static final String SUMMARY_ENABLED = "summary_enabled";
     public static final String SUMMARY_TRIGGER_TOKENS = "summary_trigger_tokens";
     public static final String SUMMARY_KEEP_MESSAGES = "summary_keep_messages";

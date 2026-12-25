@@ -1,6 +1,8 @@
 package com.youyu.ai.application.service;
 
 import com.youyu.ai.api.constant.AiI18nKey;
+import com.youyu.ai.api.constant.AiVendor;
+import com.youyu.ai.api.constant.vendor.VendorParams;
 import com.youyu.ai.application.dto.AiModelSaveRequest;
 import com.youyu.ai.application.dto.AiProviderCreateRequest;
 import com.youyu.ai.application.dto.AiProviderUpdateRequest;
@@ -21,7 +23,10 @@ import com.youyu.ai.interfaces.converter.AiConfigConverter;
 import com.youyu.ai.interfaces.vo.AiModelVO;
 import com.youyu.ai.interfaces.vo.AiProviderVO;
 import com.youyu.ai.interfaces.vo.AiSceneRouteVO;
+import com.youyu.ai.interfaces.vo.VendorOptionVO;
+import com.youyu.ai.interfaces.vo.VendorPresetModelVO;
 import com.youyu.basics.api.operlog.dto.OperLogMessage;
+import com.youyu.common.util.JacksonJsonUtil;
 import com.youyu.basics.sdk.operlog.OperLogParams;
 import com.youyu.basics.sdk.operlog.OperLogPublisher;
 import com.youyu.common.exception.BusinessFaultException;
@@ -95,6 +100,9 @@ public class AiConfigApplicationService {
     @Resource
     private OperLogPublisher operLogPublisher;
 
+    @Resource
+    private VendorPresetRegistry vendorPresetRegistry;
+
     // ==================== 提供商 ====================
 
     /**
@@ -112,6 +120,31 @@ public class AiConfigApplicationService {
     }
 
     /**
+     * 厂商下拉选项：前端新增提供商时选择厂商，自动带出默认接口地址。
+     */
+    public List<VendorOptionVO> vendorOptions() {
+        List<VendorOptionVO> options = new ArrayList<>();
+        for (AiVendor vendor : AiVendor.values()) {
+            VendorOptionVO vo = new VendorOptionVO();
+            vo.setCode(vendor.getCode());
+            vo.setDisplayName(vendor.getDisplayName());
+            vo.setDefaultBaseUrl(vendor.getDefaultBaseUrl());
+            vo.setCustomBaseUrl(vendor.isCustomBaseUrl());
+            options.add(vo);
+        }
+        return options;
+    }
+
+    /**
+     * 厂商预置模型：新增厂商时可勾选批量创建。
+     */
+    public List<VendorPresetModelVO> presetModels(String vendorCode) {
+        AssertBusiness.assertTrueWithCode(AiVendor.isValid(vendorCode), GenericErrorCode.PARAM_INVALID,
+                AiI18nKey.AI_VENDOR_INVALID, vendorCode);
+        return vendorPresetRegistry.presetsOf(vendorCode);
+    }
+
+    /**
      * 新增提供商；{@code defaultProvider=true} 时先把旧的默认标记清掉，全局始终最多一个默认。
      */
     @Transactional
@@ -123,6 +156,8 @@ public class AiConfigApplicationService {
         boolean enabled = !Boolean.FALSE.equals(request.getEnabled());
         AssertBusiness.assertTrueWithCode(!asDefault || enabled, GenericErrorCode.STATE_NOT_ALLOWED,
                 AiI18nKey.AI_PROVIDER_DEFAULT_MUST_ENABLED);
+        String vendorCode = AiVendor.of(request.getVendor()).getCode();
+        validateVendorParams(vendorCode, request.getVendorParams());
         if (asDefault) {
             providerConfigRepository.clearDefault();
         }
@@ -133,8 +168,13 @@ public class AiConfigApplicationService {
                 intOrDefault(request.getMaxRetries(), DEFAULT_MAX_RETRIES),
                 intOrDefault(request.getInputPricePer1k(), 0),
                 intOrDefault(request.getOutputPricePer1k(), 0),
-                request.getRemark());
+                request.getRemark(), 1L,
+                vendorCode,
+                intOrDefault(request.getSortOrder(), 0),
+                intOrDefault(request.getWeight(), AiProviderConfig.DEFAULT_WEIGHT),
+                request.getVendorParams());
         Long id = providerConfigRepository.save(config);
+        createPresetModels(id, vendorCode, request.getPresetModels());
         refreshConfig("新增提供商");
         publishAudit("新增 AI 提供商", Map.of("providerId", id, "providerCode", code));
         log.info("AI 提供商已创建: id={}, code={}", id, code);
@@ -154,6 +194,7 @@ public class AiConfigApplicationService {
                 AiI18nKey.AI_PROVIDER_DEFAULT_MUST_ENABLED);
         AssertBusiness.assertTrueWithCode(!config.isDefaultProvider() || (enabled && wantDefault),
                 GenericErrorCode.STATE_NOT_ALLOWED, AiI18nKey.AI_PROVIDER_DEFAULT_CANNOT_DISABLE);
+        validateVendorParams(config.getVendor(), request.getVendorParams());
         if (wantDefault && !config.isDefaultProvider()) {
             providerConfigRepository.clearDefault();
         }
@@ -163,7 +204,10 @@ public class AiConfigApplicationService {
                 intOrDefault(request.getMaxRetries(), config.getMaxRetries()),
                 intOrDefault(request.getInputPricePer1k(), config.getInputPricePer1k()),
                 intOrDefault(request.getOutputPricePer1k(), config.getOutputPricePer1k()),
-                request.getRemark());
+                request.getRemark(),
+                intOrDefault(request.getSortOrder(), config.getSortOrder()),
+                intOrDefault(request.getWeight(), config.getWeight()),
+                request.getVendorParams());
         config.changeDefault(wantDefault);
         providerConfigRepository.update(config);
         refreshConfig("编辑提供商");
@@ -187,7 +231,7 @@ public class AiConfigApplicationService {
         }
         AssertBusiness.assertTrueWithCode(usedScenes.isEmpty(), GenericErrorCode.STATE_NOT_ALLOWED,
                 AiI18nKey.AI_PROVIDER_IN_USE, String.join(", ", usedScenes));
-        AssertBusiness.assertTrueWithCode(modelConfigRepository.findByProviderCode(config.getProviderCode()).isEmpty(),
+        AssertBusiness.assertTrueWithCode(modelConfigRepository.findByProviderId(config.getId()).isEmpty(),
                 GenericErrorCode.STATE_NOT_ALLOWED, AiI18nKey.AI_PROVIDER_HAS_MODELS);
         providerConfigRepository.removeById(id);
         refreshConfig("删除提供商");
@@ -258,12 +302,15 @@ public class AiConfigApplicationService {
     }
 
     private Long doCreateModel(AiModelSaveRequest request, String modelType) {
-        String providerCode = request.getProviderCode();
+        Long providerId = request.getProviderId();
         String modelCode = request.getModelCode();
-        AssertBusiness.assertTrueWithCode(providerConfigRepository.existsByCode(providerCode),
-                GenericErrorCode.RESOURCE_NOT_FOUND, AiI18nKey.AI_MODEL_PROVIDER_NOT_FOUND, providerCode);
-        AssertBusiness.assertFalseWithCode(modelConfigRepository.existsByProviderAndModel(providerCode, modelCode),
+        AiProviderConfig provider = providerConfigRepository.findById(providerId)
+                .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND,
+                        AiI18nKey.AI_MODEL_PROVIDER_NOT_FOUND, String.valueOf(providerId)));
+        String providerCode = provider.getProviderCode();
+        AssertBusiness.assertFalseWithCode(modelConfigRepository.existsByProviderIdAndModel(providerId, modelCode),
                 GenericErrorCode.RESOURCE_ALREADY_EXISTS, AiI18nKey.AI_MODEL_EXISTS, modelCode);
+        validateVendorParams(provider.getVendor(), request.getVendorParams());
 
         boolean isEmbedding = AiModelConfig.TYPE_EMBEDDING.equals(modelType);
         boolean enabled = !Boolean.FALSE.equals(request.getEnabled());
@@ -281,17 +328,21 @@ public class AiConfigApplicationService {
         } else {
             validateSummaryTrigger(summaryEnabled, triggerTokens, contextWindow);
         }
-        AiModelConfig config = AiModelConfig.create(modelType, providerCode, modelCode, request.getDisplayName(),
+        AiModelConfig config = AiModelConfig.create(modelType, providerId, modelCode, request.getDisplayName(),
                 enabled,
                 isEmbedding ? AiModelConfig.DEFAULT_CONTEXT_WINDOW_TOKENS : contextWindow,
                 intOrDefault(request.getContextMessages(), AiModelConfig.DEFAULT_CONTEXT_MESSAGES),
+                intOrDefault(request.getMaxModelCallsPerRun(), AiModelConfig.DEFAULT_MAX_MODEL_CALLS_PER_RUN),
                 summaryEnabled,
                 triggerTokens,
                 intOrDefault(request.getSummaryKeepMessages(), AiModelConfig.DEFAULT_SUMMARY_KEEP_MESSAGES),
                 intOrDefault(request.getSummaryCharsPerToken(), AiModelConfig.DEFAULT_SUMMARY_CHARS_PER_TOKEN),
                 embeddingDimension,
                 embeddingPrice,
-                request.getRemark());
+                request.getRemark(),
+                intOrDefault(request.getSortOrder(), 0),
+                intOrDefault(request.getWeight(), AiModelConfig.DEFAULT_WEIGHT),
+                request.getVendorParams());
         Long id = modelConfigRepository.save(config);
         refreshConfig("新增模型配置");
         publishAudit("新增 AI 模型配置", Map.of("modelId", id, "providerCode", providerCode,
@@ -318,18 +369,25 @@ public class AiConfigApplicationService {
 
     private void doUpdateModel(AiModelSaveRequest request) {
         AiModelConfig config = requireModel(request.getId());
+        String vendorCode = providerConfigRepository.findById(config.getProviderId())
+                .map(AiProviderConfig::getVendor)
+                .orElse(AiVendor.CUSTOM.getCode());
+        validateVendorParams(vendorCode, request.getVendorParams());
         boolean enabled = request.getEnabled() == null ? config.isEnabled() : request.getEnabled();
+        int sortOrder = intOrDefault(request.getSortOrder(), config.getSortOrder());
+        int weight = intOrDefault(request.getWeight(), config.getWeight());
         if (config.isEmbedding()) {
             if (enabled) {
                 assertNoOtherEnabledEmbedding(config.getId());
             }
             config.updateInfo(request.getDisplayName(), enabled,
                     config.getContextWindowTokens(), config.getContextMessages(),
+                    config.getMaxModelCallsPerRun(),
                     config.isSummaryEnabled(), config.getSummaryTriggerTokens(),
                     config.getSummaryKeepMessages(), config.getSummaryCharsPerToken(),
                     AiModelConfig.EMBEDDING_DIMENSION,
                     intOrDefault(request.getEmbeddingPricePer1k(), config.getEmbeddingPricePer1k()),
-                    request.getRemark());
+                    request.getRemark(), sortOrder, weight, request.getVendorParams());
         } else {
             boolean summaryEnabled = request.getSummaryEnabled() == null
                     ? config.isSummaryEnabled() : request.getSummaryEnabled();
@@ -339,13 +397,14 @@ public class AiConfigApplicationService {
             config.updateInfo(request.getDisplayName(), enabled,
                     contextWindow,
                     intOrDefault(request.getContextMessages(), config.getContextMessages()),
+                    intOrDefault(request.getMaxModelCallsPerRun(), config.getMaxModelCallsPerRun()),
                     summaryEnabled,
                     triggerTokens,
                     intOrDefault(request.getSummaryKeepMessages(), config.getSummaryKeepMessages()),
                     intOrDefault(request.getSummaryCharsPerToken(), config.getSummaryCharsPerToken()),
                     null,
                     0,
-                    request.getRemark());
+                    request.getRemark(), sortOrder, weight, request.getVendorParams());
         }
         modelConfigRepository.update(config);
         refreshConfig("编辑模型配置");
@@ -465,6 +524,52 @@ public class AiConfigApplicationService {
     private AiSceneRoute requireRoute(Long id) {
         return sceneRouteRepository.findById(id)
                 .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND, AiI18nKey.AI_ROUTE_NOT_FOUND));
+    }
+
+    /**
+     * 快捷加模型：新增厂商时按预置清单批量创建 CHAT 模型；已存在的编码跳过，不报错。
+     */
+    private void createPresetModels(Long providerId, String vendorCode, List<String> presetModels) {
+        if (presetModels == null || presetModels.isEmpty()) {
+            return;
+        }
+        int index = 0;
+        for (String modelCode : presetModels) {
+            index++;
+            if (modelConfigRepository.existsByProviderIdAndModel(providerId, modelCode)) {
+                continue;
+            }
+            VendorPresetModelVO preset = vendorPresetRegistry.find(vendorCode, modelCode).orElse(null);
+            AiModelConfig model = AiModelConfig.create(AiModelConfig.TYPE_CHAT, providerId, modelCode,
+                    preset == null ? modelCode : preset.getDisplayName(), true,
+                    preset == null ? AiModelConfig.DEFAULT_CONTEXT_WINDOW_TOKENS : preset.getContextWindowTokens(),
+                    AiModelConfig.DEFAULT_CONTEXT_MESSAGES,
+                    AiModelConfig.DEFAULT_MAX_MODEL_CALLS_PER_RUN,
+                    true,
+                    AiModelConfig.DEFAULT_SUMMARY_TRIGGER_TOKENS,
+                    AiModelConfig.DEFAULT_SUMMARY_KEEP_MESSAGES,
+                    AiModelConfig.DEFAULT_SUMMARY_CHARS_PER_TOKEN,
+                    null, 0, null,
+                    index, AiModelConfig.DEFAULT_WEIGHT, AiModelConfig.DEFAULT_VENDOR_PARAMS);
+            modelConfigRepository.save(model);
+        }
+    }
+
+    /**
+     * 厂商参数校验：按 {@link VendorParams} 反序列化，失败即视为非法（字段类型不匹配等；未声明字段直接忽略）。
+     */
+    private void validateVendorParams(String vendorCode, String vendorParams) {
+        if (!StringUtils.hasText(vendorParams)) {
+            return;
+        }
+        boolean valid = true;
+        try {
+            JacksonJsonUtil.fromJson(vendorParams, VendorParams.class);
+        } catch (RuntimeException e) {
+            valid = false;
+            log.warn("AI 厂商参数解析失败: vendor={}, params={}", vendorCode, vendorParams, e);
+        }
+        AssertBusiness.assertTrueWithCode(valid, GenericErrorCode.PARAM_INVALID, AiI18nKey.AI_VENDOR_PARAMS_INVALID);
     }
 
     /** 启用了摘要压缩时，触发阈值必须小于上下文窗口，否则会话会在触发前就超出窗口 */

@@ -63,6 +63,18 @@ public class ProviderCatalog implements CacheCleanHandler {
     }
 
     /**
+     * 按主键取可用的提供商配置（模型表用 {@code provider_id} 关联）。
+     *
+     * @throws com.youyu.common.exception.BusinessFaultException 未配置任何可用提供商 / 指定的提供商不可用
+     */
+    public AiProviderConfig requireById(Long providerId) {
+        Snapshot snapshot = snapshot();
+        AssertBusiness.assertFalse(snapshot.configs().isEmpty(), AiI18nKey.AI_NOT_CONFIGURED);
+        return AssertBusiness.assertNotNull(providerId == null ? null : snapshot.byId().get(providerId),
+                AiI18nKey.AI_PROVIDER_NOT_AVAILABLE, String.valueOf(providerId));
+    }
+
+    /**
      * 当前可用提供商编码，按编码排序。
      * <p>
      * 只读快照视图：单测用它断言「哪些 provider 进了快照」；管理端以后要展示「当前可用」也走这里，
@@ -91,14 +103,18 @@ public class ProviderCatalog implements CacheCleanHandler {
     private Snapshot load() {
         List<AiProviderConfig> all = repository.findEnabled();
         Map<String, AiProviderConfig> next = new HashMap<>();
+        Map<Long, AiProviderConfig> byId = new HashMap<>();
         for (AiProviderConfig config : all) {
             if (!config.usable()) {
                 log.warn("AI 提供商 [{}] 未启用或未配置 api-key，跳过", config.getProviderCode());
                 continue;
             }
             next.put(config.getProviderCode(), config);
+            if (config.getId() != null) {
+                byId.put(config.getId(), config);
+            }
         }
-        Snapshot snapshot = new Snapshot(Map.copyOf(next), resolveDefault(all));
+        Snapshot snapshot = new Snapshot(Map.copyOf(next), Map.copyOf(byId), resolveDefault(all));
         log.info("AI 提供商目录已加载，可用数量: {}，默认: {}", snapshot.configs().size(),
                 snapshot.defaultProviderCode());
         return snapshot;
@@ -155,6 +171,7 @@ public class ProviderCatalog implements CacheCleanHandler {
     /**
      * 一次回源的完整快照。
      */
-    private record Snapshot(Map<String, AiProviderConfig> configs, String defaultProviderCode) {
+    private record Snapshot(Map<String, AiProviderConfig> configs, Map<Long, AiProviderConfig> byId,
+                            String defaultProviderCode) {
     }
 }

@@ -37,7 +37,7 @@ name: youyu
 
 x-app-env: &app-env
   SPRING_PROFILES_ACTIVE: dev
-  SPRING_DATASOURCE_URL: "jdbc:postgresql://${DB_HOST:-postgres}:${DB_PORT:-5432}/youyu_db?stringtype=unspecified"
+  SPRING_DATASOURCE_URL: "jdbc:postgresql://${DB_HOST:-postgres}:${DB_PORT:-5432}/youyu_db"
   SPRING_DATASOURCE_USERNAME: ${DB_USERNAME:-postgres}
   SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:-Xyz123456}
   SPRING_DATA_REDIS_HOST: ${REDIS_HOST:-redis}
