@@ -26,6 +26,7 @@ import java.util.List;
  * @param result         工具结果（tool_result 时有值，可能已截断）
  * @param truncated      工具结果是否截断（tool_result 时有值）
  * @param messageId      落库后的 assistant 消息 ID（done 时有值，供前端展开工具结果）
+ * @param turnId         轮次 ID（meta 时有值，失败时 H5 用它作为 retryTurnId 重试同一轮）
  */
 public record ChatStreamEvent(String type, @Nullable String text, @Nullable List<?> sources,
                               @Nullable String answer, @Nullable String message,
@@ -34,7 +35,7 @@ public record ChatStreamEvent(String type, @Nullable String text, @Nullable List
                               @Nullable String arguments, @Nullable Integer status,
                               @Nullable String errorCode, @Nullable Long elapsedMs,
                               @Nullable String result, @Nullable Boolean truncated,
-                              @Nullable Long messageId) {
+                              @Nullable Long messageId, @Nullable Long turnId) {
 
     /** 会话身份事件（首个事件，携带真实 conversationId） */
     public static final String TYPE_META = "meta";
@@ -54,35 +55,35 @@ public record ChatStreamEvent(String type, @Nullable String text, @Nullable List
     public static final String TYPE_ERROR = "error";
 
     /** 会话身份事件：必须是第一个事件，先于任何 delta */
-    public static ChatStreamEvent meta(long conversationId) {
+    public static ChatStreamEvent meta(long conversationId, long turnId) {
         return new ChatStreamEvent(TYPE_META, null, null, null, null, conversationId,
-                null, null, null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null, null, turnId);
     }
 
     public static ChatStreamEvent delta(String text) {
         return new ChatStreamEvent(TYPE_DELTA, text, null, null, null, null,
-                null, null, null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null, null, null);
     }
 
     public static ChatStreamEvent reasoningDelta(String text) {
         return new ChatStreamEvent(TYPE_REASONING_DELTA, text, null, null, null, null,
-                null, null, null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null, null, null);
     }
 
     public static ChatStreamEvent toolCall(int callIndex, String toolCallId, String toolName, String arguments) {
         return new ChatStreamEvent(TYPE_TOOL_CALL, null, null, null, null, null,
-                callIndex, toolCallId, toolName, arguments, null, null, null, null, null, null);
+                callIndex, toolCallId, toolName, arguments, null, null, null, null, null, null, null);
     }
 
     public static ChatStreamEvent toolResult(int callIndex, String toolCallId, String toolName, int status,
                                              String errorCode, long elapsedMs, String result, boolean truncated) {
         return new ChatStreamEvent(TYPE_TOOL_RESULT, null, null, null, null, null,
-                callIndex, toolCallId, toolName, null, status, errorCode, elapsedMs, result, truncated, null);
+                callIndex, toolCallId, toolName, null, status, errorCode, elapsedMs, result, truncated, null, null);
     }
 
     public static ChatStreamEvent sources(List<?> sources) {
         return new ChatStreamEvent(TYPE_SOURCES, null, sources, null, null, null,
-                null, null, null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null, null, null);
     }
 
     public static ChatStreamEvent done(String answer) {
@@ -91,11 +92,11 @@ public record ChatStreamEvent(String type, @Nullable String text, @Nullable List
 
     public static ChatStreamEvent done(String answer, Long messageId) {
         return new ChatStreamEvent(TYPE_DONE, null, null, answer, null, null,
-                null, null, null, null, null, null, null, null, null, messageId);
+                null, null, null, null, null, null, null, null, null, messageId, null);
     }
 
     public static ChatStreamEvent error(String message) {
         return new ChatStreamEvent(TYPE_ERROR, null, null, null, message, null,
-                null, null, null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null, null, null);
     }
 }

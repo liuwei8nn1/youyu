@@ -54,16 +54,6 @@ public class ModelCatalog implements CacheCleanHandler {
     }
 
     /**
-     * 按 providerId + model 取启用的 CHAT 模型（兜底场景路由未传 modelId 时匹配模型级策略）。
-     */
-    public Optional<AiModelConfig> findEnabledChatByProviderIdAndModel(Long providerId, String modelCode) {
-        if (providerId == null || modelCode == null) {
-            return Optional.empty();
-        }
-        return Optional.ofNullable(snapshot().chatByProviderModel().get(providerModelKey(providerId, modelCode)));
-    }
-
-    /**
      * 全部启用的 CHAT 模型，按排序、权重、提供商编码、模型编码排序。
      */
     public List<AiModelConfig> listEnabledChat() {
@@ -94,7 +84,6 @@ public class ModelCatalog implements CacheCleanHandler {
     private Snapshot load() {
         List<AiModelConfig> enabled = repository.findEnabledModels();
         Map<Long, AiModelConfig> chatById = new LinkedHashMap<>();
-        Map<String, AiModelConfig> chatByProviderModel = new LinkedHashMap<>();
         AiModelConfig embedding = null;
         for (AiModelConfig config : enabled) {
             if (config.isEmbedding()) {
@@ -104,15 +93,10 @@ public class ModelCatalog implements CacheCleanHandler {
                 continue;
             }
             chatById.put(config.getId(), config);
-            chatByProviderModel.put(providerModelKey(config.getProviderId(), config.getModelCode()), config);
         }
         log.info("AI 模型目录已加载，启用 CHAT 数量: {}，EMBEDDING: {}",
                 chatById.size(), embedding == null ? "无" : embedding.embeddingModelKey());
-        return new Snapshot(Map.copyOf(chatById), Map.copyOf(chatByProviderModel), embedding);
-    }
-
-    private static String providerModelKey(Long providerId, String modelCode) {
-        return providerId + "\u0000" + modelCode;
+        return new Snapshot(Map.copyOf(chatById), embedding);
     }
 
     @Override
@@ -131,8 +115,6 @@ public class ModelCatalog implements CacheCleanHandler {
         refresh();
     }
 
-    private record Snapshot(Map<Long, AiModelConfig> chatById,
-                            Map<String, AiModelConfig> chatByProviderModel,
-                            AiModelConfig embedding) {
+    private record Snapshot(Map<Long, AiModelConfig> chatById, AiModelConfig embedding) {
     }
 }

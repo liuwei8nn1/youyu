@@ -47,11 +47,6 @@ public interface AiProviderConfigRepository {
     void removeById(Long id);
 
     /**
-     * 清掉当前默认标记（设新默认前调用），返回受影响行数。
-     */
-    int clearDefault();
-
-    /**
      * 只更新连通性结论，不碰 {@code config_version}。
      */
     void updateHealth(Long id, String healthStatus, LocalDateTime checkTime);

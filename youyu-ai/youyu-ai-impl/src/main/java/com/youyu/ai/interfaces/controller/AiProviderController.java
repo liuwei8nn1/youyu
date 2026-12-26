@@ -91,14 +91,6 @@ public class AiProviderController {
         return Result.success();
     }
 
-    @Operation(summary = "设为默认提供商")
-    @PostMapping("/set-default")
-    @Permission(value = "ai:provider:update", userType = UserType.STAFF)
-    public Result<Void> setDefault(@RequestParam("id") Long id) {
-        aiConfigApplicationService.setDefault(id);
-        return Result.success();
-    }
-
     @Operation(summary = "连通性测试")
     @PostMapping("/test")
     @Permission(value = "ai:provider:test", userType = UserType.STAFF)

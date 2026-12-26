@@ -12,14 +12,14 @@ package com.youyu.ai.domain.model;
  * @param question       本轮用户提问
  * @param productId      本轮商品上下文，可为空
  * @param systemPrompt   本轮系统提示（含商品锚点）
- * @param target         模型/路由解析结果
+ * @param target         执行目标模型解析结果
  * @param policy         模型级上下文与摘要策略
  */
 public record ChatRunRequest(Long userId, Long conversationId, Long turnId, String question,
                              Long productId, String systemPrompt, ChatTarget target,
                              ConversationPolicy policy) {
 
-    /** 未指定模型策略时的默认值（兼容场景路由未配置模型级参数的兜底路径） */
+    /** 未指定模型策略时的默认值 */
     public ChatRunRequest(Long userId, Long conversationId, Long turnId, String question,
                           Long productId, String systemPrompt, ChatTarget target) {
         this(userId, conversationId, turnId, question, productId, systemPrompt, target,

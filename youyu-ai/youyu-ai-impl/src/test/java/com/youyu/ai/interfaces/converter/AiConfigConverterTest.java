@@ -15,13 +15,13 @@ class AiConfigConverterTest {
     @Test
     @DisplayName("场景路由转视图：编码保持原值，只有 sceneName 出中文名")
     void toRouteVO_keepsSceneCode() {
-        AiSceneRoute route = AiSceneRoute.restore("PRODUCT_DESC", "dashscope", null, null, 0.7, 800, 0, 2L);
+        AiSceneRoute route = AiSceneRoute.restore("PRODUCT_DESC", 11L, 0.7, 800, 0, 2L);
 
         AiSceneRouteVO vo = AiConfigConverter.INSTANCE.toRouteVO(route);
 
         assertEquals("PRODUCT_DESC", vo.getSceneCode());
         assertEquals("商品文案", vo.getSceneName());
-        assertEquals("dashscope", vo.getProviderCode());
+        assertEquals(11L, vo.getModelId());
         assertEquals(2L, vo.getConfigVersion());
     }
 }

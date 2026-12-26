@@ -49,12 +49,12 @@ public class AiModelConfigRepositoryImpl
         if (configDO == null) {
             return Optional.empty();
         }
-        AiModelConfig config = AiModelConfigConverter.toModel(configDO);
-        if (config != null && config.getProviderId() != null) {
-            providerConfigRepository.findById(config.getProviderId())
-                    .ifPresent(provider -> config.attachProviderCode(provider.getProviderCode()));
-        }
-        return Optional.ofNullable(config);
+        return Optional.ofNullable(toModel(configDO));
+    }
+
+    @Override
+    public Optional<AiModelConfig> findByIdForUpdate(Long id) {
+        return Optional.ofNullable(getByIdForUpdate(id)).map(this::toModel);
     }
 
     @Override
@@ -85,6 +85,15 @@ public class AiModelConfigRepositoryImpl
     @Override
     public void removeById(Long id) {
         deleteById(id);
+    }
+
+    private AiModelConfig toModel(AiModelConfigDO configDO) {
+        AiModelConfig config = AiModelConfigConverter.toModel(configDO);
+        if (config != null && config.getProviderId() != null) {
+            providerConfigRepository.findById(config.getProviderId())
+                    .ifPresent(provider -> config.attachProviderCode(provider.getProviderCode()));
+        }
+        return config;
     }
 
     /** 批量回填提供商编码：一次查全部提供商，避免逐行 N+1 */

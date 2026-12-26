@@ -12,7 +12,7 @@ import java.io.Serializable;
 /**
  * 保存 AI 模型配置请求（{@code id} 为空即新建）。
  * <p>
- * {@code providerId + modelCode} 创建后不可修改；更新时只改展示/上下文/摘要/排序/权重/厂商参数。
+ * {@code providerId + modelCode} 创建后不可修改；更新时只改展示/上下文/摘要/排序/权重/单价/厂商参数。
  */
 @Data
 @CheckForm
@@ -40,7 +40,7 @@ public class AiModelSaveRequest implements Form, Serializable {
     private static final int MODEL_CODE_MAX = 100;
     private static final int DISPLAY_NAME_MAX = 100;
     private static final int REMARK_MAX = 255;
-    private static final int EMBEDDING_PRICE_MAX = 1_000_000;
+    private static final int PRICE_MAX = 1_000_000;
 
     /** 主键；为空表示新建 */
     private Long id;
@@ -60,7 +60,7 @@ public class AiModelSaveRequest implements Form, Serializable {
     /** 展示排序，升序，0 表示未设置 */
     private Integer sortOrder;
 
-    /** 自动路由权重 0-100，0 表示不参与自动路由 */
+    /** 自动路由权重 0-100，同排序时权重高优先 */
     private Integer weight;
 
     /** 模型级厂商参数 JSON，覆盖厂商级同名配置 */
@@ -78,7 +78,7 @@ public class AiModelSaveRequest implements Form, Serializable {
     /** 是否启用摘要压缩，默认启用 */
     private Boolean summaryEnabled;
 
-    /** 摘要触发估算 token 阈值，默认 1000 */
+    /** 摘要触发估算 token 阈值，不传时按上下文窗口的一半推导（至少 1024，且严格小于窗口） */
     private Integer summaryTriggerTokens;
 
     /** 摘要保留最近消息条数，默认 6 */
@@ -96,8 +96,11 @@ public class AiModelSaveRequest implements Form, Serializable {
     /** 向量维度：仅 EMBEDDING，当前只支持 1024 */
     private Integer embeddingDimension;
 
-    /** 向量单价（分/千 token）：仅 EMBEDDING */
-    private Integer embeddingPricePer1k;
+    /** 输入单价（分/千 token）；EMBEDDING 模型即向量单价 */
+    private Integer inputPricePer1k;
+
+    /** 输出单价（分/千 token）；EMBEDDING 模型不使用 */
+    private Integer outputPricePer1k;
 
     @Override
     public void validate() {
@@ -123,16 +126,23 @@ public class AiModelSaveRequest implements Form, Serializable {
         AssertParam.assertTrue(com.youyu.ai.domain.model.AiModelConfig.TYPE_CHAT.equals(type)
                         || com.youyu.ai.domain.model.AiModelConfig.TYPE_EMBEDDING.equals(type),
                 AiI18nKey.AI_MODEL_TYPE_INVALID);
-        if (com.youyu.ai.domain.model.AiModelConfig.TYPE_EMBEDDING.equals(type)) {
+        boolean embedding = com.youyu.ai.domain.model.AiModelConfig.TYPE_EMBEDDING.equals(type);
+        if (embedding) {
             AssertParam.assertTrue(embeddingDimension == null
                             || embeddingDimension == com.youyu.ai.domain.model.AiModelConfig.EMBEDDING_DIMENSION,
                     AiI18nKey.AI_MODEL_EMBEDDING_DIMENSION_INVALID,
                     com.youyu.ai.domain.model.AiModelConfig.EMBEDDING_DIMENSION);
-            AssertParam.assertTrue(embeddingPricePer1k == null
-                            || (embeddingPricePer1k >= 0 && embeddingPricePer1k <= EMBEDDING_PRICE_MAX),
-                    AiI18nKey.AI_MODEL_EMBEDDING_PRICE_INVALID, EMBEDDING_PRICE_MAX);
+            AssertParam.assertTrue(inputPricePer1k == null
+                            || (inputPricePer1k >= 0 && inputPricePer1k <= PRICE_MAX),
+                    AiI18nKey.AI_MODEL_EMBEDDING_PRICE_INVALID, PRICE_MAX);
+            AssertParam.assertTrue(outputPricePer1k == null || outputPricePer1k == 0,
+                    AiI18nKey.AI_MODEL_PRICE_INVALID, PRICE_MAX);
             return;
         }
+        AssertParam.assertTrue(
+                (inputPricePer1k == null || (inputPricePer1k >= 0 && inputPricePer1k <= PRICE_MAX))
+                        && (outputPricePer1k == null || (outputPricePer1k >= 0 && outputPricePer1k <= PRICE_MAX)),
+                AiI18nKey.AI_MODEL_PRICE_INVALID, PRICE_MAX);
         AssertParam.assertTrue(contextWindowTokens == null
                         || (contextWindowTokens >= CONTEXT_WINDOW_MIN && contextWindowTokens <= CONTEXT_WINDOW_MAX),
                 AiI18nKey.AI_MODEL_CONTEXT_WINDOW_INVALID, CONTEXT_WINDOW_MIN, CONTEXT_WINDOW_MAX);

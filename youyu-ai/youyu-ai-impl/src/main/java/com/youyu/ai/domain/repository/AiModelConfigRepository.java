@@ -26,6 +26,11 @@ public interface AiModelConfigRepository {
     Optional<AiModelConfig> findById(Long id);
 
     /**
+     * 按主键查询并加行锁（SELECT ... FOR UPDATE，事务内使用；逻辑删除的行查不到）。
+     */
+    Optional<AiModelConfig> findByIdForUpdate(Long id);
+
+    /**
      * {@code providerId + modelCode} 是否已配置（排除逻辑删除）。
      */
     boolean existsByProviderIdAndModel(Long providerId, String modelCode);

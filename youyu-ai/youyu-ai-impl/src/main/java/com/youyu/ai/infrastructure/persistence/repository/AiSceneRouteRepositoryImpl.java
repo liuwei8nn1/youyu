@@ -36,6 +36,11 @@ public class AiSceneRouteRepositoryImpl
     }
 
     @Override
+    public boolean existsByModelId(Long modelId) {
+        return exists(AiSceneRouteDO.MODEL_ID, modelId);
+    }
+
+    @Override
     public Long save(AiSceneRoute route) {
         AiSceneRouteDO routeDO = AiSceneRouteConverter.toDO(route);
         super.save(routeDO);

@@ -30,9 +30,6 @@ public class AiProviderVO implements Serializable {
     /** OpenAI 兼容接口地址 */
     private String baseUrl;
 
-    /** 默认模型 */
-    private String model;
-
     /** 厂商标识 */
     private String vendor;
 
@@ -45,9 +42,6 @@ public class AiProviderVO implements Serializable {
     /** 展示排序 */
     private Integer sortOrder;
 
-    /** 自动路由权重 */
-    private Integer weight;
-
     /** 密钥掩码，形如 sk-****abcd */
     private String maskedApiKey;
 
@@ -57,20 +51,11 @@ public class AiProviderVO implements Serializable {
     /** 是否启用：0-停用，1-启用 */
     private Integer enabled;
 
-    /** 是否默认：0-否，1-是 */
-    private Integer isDefault;
-
     /** 单次调用超时（毫秒） */
     private Integer timeoutMs;
 
     /** 最大重试次数 */
     private Integer maxRetries;
-
-    /** 输入单价（分/千 token） */
-    private Integer inputPricePer1k;
-
-    /** 输出单价（分/千 token） */
-    private Integer outputPricePer1k;
 
     /** 连通性状态：OK / FAIL / UNKNOWN */
     private String healthStatus;

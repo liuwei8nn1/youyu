@@ -20,6 +20,7 @@ import java.io.Serial;
 public class AiTurnDO extends BaseDO {
 
     public static final String CONVERSATION_ID = "conversation_id";
+    public static final String USER_ID = "user_id";
     public static final String STATUS = "status";
     public static final String ERROR_CODE = "error_code";
     public static final String INTENT = "intent";
@@ -36,6 +37,8 @@ public class AiTurnDO extends BaseDO {
     public static final String RETRIEVAL_ELAPSED_MS = "retrieval_elapsed_ms";
     public static final String SELECTED_CHUNKS = "selected_chunks";
     public static final String CANDIDATE_CHUNKS = "candidate_chunks";
+    public static final String RETRY_COUNT = "retry_count";
+    public static final String TRACE_ID = "trace_id";
 
     @Serial
     private static final long serialVersionUID = 1L;
@@ -80,6 +83,8 @@ public class AiTurnDO extends BaseDO {
     /** 候选切片快照 JSON 数组（不含正文） */
     @TableField(typeHandler = JsonbStringTypeHandler.class)
     private String candidateChunks;
+    /** 已重试次数（失败后复用同一轮次重试，单轮最多 5 次） */
+    private Integer retryCount;
     /** 链路 TraceId */
     private String traceId;
 }

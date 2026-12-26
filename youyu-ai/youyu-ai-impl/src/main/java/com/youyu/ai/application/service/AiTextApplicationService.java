@@ -4,15 +4,13 @@ import com.youyu.ai.api.dto.AiGenerateRequest;
 import com.youyu.ai.api.dto.AiPolishRequest;
 import com.youyu.ai.domain.model.AiCallContext;
 import com.youyu.ai.domain.model.AiCallRecord;
+import com.youyu.ai.domain.model.AiModelConfig;
 import com.youyu.ai.domain.model.AiProviderConfig;
 import com.youyu.ai.domain.model.AiScene;
-import com.youyu.ai.domain.model.AiSceneRoute;
 import com.youyu.ai.domain.model.AiTextResult;
-import com.youyu.ai.domain.model.ChatTarget;
+import com.youyu.ai.domain.model.SceneRouteTarget;
 import com.youyu.ai.domain.repository.AiCallRecordRepository;
-import com.youyu.ai.domain.service.ProviderCatalog;
-import com.youyu.ai.domain.service.SceneRouteCatalog;
-import com.youyu.ai.domain.service.SceneRoutePolicy;
+import com.youyu.ai.domain.service.ModelSelectionService;
 import com.youyu.ai.infrastructure.external.adapter.chat.AiChatClientRegistry;
 import com.youyu.common.exception.YouyuException;
 import com.youyu.framework.context.UserContextHolder;
@@ -35,7 +33,7 @@ import java.util.UUID;
  * <p>
  * 这是「一问一答、无状态」的链路：不注入会话上下文、不挂工具，也不需要 agent 循环。
  * 润色走 {@link AiScene#PRODUCT_DESC}（商品文案），生成走 {@link AiScene#DEFAULT}；
- * 场景未配置路由时按 {@link SceneRoutePolicy} 回落到 DEFAULT 或默认提供商。
+ * 场景未配置路由时取启用 CHAT 模型排序第一个（不设默认厂商/默认模型）。
  * <p>
  * 记账写库失败只记日志，不允许把「账本故障」变成「用户请求失败」。
  */
@@ -47,10 +45,7 @@ public class AiTextApplicationService {
     private static final String CALL_TYPE_GENERATE = "generate";
 
     @Resource
-    private ProviderCatalog providerCatalog;
-
-    @Resource
-    private SceneRouteCatalog sceneRouteCatalog;
+    private ModelSelectionService modelSelectionService;
 
     @Resource
     private AiChatClientRegistry chatClientRegistry;
@@ -76,7 +71,7 @@ public class AiTextApplicationService {
     }
 
     /**
-     * 统一调用路径：请求级参数（温度 / 最大 token）优先，其次场景路由，最后提供商默认。
+     * 统一调用路径：请求级参数（温度 / 最大 token）优先，其次场景路由。
      */
     private AiTextResult invoke(AiScene scene, String callType, String prompt, Double temperature,
                                 Integer maxTokens) {
@@ -85,16 +80,15 @@ public class AiTextApplicationService {
         String traceId = MDC.get(TraceIdGenerator.TRACE_ID);
         Long userId = UserContextHolder.getUserId();
 
-        // 解析失败（未配置 / 默认不唯一）属于配置错误，没有真正发起调用，不记账
-        AiSceneRoute sceneRoute = sceneRouteCatalog.find(scene.getCode());
-        AiSceneRoute defaultRoute = scene == AiScene.DEFAULT ? null
-                : sceneRouteCatalog.find(AiScene.DEFAULT.getCode());
-        ChatTarget target = SceneRoutePolicy.resolve(scene, sceneRoute, defaultRoute);
-        AiProviderConfig config = providerCatalog.require(target.providerCode());
-        String model = StringUtils.hasText(target.model()) ? target.model() : config.getModel();
+        // 解析失败（无可用模型）属于配置错误，没有真正发起调用，不记账
+        SceneRouteTarget route = modelSelectionService.resolveRoute(scene);
+        ModelSelectionService.ResolvedModel resolved = modelSelectionService.resolveScene(scene);
+        AiProviderConfig config = resolved.provider();
+        AiModelConfig modelConfig = resolved.model();
+        String model = modelConfig.getModelCode();
 
-        Double actualTemperature = temperature != null ? temperature : target.temperature();
-        Integer actualMaxTokens = maxTokens != null ? maxTokens : target.maxTokens();
+        Double actualTemperature = temperature != null ? temperature : route.temperature();
+        Integer actualMaxTokens = maxTokens != null ? maxTokens : route.maxTokens();
 
         log.debug("调用 AI 模型: requestId={}, provider={}, model={}, scene={}", requestId,
                 config.getProviderCode(), model, scene.getCode());
@@ -132,7 +126,7 @@ public class AiTextApplicationService {
 
         AiCallRecord record = AiCallRecord.success(AiCallContext.NONE, userId, scene.getCode(),
                 config.getProviderCode(), callType, model, promptTokens, completionTokens,
-                config.getInputPricePer1k(), config.getOutputPricePer1k(),
+                modelConfig.getInputPricePer1k(), modelConfig.getOutputPricePer1k(),
                 costTime, contentOf(prompt), contentOf(content), traceId);
         persist(record);
 

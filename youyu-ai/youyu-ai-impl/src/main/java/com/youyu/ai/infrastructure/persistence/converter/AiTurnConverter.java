@@ -25,6 +25,6 @@ public final class AiTurnConverter {
                 entity.getLexicalAvailable() != null && entity.getLexicalAvailable() == 1,
                 entity.getVectorAvailable() != null && entity.getVectorAvailable() == 1,
                 entity.getRetrievalElapsedMs() == null ? 0L : entity.getRetrievalElapsedMs(),
-                entity.getSelectedChunks(), entity.getCandidateChunks(), entity.getTraceId());
+                entity.getSelectedChunks(), entity.getCandidateChunks(), entity.getTraceId(), entity.getCreateTime());
     }
 }

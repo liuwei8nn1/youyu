@@ -1,5 +1,7 @@
 # AI 模块规划（产品 + 工程 Roadmap）
 
+> **2026-12-25 配置模型已改造**：取消默认厂商与默认模型；`yy_ai_provider_config` 只保留接入信息，模型与单价归属 `yy_ai_model_config`，`yy_ai_scene_route` 改为 `model_id`（路由模型不可用时按排序取第一个可用 CHAT 模型）。本文中涉及旧默认模型 / `fallback_code` / `embedding_price_per_1k` 的历史描述仅作演进记录，现状以 [AI服务说明](./AI服务说明.md) 第 6 章为准。
+
 > 本文件是 `youyu-ai` 的唯一规划文档，合并了原《AI 产品功能规划》与《AI 模块规划》：
 > 第一 ~ 三章回答「做什么、给谁用、边界与阶段」，第四 ~ 九章回答「现状、配置方案、AI-xx 任务与顺序」。
 > 定位：开源脚手架项目，非线上产品。验收标准围绕「别人能跑通、维护者能讲清楚」。
@@ -80,9 +82,9 @@
 | -- | -- | -- | -- | -- | -- |
 | P0 | F0-1 AI 提供商配置 | 管理员 | 管理端 / 系统 / AI 配置 | AI-07 | 已完成 |
 | P0 | F0-2 场景路由（额度后置） | 管理员 | 同上 | AI-01 / AI-04 | 路由已完成；额度后置 |
-| P0 | F0-3 用量与成本账本 | 管理员 | 管理端 / 系统 / AI 用量 | AI-03 / AI-06 | 数据已完成；看板未做 |
+| P0 | F0-3 用量与成本账本 | 管理员 | 管理端 / 系统 / AI 用量 | AI-03 / AI-06 | 数据与页面已完成（2026-12-25「AI 运行观测 → 用量统计」） |
 | P0 | F0-4 未配置引导 | 管理员 / 访客 | AI 入口置灰 + 配置页引导 | AI-02 | 已完成 |
-| P0 | F0-5 调用明细查询 | 管理员 / 排查者 | 管理端 / 系统 / AI 调用记录 | AI-03 | 数据已完成；页面未做 |
+| P0 | F0-5 调用明细查询 | 管理员 / 排查者 | 管理端 / 系统 / AI 调用记录 | AI-03 | 已完成（2026-12-25「AI 运行观测 → 调用账本」只读页 + 详情） |
 | **A** | F-A1 商城 AI 助理入口 | 买家（已登录） | 商品详情页 + 首页 + 底部导航 + 我的 | AI-18 | 已完成（2026-12-18 入口齐：底部导航「AI 助理」Tab、首页按钮 / 横幅、商品详情页「问问 AI」、我的页入口；未登录可访问 `/ai` 页面并引导登录、登录后才能发消息；AI 不可用时在 `/ai` 页面内提示，入口不隐藏） |
 | **A** | F-A2 会话与消息（新建 / 续聊 / 历史列表 / 删除） | 买家（已登录） | 助理面板 | AI-16 | 后端 + H5 会话页与入口已接（`/ai` 路由） |
 | **A** | F-A3 商品上下文带入（按消息携带 `productId`） | 买家（已登录） | 商品详情页 | AI-16 / AI-18 | 已完成（后端按消息落 `productId`；商品事实注入待阶段 C） |
@@ -99,7 +101,7 @@
 | 后置 | F-X1 登录额度与频控 | 买家 / 管理员 | 全站 | AI-17 / AI-04 | 后置 |
 | 后置 | F-X2 双向内容安全（完整版） | 系统 / 管理员 | 输入输出两侧 | AI-19 | 基础防线先做，完整版后置 |
 | 后置 | F-X3 反馈 badcase | 买家 / 管理员 | 回答下方 + 管理端 | AI-20 | 后置 |
-| 后置 | F-X5 管理端会话回放 | 管理员 | 管理端 / 系统 / AI 会话 | AI-16 | 后置 |
+| 已完成（只读） | F-X5 管理端会话回放 / 追踪 | 管理员 | 管理端 / 系统 / AI 会话追踪 | AI-16 | 2026-12-25 已落地「AI 运行观测 → 会话追踪」只读页，聚合消息、检索快照、工具调用与调用账本；人工打分/评测后置 |
 | 后置 | F-X6 评测与回归 | 工程侧 | 命令行 / 报告 | AI-13 | 按需 |
 
 > 本期执行顺序严格按 A → B → C → D：**会话地基 → 资料库 RAG → 应用内只读工具 → 压缩与润色接入**；MCP 与写操作（E）在应用内工具稳定后再做。**A、D 已完成；B 阶段一（资料库 + 检索核心 + 调试台）已完成，当前进入 B 阶段二（AI-11 检索接入）。**
@@ -113,7 +115,7 @@
 - **F-A1 入口**：① 商品详情页价格 / 规格区下方一条可展开的「问问 AI」；② 首页按钮 / 横幅；③ 底部导航「AI 助理」Tab；④ 我的页入口。入口常显：未登录进入 `/ai` 页面内引导登录、登录后才能发消息；AI 可用性由后端 bootstrap 下发，不可用时在 `/ai` 页面内展示「暂不可用」（入口不隐藏，前端不硬编码状态）。验收：商品页入口带 `productId`，其余入口不带；点击 1s 内有反馈。
 - **F-A2 会话**：会话只属于创建它的登录用户，接口按登录态取 `userId`（不接客户端传入）；能力含新建（发消息隐式建）、续聊、历史列表（按更新时间倒序）、详情（完整消息流）、删除。**删除会话**时一并删消息、并在事务提交后定向清理 Agent 检查点状态（含摘要）；账本保留非对话元数据（见 3.4）。**不限制会话轮数**（`turn_count` 仅展示）；标题取首条用户消息文本截断（≤200 字），LLM 生成标题后置。
 - **F-A3 商品上下文**：会话不绑死商品，**每条消息可选携带 `productId`**，只在该条回答生效；商品页入口带当前 `productId`，首页不带；模型回答只能基于该消息携带的商品事实，不自行切换商品（商品事实工具见阶段 C）。
-- **F-A4 流式回答**：`POST /api/ai/conversation/chat/stream` SSE；前端 `fetch` + `ReadableStream` 解析 `event:` / `data:`（`EventSource` 只支持 GET）；账本两段写（`RUNNING` → `SUCCESS` / `PARTIAL` / `FAIL`），客户端停止/断开 SSE 会取消模型生成，已产生内容按 `PARTIAL` 保存半截回答；仅自动模式（未传 `modelId`）在首 token 前可切一次降级，显式选模型不降级，首 token 后只发 `event: error` 且保留半截文本；进程被杀留 `RUNNING` 孤儿由定时任务收尾（默认 35 分钟阈值、5 分钟一扫）。
+- **F-A4 流式回答**：`POST /api/ai/conversation/chat/stream` SSE；前端 `fetch` + `ReadableStream` 解析 `event:` / `data:`（`EventSource` 只支持 GET）；账本两段写（`RUNNING` → `SUCCESS` / `PARTIAL` / `FAIL`），客户端停止/断开 SSE 会取消模型生成，已产生内容按 `PARTIAL` 保存半截回答；单轮不做模型降级：首 token 前失败轮次落 `FAIL`（且仅限当前会话最后一轮、非 `SAVE_FAILED`），由 H5 带 `retryTurnId` 重试同一轮（自动模式重算路由、手选模型用户可自行切换、每轮最多 5 次）；首 token 后只发 `event: error` 且保留半截文本（`PARTIAL`，不可重试）；进程被杀留 `RUNNING` 孤儿由定时任务收尾（默认 35 分钟阈值、5 分钟一扫）。
 
 #### 阶段 B · 平台政策资料库与 RAG（阶段一已完成，阶段二待开始）
 
@@ -163,7 +165,7 @@
 
 **资料处理状态**：`PENDING`（已上传待解析）→ `PROCESSING`（解析 / 切块 / embedding）→ `READY`（可检索）或 `FAILED`（不进检索，可重新处理）；删除资料 → 同事务删除切块（含向量列）→ 不可检索。
 
-**降级链路**：会话请求 → 主 provider 在首段输出前失败（超时 / 5xx / 限流等）→ 按场景路由 `fallback_code` 尝试一次降级 → 仍失败返回业务错误（`ai.unavailable` 等固定文案）。**已吐字后中断不再切换提供商**（只落半截回答并记 `PARTIAL`，避免用户看到两段回答）。每次调用都写账本并按实际执行提供商 / 模型结算；**任何情况下不返回伪造答案**。当前响应没有 `degraded` 字段。
+**失败与重试**：会话请求 → 模型在首段输出前失败（超时 / 5xx / 限流等）→ 恢复 Agent 状态、轮次落 `FAIL` 并返回业务错误文案，由用户在 H5 重试同一轮（`retryTurnId`，仅当前会话最后一轮、非 `SAVE_FAILED`，自动模式重新解析路由，每轮最多 5 次）；不做自动降级 / 切换备用模型。**已吐字后中断不回退**（只落半截回答并记 `PARTIAL`，不可重试，避免用户看到两段回答）。每次调用都写账本并按实际执行提供商 / 模型结算；**任何情况下不返回伪造答案**。当前响应没有 `degraded` 字段。
 
 ### 3.4 风险红线、权限与默认约定
 
@@ -381,13 +383,13 @@
 - **流式比 JSON 多出来的四件事**（是工作量，不是阻碍）：
   1. **计量改成增量**：边转发边累加；厂商在末块回 `usage`（OpenAI `stream_options.include_usage`）就直接用，不回则用片段累加兜底 —— 不需要估。
   2. **调用记录两段写**：开流前插 `RUNNING`，正常结束改 `SUCCESS`；**首 token 之后中断**改 `PARTIAL` 并保留半截回答；**首 token 之前失败**改 `FAIL`。客户端停止/断开 SSE 会取消模型生成，已产生内容按 `PARTIAL` 保存半截回答（不再继续跑完整回答）。
-  3. **失败位置分成三种**：首 token 之前 → 仅自动模式（未传 `modelId`）可切降级提供商一次，显式选模型不降级；首 token 之后 → 只发 `event: error`，客户端保留半截文本；进程被杀 → 没人写终态，靠 `AiStreamReaperTask` 把卡在 `RUNNING` 的记录收掉（只结算账本，不清理检查点）。
+  3. **失败位置分成三种**：首 token 之前 → 轮次落 `FAIL`，H5 可重试同一轮（单轮最多 5 次）；首 token 之后 → 只发 `event: error`，客户端保留半截文本（`PARTIAL`，不可重试）；进程被杀 → 没人写终态，靠 `AiStreamReaperTask` 把卡在 `RUNNING` 的记录收掉（只结算账本，不清理检查点）。
   4. **重试只在首 token 之前有意义**：吐过字再重试会让用户看到两段回答。
-  - **降级/多调用账本**：每个实际模型调用（含主/备 attempt）按各自事实记一条 `call_type=chat` 记录，失败 attempt 保留 `FAIL` + 真实 errorCode 与已产生 usage，摘要调用单独记 `call_type=summary`，不再用首条记录覆盖整轮状态。
+  - **多调用账本**：每个实际模型调用按事实记一条 `call_type=chat` 记录，失败调用保留 `FAIL` + 真实 errorCode 与已产生 usage，摘要调用单独记 `call_type=summary`，不再用首条记录覆盖整轮状态。
   - **孤儿收尾**：默认阈值 35 分钟（= SSE 超时 30 分钟 + 5 分钟缓冲），每 5 分钟扫一次；阈值必须大于 SSE 超时，否则正常长回答会被误判。配置项 `youyu.ai.stream.orphan-timeout-ms` / `reap-interval-ms` / `reap-initial-delay-ms`。
   - **同会话互斥（2026-12-17 补）**：同一会话已有生成时再发 / 删除返回 `AI_CONVERSATION_BUSY`（多实例用 `RedisUtil.attemptInWatchdogLock`，watchdog 续期，删除覆盖到事务提交之后）。
 - **验收**：真实模型下首字可感知地快于整段返回；已吐字后断流落 `PARTIAL` 且历史保留半截；未吐字失败落 `FAIL`；进程 kill 后孤儿记录被收掉；网关不缓冲整包。
-- **测试**：`AiChatApplicationServiceTest` 覆盖归属拒绝、同会话互斥、事件序列、正文非空落库、账本两段写、断流 PARTIAL；`ReactAgentConversationAdapterTest` 覆盖多轮状态、摘要压缩与降级恢复；知识库阶段一新增 `AiKnowledgeApplicationServiceTest`（上传校验与去重、状态守卫、重新向量化筛选、详情分页截断、删除事务、调试台校验与 VO 映射）、`AiKnowledgeIngestServiceTest`（三分支重做、停止中止、失败恢复、CAS 回滚）、`AiKnowledgeIngestTaskTest`（槽位认领与归还）、`KnowledgeUploadRequestTest` / `KnowledgeChunkConfigRequestTest`（切块入参校验）、`TextCleanStepTest`（7 个清洗步骤）与 `KnowledgePipelineTest` / `KnowledgeRetrieverTest` / `KnowledgeEmbeddingAdapterTest`（纯逻辑、检索配置读取、降级、拆半重试）。
+- **测试**：`AiChatApplicationServiceTest` 覆盖归属拒绝、同会话互斥、事件序列、正文非空落库、账本两段写、断流 PARTIAL；`ReactAgentConversationAdapterTest` 覆盖多轮状态、摘要压缩与首段输出前失败的状态恢复；知识库阶段一新增 `AiKnowledgeApplicationServiceTest`（上传校验与去重、状态守卫、重新向量化筛选、详情分页截断、删除事务、调试台校验与 VO 映射）、`AiKnowledgeIngestServiceTest`（三分支重做、停止中止、失败恢复、CAS 回滚）、`AiKnowledgeIngestTaskTest`（槽位认领与归还）、`KnowledgeUploadRequestTest` / `KnowledgeChunkConfigRequestTest`（切块入参校验）、`TextCleanStepTest`（7 个清洗步骤）与 `KnowledgePipelineTest` / `KnowledgeRetrieverTest` / `KnowledgeEmbeddingAdapterTest`（纯逻辑、检索配置读取、降级、拆半重试）。
 
 ---
 

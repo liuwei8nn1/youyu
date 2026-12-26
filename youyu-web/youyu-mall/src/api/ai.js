@@ -35,7 +35,7 @@ export function deleteConversation(id) {
  * <p>
  * 不能用 axios（无法逐块读流），改为 fetch + 网关签名头；支持 access token 过期自动续期重试一次。
  *
- * @param {object} payload { conversationId?, text, productId?, modelId? }
+ * @param {object} payload { conversationId?, text, productId?, modelId?, retryTurnId? }
  * @param {object} handlers { onMeta, onDelta, onReasoningDelta, onToolCall, onToolResult, onSources, onDone, onError }
  * @param {object} options { signal } 中断信号
  */

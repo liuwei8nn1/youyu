@@ -19,6 +19,10 @@ public class AiCallRecordDO extends BaseDO {
 
     public static final String CONVERSATION_ID = "conversation_id";
     public static final String TURN_ID = "turn_id";
+    public static final String USER_ID = "user_id";
+    public static final String SCENE_CODE = "scene_code";
+    public static final String CALL_TYPE = "call_type";
+    public static final String TRACE_ID = "trace_id";
     public static final String STATUS = "status";
     public static final String ERROR_CODE = "error_code";
     public static final String PROMPT_TOKENS = "prompt_tokens";

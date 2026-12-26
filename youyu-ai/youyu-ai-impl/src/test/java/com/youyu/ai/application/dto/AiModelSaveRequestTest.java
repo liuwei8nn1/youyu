@@ -19,18 +19,23 @@ class AiModelSaveRequestTest {
         AiModelSaveRequest request = base();
         request.setModelType("embedding");
         request.setEmbeddingDimension(1024);
-        request.setEmbeddingPricePer1k(10);
+        request.setInputPricePer1k(10);
+        request.setOutputPricePer1k(0);
         request.validate();
 
         request.setEmbeddingDimension(768);
         assertFault(AiI18nKey.AI_MODEL_EMBEDDING_DIMENSION_INVALID, request);
 
         request.setEmbeddingDimension(1024);
-        request.setEmbeddingPricePer1k(-1);
+        request.setInputPricePer1k(-1);
         assertFault(AiI18nKey.AI_MODEL_EMBEDDING_PRICE_INVALID, request);
 
-        request.setEmbeddingPricePer1k(1_000_001);
+        request.setInputPricePer1k(1_000_001);
         assertFault(AiI18nKey.AI_MODEL_EMBEDDING_PRICE_INVALID, request);
+
+        request.setInputPricePer1k(10);
+        request.setOutputPricePer1k(5);
+        assertFault(AiI18nKey.AI_MODEL_PRICE_INVALID, request);
     }
 
     @Test
@@ -58,8 +63,18 @@ class AiModelSaveRequestTest {
 
         request.setSummaryKeepMessages(6);
         request.setEmbeddingDimension(768);
-        request.setEmbeddingPricePer1k(-1);
         request.validate();
+
+        request.setInputPricePer1k(-1);
+        assertFault(AiI18nKey.AI_MODEL_PRICE_INVALID, request);
+
+        request.setInputPricePer1k(10);
+        request.setOutputPricePer1k(1_000_001);
+        assertFault(AiI18nKey.AI_MODEL_PRICE_INVALID, request);
+
+        request.setInputPricePer1k(null);
+        request.setOutputPricePer1k(1_000_001);
+        assertFault(AiI18nKey.AI_MODEL_PRICE_INVALID, request);
     }
 
     private static AiModelSaveRequest base() {

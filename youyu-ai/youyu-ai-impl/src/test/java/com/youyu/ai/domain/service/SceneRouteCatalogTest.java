@@ -31,14 +31,14 @@ class SceneRouteCatalogTest {
     @Test
     @DisplayName("refresh 后重新回源，旧快照不再被使用")
     void refreshReloadsSnapshot() {
-        List<AiSceneRoute> routes = new ArrayList<>(List.of(route("DEFAULT", "old")));
+        List<AiSceneRoute> routes = new ArrayList<>(List.of(route("DEFAULT", 101L)));
         SceneRouteCatalog catalog = newCatalog(() -> routes);
-        assertEquals("old", catalog.find("DEFAULT").getProviderCode());
+        assertEquals(101L, catalog.find("DEFAULT").getModelId());
 
-        routes.set(0, route("DEFAULT", "new"));
+        routes.set(0, route("DEFAULT", 202L));
         catalog.cacheSync("ai", "config", "ai:config", null);
 
-        assertEquals("new", catalog.find("DEFAULT").getProviderCode());
+        assertEquals(202L, catalog.find("DEFAULT").getModelId());
     }
 
     private SceneRouteCatalog newCatalog(Supplier<List<AiSceneRoute>> supplier) {
@@ -49,7 +49,7 @@ class SceneRouteCatalogTest {
         return catalog;
     }
 
-    private AiSceneRoute route(String scene, String provider) {
-        return AiSceneRoute.restore(scene, provider, null, null, null, null, null, 1L);
+    private AiSceneRoute route(String scene, Long modelId) {
+        return AiSceneRoute.restore(scene, modelId, null, null, null, 1L);
     }
 }

@@ -1,4 +1,5 @@
 import request from '@/utils/request'
+import type { PageRequest, PageResponse } from '@/types'
 
 /** 提供商配置（密钥只回掩码，明文永不出后端） */
 export interface AiProvider {
@@ -6,7 +7,6 @@ export interface AiProvider {
   providerCode: string
   displayName: string
   baseUrl: string
-  model: string
   /** 厂商标识：DASHSCOPE / DEEPSEEK / SILICONFLOW / OPENAI / CUSTOM */
   vendor: string
   /** 厂商展示名 */
@@ -15,21 +15,13 @@ export interface AiProvider {
   vendorParams: string
   /** 展示排序，升序，0 表示未设置 */
   sortOrder: number
-  /** 自动路由权重 0-100，0 表示不参与自动路由（当前仅存储） */
-  weight: number
   /** 形如 sk-****abcd */
   maskedApiKey: string
   hasApiKey: boolean
   /** 0-停用 1-启用 */
   enabled: number
-  /** 0-否 1-是 */
-  isDefault: number
   timeoutMs: number
   maxRetries: number
-  /** 分/千 token */
-  inputPricePer1k: number
-  /** 分/千 token */
-  outputPricePer1k: number
   /** OK / FAIL / UNKNOWN */
   healthStatus: string
   lastCheckTime: string | null
@@ -42,20 +34,15 @@ export interface AiProviderPayload {
   providerCode?: string
   displayName: string
   baseUrl: string
-  model: string
   /** 明文：新增必填，编辑留空表示不改 */
   apiKey?: string
   enabled: boolean
-  defaultProvider: boolean
   timeoutMs?: number
   maxRetries?: number
-  inputPricePer1k?: number
-  outputPricePer1k?: number
   /** 厂商标识，创建后不可修改 */
   vendor?: string
   vendorParams?: string
   sortOrder?: number
-  weight?: number
   /** 快捷加模型：新增厂商时勾选的预置模型编码 */
   presetModels?: string[]
   remark?: string
@@ -99,9 +86,8 @@ export interface AiSceneRoute {
   id: number
   sceneCode: string
   sceneName: string
-  providerCode: string
-  fallbackCode: string | null
-  modelOverride: string | null
+  /** 路由指定的模型 ID（yy_ai_model_config.id，仅 CHAT 模型；不可用时自动模式按排序取下一个启用模型） */
+  modelId: number
   temperature: number | null
   maxTokens: number | null
   dailyQuota: number | null
@@ -111,9 +97,7 @@ export interface AiSceneRoute {
 export interface AiSceneRoutePayload {
   id?: number
   sceneCode?: string
-  providerCode: string
-  fallbackCode?: string
-  modelOverride?: string
+  modelId: number
   temperature?: number | null
   maxTokens?: number | null
   dailyQuota?: number | null
@@ -155,16 +139,7 @@ export function deleteAiProvider(id: number) {
   })
 }
 
-/** 设为默认（后端保证唯一） */
-export function setDefaultAiProvider(id: number) {
-  return request<void>({
-    url: '/ai/provider/set-default',
-    method: 'post',
-    params: { id }
-  })
-}
-
-/** 连通性测试：真打一次模型，返回最新健康状态 */
+/** 连通性测试：用该提供商下第一个启用的 CHAT 模型真打一次，返回最新健康状态 */
 export function testAiProvider(id: number) {
   return request<AiProvider>({
     url: '/ai/provider/test',
@@ -205,8 +180,10 @@ export interface AiModel {
   summaryCharsPerToken: number
   /** 向量维度，固定 1024（与 pgvector 列一致） */
   embeddingDimension: number
-  /** 向量单价（分/千 token） */
-  embeddingPricePer1k: number
+  /** 输入单价（分/千 token）；EMBEDDING 模型即向量单价 */
+  inputPricePer1k: number
+  /** 输出单价（分/千 token）；EMBEDDING 模型不使用 */
+  outputPricePer1k: number
   remark: string | null
   configVersion: number
 }
@@ -231,7 +208,10 @@ export interface AiModelPayload {
   summaryKeepMessages: number
   summaryCharsPerToken: number
   embeddingDimension?: number
-  embeddingPricePer1k?: number
+  /** 输入单价（分/千 token）；EMBEDDING 模型即向量单价 */
+  inputPricePer1k?: number
+  /** 输出单价（分/千 token）；EMBEDDING 模型不使用 */
+  outputPricePer1k?: number
   remark?: string
 }
 
@@ -518,5 +498,197 @@ export function debugKnowledgeSearch(data: KnowledgeDebugRequest) {
     method: 'post',
     data,
     timeout: 30000
+  })
+}
+
+/** AI 运行观测：调用账本记录 */
+export interface AiCallRecord {
+  id: number
+  conversationId: number
+  turnId: number
+  userId: number
+  sceneCode: string
+  providerCode: string
+  callType: string
+  model: string
+  promptTokens: number
+  completionTokens: number
+  totalTokens: number
+  costMicros: number
+  status: number
+  errorCode: string | null
+  processingTimeMs: number
+  requestContent?: string | null
+  responseContent?: string | null
+  traceId: string | null
+  createTime: string
+}
+
+export interface AiCallRecordQuery extends PageRequest {
+  userId?: number | null
+  conversationId?: number | null
+  turnId?: number | null
+  sceneCode?: string
+  providerCode?: string
+  callType?: string
+  model?: string
+  status?: number | null
+  traceId?: string
+  startTime?: string
+  endTime?: string
+}
+
+export interface AiUsageStat {
+  userId: number
+  sceneCode: string
+  statDate: string
+  callCount: number
+  successCount: number
+  failCount: number
+  promptTokens: number
+  completionTokens: number
+  totalTokens: number
+  costMicros: number
+  totalProcessingTimeMs: number
+}
+
+export interface AiUsageStatsQuery extends PageRequest {
+  userId?: number | null
+  sceneCode?: string
+  startDate?: string
+  endDate?: string
+}
+
+export interface AiConversationTrace {
+  id: number
+  userId: number
+  title: string
+  status: number
+  turnCount: number
+  lastMessageAt: string | null
+  createTime: string
+  updateTime: string
+}
+
+export interface AiConversationQuery extends PageRequest {
+  userId?: number | null
+  keyword?: string
+  status?: number | null
+  startTime?: string
+  endTime?: string
+}
+
+export interface AiTurnMessage {
+  id: number
+  role: string
+  content: string | null
+  reasoningContent: string | null
+  sources: Array<Record<string, unknown>>
+  productId: number | null
+  createTime: string
+}
+
+export interface AiToolCall {
+  id: number
+  callIndex: number
+  toolCallId: string
+  toolName: string
+  arguments: string | null
+  result: string | null
+  status: number
+  errorCode: string | null
+  elapsedMs: number
+  truncated?: boolean
+  createTime: string
+}
+
+export interface AiTurnTrace {
+  id: number
+  conversationId: number
+  userId: number
+  status: number
+  errorCode: string | null
+  intent: string | null
+  needRetrieval: number
+  rewrittenQuery: string | null
+  keywords: string | null
+  degradedCode: string | null
+  createTime: string | null
+  retrievalMode: string | null
+  lexicalStrategy: string | null
+  queryTokens: string | null
+  embeddingModel: string | null
+  lexicalAvailable: number
+  vectorAvailable: number
+  retrievalElapsedMs: number
+  selectedChunks: string | null
+  candidateChunks: string | null
+  traceId: string | null
+  userMessage: AiTurnMessage | null
+  assistantMessage: AiTurnMessage | null
+  toolCalls: AiToolCall[]
+  callRecords: AiCallRecord[]
+}
+
+export interface AiConversationDetail {
+  id: number
+  userId: number
+  title: string
+  status: number
+  turnCount: number
+  lastMessageAt: string | null
+  createTime: string
+  updateTime: string
+  turns: AiTurnTrace[]
+}
+
+/** 调用账本分页（不含请求/响应正文） */
+export function getAiCallRecordPage(query: AiCallRecordQuery) {
+  const { page, pageSize, ...body } = query
+  return request<PageResponse<AiCallRecord>>({
+    url: '/ai/observability/call-record/page',
+    method: 'post',
+    params: { page, pageSize },
+    data: body
+  })
+}
+
+/** 调用账本详情（含请求/响应正文） */
+export function getAiCallRecordDetail(id: number) {
+  return request<AiCallRecord>({
+    url: '/ai/observability/call-record/detail',
+    method: 'get',
+    params: { id }
+  })
+}
+
+/** 用量日统计分页 */
+export function getAiUsageStatsPage(query: AiUsageStatsQuery) {
+  const { page, pageSize, ...body } = query
+  return request<PageResponse<AiUsageStat>>({
+    url: '/ai/observability/usage-stat/page',
+    method: 'post',
+    params: { page, pageSize },
+    data: body
+  })
+}
+
+/** 会话追踪分页 */
+export function getAiConversationPage(query: AiConversationQuery) {
+  const { page, pageSize, ...body } = query
+  return request<PageResponse<AiConversationTrace>>({
+    url: '/ai/observability/conversation/page',
+    method: 'post',
+    params: { page, pageSize },
+    data: body
+  })
+}
+
+/** 会话追踪详情 */
+export function getAiConversationDetail(id: number) {
+  return request<AiConversationDetail>({
+    url: '/ai/observability/conversation/detail',
+    method: 'get',
+    params: { id }
   })
 }

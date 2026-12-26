@@ -3,9 +3,9 @@ package com.youyu.ai.domain.model;
 /**
  * 流式调用的结算快照。
  * <p>
- * 开流前插入的 RUNNING 记录只知道「打算用哪个提供商」；真正结算时可能已经切到降级提供商，
- * 所以结算要把**实际**使用的 {@code providerCode} / {@code model} 一起带回去，
- * 否则账本里的成本（按实际单价算）和提供商（记的是主提供商）会互相矛盾。
+ * 开流前插入的 RUNNING 记录只知道「打算用哪个提供商」；真正结算时以执行端返回的**实际**事实为准，
+ * 所以结算要把实际使用的 {@code providerCode} / {@code model} 一起带回去，
+ * 否则账本里的成本（按实际单价算）和提供商可能互相矛盾。
  *
  * @param status          终态：{@link AiCallRecord#STATUS_SUCCESS} / {@link AiCallRecord#STATUS_PARTIAL} / {@link AiCallRecord#STATUS_FAIL}
  * @param promptTokens    实际输入 token（涨了就覆盖，为 0 表示厂商没回 usage）

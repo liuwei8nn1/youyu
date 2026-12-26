@@ -2,14 +2,16 @@ package com.youyu.ai.application.service;
 
 import com.youyu.ai.domain.model.AiCallContext;
 import com.youyu.ai.domain.model.AiCallRecord;
+import com.youyu.ai.domain.model.AiModelConfig;
 import com.youyu.ai.domain.model.AiProviderConfig;
+import com.youyu.ai.domain.model.AiScene;
 import com.youyu.ai.domain.model.AiSceneRoute;
 import com.youyu.ai.domain.model.ChatHistoryTurn;
 import com.youyu.ai.domain.model.KnowledgeIntent;
 import com.youyu.ai.domain.model.KnowledgeRetrievalPlan;
+import com.youyu.ai.domain.model.SceneRouteTarget;
 import com.youyu.ai.domain.repository.AiCallRecordRepository;
-import com.youyu.ai.domain.service.ProviderCatalog;
-import com.youyu.ai.domain.service.SceneRouteCatalog;
+import com.youyu.ai.domain.service.ModelSelectionService;
 import com.youyu.ai.infrastructure.external.adapter.chat.AiChatClientRegistry;
 import com.youyu.ai.support.MockChatModel;
 import com.youyu.ai.support.RecordingCallRecordRepository;
@@ -44,7 +46,7 @@ class KnowledgeQueryPlannerTest {
                 ```""", 120, 30);
         RecordingCallRecordRepository ledger = new RecordingCallRecordRepository();
         KnowledgeQueryPlanner planner = planner(model, ledger,
-                route("KNOWLEDGE_PLAN", "mock", "plan-model", 0.1, 256));
+                route("KNOWLEDGE_PLAN", 7L, 0.1, 256));
 
         AiCallContext context = AiCallContext.of(55L, 7001L);
         KnowledgeRetrievalPlan plan = planner.plan(1001L, context, "那生鲜呢",
@@ -78,8 +80,8 @@ class KnowledgeQueryPlannerTest {
     }
 
     @Test
-    @DisplayName("规划不检索：清空改写查询与关键词，并回落到 DEFAULT 场景路由")
-    void needRetrievalFalseClearsQueryAndFallsBackToDefaultRoute() {
+    @DisplayName("规划不检索：清空改写查询与关键词，并回落到排序第一的启用模型")
+    void needRetrievalFalseClearsQueryAndFallsBackToFirstEnabledModel() {
         MockChatModel model = new MockChatModel(
                 "{\"intent\":\"ORDER\",\"needRetrieval\":false,\"rewrittenQuery\":\"不该保留\",\"keywords\":[\"不该保留\"]}",
                 10, 5);
@@ -93,7 +95,7 @@ class KnowledgeQueryPlannerTest {
         assertFalse(plan.policyScoped());
         assertEquals("", plan.rewrittenQuery());
         assertTrue(plan.keywords().isEmpty());
-        assertEquals("base-model", model.getLastPrompt().getOptions().getModel(), "无专用路由时回落 DEFAULT");
+        assertEquals("base-model", model.getLastPrompt().getOptions().getModel(), "无专用路由时取排序第一的启用模型");
         assertTrue(ledger.single().isSuccess());
     }
 
@@ -102,7 +104,7 @@ class KnowledgeQueryPlannerTest {
     void invalidOutputThrowsAfterRecordingSuccessLedger() {
         MockChatModel model = new MockChatModel("这不是 JSON", 8, 4);
         RecordingCallRecordRepository ledger = new RecordingCallRecordRepository();
-        KnowledgeQueryPlanner planner = planner(model, ledger, route("KNOWLEDGE_PLAN", "mock", null, null, null));
+        KnowledgeQueryPlanner planner = planner(model, ledger, route("KNOWLEDGE_PLAN", 1L, null, null));
 
         assertThrows(RuntimeException.class,
                 () -> planner.plan(1001L, AiCallContext.NONE, "运费怎么算", List.of()));
@@ -115,7 +117,7 @@ class KnowledgeQueryPlannerTest {
         MockChatModel model = new MockChatModel(
                 "{\"intent\":\"POLICY\",\"needRetrieval\":true,\"rewrittenQuery\":\"  \",\"keywords\":[]}", 8, 4);
         KnowledgeQueryPlanner planner = planner(model, new RecordingCallRecordRepository(),
-                route("KNOWLEDGE_PLAN", "mock", null, null, null));
+                route("KNOWLEDGE_PLAN", 1L, null, null));
 
         assertThrows(IllegalStateException.class,
                 () -> planner.plan(1001L, AiCallContext.NONE, "运费怎么算", List.of()));
@@ -126,7 +128,7 @@ class KnowledgeQueryPlannerTest {
     void modelFailureRecordsFailureAndRethrows() {
         MockChatModel model = MockChatModel.failing(new IllegalStateException("timeout"));
         RecordingCallRecordRepository ledger = new RecordingCallRecordRepository();
-        KnowledgeQueryPlanner planner = planner(model, ledger, route("KNOWLEDGE_PLAN", "mock", null, null, null));
+        KnowledgeQueryPlanner planner = planner(model, ledger, route("KNOWLEDGE_PLAN", 1L, null, null));
 
         assertThrows(IllegalStateException.class,
                 () -> planner.plan(1001L, AiCallContext.NONE, "运费怎么算", List.of()));
@@ -139,22 +141,31 @@ class KnowledgeQueryPlannerTest {
 
     private KnowledgeQueryPlanner planner(MockChatModel model, AiCallRecordRepository ledger,
                                           AiSceneRoute sceneRoute) {
-        AiProviderConfig config = AiProviderConfig.create("mock", "Mock", "https://example.com/v1", "base-model",
-                "sk-1234567890", true, true, 30_000, 2, 150, 600, 1L);
-        ProviderCatalog providers = mock(ProviderCatalog.class);
-        when(providers.require(any())).thenReturn(config);
+        AiProviderConfig config = AiProviderConfig.create("mock", "Mock", "https://example.com/v1",
+                "sk-1234567890", true, 30_000, 2, "CUSTOM", 0, "{}");
+        config.setId(1L);
+        AiModelConfig baseModel = AiModelConfig.create(AiModelConfig.TYPE_CHAT, 1L, "base-model", "基础模型",
+                true, 32000, 20, 10, true, 1000, 6, 2, null, 150, 600, null, 0, 100, "{}");
+        baseModel.setId(1L);
+        AiModelConfig planModel = AiModelConfig.create(AiModelConfig.TYPE_CHAT, 1L, "plan-model", "规划模型",
+                true, 32000, 20, 10, true, 1000, 6, 2, null, 150, 600, null, 0, 100, "{}");
+        planModel.setId(7L);
 
-        SceneRouteCatalog routes = mock(SceneRouteCatalog.class);
-        when(routes.find("KNOWLEDGE_PLAN")).thenReturn(sceneRoute);
-        when(routes.find("DEFAULT")).thenReturn(
-                AiSceneRoute.restore("DEFAULT", "mock", null, null, null, null, null, 1L));
+        ModelSelectionService selection = mock(ModelSelectionService.class);
+        when(selection.resolveRoute(AiScene.KNOWLEDGE_PLAN)).thenAnswer(inv -> sceneRoute == null
+                ? SceneRouteTarget.empty()
+                : new SceneRouteTarget(sceneRoute.getModelId(),
+                sceneRoute.getTemperature(), sceneRoute.getMaxTokens()));
+        when(selection.resolveScene(any())).thenAnswer(inv -> {
+            boolean override = sceneRoute != null && Long.valueOf(7L).equals(sceneRoute.getModelId());
+            return new ModelSelectionService.ResolvedModel(override ? planModel : baseModel, config);
+        });
 
         AiChatClientRegistry registry = mock(AiChatClientRegistry.class);
         when(registry.clientOf(any())).thenReturn(ChatClient.create(model));
 
         KnowledgeQueryPlanner planner = new KnowledgeQueryPlanner();
-        ReflectionTestUtils.setField(planner, "providerCatalog", providers);
-        ReflectionTestUtils.setField(planner, "sceneRouteCatalog", routes);
+        ReflectionTestUtils.setField(planner, "modelSelectionService", selection);
         ReflectionTestUtils.setField(planner, "chatClientRegistry", registry);
         ReflectionTestUtils.setField(planner, "callRecordRepository", ledger);
         ReflectionTestUtils.setField(planner, "logContent", false);
@@ -162,7 +173,7 @@ class KnowledgeQueryPlannerTest {
         return planner;
     }
 
-    private AiSceneRoute route(String scene, String provider, String model, Double temperature, Integer maxTokens) {
-        return AiSceneRoute.restore(scene, provider, null, model, temperature, maxTokens, null, 1L);
+    private AiSceneRoute route(String scene, Long modelId, Double temperature, Integer maxTokens) {
+        return AiSceneRoute.restore(scene, modelId, temperature, maxTokens, null, 1L);
     }
 }

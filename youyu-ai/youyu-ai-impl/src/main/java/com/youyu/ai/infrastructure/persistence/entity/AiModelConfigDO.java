@@ -1,5 +1,6 @@
 package com.youyu.ai.infrastructure.persistence.entity;
 
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.youyu.framework.datasource.mybatis.LogicDeleteBaseDO;
@@ -40,6 +41,14 @@ public class AiModelConfigDO extends LogicDeleteBaseDO {
     /** 自动路由权重 0-100，0 表示不参与自动路由 */
     private Integer weight;
 
+    /** 输入单价（分/千 token）；EMBEDDING 模型即向量单价 */
+    @TableField(INPUT_PRICE_PER_1K)
+    private Integer inputPricePer1k;
+
+    /** 输出单价（分/千 token）；EMBEDDING 模型不使用 */
+    @TableField(OUTPUT_PRICE_PER_1K)
+    private Integer outputPricePer1k;
+
     /** 模型级厂商参数 JSON 字符串 */
     private String vendorParams;
 
@@ -67,14 +76,11 @@ public class AiModelConfigDO extends LogicDeleteBaseDO {
     /** 向量维度（仅 EMBEDDING，固定 1024） */
     private Integer embeddingDimension;
 
-    /** 向量单价（分/千 token，仅 EMBEDDING） */
-    @TableField(EMBEDDING_PRICE_PER_1K)
-    private Integer embeddingPricePer1k;
-
     /** 配置版本，变更自增 */
     private Long configVersion;
 
-    /** 备注 */
+    /** 备注；可清空，更新时显式写 NULL */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String remark;
 
     // ==================== 字段常量 ====================
@@ -85,6 +91,8 @@ public class AiModelConfigDO extends LogicDeleteBaseDO {
     public static final String ENABLED = "enabled";
     public static final String SORT_ORDER = "sort_order";
     public static final String WEIGHT = "weight";
+    public static final String INPUT_PRICE_PER_1K = "input_price_per_1k";
+    public static final String OUTPUT_PRICE_PER_1K = "output_price_per_1k";
     public static final String VENDOR_PARAMS = "vendor_params";
     public static final String CONTEXT_WINDOW_TOKENS = "context_window_tokens";
     public static final String CONTEXT_MESSAGES = "context_messages";
@@ -94,6 +102,5 @@ public class AiModelConfigDO extends LogicDeleteBaseDO {
     public static final String SUMMARY_KEEP_MESSAGES = "summary_keep_messages";
     public static final String SUMMARY_CHARS_PER_TOKEN = "summary_chars_per_token";
     public static final String EMBEDDING_DIMENSION = "embedding_dimension";
-    public static final String EMBEDDING_PRICE_PER_1K = "embedding_price_per_1k";
     public static final String CONFIG_VERSION = "config_version";
 }

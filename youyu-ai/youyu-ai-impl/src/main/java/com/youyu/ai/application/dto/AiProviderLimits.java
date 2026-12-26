@@ -26,14 +26,10 @@ final class AiProviderLimits {
     /**
      * 数值列统一在这里判：{@code null} 表示用默认值，交给领域模型补，不算非法输入。
      */
-    static void checkNumeric(Integer timeoutMs, Integer maxRetries, Integer inputPricePer1k,
-                             Integer outputPricePer1k) {
+    static void checkNumeric(Integer timeoutMs, Integer maxRetries) {
         AssertParam.assertTrue(timeoutMs == null || (timeoutMs >= TIMEOUT_MIN && timeoutMs <= TIMEOUT_MAX),
                 AiI18nKey.AI_PROVIDER_TIMEOUT_INVALID, TIMEOUT_MIN, TIMEOUT_MAX);
         AssertParam.assertTrue(maxRetries == null || (maxRetries >= RETRIES_MIN && maxRetries <= RETRIES_MAX),
                 AiI18nKey.AI_PROVIDER_RETRIES_INVALID, RETRIES_MIN, RETRIES_MAX);
-        AssertParam.assertTrue((inputPricePer1k == null || inputPricePer1k >= 0)
-                        && (outputPricePer1k == null || outputPricePer1k >= 0),
-                AiI18nKey.AI_PROVIDER_PRICE_INVALID);
     }
 }

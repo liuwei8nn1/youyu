@@ -1,5 +1,7 @@
 package com.youyu.ai.infrastructure.persistence.entity;
 
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.youyu.framework.datasource.mybatis.LogicDeleteBaseDO;
 import lombok.Data;
@@ -9,7 +11,7 @@ import java.io.Serial;
 import java.math.BigDecimal;
 
 /**
- * AI 场景路由持久化对象。
+ * AI 场景路由持久化对象：场景直接指向具体模型。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -22,22 +24,19 @@ public class AiSceneRouteDO extends LogicDeleteBaseDO {
     /** 场景编码，如 PRODUCT_DESC / DEFAULT */
     private String sceneCode;
 
-    /** 主提供商编码 */
-    private String providerCode;
+    /** 场景指定模型 ID，对应 yy_ai_model_config.id */
+    private Long modelId;
 
-    /** 降级提供商编码，可空 */
-    private String fallbackCode;
-
-    /** 场景级模型覆盖，空则用 provider 默认模型 */
-    private String modelOverride;
-
-    /** 场景级温度覆盖 */
+    /** 场景级温度覆盖；可清空，更新时显式写 NULL */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private BigDecimal temperature;
 
-    /** 场景级最大输出 token 覆盖 */
+    /** 场景级最大输出 token 覆盖；可清空，更新时显式写 NULL */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private Integer maxTokens;
 
-    /** 场景级日额度，空则继承全局 */
+    /** 场景级日额度，空则继承全局；可清空，更新时显式写 NULL */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private Integer dailyQuota;
 
     /** 配置版本，变更自增 */
@@ -45,9 +44,7 @@ public class AiSceneRouteDO extends LogicDeleteBaseDO {
 
     // ==================== 字段常量 ====================
     public static final String SCENE_CODE = "scene_code";
-    public static final String PROVIDER_CODE = "provider_code";
-    public static final String FALLBACK_CODE = "fallback_code";
-    public static final String MODEL_OVERRIDE = "model_override";
+    public static final String MODEL_ID = "model_id";
     public static final String TEMPERATURE = "temperature";
     public static final String MAX_TOKENS = "max_tokens";
     public static final String DAILY_QUOTA = "daily_quota";

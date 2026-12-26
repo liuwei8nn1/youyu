@@ -3,12 +3,14 @@ package com.youyu.ai.application.service;
 import com.youyu.ai.api.dto.AiGenerateRequest;
 import com.youyu.ai.api.dto.AiPolishRequest;
 import com.youyu.ai.domain.model.AiCallRecord;
+import com.youyu.ai.domain.model.AiModelConfig;
 import com.youyu.ai.domain.model.AiProviderConfig;
+import com.youyu.ai.domain.model.AiScene;
 import com.youyu.ai.domain.model.AiSceneRoute;
 import com.youyu.ai.domain.model.AiTextResult;
+import com.youyu.ai.domain.model.SceneRouteTarget;
 import com.youyu.ai.domain.repository.AiCallRecordRepository;
-import com.youyu.ai.domain.service.ProviderCatalog;
-import com.youyu.ai.domain.service.SceneRouteCatalog;
+import com.youyu.ai.domain.service.ModelSelectionService;
 import com.youyu.ai.infrastructure.external.adapter.chat.AiChatClientRegistry;
 import com.youyu.ai.support.MockChatModel;
 import com.youyu.ai.support.RecordingCallRecordRepository;
@@ -44,7 +46,7 @@ class AiTextApplicationServiceTest {
         MockChatModel model = new MockChatModel("润色后的文案", 12, 8);
         RecordingCallRecordRepository ledger = new RecordingCallRecordRepository();
         AiTextApplicationService service = service(model, ledger, config(),
-                route("PRODUCT_DESC", "mock", "override-model", 0.2, 256));
+                route("PRODUCT_DESC", 7L, 0.2, 256));
 
         AiTextResult result = service.polishText(polishRequest("原文本", "marketing"));
 
@@ -106,8 +108,8 @@ class AiTextApplicationServiceTest {
     }
 
     @Test
-    @DisplayName("生成没有专用路由：用默认提供商的默认模型，请求级参数优先")
-    void generateFallsBackToDefaultProvider() {
+    @DisplayName("生成没有专用路由：取排序第一的启用 CHAT 模型，请求级参数优先")
+    void generateFallsBackToFirstEnabledModel() {
         MockChatModel model = new MockChatModel("生成的文案", 1, 1);
         AiTextApplicationService service = service(model, new RecordingCallRecordRepository(), config(), null);
 
@@ -177,20 +179,32 @@ class AiTextApplicationServiceTest {
 
     private AiTextApplicationService service(MockChatModel model, AiCallRecordRepository ledger,
                                              AiProviderConfig config, AiSceneRoute sceneRoute) {
-        ProviderCatalog providers = mock(ProviderCatalog.class);
-        when(providers.require(any())).thenReturn(config);
+        AiModelConfig baseModel = AiModelConfig.create(AiModelConfig.TYPE_CHAT, 1L, "base-model", "基础模型",
+                true, 32000, 20, 10, true, 1000, 6, 2, null,
+                INPUT_PRICE_PER_1K, OUTPUT_PRICE_PER_1K, null, 0, 100, "{}");
+        baseModel.setId(1L);
+        baseModel.attachProviderCode("mock");
+        AiModelConfig routedModel = AiModelConfig.create(AiModelConfig.TYPE_CHAT, 1L, "override-model", "覆盖模型",
+                true, 32000, 20, 10, true, 1000, 6, 2, null,
+                INPUT_PRICE_PER_1K, OUTPUT_PRICE_PER_1K, null, 0, 100, "{}");
+        routedModel.setId(7L);
+        routedModel.attachProviderCode("mock");
 
-        SceneRouteCatalog routes = mock(SceneRouteCatalog.class);
-        if (sceneRoute != null) {
-            when(routes.find(sceneRoute.getSceneCode())).thenReturn(sceneRoute);
-        }
+        ModelSelectionService selection = mock(ModelSelectionService.class);
+        when(selection.resolveRoute(any())).thenAnswer(inv -> sceneRoute == null
+                ? SceneRouteTarget.empty()
+                : new SceneRouteTarget(sceneRoute.getModelId(),
+                sceneRoute.getTemperature(), sceneRoute.getMaxTokens()));
+        when(selection.resolveScene(any())).thenAnswer(inv -> {
+            boolean override = sceneRoute != null && Long.valueOf(7L).equals(sceneRoute.getModelId());
+            return new ModelSelectionService.ResolvedModel(override ? routedModel : baseModel, config);
+        });
 
         AiChatClientRegistry registry = mock(AiChatClientRegistry.class);
         when(registry.clientOf(any())).thenReturn(ChatClient.create(model));
 
         AiTextApplicationService service = new AiTextApplicationService();
-        ReflectionTestUtils.setField(service, "providerCatalog", providers);
-        ReflectionTestUtils.setField(service, "sceneRouteCatalog", routes);
+        ReflectionTestUtils.setField(service, "modelSelectionService", selection);
         ReflectionTestUtils.setField(service, "chatClientRegistry", registry);
         ReflectionTestUtils.setField(service, "callRecordRepository", ledger);
         ReflectionTestUtils.setField(service, "logContent", false);
@@ -218,11 +232,13 @@ class AiTextApplicationServiceTest {
     }
 
     private AiProviderConfig config() {
-        return AiProviderConfig.create("mock", "Mock", "https://example.com/v1", "base-model",
-                "sk-1234567890", true, true, 30_000, 2, INPUT_PRICE_PER_1K, OUTPUT_PRICE_PER_1K, 1L);
+        AiProviderConfig config = AiProviderConfig.create("mock", "Mock", "https://example.com/v1",
+                "sk-1234567890", true, 30_000, 2, "CUSTOM", 0, "{}");
+        config.setId(1L);
+        return config;
     }
 
-    private AiSceneRoute route(String scene, String provider, String model, Double temperature, Integer maxTokens) {
-        return AiSceneRoute.restore(scene, provider, null, model, temperature, maxTokens, null, 1L);
+    private AiSceneRoute route(String scene, Long modelId, Double temperature, Integer maxTokens) {
+        return AiSceneRoute.restore(scene, modelId, temperature, maxTokens, null, 1L);
     }
 }

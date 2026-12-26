@@ -3,9 +3,9 @@ package com.youyu.ai.domain.model;
 import lombok.Getter;
 
 /**
- * AI 模型配置（领域模型）：一个提供商下的具体模型及其上下文/摘要策略（CHAT）或向量参数（EMBEDDING）。
+ * AI 模型配置（领域模型）：一个提供商下的具体模型及其单价、上下文/摘要策略（CHAT）或向量参数（EMBEDDING）。
  * <p>
- * 不同模型上下文长度不同，因此摘要压缩、请求窗口等参数按模型维护，而不是全局配置文件。
+ * 不同模型上下文长度与单价不同，因此这些参数按模型维护，而不是挂在提供商上。
  * 事实源是 {@code yy_ai_model_config}；{@code providerId + modelCode} 唯一。
  * <p>
  * {@code modelType} 区分 {@code CHAT}（聊天 / 摘要等会话模型）与 {@code EMBEDDING}（知识库向量模型）；
@@ -24,13 +24,25 @@ public class AiModelConfig {
     public static final int DEFAULT_CONTEXT_WINDOW_TOKENS = 32_000;
     public static final int DEFAULT_CONTEXT_MESSAGES = 20;
     public static final int DEFAULT_MAX_MODEL_CALLS_PER_RUN = 10;
-    public static final int DEFAULT_SUMMARY_TRIGGER_TOKENS = 1000;
+    public static final int DEFAULT_SUMMARY_TRIGGER_TOKENS = 16_000;
     public static final int DEFAULT_SUMMARY_KEEP_MESSAGES = 6;
     public static final int DEFAULT_SUMMARY_CHARS_PER_TOKEN = 2;
     /** 默认自动路由权重 */
     public static final int DEFAULT_WEIGHT = 100;
     /** 空厂商参数 */
     public static final String DEFAULT_VENDOR_PARAMS = "{}";
+
+    /**
+     * 按上下文窗口推导默认摘要触发阈值：窗口的一半，且至少 1024；结果必须严格小于窗口
+     * （窗口为下限 1024 时取 1023），保证默认值能通过「启用摘要时 trigger < contextWindow」校验。
+     * 32k 窗口得到 16k；更大窗口按比例放大，避免沿用固定小阈值过早压缩上下文。
+     */
+    public static int defaultSummaryTriggerTokens(int contextWindowTokens) {
+        if (contextWindowTokens <= 2) {
+            return 1;
+        }
+        return Math.min(Math.max(1024, contextWindowTokens / 2), contextWindowTokens - 1);
+    }
 
     /** 主键 ID */
     private Long id;
@@ -50,8 +62,12 @@ public class AiModelConfig {
     private boolean enabled;
     /** 展示排序，升序，0 表示未设置 */
     private int sortOrder;
-    /** 自动路由权重 0-100，0 表示不参与自动路由（当前仅存储） */
+    /** 自动路由权重 0-100，同排序时权重高优先 */
     private int weight;
+    /** 输入单价（分/千 token）；EMBEDDING 模型即向量单价 */
+    private int inputPricePer1k;
+    /** 输出单价（分/千 token）；EMBEDDING 模型不使用 */
+    private int outputPricePer1k;
     /** 模型级厂商参数 JSON，覆盖厂商级同名配置 */
     private String vendorParams;
     /** 模型上下文窗口（token） */
@@ -70,37 +86,12 @@ public class AiModelConfig {
     private int summaryCharsPerToken;
     /** 向量维度（仅 EMBEDDING，固定 1024） */
     private Integer embeddingDimension;
-    /** 向量单价（分/千 token，仅 EMBEDDING） */
-    private int embeddingPricePer1k;
     /** 备注 */
     private String remark;
     /** 配置版本，变更自增，驱动 Agent 缓存失效 */
     private long configVersion;
 
     private AiModelConfig() {
-    }
-
-    public static AiModelConfig create(String modelType, Long providerId, String modelCode, String displayName,
-                                       boolean enabled, int contextWindowTokens, int contextMessages,
-                                       boolean summaryEnabled, int summaryTriggerTokens,
-                                       int summaryKeepMessages, int summaryCharsPerToken,
-                                       Integer embeddingDimension, int embeddingPricePer1k, String remark) {
-        return create(modelType, providerId, modelCode, displayName, enabled, contextWindowTokens, contextMessages,
-                DEFAULT_MAX_MODEL_CALLS_PER_RUN, summaryEnabled, summaryTriggerTokens,
-                summaryKeepMessages, summaryCharsPerToken, embeddingDimension, embeddingPricePer1k, remark,
-                0, DEFAULT_WEIGHT, DEFAULT_VENDOR_PARAMS);
-    }
-
-    public static AiModelConfig create(String modelType, Long providerId, String modelCode, String displayName,
-                                       boolean enabled, int contextWindowTokens, int contextMessages,
-                                       int maxModelCallsPerRun,
-                                       boolean summaryEnabled, int summaryTriggerTokens,
-                                       int summaryKeepMessages, int summaryCharsPerToken,
-                                       Integer embeddingDimension, int embeddingPricePer1k, String remark) {
-        return create(modelType, providerId, modelCode, displayName, enabled, contextWindowTokens, contextMessages,
-                maxModelCallsPerRun, summaryEnabled, summaryTriggerTokens, summaryKeepMessages,
-                summaryCharsPerToken, embeddingDimension, embeddingPricePer1k, remark,
-                0, DEFAULT_WEIGHT, DEFAULT_VENDOR_PARAMS);
     }
 
     /**
@@ -110,8 +101,8 @@ public class AiModelConfig {
                                        boolean enabled, int contextWindowTokens, int contextMessages,
                                        int maxModelCallsPerRun, boolean summaryEnabled, int summaryTriggerTokens,
                                        int summaryKeepMessages, int summaryCharsPerToken,
-                                       Integer embeddingDimension, int embeddingPricePer1k, String remark,
-                                       int sortOrder, int weight, String vendorParams) {
+                                       Integer embeddingDimension, int inputPricePer1k, int outputPricePer1k,
+                                       String remark, int sortOrder, int weight, String vendorParams) {
         AiModelConfig config = new AiModelConfig();
         config.modelType = normalizeType(modelType);
         config.providerId = providerId;
@@ -120,6 +111,8 @@ public class AiModelConfig {
         config.enabled = enabled;
         config.sortOrder = sortOrder;
         config.weight = weight;
+        config.inputPricePer1k = inputPricePer1k;
+        config.outputPricePer1k = outputPricePer1k;
         config.vendorParams = normalizeVendorParams(vendorParams);
         config.contextWindowTokens = contextWindowTokens;
         config.contextMessages = contextMessages;
@@ -129,35 +122,9 @@ public class AiModelConfig {
         config.summaryKeepMessages = summaryKeepMessages;
         config.summaryCharsPerToken = summaryCharsPerToken;
         config.embeddingDimension = embeddingDimension;
-        config.embeddingPricePer1k = embeddingPricePer1k;
         config.remark = remark;
         config.configVersion = 1L;
         return config;
-    }
-
-    public static AiModelConfig restore(String modelType, Long providerId, String modelCode, String displayName,
-                                        boolean enabled, int contextWindowTokens, int contextMessages,
-                                        boolean summaryEnabled, int summaryTriggerTokens,
-                                        int summaryKeepMessages, int summaryCharsPerToken,
-                                        Integer embeddingDimension, int embeddingPricePer1k, String remark,
-                                        long configVersion) {
-        return restore(modelType, providerId, modelCode, displayName, enabled, contextWindowTokens, contextMessages,
-                DEFAULT_MAX_MODEL_CALLS_PER_RUN, summaryEnabled, summaryTriggerTokens, summaryKeepMessages,
-                summaryCharsPerToken, embeddingDimension, embeddingPricePer1k, remark, configVersion,
-                0, DEFAULT_WEIGHT, DEFAULT_VENDOR_PARAMS);
-    }
-
-    public static AiModelConfig restore(String modelType, Long providerId, String modelCode, String displayName,
-                                        boolean enabled, int contextWindowTokens, int contextMessages,
-                                        int maxModelCallsPerRun,
-                                        boolean summaryEnabled, int summaryTriggerTokens,
-                                        int summaryKeepMessages, int summaryCharsPerToken,
-                                        Integer embeddingDimension, int embeddingPricePer1k, String remark,
-                                        long configVersion) {
-        return restore(modelType, providerId, modelCode, displayName, enabled, contextWindowTokens, contextMessages,
-                maxModelCallsPerRun, summaryEnabled, summaryTriggerTokens, summaryKeepMessages,
-                summaryCharsPerToken, embeddingDimension, embeddingPricePer1k, remark, configVersion,
-                0, DEFAULT_WEIGHT, DEFAULT_VENDOR_PARAMS);
     }
 
     /**
@@ -167,27 +134,13 @@ public class AiModelConfig {
                                         boolean enabled, int contextWindowTokens, int contextMessages,
                                         int maxModelCallsPerRun, boolean summaryEnabled, int summaryTriggerTokens,
                                         int summaryKeepMessages, int summaryCharsPerToken,
-                                        Integer embeddingDimension, int embeddingPricePer1k, String remark,
-                                        long configVersion, int sortOrder, int weight, String vendorParams) {
-        AiModelConfig config = new AiModelConfig();
-        config.modelType = normalizeType(modelType);
-        config.providerId = providerId;
-        config.modelCode = modelCode;
-        config.displayName = displayName;
-        config.enabled = enabled;
-        config.sortOrder = sortOrder;
-        config.weight = weight;
-        config.vendorParams = normalizeVendorParams(vendorParams);
-        config.contextWindowTokens = contextWindowTokens;
-        config.contextMessages = contextMessages;
-        config.maxModelCallsPerRun = maxModelCallsPerRun;
-        config.summaryEnabled = summaryEnabled;
-        config.summaryTriggerTokens = summaryTriggerTokens;
-        config.summaryKeepMessages = summaryKeepMessages;
-        config.summaryCharsPerToken = summaryCharsPerToken;
-        config.embeddingDimension = embeddingDimension;
-        config.embeddingPricePer1k = embeddingPricePer1k;
-        config.remark = remark;
+                                        Integer embeddingDimension, int inputPricePer1k, int outputPricePer1k,
+                                        String remark, long configVersion, int sortOrder, int weight,
+                                        String vendorParams) {
+        AiModelConfig config = create(modelType, providerId, modelCode, displayName, enabled,
+                contextWindowTokens, contextMessages, maxModelCallsPerRun, summaryEnabled, summaryTriggerTokens,
+                summaryKeepMessages, summaryCharsPerToken, embeddingDimension, inputPricePer1k, outputPricePer1k,
+                remark, sortOrder, weight, vendorParams);
         config.configVersion = configVersion;
         return config;
     }
@@ -223,21 +176,8 @@ public class AiModelConfig {
                            int contextMessages, int maxModelCallsPerRun,
                            boolean summaryEnabled, int summaryTriggerTokens,
                            int summaryKeepMessages, int summaryCharsPerToken,
-                           Integer embeddingDimension, int embeddingPricePer1k, String remark) {
-        updateInfo(displayName, enabled, contextWindowTokens, contextMessages, maxModelCallsPerRun,
-                summaryEnabled, summaryTriggerTokens, summaryKeepMessages, summaryCharsPerToken,
-                embeddingDimension, embeddingPricePer1k, remark, this.sortOrder, this.weight, this.vendorParams);
-    }
-
-    /**
-     * 管理端编辑（完整版）：额外支持排序、权重、厂商参数。
-     */
-    public void updateInfo(String displayName, boolean enabled, int contextWindowTokens,
-                           int contextMessages, int maxModelCallsPerRun,
-                           boolean summaryEnabled, int summaryTriggerTokens,
-                           int summaryKeepMessages, int summaryCharsPerToken,
-                           Integer embeddingDimension, int embeddingPricePer1k, String remark,
-                           int sortOrder, int weight, String vendorParams) {
+                           Integer embeddingDimension, int inputPricePer1k, int outputPricePer1k,
+                           String remark, int sortOrder, int weight, String vendorParams) {
         this.displayName = displayName;
         this.enabled = enabled;
         this.contextWindowTokens = contextWindowTokens;
@@ -248,7 +188,8 @@ public class AiModelConfig {
         this.summaryKeepMessages = summaryKeepMessages;
         this.summaryCharsPerToken = summaryCharsPerToken;
         this.embeddingDimension = embeddingDimension;
-        this.embeddingPricePer1k = embeddingPricePer1k;
+        this.inputPricePer1k = inputPricePer1k;
+        this.outputPricePer1k = outputPricePer1k;
         this.remark = remark;
         this.sortOrder = sortOrder;
         this.weight = weight;

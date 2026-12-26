@@ -134,10 +134,10 @@ class KnowledgeRetrieverTest {
     @DisplayName("向量 SQL 失败标记 VECTOR_SEARCH_FAILED，HYBRID 退化为词项结果")
     void vectorSearchFailureIsReported() {
         AiModelConfig model = AiModelConfig.create(AiModelConfig.TYPE_EMBEDDING, 1L, "text-embedding-v3",
-                "向量", true, 32000, 20, false, 1000, 6, 2, 1024, 2, null);
+                "向量", true, 32000, 20, 10, false, 1000, 6, 2, 1024, 2, 0, null, 0, 100, "{}");
         model.attachProviderCode("dashscope");
-        AiProviderConfig provider = AiProviderConfig.create("dashscope", "通义", "https://example.com", "m",
-                "key", true, true, 30000, 2, 1, 1, 1L);
+        AiProviderConfig provider = AiProviderConfig.create("dashscope", "通义", "https://example.com",
+                "key", true, 30000, 2, "CUSTOM", 0, "{}");
         when(modelCatalog.findEnabledEmbedding()).thenReturn(Optional.of(model));
         when(providerCatalog.require("dashscope")).thenReturn(provider);
         when(embeddingAdapter.embedQuery(eq(provider), eq(model), anyString(), anyLong(), any()))
@@ -228,10 +228,10 @@ class KnowledgeRetrieverTest {
 
     private void stubVectorEnvironment() {
         AiModelConfig model = AiModelConfig.create(AiModelConfig.TYPE_EMBEDDING, 1L, "text-embedding-v3",
-                "向量", true, 32000, 20, false, 1000, 6, 2, 1024, 2, null);
+                "向量", true, 32000, 20, 10, false, 1000, 6, 2, 1024, 2, 0, null, 0, 100, "{}");
         model.attachProviderCode("dashscope");
-        AiProviderConfig provider = AiProviderConfig.create("dashscope", "通义", "https://example.com", "m",
-                "key", true, true, 30000, 2, 1, 1, 1L);
+        AiProviderConfig provider = AiProviderConfig.create("dashscope", "通义", "https://example.com",
+                "key", true, 30000, 2, "CUSTOM", 0, "{}");
         when(modelCatalog.findEnabledEmbedding()).thenReturn(Optional.of(model));
         when(providerCatalog.require("dashscope")).thenReturn(provider);
         when(embeddingAdapter.embedQuery(eq(provider), eq(model), anyString(), anyLong(), any()))

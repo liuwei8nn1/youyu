@@ -13,7 +13,10 @@ import java.util.List;
 import java.util.regex.Pattern;
 
 /**
- * 新增 AI 提供商请求
+ * 新增 AI 提供商请求。
+ * <p>
+ * 提供商只维护接入信息与密钥；具体模型（含单价）属于 {@code yy_ai_model_config}。
+ * 可通过 {@link #presetModels} 在新增厂商时快捷勾选预置模型一起创建，提升配置体验。
  */
 @Data
 @CheckForm
@@ -27,13 +30,11 @@ public class AiProviderCreateRequest implements Form, Serializable {
 
     private static final int DISPLAY_NAME_MAX = 100;
     private static final int BASE_URL_MAX = 255;
-    private static final int MODEL_MAX = 100;
+    private static final int MODEL_CODE_MAX = 100;
     private static final int API_KEY_MAX = 512;
     private static final int REMARK_MAX = 255;
     private static final int VENDOR_PARAMS_MAX = 2048;
     private static final int SORT_ORDER_MAX = 9999;
-    private static final int WEIGHT_MIN = 0;
-    private static final int WEIGHT_MAX = 100;
     private static final int PRESET_MODELS_MAX = 50;
 
     /** 编码必填 */
@@ -45,9 +46,6 @@ public class AiProviderCreateRequest implements Form, Serializable {
     /** OpenAI 兼容接口地址，必填 */
     private String baseUrl;
 
-    /** 默认模型，必填 */
-    private String model;
-
     /** 厂商标识，默认 CUSTOM；创建后不可修改 */
     private String vendor;
 
@@ -57,10 +55,7 @@ public class AiProviderCreateRequest implements Form, Serializable {
     /** 展示排序，升序，0 表示未设置 */
     private Integer sortOrder;
 
-    /** 自动路由权重 0-100，0 表示不参与自动路由 */
-    private Integer weight;
-
-    /** 快捷加模型：按预置模型编码批量创建（可选） */
+    /** 快捷加模型：厂商预置模型编码列表，创建提供商时一并创建对应 CHAT 模型（可选） */
     private List<String> presetModels;
 
     /** API Key 明文，必填（落库前由框架加密） */
@@ -69,20 +64,11 @@ public class AiProviderCreateRequest implements Form, Serializable {
     /** 是否启用，默认启用 */
     private Boolean enabled;
 
-    /** 是否设为默认，默认否 */
-    private Boolean defaultProvider;
-
     /** 单次调用超时（毫秒），默认 30000 */
     private Integer timeoutMs;
 
     /** 最大重试次数，默认 2 */
     private Integer maxRetries;
-
-    /** 输入单价（分/千 token），默认 0 */
-    private Integer inputPricePer1k;
-
-    /** 输出单价（分/千 token），默认 0 */
-    private Integer outputPricePer1k;
 
     /** 备注 */
     private String remark;
@@ -100,9 +86,6 @@ public class AiProviderCreateRequest implements Form, Serializable {
                 AiI18nKey.AI_PROVIDER_BASE_URL_INVALID);
         AssertParam.assertTrue(baseUrl == null || baseUrl.length() <= BASE_URL_MAX,
                 AiI18nKey.AI_FIELD_TOO_LONG, BASE_URL_MAX);
-        AssertParam.assertTrue(model != null && !model.isBlank(), AiI18nKey.AI_PROVIDER_MODEL_REQUIRED);
-        AssertParam.assertTrue(model == null || model.length() <= MODEL_MAX,
-                AiI18nKey.AI_FIELD_TOO_LONG, MODEL_MAX);
         AssertParam.assertTrue(apiKey != null && !apiKey.isBlank(), AiI18nKey.AI_PROVIDER_API_KEY_REQUIRED);
         AssertParam.assertTrue(apiKey == null || apiKey.length() <= API_KEY_MAX,
                 AiI18nKey.AI_FIELD_TOO_LONG, API_KEY_MAX);
@@ -113,16 +96,14 @@ public class AiProviderCreateRequest implements Form, Serializable {
                 AiI18nKey.AI_FIELD_TOO_LONG, VENDOR_PARAMS_MAX);
         AssertParam.assertTrue(sortOrder == null || (sortOrder >= 0 && sortOrder <= SORT_ORDER_MAX),
                 AiI18nKey.AI_SORT_ORDER_INVALID, 0, SORT_ORDER_MAX);
-        AssertParam.assertTrue(weight == null || (weight >= WEIGHT_MIN && weight <= WEIGHT_MAX),
-                AiI18nKey.AI_WEIGHT_INVALID, WEIGHT_MIN, WEIGHT_MAX);
         AssertParam.assertTrue(presetModels == null || presetModels.size() <= PRESET_MODELS_MAX,
                 AiI18nKey.AI_FIELD_TOO_LONG, PRESET_MODELS_MAX);
         if (presetModels != null) {
             for (String preset : presetModels) {
-                AssertParam.assertTrue(preset != null && !preset.isBlank() && preset.length() <= MODEL_MAX,
-                        AiI18nKey.AI_FIELD_TOO_LONG, MODEL_MAX);
+                AssertParam.assertTrue(preset != null && !preset.isBlank() && preset.length() <= MODEL_CODE_MAX,
+                        AiI18nKey.AI_FIELD_TOO_LONG, MODEL_CODE_MAX);
             }
         }
-        AiProviderLimits.checkNumeric(timeoutMs, maxRetries, inputPricePer1k, outputPricePer1k);
+        AiProviderLimits.checkNumeric(timeoutMs, maxRetries);
     }
 }

@@ -91,10 +91,10 @@ class AiKnowledgeIngestServiceTest {
         ReflectionTestUtils.setField(service, "transactionTemplate", new TransactionTemplate(txManager));
 
         embeddingModel = AiModelConfig.create(AiModelConfig.TYPE_EMBEDDING, 1L, "text-embedding-v3",
-                "向量", true, 32000, 20, false, 1000, 6, 2, 1024, 10, null);
+                "向量", true, 32000, 20, 10, false, 1000, 6, 2, 1024, 10, 0, null, 0, 100, "{}");
         embeddingModel.attachProviderCode("dashscope");
-        embeddingProvider = AiProviderConfig.create("dashscope", "通义", "https://example.com", "m",
-                "key", true, true, 30000, 2, 1, 1, 1L);
+        embeddingProvider = AiProviderConfig.create("dashscope", "通义", "https://example.com",
+                "key", true, 30000, 2, "CUSTOM", 0, "{}");
         when(modelCatalog.findEnabledEmbedding()).thenReturn(Optional.of(embeddingModel));
         when(providerCatalog.require("dashscope")).thenReturn(embeddingProvider);
         when(docRepository.findStatus(DOC_ID)).thenReturn(AiKnowledgeDoc.STATUS_PROCESSING);

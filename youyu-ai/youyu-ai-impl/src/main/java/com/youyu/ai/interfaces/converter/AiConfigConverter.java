@@ -27,7 +27,6 @@ public interface AiConfigConverter {
     /**
      * 提供商 → 视图：只输出掩码，不输出明文。
      */
-    @Mapping(target = "isDefault", expression = "java(toFlag(config.isDefaultProvider()))")
     @Mapping(target = "enabled", expression = "java(toFlag(config.isEnabled()))")
     @Mapping(target = "maskedApiKey", expression = "java(config.maskedApiKey())")
     @Mapping(target = "hasApiKey", expression = "java(!config.maskedApiKey().isEmpty())")

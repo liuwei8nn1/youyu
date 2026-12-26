@@ -29,6 +29,11 @@ public interface AiSceneRouteRepository {
     boolean existsBySceneCode(String sceneCode);
 
     /**
+     * 模型是否被任一场景路由引用，删除模型前做占用检查。
+     */
+    boolean existsByModelId(Long modelId);
+
+    /**
      * 新建，返回主键。
      */
     Long save(AiSceneRoute route);

@@ -19,6 +19,7 @@ import java.time.LocalDateTime;
 public class ConversationDO extends BaseDO {
 
     public static final String USER_ID = "user_id";
+    public static final String TITLE = "title";
     public static final String STATUS = "status";
     public static final String TURN_COUNT = "turn_count";
     public static final String LAST_MESSAGE_AT = "last_message_at";

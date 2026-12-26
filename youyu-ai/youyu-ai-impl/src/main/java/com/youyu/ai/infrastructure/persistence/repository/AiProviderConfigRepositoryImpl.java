@@ -39,9 +39,8 @@ public class AiProviderConfigRepositoryImpl
     public List<AiProviderConfig> findAllProviders() {
         List<AiProviderConfig> providers = new ArrayList<>(
                 CollectionUtil.toList(selectList(null), AiProviderConfigConverter::toModel));
-        // 管理端列表排序：展示排序升序 → 权重降序 → 提供商编码 → 主键兜底
+        // 管理端列表排序：展示排序升序 → 提供商编码 → 主键兜底
         providers.sort(Comparator.comparingInt(AiProviderConfig::getSortOrder)
-                .thenComparing(Comparator.comparingInt(AiProviderConfig::getWeight).reversed())
                 .thenComparing(AiProviderConfig::getProviderCode, Comparator.nullsLast(String::compareTo))
                 .thenComparing(AiProviderConfig::getId, Comparator.nullsLast(Long::compareTo)));
         return providers;
@@ -72,12 +71,6 @@ public class AiProviderConfigRepositoryImpl
     @Override
     public void removeById(Long id) {
         deleteById(id);
-    }
-
-    @Override
-    public int clearDefault() {
-        return update(updateWrapper().eq(AiProviderConfigDO.IS_DEFAULT, 1)
-                .set(AiProviderConfigDO.IS_DEFAULT, 0));
     }
 
     @Override

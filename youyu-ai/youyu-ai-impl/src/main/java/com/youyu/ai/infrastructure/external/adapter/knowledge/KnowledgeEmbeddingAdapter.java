@@ -55,7 +55,7 @@ public class KnowledgeEmbeddingAdapter {
             float[] vector = result.vectors().isEmpty() ? null : result.vectors().get(0);
             persistRecord(AiCallRecord.success(context, userId, KnowledgeErrorCode.SCENE_QUERY,
                     provider.getProviderCode(), KnowledgeErrorCode.CALL_TYPE_EMBEDDING, model.getModelCode(),
-                    result.promptTokens(), 0, model.getEmbeddingPricePer1k(), 0,
+                    result.promptTokens(), 0, model.getInputPricePer1k(), 0,
                     System.currentTimeMillis() - startTime, null, null, traceId));
             return vector;
         } catch (RuntimeException e) {
@@ -92,7 +92,7 @@ public class KnowledgeEmbeddingAdapter {
         } catch (RuntimeException e) {
             persistRecord(AiCallRecord.failureWithUsage(AiCallContext.NONE, createBy, KnowledgeErrorCode.SCENE_INGEST,
                     provider.getProviderCode(), KnowledgeErrorCode.CALL_TYPE_EMBEDDING, model.getModelCode(),
-                    acc.promptTokens, model.getEmbeddingPricePer1k(), errorCodeOf(e),
+                    acc.promptTokens, model.getInputPricePer1k(), errorCodeOf(e),
                     System.currentTimeMillis() - startMs, traceId));
             if (e instanceof KnowledgeProcessException kpe) {
                 throw kpe;
@@ -102,7 +102,7 @@ public class KnowledgeEmbeddingAdapter {
         }
         persistRecord(AiCallRecord.success(AiCallContext.NONE, createBy, KnowledgeErrorCode.SCENE_INGEST,
                 provider.getProviderCode(), KnowledgeErrorCode.CALL_TYPE_EMBEDDING, model.getModelCode(),
-                acc.promptTokens, 0, model.getEmbeddingPricePer1k(), 0,
+                acc.promptTokens, 0, model.getInputPricePer1k(), 0,
                 System.currentTimeMillis() - startMs, null, null, traceId));
     }
 

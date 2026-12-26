@@ -30,7 +30,8 @@ import java.time.Duration;
  * 提供商 ChatClient 注册表：整个 AI 模块唯一构建 {@link ChatClient} 的地方。
  * <p>
  * 目前只支持 OpenAI 兼容协议，所以不在「提供商类型」上做抽象：
- * 表里的每一项都按同一套 OpenAI 兼容参数建客户端，换厂商只改 {@code base_url} / {@code model}。
+ * 表里的每一项都按同一套 OpenAI 兼容参数建客户端，模型编码由每次请求的 {@code ChatOptions.model} 指定
+ * （提供商不再持有默认模型）。
  * <p>
  * 客户端按 {@code provider_code} 缓存：配置没变就复用，{@code config_version} 变了原地替换；
  * 容量上限与空闲淘汰交给 Caffeine —— provider 被删后没人再访问它，到期自然回收。
@@ -110,19 +111,19 @@ public class AiChatClientRegistry {
             }
             ChatModel chatModel = createChatModel(config);
             ChatClient client = ChatClient.create(chatModel);
-            log.info("AI 提供商客户端已构建: code={}, model={}, version={}", config.getProviderCode(),
-                    config.getModel(), config.getConfigVersion());
+            log.info("AI 提供商客户端已构建: code={}, version={}", config.getProviderCode(),
+                    config.getConfigVersion());
             return new CachedClient(config.getConfigVersion(), client, chatModel);
         });
     }
 
     /**
-     * 连通性探测：真打一次模型，只回 1 个 token。失败由调用方转成页面展示结果，这里不吞异常。
+     * 连通性探测：用指定 CHAT 模型真打一次，只回 1 个 token。失败由调用方转成页面展示结果，这里不吞异常。
      */
-    public void ping(AiProviderConfig config) {
+    public void ping(AiProviderConfig config, String model) {
         clientOf(config).prompt()
                 .user(PING_PROMPT)
-                .options(ChatOptions.builder().maxTokens(PING_MAX_TOKENS))
+                .options(ChatOptions.builder().model(model).maxTokens(PING_MAX_TOKENS))
                 .call()
                 .chatResponse();
     }
@@ -151,8 +152,9 @@ public class AiChatClientRegistry {
 
         // 厂商参数里的 streamUsage 优先；未声明时保持开启，避免 token 静默丢失
         boolean streamUsage = resolveStreamUsage(config);
+        // 提供商不再持有默认模型：默认选项只放与模型无关的参数，
+        // 每次调用必须通过 ChatOptions.model(...) 传入模型配置中的 modelCode
         OpenAiChatOptions options = OpenAiChatOptions.builder()
-                .model(config.getModel())
                 .temperature(0.7)
                 // OpenAI 兼容协议只有 stream_options.include_usage=true 才在最后一个 chunk 返回 usage；
                 // Spring AI 2.0.3 默认已开启，这里显式声明避免升级后默认值变化导致 token 静默丢失
@@ -166,8 +168,7 @@ public class AiChatClientRegistry {
                 .observationRegistry(observationRegistry)
                 .build();
 
-        log.info("初始化 AI 提供商: code={}, model={}, baseUrl={}", config.getProviderCode(),
-                config.getModel(), baseUrl);
+        log.info("初始化 AI 提供商客户端: code={}, baseUrl={}", config.getProviderCode(), baseUrl);
         return chatModel;
     }
 

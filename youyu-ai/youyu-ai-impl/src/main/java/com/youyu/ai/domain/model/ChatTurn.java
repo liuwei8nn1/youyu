@@ -2,6 +2,8 @@ package com.youyu.ai.domain.model;
 
 import lombok.Getter;
 
+import java.time.LocalDateTime;
+
 /**
  * AI 会话轮次（一轮助手回答一行，对应 {@code yy_ai_turn}）。
  * <p>
@@ -18,6 +20,9 @@ public class ChatTurn {
     public static final int STATUS_RUNNING = 2;
     /** 轮次状态：部分（流式中断，已保存半截回答或思考） */
     public static final int STATUS_PARTIAL = 3;
+
+    /** 错误码：模型已产出但回答落库失败；此时 Agent 状态已推进，不允许再重试 */
+    public static final String ERROR_SAVE_FAILED = "SAVE_FAILED";
 
     /** 主键 ID，同时作为 yy_ai_message / yy_ai_tool_call 的 turn_id */
     private final Long id;
@@ -59,12 +64,24 @@ public class ChatTurn {
     private final String candidateChunks;
     /** 链路 TraceId */
     private final String traceId;
+    /** 创建时间（仅持久层恢复的记录有值） */
+    private final LocalDateTime createTime;
 
     public ChatTurn(Long id, Long conversationId, Long userId, int status, String errorCode, String intent,
                     boolean needRetrieval, String rewrittenQuery, String keywords, String degradedCode,
                     String retrievalMode, String lexicalStrategy, String queryTokens, String embeddingModel,
                     boolean lexicalAvailable, boolean vectorAvailable, long retrievalElapsedMs,
                     String selectedChunks, String candidateChunks, String traceId) {
+        this(id, conversationId, userId, status, errorCode, intent, needRetrieval, rewrittenQuery, keywords,
+                degradedCode, retrievalMode, lexicalStrategy, queryTokens, embeddingModel, lexicalAvailable,
+                vectorAvailable, retrievalElapsedMs, selectedChunks, candidateChunks, traceId, null);
+    }
+
+    public ChatTurn(Long id, Long conversationId, Long userId, int status, String errorCode, String intent,
+                    boolean needRetrieval, String rewrittenQuery, String keywords, String degradedCode,
+                    String retrievalMode, String lexicalStrategy, String queryTokens, String embeddingModel,
+                    boolean lexicalAvailable, boolean vectorAvailable, long retrievalElapsedMs,
+                    String selectedChunks, String candidateChunks, String traceId, LocalDateTime createTime) {
         this.id = id;
         this.conversationId = conversationId;
         this.userId = userId;
@@ -85,5 +102,6 @@ public class ChatTurn {
         this.selectedChunks = selectedChunks;
         this.candidateChunks = candidateChunks;
         this.traceId = traceId;
+        this.createTime = createTime;
     }
 }

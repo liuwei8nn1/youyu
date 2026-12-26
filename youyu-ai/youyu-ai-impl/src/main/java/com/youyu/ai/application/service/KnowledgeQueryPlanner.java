@@ -3,17 +3,15 @@ package com.youyu.ai.application.service;
 import com.youyu.ai.application.dto.KnowledgePlanPayload;
 import com.youyu.ai.domain.model.AiCallContext;
 import com.youyu.ai.domain.model.AiCallRecord;
+import com.youyu.ai.domain.model.AiModelConfig;
 import com.youyu.ai.domain.model.AiProviderConfig;
 import com.youyu.ai.domain.model.AiScene;
-import com.youyu.ai.domain.model.AiSceneRoute;
 import com.youyu.ai.domain.model.ChatHistoryTurn;
-import com.youyu.ai.domain.model.ChatTarget;
 import com.youyu.ai.domain.model.KnowledgeIntent;
 import com.youyu.ai.domain.model.KnowledgeRetrievalPlan;
+import com.youyu.ai.domain.model.SceneRouteTarget;
 import com.youyu.ai.domain.repository.AiCallRecordRepository;
-import com.youyu.ai.domain.service.ProviderCatalog;
-import com.youyu.ai.domain.service.SceneRouteCatalog;
-import com.youyu.ai.domain.service.SceneRoutePolicy;
+import com.youyu.ai.domain.service.ModelSelectionService;
 import com.youyu.ai.infrastructure.external.adapter.chat.AiChatClientRegistry;
 import com.youyu.common.exception.YouyuException;
 import com.youyu.common.util.JacksonJsonUtil;
@@ -83,10 +81,7 @@ public class KnowledgeQueryPlanner {
             """;
 
     @Resource
-    private ProviderCatalog providerCatalog;
-
-    @Resource
-    private SceneRouteCatalog sceneRouteCatalog;
+    private ModelSelectionService modelSelectionService;
 
     @Resource
     private AiChatClientRegistry chatClientRegistry;
@@ -116,13 +111,13 @@ public class KnowledgeQueryPlanner {
         String traceId = MDC.get(TraceIdGenerator.TRACE_ID);
         AiCallContext callContext = context == null ? AiCallContext.NONE : context;
 
-        AiSceneRoute sceneRoute = sceneRouteCatalog.find(AiScene.KNOWLEDGE_PLAN.getCode());
-        AiSceneRoute defaultRoute = sceneRouteCatalog.find(AiScene.DEFAULT.getCode());
-        ChatTarget target = SceneRoutePolicy.resolve(AiScene.KNOWLEDGE_PLAN, sceneRoute, defaultRoute);
-        AiProviderConfig config = providerCatalog.require(target.providerCode());
-        String model = target.modelOrDefault(config.getModel());
-        double temperature = target.temperature() != null ? target.temperature() : DEFAULT_TEMPERATURE;
-        int maxTokens = target.maxTokens() != null ? target.maxTokens() : DEFAULT_MAX_TOKENS;
+        SceneRouteTarget route = modelSelectionService.resolveRoute(AiScene.KNOWLEDGE_PLAN);
+        ModelSelectionService.ResolvedModel resolved = modelSelectionService.resolveScene(AiScene.KNOWLEDGE_PLAN);
+        AiProviderConfig config = resolved.provider();
+        AiModelConfig modelConfig = resolved.model();
+        String model = modelConfig.getModelCode();
+        double temperature = route.temperature() != null ? route.temperature() : DEFAULT_TEMPERATURE;
+        int maxTokens = route.maxTokens() != null ? route.maxTokens() : DEFAULT_MAX_TOKENS;
 
         String prompt = buildPrompt(question, history);
         log.debug("调用知识库检索规划模型: turnId={}, provider={}, model={}", callContext.turnId(),
@@ -154,7 +149,7 @@ public class KnowledgeQueryPlanner {
                 ? 0 : usage.getCompletionTokens();
         persist(AiCallRecord.success(callContext, userId, AiScene.KNOWLEDGE_PLAN.getCode(),
                 config.getProviderCode(), CALL_TYPE_PLAN, model, promptTokens, completionTokens,
-                config.getInputPricePer1k(), config.getOutputPricePer1k(), costTime,
+                modelConfig.getInputPricePer1k(), modelConfig.getOutputPricePer1k(), costTime,
                 contentOf(prompt), contentOf(content), traceId));
 
         try {

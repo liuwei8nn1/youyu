@@ -1,11 +1,10 @@
 package com.youyu.ai.domain.service;
 
-import com.youyu.common.exception.GenericErrorCode;
 import com.youyu.ai.domain.model.AiProviderConfig;
 import com.youyu.ai.domain.repository.AiProviderConfigRepository;
 import com.youyu.common.exception.BusinessFaultException;
+import com.youyu.common.exception.GenericErrorCode;
 import com.youyu.common.i18n.I18N;
-import com.youyu.common.model.Result;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -13,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.context.support.StaticMessageSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
@@ -23,7 +23,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * 提供商目录语义：表空可启动、默认 provider 唯一、无 key/停用不进快照、refresh 后重新回源。
+ * 提供商目录语义：表空可启动、按编码/主键取可用提供商、无默认标记、无 key/停用不进快照、refresh 后重新回源。
  */
 class ProviderCatalogTest {
 
@@ -32,7 +32,6 @@ class ProviderCatalogTest {
         StaticMessageSource messageSource = new StaticMessageSource();
         messageSource.addMessage("ai.not.configured", Locale.SIMPLIFIED_CHINESE, "AI 尚未配置");
         messageSource.addMessage("ai.provider.not.available", Locale.SIMPLIFIED_CHINESE, "提供商不可用: {0}");
-        messageSource.addMessage("ai.default.provider.ambiguous", Locale.SIMPLIFIED_CHINESE, "默认不唯一");
         I18N.messageSource = messageSource;
         I18N.localeSupplier = () -> Locale.SIMPLIFIED_CHINESE;
     }
@@ -56,42 +55,44 @@ class ProviderCatalogTest {
     }
 
     @Test
-    @DisplayName("只启用一个且没标默认：它就是默认")
-    void singleProviderBecomesDefault() {
-        ProviderCatalog catalog = newCatalog(List.of(config("mock", "sk-1234567890", true, false)));
+    @DisplayName("按编码与主键取启用的提供商")
+    void requiresByCodeAndId() {
+        ProviderCatalog catalog = newCatalog(List.of(config(1L, "mock", "sk-1234567890", true)));
 
         assertEquals(List.of("mock"), catalog.availableCodes());
-        assertEquals("mock", catalog.require(null).getProviderCode());
         assertEquals("mock", catalog.require("mock").getProviderCode());
+        assertEquals("mock", catalog.requireById(1L).getProviderCode());
     }
 
     @Test
-    @DisplayName("多个启用但没标默认：不猜第一个，直接报配置错误")
-    void multipleWithoutDefaultIsAmbiguous() {
+    @DisplayName("多个启用提供商互不干扰，不再猜默认提供商")
+    void multipleProvidersResolveIndependently() {
         ProviderCatalog catalog = newCatalog(List.of(
-                config("a", "sk-aaaaaaaaaa", true, false),
-                config("b", "sk-bbbbbbbbbb", true, false)));
+                config(1L, "a", "sk-aaaaaaaaaa", true),
+                config(2L, "b", "sk-bbbbbbbbbb", true)));
 
         assertEquals(2, catalog.availableCodes().size());
+        assertEquals("a", catalog.require("a").getProviderCode());
+        assertEquals("b", catalog.requireById(2L).getProviderCode());
         BusinessFaultException ex = assertThrows(BusinessFaultException.class, () -> catalog.require(null));
-        assertEquals("默认不唯一", ex.getMessage());
+        assertEquals("提供商不可用: null", ex.getMessage());
     }
 
     @Test
     @DisplayName("停用或无 key 的 provider 不进快照")
     void unusableProvidersAreSkipped() {
         ProviderCatalog catalog = newCatalog(List.of(
-                config("disabled", "sk-1234567890", false, true),
-                config("no-key", "  ", true, true)));
+                config(1L, "disabled", "sk-1234567890", false),
+                config(2L, "no-key", "  ", true)));
 
         assertTrue(catalog.availableCodes().isEmpty());
         assertThrows(BusinessFaultException.class, () -> catalog.require("disabled"));
     }
 
     @Test
-    @DisplayName("显式指定不存在的 provider：报明确异常而不是回落到默认")
+    @DisplayName("显式指定不存在的 provider：报明确异常而不是回落到其他提供商")
     void unknownProviderIsRejected() {
-        ProviderCatalog catalog = newCatalog(List.of(config("mock", "sk-1234567890", true, true)));
+        ProviderCatalog catalog = newCatalog(List.of(config(1L, "mock", "sk-1234567890", true)));
 
         BusinessFaultException ex = assertThrows(BusinessFaultException.class, () -> catalog.require("nope"));
         // 文案在抛出时渲染：key 命中 + {0} 已替换
@@ -101,15 +102,15 @@ class ProviderCatalogTest {
     @Test
     @DisplayName("refresh 后重新回源，旧快照不再被使用")
     void refreshReloadsFromRepository() {
-        List<AiProviderConfig> configs = new java.util.ArrayList<>(
-                List.of(config("old", "sk-1234567890", true, true)));
+        List<AiProviderConfig> configs = new ArrayList<>(
+                List.of(config(1L, "old", "sk-1234567890", true)));
         ProviderCatalog catalog = newCatalog(configs);
-        assertEquals("old", catalog.require(null).getProviderCode());
+        assertEquals("old", catalog.require("old").getProviderCode());
 
-        configs.set(0, config("new", "sk-1234567890", true, true));
+        configs.set(0, config(1L, "new", "sk-1234567890", true));
         catalog.refresh();
 
-        assertEquals("new", catalog.require(null).getProviderCode());
+        assertEquals("new", catalog.require("new").getProviderCode());
     }
 
     private ProviderCatalog newCatalog(List<AiProviderConfig> configs) {
@@ -120,8 +121,10 @@ class ProviderCatalogTest {
         return catalog;
     }
 
-    private AiProviderConfig config(String code, String apiKey, boolean enabled, boolean isDefault) {
-        return AiProviderConfig.create(code, code, "https://example.com/v1", "model-" + code, apiKey,
-                enabled, isDefault, 30_000, 2, 0, 0, 1L);
+    private AiProviderConfig config(Long id, String code, String apiKey, boolean enabled) {
+        AiProviderConfig config = AiProviderConfig.create(code, code, "https://example.com/v1", apiKey,
+                enabled, 30_000, 2, "CUSTOM", 0, "{}");
+        config.setId(id);
+        return config;
     }
 }

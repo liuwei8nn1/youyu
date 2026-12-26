@@ -1,7 +1,6 @@
 package com.youyu.ai.domain.model;
 
 import com.youyu.ai.api.constant.AiVendor;
-import io.lettuce.core.failover.health.HealthStatus;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -9,7 +8,7 @@ import java.time.LocalDateTime;
 import java.util.Objects;
 
 /**
- * AI 提供商实例（领域模型）。
+ * AI 提供商实例（领域模型）：只维护接入地址、密钥与厂商级参数，不承载具体模型。
  * <p>
  * 事实源是 {@code yy_ai_provider_config}，api_key 在库里是密文，
  * 本模型拿到的是解密后的明文，只在内存中使用，禁止写日志；对外回显只能用 {@link #maskedApiKey()}。
@@ -20,47 +19,31 @@ import java.util.Objects;
 @Getter
 public class AiProviderConfig {
 
-	/**
-	 * -- SETTER --
-	 *  回填主键（持久化层用）。
-	 */
-    /** 默认自动路由权重 */
-    public static final int DEFAULT_WEIGHT = 100;
     /** 空厂商参数 */
     public static final String DEFAULT_VENDOR_PARAMS = "{}";
 
-	@Setter
-	private Long id;
+    @Setter
+    private Long id;
     /** 提供商编码（唯一，如 dashscope / siliconflow） */
     private String providerCode;
     /** 展示名 */
     private String displayName;
     /** OpenAI 兼容接口 baseUrl（含 /v1） */
     private String baseUrl;
-    /** 默认模型编码（场景/模型未覆盖时使用） */
-    private String model;
     /** 厂商标识，见 {@link AiVendor}；创建后不可修改 */
     private String vendor;
     /** 厂商级参数 JSON 字符串（思考字段、流式 usage、厂商特有参数），解析为 {@code VendorParams} */
     private String vendorParams;
     /** 展示排序，升序，0 表示未设置 */
     private int sortOrder;
-    /** 自动路由权重 0-100，0 表示不参与自动路由（当前仅存储） */
-    private int weight;
     /** 解密后的 API Key，只在内存使用，禁止写日志 */
     private String apiKey;
     /** 是否启用 */
     private boolean enabled;
-    /** 是否为默认提供商（场景未指定时兜底） */
-    private boolean defaultProvider;
     /** 请求超时（毫秒） */
     private int timeoutMs;
     /** 失败重试次数 */
     private int maxRetries;
-    /** 输入单价（分/千 token） */
-    private int inputPricePer1k;
-    /** 输出单价（分/千 token） */
-    private int outputPricePer1k;
     /** 健康状态：UNKNOWN / OK / FAIL */
     private String healthStatus;
     /** 最近一次健康检查时间 */
@@ -73,83 +56,49 @@ public class AiProviderConfig {
     private AiProviderConfig() {
     }
 
-    public static AiProviderConfig create(String providerCode, String displayName, String baseUrl, String model,
-                                          String apiKey, boolean enabled, boolean defaultProvider, int timeoutMs,
-                                          int maxRetries, int inputPricePer1k, int outputPricePer1k,
-                                          long configVersion) {
-        return create(providerCode, displayName, baseUrl, model, apiKey, enabled, defaultProvider, timeoutMs, maxRetries,
-                inputPricePer1k, outputPricePer1k, null, configVersion);
-    }
-    public static AiProviderConfig create(String providerCode, String displayName, String baseUrl, String model,
-                                          String apiKey, boolean enabled, boolean defaultProvider, int timeoutMs,
-                                          int maxRetries, int inputPricePer1k, int outputPricePer1k,
-                                          String remark) {
-        return create(providerCode, displayName, baseUrl, model, apiKey, enabled, defaultProvider, timeoutMs, maxRetries,
-                inputPricePer1k, outputPricePer1k, remark, 1L);
-    }
-
-    /**
-     * 新建提供商：版本从 1 开始，健康状态未知。
-     */
-    public static AiProviderConfig create(String providerCode, String displayName, String baseUrl, String model,
-                                          String apiKey, boolean enabled, boolean defaultProvider, int timeoutMs,
-                                          int maxRetries, int inputPricePer1k, int outputPricePer1k, String remark,
-                                          long configVersion) {
-        return create(providerCode, displayName, baseUrl, model, apiKey, enabled, defaultProvider, timeoutMs,
-                maxRetries, inputPricePer1k, outputPricePer1k, remark, configVersion,
-                AiVendor.CUSTOM.getCode(), 0, DEFAULT_WEIGHT, DEFAULT_VENDOR_PARAMS);
-    }
-
     /**
      * 新建提供商（完整版）：版本从 1 开始，健康状态未知。
      */
-    public static AiProviderConfig create(String providerCode, String displayName, String baseUrl, String model,
-                                          String apiKey, boolean enabled, boolean defaultProvider, int timeoutMs,
-                                          int maxRetries, int inputPricePer1k, int outputPricePer1k, String remark,
-                                          long configVersion, String vendor, int sortOrder, int weight,
-                                          String vendorParams) {
+    public static AiProviderConfig create(String providerCode, String displayName, String baseUrl,
+                                          String apiKey, boolean enabled, int timeoutMs, int maxRetries,
+                                          String vendor, int sortOrder, String vendorParams) {
         AiProviderConfig config = new AiProviderConfig();
         config.providerCode = providerCode;
         config.displayName = displayName;
         config.baseUrl = baseUrl;
-        config.model = model;
         config.vendor = AiVendor.of(vendor).getCode();
         config.vendorParams = normalizeVendorParams(vendorParams);
         config.sortOrder = sortOrder;
-        config.weight = weight;
         config.apiKey = apiKey;
         config.enabled = enabled;
-        config.defaultProvider = defaultProvider;
         config.timeoutMs = timeoutMs;
         config.maxRetries = maxRetries;
-        config.inputPricePer1k = inputPricePer1k;
-        config.outputPricePer1k = outputPricePer1k;
         config.healthStatus = HealthStatus.UNKNOWN;
-        config.configVersion = configVersion;
-        config.remark = remark;
+        config.configVersion = 1L;
         return config;
     }
 
-	/**
-     * 管理端编辑：{@code apiKey} 为 {@code null} 或空白表示不改密钥（页面不回显明文，留空即保持原值）。
-     * <p>
-     * 只要密钥、接口地址或默认模型发生变化，旧的连通性结论就作废，统一重置为 UNKNOWN 并清空检测时间；
-     * 任何字段变更都把 {@code configVersion} +1，让注册表知道要重建客户端。
+    /**
+     * 从持久化状态还原。
      */
-    public void updateInfo(String displayName, String baseUrl, String model, String apiKey, boolean enabled,
-                           int timeoutMs, int maxRetries, int inputPricePer1k, int outputPricePer1k,
-                           String remark) {
-        updateInfo(displayName, baseUrl, model, apiKey, enabled, timeoutMs, maxRetries, inputPricePer1k,
-                outputPricePer1k, remark, this.sortOrder, this.weight, this.vendorParams);
+    public static AiProviderConfig restore(String providerCode, String displayName, String baseUrl,
+                                           String apiKey, boolean enabled, int timeoutMs, int maxRetries,
+                                           String vendor, int sortOrder, String vendorParams, long configVersion) {
+        AiProviderConfig config = create(providerCode, displayName, baseUrl, apiKey, enabled, timeoutMs,
+                maxRetries, vendor, sortOrder, vendorParams);
+        config.configVersion = configVersion;
+        return config;
     }
 
     /**
-     * 管理端编辑（完整版）：厂商不可改；排序、权重、厂商参数可改并递增版本。
+     * 管理端编辑：{@code apiKey} 为 {@code null} 或空白表示不改密钥（页面不回显明文，留空即保持原值）。
+     * <p>
+     * 只要密钥、接口地址或厂商参数发生变化，旧的连通性结论就作废，统一重置为 UNKNOWN 并清空检测时间；
+     * 任何字段变更都把 {@code configVersion} +1，让注册表知道要重建客户端。
      */
-    public void updateInfo(String displayName, String baseUrl, String model, String apiKey, boolean enabled,
-                           int timeoutMs, int maxRetries, int inputPricePer1k, int outputPricePer1k,
-                           String remark, int sortOrder, int weight, String vendorParams) {
-        boolean connectionChanged = !Objects.equals(this.baseUrl, baseUrl) || !Objects.equals(this.model, model)
+    public void updateInfo(String displayName, String baseUrl, String apiKey, boolean enabled,
+                           int timeoutMs, int maxRetries, String remark, int sortOrder, String vendorParams) {
+        boolean connectionChanged = !Objects.equals(this.baseUrl, baseUrl)
                 || !Objects.equals(this.vendorParams, normalizeVendorParams(vendorParams));
         if (apiKey != null && !apiKey.isBlank() && !apiKey.equals(this.apiKey)) {
             this.apiKey = apiKey;
@@ -157,7 +106,6 @@ public class AiProviderConfig {
         }
         this.displayName = displayName;
         this.baseUrl = baseUrl;
-        this.model = model;
         if (connectionChanged) {
             this.healthStatus = HealthStatus.UNKNOWN;
             this.lastCheckTime = null;
@@ -165,11 +113,8 @@ public class AiProviderConfig {
         this.enabled = enabled;
         this.timeoutMs = timeoutMs;
         this.maxRetries = maxRetries;
-        this.inputPricePer1k = inputPricePer1k;
-        this.outputPricePer1k = outputPricePer1k;
         this.remark = remark;
         this.sortOrder = sortOrder;
-        this.weight = weight;
         this.vendorParams = normalizeVendorParams(vendorParams);
         this.configVersion++;
     }
@@ -177,18 +122,6 @@ public class AiProviderConfig {
     /** 厂商参数空值统一落成空对象，避免库里出现 null 字符串 */
     public static String normalizeVendorParams(String vendorParams) {
         return vendorParams == null || vendorParams.isBlank() ? DEFAULT_VENDOR_PARAMS : vendorParams.trim();
-    }
-
-    /**
-     * 设为 / 取消默认提供商。默认标记进注册表的兜底逻辑，客户端本身不变，
-     * 但同样 +1 版本：变更统一走一条刷新路径，避免「只有客户端重建才刷新」的二套逻辑。
-     */
-    public void changeDefault(boolean defaultProvider) {
-        if (this.defaultProvider == defaultProvider) {
-            return;
-        }
-        this.defaultProvider = defaultProvider;
-        this.configVersion++;
     }
 
     /**

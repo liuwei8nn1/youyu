@@ -46,6 +46,27 @@ public class AiTurnRepositoryImpl
     }
 
     @Override
+    public boolean isRetryableFailedTurn(Long turnId, Long conversationId, Long userId) {
+        return aiTurnMapper.countRetryableFailedTurn(turnId, conversationId, userId,
+                ChatTurn.STATUS_FAIL, ChatTurn.ERROR_SAVE_FAILED) > 0;
+    }
+
+    @Override
+    public boolean tryIncrementRetry(Long turnId, Long conversationId, Long userId, String traceId) {
+        int rows = aiTurnMapper.update(null, new UpdateWrapper<AiTurnDO>()
+                .set(AiTurnDO.STATUS, ChatTurn.STATUS_RUNNING)
+                .set(AiTurnDO.ERROR_CODE, null)
+                .set(AiTurnDO.TRACE_ID, traceId)
+                .setSql("retry_count = retry_count + 1")
+                .eq(BaseDO.ID, turnId)
+                .eq(AiTurnDO.CONVERSATION_ID, conversationId)
+                .eq(AiTurnDO.USER_ID, userId)
+                .eq(AiTurnDO.STATUS, ChatTurn.STATUS_FAIL)
+                .lt(AiTurnDO.RETRY_COUNT, MAX_RETRIES_PER_TURN));
+        return rows > 0;
+    }
+
+    @Override
     public void updateResult(ChatTurn turn) {
         if (turn == null || turn.getId() == null) {
             return;

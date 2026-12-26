@@ -7,9 +7,6 @@ import java.math.BigDecimal;
 
 /**
  * AI 场景路由 DO ↔ 领域模型转换（仅 persistence 层使用）。
- * <p>
- * 手写而不是 MapStruct 自动映射：领域对象是不可变对象、只能经 {@code restore} 装配，
- * 且 {@code temperature} 需要 {@link BigDecimal} ↔ {@link Double} 转换。
  */
 public final class AiSceneRouteConverter {
 
@@ -22,9 +19,7 @@ public final class AiSceneRouteConverter {
         }
         AiSceneRoute route = AiSceneRoute.restore(
                 routeDO.getSceneCode(),
-                routeDO.getProviderCode(),
-                routeDO.getFallbackCode(),
-                routeDO.getModelOverride(),
+                routeDO.getModelId(),
                 toDouble(routeDO.getTemperature()),
                 routeDO.getMaxTokens(),
                 routeDO.getDailyQuota(),
@@ -40,9 +35,7 @@ public final class AiSceneRouteConverter {
         AiSceneRouteDO routeDO = new AiSceneRouteDO();
         routeDO.setId(route.getId());
         routeDO.setSceneCode(route.getSceneCode());
-        routeDO.setProviderCode(route.getProviderCode());
-        routeDO.setFallbackCode(route.getFallbackCode());
-        routeDO.setModelOverride(route.getModelOverride());
+        routeDO.setModelId(route.getModelId());
         routeDO.setTemperature(route.getTemperature() == null ? null : BigDecimal.valueOf(route.getTemperature()));
         routeDO.setMaxTokens(route.getMaxTokens());
         routeDO.setDailyQuota(route.getDailyQuota());

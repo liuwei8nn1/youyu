@@ -165,11 +165,149 @@ function formatTime(value) {
   return `${date.getMonth() + 1}/${date.getDate()}`
 }
 
-async function scrollToBottom() {
-  await nextTick()
+let stickToBottom = true
+let scrollRafId = 0
+
+function handleMessagesScroll() {
   const el = messagesRef.value
-  if (el) {
+  if (!el) return
+  stickToBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 48
+}
+
+function applyScrollToBottom() {
+  const el = messagesRef.value
+  if (el && stickToBottom) {
     el.scrollTop = el.scrollHeight
+  }
+}
+
+async function scrollToBottom(force = false) {
+  if (force) stickToBottom = true
+  await nextTick()
+  applyScrollToBottom()
+}
+
+/** 流式输出时按帧节流滚动；用户上滑查看历史时不再强行拉回底部 */
+function scheduleScrollToBottom() {
+  if (scrollRafId || !stickToBottom) return
+  scrollRafId = requestAnimationFrame(async () => {
+    scrollRafId = 0
+    await nextTick()
+    applyScrollToBottom()
+  })
+}
+
+const SMOOTH_BASE_CPS = 55
+const SMOOTH_CATCHUP_MS = 250
+
+/** 避免截断 emoji 等代理对 */
+function safeSliceLength(text, len) {
+  if (len <= 0) return 0
+  if (len >= text.length) return text.length
+  const code = text.charCodeAt(len - 1)
+  return code >= 0xd800 && code <= 0xdbff ? len + 1 : len
+}
+
+/**
+ * 流式平滑渲染器：网络到达的 chunk 先入缓冲，由 rAF 按时间差匀速吐出显示。
+ * 积压越多吐得越快，流结束时迅速追平，不会拖很长的尾巴。
+ */
+function createSmoothRenderer(onUpdate) {
+  let target = ''
+  let shown = 0
+  let carry = 0
+  let rafId = 0
+  let lastTs = 0
+  let idleResolvers = []
+
+  function notifyUpdate() {
+    onUpdate(target.slice(0, shown))
+  }
+
+  function resolveIdle() {
+    if (!idleResolvers.length) return
+    const list = idleResolvers
+    idleResolvers = []
+    list.forEach((resolve) => resolve())
+  }
+
+  function cancel() {
+    if (rafId) {
+      cancelAnimationFrame(rafId)
+      rafId = 0
+    }
+    lastTs = 0
+  }
+
+  function step(ts) {
+    rafId = 0
+    if (shown >= target.length) {
+      lastTs = 0
+      resolveIdle()
+      return
+    }
+    const dt = lastTs ? Math.min(Math.max(ts - lastTs, 0), 64) : 16
+    lastTs = ts
+    const backlog = target.length - shown
+    const cps = Math.max(SMOOTH_BASE_CPS, (backlog / SMOOTH_CATCHUP_MS) * 1000)
+    carry += (cps * dt) / 1000
+    const stepLen = Math.min(Math.floor(carry), backlog)
+    if (stepLen <= 0) {
+      rafId = requestAnimationFrame(step)
+      return
+    }
+    carry -= stepLen
+    shown = safeSliceLength(target, shown + stepLen)
+    notifyUpdate()
+    if (shown >= target.length) {
+      lastTs = 0
+      resolveIdle()
+      return
+    }
+    rafId = requestAnimationFrame(step)
+  }
+
+  function kick() {
+    if (!rafId && shown < target.length) {
+      lastTs = 0
+      rafId = requestAnimationFrame(step)
+    }
+  }
+
+  return {
+    push(chunk) {
+      if (!chunk) return
+      target += chunk
+      kick()
+    },
+    finish(finalText) {
+      if (typeof finalText === 'string' && finalText) {
+        target = finalText
+        if (shown > target.length) {
+          shown = target.length
+          carry = 0
+          notifyUpdate()
+        }
+      }
+      if (shown >= target.length) {
+        cancel()
+        resolveIdle()
+      } else {
+        kick()
+      }
+    },
+    flush() {
+      cancel()
+      if (shown !== target.length) {
+        shown = target.length
+        notifyUpdate()
+      }
+      resolveIdle()
+    },
+    idle() {
+      if (shown >= target.length) return Promise.resolve()
+      return new Promise((resolve) => idleResolvers.push(resolve))
+    }
   }
 }
 
@@ -237,7 +375,7 @@ async function openConversation(id) {
     }))
     conversationId.value = id
     syncRouteConversation(id)
-    await scrollToBottom()
+    await scrollToBottom(true)
   } catch (e) {
     toast(e.message || '会话加载失败')
   } finally {
@@ -261,6 +399,7 @@ function newChat() {
   input.value = ''
   loadError.value = ''
   showHistory.value = false
+  stickToBottom = true
   router.replace({ path: '/ai', query: productId.value ? { productId: productId.value } : {} }).catch(() => {})
 }
 
@@ -320,25 +459,81 @@ async function sendMessage(text) {
     content: value,
     productId: productId.value || null
   })
-  messages.value.push({ role: 'assistant', content: '', reasoning: '', reasoningOpen: true, toolCalls: [], toolsOpen: true, sources: [], pending: true, error: '' })
-  const index = messages.value.length - 1
+  messages.value.push({ role: 'assistant', content: '', reasoning: '', reasoningOpen: true, toolCalls: [], toolsOpen: true, sources: [], pending: true, error: '', turnId: null })
+  // 必须从 messages.value 里取出 reactive proxy 再修改；直接改 push 前的原始对象不会触发视图更新
+  const message = messages.value[messages.value.length - 1]
+  await runStream(message, value, productId.value || null)
+}
+
+/** 只有会话最后一轮且「首段输出前失败」才可重试：没有正文、思考或工具调用，且已拿到 turnId */
+function canRetry(message, index) {
+  return (
+    index === messages.value.length - 1 &&
+    message.role === 'assistant' &&
+    !!message.error &&
+    message.error !== '已停止生成' &&
+    !!message.turnId &&
+    !message.content &&
+    !message.reasoning &&
+    !(message.toolCalls && message.toolCalls.length)
+  )
+}
+
+/** 重试失败轮次：复用同一轮，不新增用户气泡；自动模式由后端重新解析路由，手选模型用当前所选模型 */
+async function retryMessage(index) {
+  const message = messages.value[index]
+  if (!message || !canRetry(message, index) || sending.value || !available.value) return
+  const userMessage = messages.value[index - 1]
+  const text = userMessage && userMessage.role === 'user' ? userMessage.content : ''
+  if (!text) return
+  await runStream(message, text, userMessage.productId || null, message.turnId)
+}
+
+async function runStream(message, text, msgProductId, retryTurnId) {
+  message.pending = true
+  message.error = ''
+  message.content = ''
+  message.reasoning = ''
+  message.reasoningOpen = true
+  message.toolCalls = []
+  message.toolsOpen = true
+  message.sources = []
+
+  const contentRenderer = createSmoothRenderer((value) => {
+    message.content = value
+    scheduleScrollToBottom()
+  })
+  const reasoningRenderer = createSmoothRenderer((value) => {
+    message.reasoning = value
+    scheduleScrollToBottom()
+  })
 
   sending.value = true
   const controller = new AbortController()
   abortController = controller
+  controller.signal.addEventListener(
+    'abort',
+    () => {
+      // 中断时不再播放动画，立即显示已收到的内容
+      contentRenderer.flush()
+      reasoningRenderer.flush()
+    },
+    { once: true }
+  )
   let doneReceived = false
   let errorMessage = ''
   let aborted = false
 
-  scrollToBottom()
+  scrollToBottom(true)
 
   try {
     await streamChat(
       {
         conversationId: conversationId.value || undefined,
-        text: value,
-        productId: productId.value ? productId.value : undefined,
-        modelId: selectedModelId.value ? Number(selectedModelId.value) : undefined
+        text,
+        productId: msgProductId ? msgProductId : undefined,
+        modelId: selectedModelId.value ? Number(selectedModelId.value) : undefined,
+        retryTurnId: retryTurnId || undefined
       },
       {
         onMeta: (data) => {
@@ -346,55 +541,39 @@ async function sendMessage(text) {
             conversationId.value = data.conversationId
             syncRouteConversation(data.conversationId)
           }
+          if (data?.turnId) {
+            message.turnId = data.turnId
+          }
         },
         onDelta: (chunk) => {
-          const message = messages.value[index]
-          if (message) {
-            message.content += chunk
-          }
-          scrollToBottom()
+          contentRenderer.push(chunk)
         },
         onReasoningDelta: (chunk) => {
-          const message = messages.value[index]
-          if (message) {
-            message.reasoning = (message.reasoning || '') + chunk
-            message.reasoningOpen = true
-          }
-          scrollToBottom()
+          reasoningRenderer.push(chunk)
+          message.reasoningOpen = true
         },
         onToolCall: (data) => {
-          const message = messages.value[index]
-          if (message) {
-            upsertToolCall(message, data, { status: null, errorCode: '', elapsedMs: null, result: '', truncated: false })
-            message.toolsOpen = true
-          }
-          scrollToBottom()
+          upsertToolCall(message, data, { status: null, errorCode: '', elapsedMs: null, result: '', truncated: false })
+          message.toolsOpen = true
+          scheduleScrollToBottom()
         },
         onToolResult: (data) => {
-          const message = messages.value[index]
-          if (message) {
-            upsertToolCall(message, data)
-          }
-          scrollToBottom()
+          upsertToolCall(message, data)
+          scheduleScrollToBottom()
         },
         onSources: (sources) => {
-          const message = messages.value[index]
-          if (message) {
-            message.sources = normalizeSources(sources)
-          }
+          message.sources = normalizeSources(sources)
+          scheduleScrollToBottom()
         },
         onDone: (answer, messageId) => {
           doneReceived = true
-          const message = messages.value[index]
-          if (message && answer) {
-            message.content = answer
-          }
-          if (message && messageId) {
+          contentRenderer.finish(answer)
+          if (messageId) {
             message.id = messageId
           }
         },
-        onError: (message) => {
-          errorMessage = message || 'AI 服务暂不可用'
+        onError: (msg) => {
+          errorMessage = msg || 'AI 服务暂不可用'
         }
       },
       { signal: controller.signal }
@@ -407,22 +586,27 @@ async function sendMessage(text) {
       if (errorMessage) toast(errorMessage)
     }
   } finally {
-    const message = messages.value[index]
-    if (message) {
-      message.pending = false
-      if (aborted) {
-        message.error = '已停止生成'
-      } else if (errorMessage) {
-        message.error = errorMessage
-      } else if (!doneReceived) {
-        message.error = '连接中断，请重试'
-      }
+    if (doneReceived && !aborted && !errorMessage) {
+      // 等平滑输出播完再收尾，保证可再次输入时正文已经完整显示
+      await Promise.all([contentRenderer.idle(), reasoningRenderer.idle()])
+    } else {
+      // 中断 / 失败不继续播放动画，立即显示已收到的内容
+      contentRenderer.flush()
+      reasoningRenderer.flush()
+    }
+    message.pending = false
+    if (aborted) {
+      message.error = '已停止生成'
+    } else if (errorMessage) {
+      message.error = errorMessage
+    } else if (!doneReceived) {
+      message.error = '连接中断，请重试'
     }
     if (abortController === controller) {
       abortController = null
     }
     sending.value = false
-    scrollToBottom()
+    scheduleScrollToBottom()
     loadHistory()
   }
 }
@@ -444,6 +628,7 @@ function resetState() {
   loadError.value = ''
   showHistory.value = false
   loading.value = false
+  stickToBottom = true
 }
 
 async function retryLoad() {
@@ -466,7 +651,7 @@ async function initPage() {
   if (isLogin.value && !loadError.value && typeof queryId === 'string' && queryId) {
     await openConversation(queryId)
   }
-  scrollToBottom()
+  scrollToBottom(true)
 }
 
 onMounted(initPage)
@@ -481,6 +666,10 @@ watch(isLogin, (loggedIn) => {
 
 onBeforeUnmount(() => {
   abortController?.abort()
+  if (scrollRafId) {
+    cancelAnimationFrame(scrollRafId)
+    scrollRafId = 0
+  }
 })
 </script>
 
@@ -527,7 +716,7 @@ onBeforeUnmount(() => {
       <span class="chip-arrow">→</span>
     </router-link>
 
-    <section ref="messagesRef" class="messages">
+    <section ref="messagesRef" class="messages" @scroll.passive="handleMessagesScroll">
       <div v-if="!isLogin" class="state-card small">
         <p class="state-title">登录后使用 AI 助理</p>
         <p class="state-desc">登录后可以查看订单、咨询专属购物建议。</p>
@@ -676,6 +865,15 @@ onBeforeUnmount(() => {
             </ol>
           </div>
           <p v-if="message.error" class="bubble-error">{{ message.error }}</p>
+          <button
+            v-if="canRetry(message, index)"
+            type="button"
+            class="retry-btn"
+            :disabled="sending"
+            @click="retryMessage(index)"
+          >
+            重试
+          </button>
         </div>
       </template>
     </section>
@@ -972,6 +1170,22 @@ onBeforeUnmount(() => {
   margin: 0;
   font-size: 10px;
   color: var(--tomato-deep);
+}
+
+.retry-btn {
+  align-self: flex-start;
+  padding: 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.retry-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .reasoning,

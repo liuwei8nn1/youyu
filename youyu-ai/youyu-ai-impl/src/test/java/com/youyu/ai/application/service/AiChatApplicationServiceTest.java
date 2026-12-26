@@ -32,6 +32,7 @@ import com.youyu.ai.domain.repository.ConversationRepository;
 import com.youyu.ai.domain.service.ConversationAgent;
 import com.youyu.ai.domain.service.ConversationStateStore;
 import com.youyu.ai.domain.service.ModelCatalog;
+import com.youyu.ai.domain.service.ModelSelectionService;
 import com.youyu.ai.domain.service.ProviderCatalog;
 import com.youyu.ai.domain.service.SceneRouteCatalog;
 import com.youyu.ai.application.dto.ModelOption;
@@ -98,6 +99,7 @@ class AiChatApplicationServiceTest {
     private static final long CONVERSATION_ID = 55L;
     private static final long PRODUCT_ID = 888L;
     private static final long TURN_ID = 7001L;
+    private static final long RETRY_TURN_ID = 7002L;
     private static final long RUNNING_CALL_ID = 9001L;
 
     /**
@@ -312,8 +314,8 @@ class AiChatApplicationServiceTest {
     }
 
     @Test
-    @DisplayName("降级结果按实际提供商与模型结算（由适配器返回）")
-    void fallbackResultSettlesWithActualProvider() {
+    @DisplayName("结算按适配器返回的实际提供商与模型（不依赖开流前目标）")
+    void settledWithActualProviderFromResult() {
         ConversationRepository conversations = mock(ConversationRepository.class);
         when(conversations.findByIdAndUser(CONVERSATION_ID, USER))
                 .thenReturn(Optional.of(conversation(USER, 0)));
@@ -330,12 +332,12 @@ class AiChatApplicationServiceTest {
         verify(ledger).settle(eq(RUNNING_CALL_ID), settlement.capture());
         assertEquals(AiCallRecord.STATUS_SUCCESS, settlement.getValue().status());
         assertEquals("backup", settlement.getValue().providerCode(), "按实际使用的提供商结算");
-        assertEquals("backup-model", settlement.getValue().model(), "账本模型不能写成主提供商默认模型");
+        assertEquals("backup-model", settlement.getValue().model(), "账本模型以结果 meta 为准");
         assertEquals(backupMeta.costMicros(), settlement.getValue().costMicros());
     }
 
     @Test
-    @DisplayName("多 attempt + 摘要：主失败调用记 FAIL，备成功调用与摘要调用分别记账")
+    @DisplayName("多 attempt + 摘要：失败 attempt 记 FAIL，成功 attempt 与摘要调用分别记账")
     void multiAttemptAndSummarySettlePerCall() {
         ConversationRepository conversations = mock(ConversationRepository.class);
         when(conversations.findByIdAndUser(CONVERSATION_ID, USER))
@@ -651,7 +653,7 @@ class AiChatApplicationServiceTest {
         AiChatApplicationService service = service(conversations, messages, ledger, agent);
 
         AiModelConfig model = AiModelConfig.restore("CHAT", 1L, "custom-model", "自定义模型", true,
-                16_000, 12, true, 800, 4, 2, null, 0, "", 3L);
+                16_000, 12, 10, true, 800, 4, 2, null, 150, 600, "", 3L, 0, 100, "{}");
         model.attachProviderCode("mock");
         model.setId(7L);
         ModelCatalog models = (ModelCatalog) ReflectionTestUtils.getField(service, "modelCatalog");
@@ -665,7 +667,6 @@ class AiChatApplicationServiceTest {
         verify(agent).stream(runRequest.capture(), any());
         assertEquals("mock", runRequest.getValue().target().providerCode());
         assertEquals("custom-model", runRequest.getValue().target().model());
-        assertNull(runRequest.getValue().target().fallbackCode(), "用户显式选模型时不能静默降级");
         assertEquals(ConversationPolicy.of(model), runRequest.getValue().policy());
 
         ArgumentCaptor<AiCallRecord> running = ArgumentCaptor.forClass(AiCallRecord.class);
@@ -697,7 +698,7 @@ class AiChatApplicationServiceTest {
     }
 
     @Test
-    @DisplayName("未指定 modelId：沿用场景路由兜底，若命中同 provider+model 的模型配置则使用其策略")
+    @DisplayName("未指定 modelId：沿用场景路由指定的模型，并使用该模型配置的上下文策略")
     void defaultRouteMatchesModelConfigPolicy() {
         ConversationRepository conversations = mock(ConversationRepository.class);
         when(conversations.findByIdAndUser(CONVERSATION_ID, USER))
@@ -707,11 +708,12 @@ class AiChatApplicationServiceTest {
         ConversationAgent agent = streamingAgent(List.of("答"), result("mock", "base-model", 5, 2));
         AiChatApplicationService service = service(conversations, messages, ledger, agent);
 
-        AiModelConfig model = AiModelConfig.restore("CHAT", 1L, "base-model", "默认模型", true,
-                16_000, 12, true, 800, 4, 2, null, 0, "", 3L);
+        AiModelConfig model = AiModelConfig.restore("CHAT", 1L, "base-model", "路由模型", true,
+                16_000, 12, 10, true, 800, 4, 2, null, 150, 600, "", 3L, 0, 100, "{}");
         model.attachProviderCode("mock");
+        model.setId(1L);
         ModelCatalog models = (ModelCatalog) ReflectionTestUtils.getField(service, "modelCatalog");
-        when(models.findEnabledChatByProviderIdAndModel(1L, "base-model")).thenReturn(Optional.of(model));
+        when(models.findEnabledChat(1L)).thenReturn(Optional.of(model));
 
         service.streamMessage(USER, sendRequest(CONVERSATION_ID, "问题", null), event -> { });
 
@@ -726,23 +728,129 @@ class AiChatApplicationServiceTest {
         AiChatApplicationService service = service(mock(ConversationRepository.class),
                 mock(ChatMessageRepository.class), mock(AiCallRecordRepository.class), mock(ConversationAgent.class));
         ModelCatalog models = (ModelCatalog) ReflectionTestUtils.getField(service, "modelCatalog");
-        ProviderCatalog providers = (ProviderCatalog) ReflectionTestUtils.getField(service, "providerCatalog");
+        ModelSelectionService selection = (ModelSelectionService) ReflectionTestUtils.getField(
+                service, "modelSelectionService");
+        ProviderCatalog providers = (ProviderCatalog) ReflectionTestUtils.getField(selection, "providerCatalog");
         AiModelConfig ok = AiModelConfig.restore("CHAT", 1L, "ok-model", "可用模型", true,
-                32_000, 20, true, 1000, 6, 2, null, 0, "", 1L);
+                32_000, 20, 10, true, 1000, 6, 2, null, 0, 0, "", 1L, 0, 100, "{}");
         ok.setId(1L);
         ok.attachProviderCode("mock");
         AiModelConfig badProvider = AiModelConfig.restore("CHAT", 2L, "bad-model", "不可用", true,
-                32_000, 20, true, 1000, 6, 2, null, 0, "", 1L);
+                32_000, 20, 10, true, 1000, 6, 2, null, 0, 0, "", 1L, 0, 100, "{}");
         badProvider.setId(2L);
         badProvider.attachProviderCode("missing");
         when(models.listEnabledChat()).thenReturn(List.of(ok, badProvider));
-        when(providers.requireById(2L)).thenThrow(new IllegalStateException("provider unavailable"));
+        when(models.findEnabledChat(1L)).thenReturn(Optional.of(ok));
+        when(models.findEnabledChat(2L)).thenReturn(Optional.of(badProvider));
+        when(providers.requireById(2L)).thenThrow(BusinessFaultException.class);
 
         List<ModelOption> options = service.availableModels();
 
         assertEquals(1, options.size());
         assertEquals(1L, options.get(0).getId());
         assertEquals("ok-model", options.get(0).getModelCode());
+    }
+
+    // ==================== 失败重试（H5 复用同一轮） ====================
+
+    @Test
+    @DisplayName("重试失败轮次：复用原轮次与原提问，不重复保存用户消息；自动模式按最新配置重新解析模型")
+    void retryFailedTurnReusesTurnAndRecalculatesRoute() {
+        ConversationRepository conversations = mock(ConversationRepository.class);
+        when(conversations.findByIdAndUser(CONVERSATION_ID, USER))
+                .thenReturn(Optional.of(conversation(USER, 1)));
+        ChatMessageRepository messages = mock(ChatMessageRepository.class);
+        when(messages.findUserMessageByTurnId(RETRY_TURN_ID)).thenReturn(Optional.of(
+                ChatMessage.userMessage(CONVERSATION_ID, USER, RETRY_TURN_ID, "原来的问题", PRODUCT_ID)));
+        AiCallRecordRepository ledger = mock(AiCallRecordRepository.class);
+        AiTurnRepository turns = mock(AiTurnRepository.class);
+        when(turns.isRetryableFailedTurn(RETRY_TURN_ID, CONVERSATION_ID, USER)).thenReturn(true);
+        when(turns.tryIncrementRetry(eq(RETRY_TURN_ID), eq(CONVERSATION_ID), eq(USER), any())).thenReturn(true);
+        ConversationAgent agent = streamingAgent(List.of("答"), result("backup", "backup-model", 3, 1));
+        AiChatApplicationService service = assemble(conversations, messages, ledger, agent,
+                mock(ConversationStateStore.class), null, turns, null);
+        // 自动模式：场景路由指定的模型 1 已停用 → 重试时按排序改选模型 2
+        ModelCatalog models = (ModelCatalog) ReflectionTestUtils.getField(service, "modelCatalog");
+        AiModelConfig nextModel = AiModelConfig.restore("CHAT", 2L, "backup-model", "备用模型", true,
+                32_000, 20, 10, true, 1000, 6, 2, null, 120, 500, "", 1L, 0, 100, "{}");
+        nextModel.setId(2L);
+        nextModel.attachProviderCode("backup");
+        when(models.findEnabledChat(1L)).thenReturn(Optional.empty());
+        when(models.findEnabledChat(2L)).thenReturn(Optional.of(nextModel));
+        when(models.listEnabledChat()).thenReturn(List.of(nextModel));
+
+        List<ChatStreamEvent> events = new ArrayList<>();
+        ChatSendRequest request = sendRequest(CONVERSATION_ID, "任意占位", null);
+        request.setRetryTurnId(RETRY_TURN_ID);
+        service.streamMessage(USER, request, events::add);
+
+        assertEquals(ChatStreamEvent.TYPE_META, events.get(0).type());
+        assertEquals(RETRY_TURN_ID, events.get(0).turnId(), "meta 回原 turnId，H5 才能继续用同一轮重试");
+
+        ArgumentCaptor<ChatRunRequest> runRequest = ArgumentCaptor.forClass(ChatRunRequest.class);
+        verify(agent).stream(runRequest.capture(), any());
+        assertEquals(RETRY_TURN_ID, runRequest.getValue().turnId());
+        assertEquals("原来的问题", runRequest.getValue().question(), "以库里的原提问为准，不信任重试入参文本");
+        assertEquals(PRODUCT_ID, runRequest.getValue().productId());
+        assertEquals("backup", runRequest.getValue().target().providerCode(), "自动模式重试重新计算路由");
+        assertEquals("backup-model", runRequest.getValue().target().model());
+
+        verify(turns, never()).insertRunning(anyLong(), anyLong(), anyString());
+        verify(turns).tryIncrementRetry(eq(RETRY_TURN_ID), eq(CONVERSATION_ID), eq(USER), any());
+        ArgumentCaptor<ChatMessage> savedMessages = ArgumentCaptor.forClass(ChatMessage.class);
+        verify(messages, times(1)).save(savedMessages.capture());
+        assertEquals("你好世界", savedMessages.getValue().getContent(), "只保存助手回答，不重复保存用户提问");
+    }
+
+    @Test
+    @DisplayName("重试次数达到上限：拒绝且不调用模型、不落消息")
+    void retryLimitExceededRejected() {
+        ConversationRepository conversations = mock(ConversationRepository.class);
+        when(conversations.findByIdAndUser(CONVERSATION_ID, USER))
+                .thenReturn(Optional.of(conversation(USER, 1)));
+        ChatMessageRepository messages = mock(ChatMessageRepository.class);
+        when(messages.findUserMessageByTurnId(RETRY_TURN_ID)).thenReturn(Optional.of(
+                ChatMessage.userMessage(CONVERSATION_ID, USER, RETRY_TURN_ID, "原来的问题", null)));
+        AiCallRecordRepository ledger = mock(AiCallRecordRepository.class);
+        AiTurnRepository turns = mock(AiTurnRepository.class);
+        when(turns.isRetryableFailedTurn(RETRY_TURN_ID, CONVERSATION_ID, USER)).thenReturn(true);
+        when(turns.tryIncrementRetry(eq(RETRY_TURN_ID), eq(CONVERSATION_ID), eq(USER), any())).thenReturn(false);
+        ConversationAgent agent = mock(ConversationAgent.class);
+        AiChatApplicationService service = assemble(conversations, messages, ledger, agent,
+                mock(ConversationStateStore.class), null, turns, null);
+
+        ChatSendRequest request = sendRequest(CONVERSATION_ID, "任意占位", null);
+        request.setRetryTurnId(RETRY_TURN_ID);
+        assertThrows(BusinessFaultException.class,
+                () -> service.streamMessage(USER, request, event -> { }));
+
+        verify(agent, never()).stream(any(), any());
+        verify(messages, never()).save(any());
+        verify(turns, never()).insertRunning(anyLong(), anyLong(), anyString());
+    }
+
+    @Test
+    @DisplayName("重试非失败轮次：拒绝且不占用重试次数")
+    void retryNonFailedTurnRejected() {
+        ConversationRepository conversations = mock(ConversationRepository.class);
+        when(conversations.findByIdAndUser(CONVERSATION_ID, USER))
+                .thenReturn(Optional.of(conversation(USER, 1)));
+        ChatMessageRepository messages = mock(ChatMessageRepository.class);
+        AiCallRecordRepository ledger = mock(AiCallRecordRepository.class);
+        AiTurnRepository turns = mock(AiTurnRepository.class);
+        when(turns.isRetryableFailedTurn(RETRY_TURN_ID, CONVERSATION_ID, USER)).thenReturn(false);
+        ConversationAgent agent = mock(ConversationAgent.class);
+        AiChatApplicationService service = assemble(conversations, messages, ledger, agent,
+                mock(ConversationStateStore.class), null, turns, null);
+
+        ChatSendRequest request = sendRequest(CONVERSATION_ID, "任意占位", null);
+        request.setRetryTurnId(RETRY_TURN_ID);
+        assertThrows(BusinessFaultException.class,
+                () -> service.streamMessage(USER, request, event -> { }));
+
+        verify(turns, never()).tryIncrementRetry(anyLong(), anyLong(), anyLong(), any());
+        verify(agent, never()).stream(any(), any());
+        verify(messages, never()).save(any());
     }
 
     // ==================== RAG 阶段二：检索接入 ====================
@@ -753,7 +861,7 @@ class AiChatApplicationServiceTest {
         ConversationRepository conversations = mock(ConversationRepository.class);
         when(conversations.findByIdAndUser(CONVERSATION_ID, USER)).thenReturn(Optional.of(conversation(USER, 1)));
         ChatMessageRepository messages = mock(ChatMessageRepository.class);
-        when(messages.listRecentTurns(CONVERSATION_ID, 3))
+        when(messages.listRecentTurns(CONVERSATION_ID, 3, null))
                 .thenReturn(List.of(new ChatHistoryTurn("退货政策是什么", "助手回答")));
         AiCallRecordRepository ledger = mock(AiCallRecordRepository.class);
         ConversationAgent agent = streamingAgent(List.of("生鲜类不支持"), result("mock", "base-model", 10, 2));
@@ -815,7 +923,7 @@ class AiChatApplicationServiceTest {
                 storedSources.get(0).getSnippet(), "摘要取切片正文（不超过 80 字）");
         assertEquals("你好世界", assistantMessage.getContent(), "片段不写消息正文");
 
-        // 未降级：账本不记降级原因码
+        // 正常完成：账本不记错误码
         ArgumentCaptor<CallSettlement> settlement = ArgumentCaptor.forClass(CallSettlement.class);
         verify(ledger).settle(eq(RUNNING_CALL_ID), settlement.capture());
         assertNull(settlement.getValue().errorCode());
@@ -889,7 +997,7 @@ class AiChatApplicationServiceTest {
         ConversationRepository conversations = mock(ConversationRepository.class);
         when(conversations.findByIdAndUser(CONVERSATION_ID, USER)).thenReturn(Optional.of(conversation(USER, 1)));
         ChatMessageRepository messages = mock(ChatMessageRepository.class);
-        when(messages.listRecentTurns(CONVERSATION_ID, 3))
+        when(messages.listRecentTurns(CONVERSATION_ID, 3, null))
                 .thenReturn(List.of(new ChatHistoryTurn("退货政策是什么", "助手回答")));
         AiCallRecordRepository ledger = mock(AiCallRecordRepository.class);
         ConversationAgent agent = streamingAgent(List.of("答"), result("mock", "base-model", 1, 1));
@@ -1071,7 +1179,7 @@ class AiChatApplicationServiceTest {
                                                       ChatMessageRepository messages,
                                                       AiCallRecordRepository ledger,
                                                       ConversationAgent agent) {
-        AiSceneRoute route = AiSceneRoute.restore("PRODUCT_QA", "mock", "backup", null, null, null, null, 1L);
+        AiSceneRoute route = AiSceneRoute.restore("PRODUCT_QA", 1L, null, null, null, 1L);
         return assemble(conversations, messages, ledger, agent, mock(ConversationStateStore.class), route);
     }
 
@@ -1091,18 +1199,45 @@ class AiChatApplicationServiceTest {
         AiToolCallRepository toolCalls = customToolCalls != null ? customToolCalls : mock(AiToolCallRepository.class);
         ProviderCatalog providers = mock(ProviderCatalog.class);
         when(providers.require(anyString())).thenAnswer(inv -> config(inv.getArgument(0)));
-        when(providers.requireById(anyLong())).thenAnswer(inv -> config("mock"));
+        when(providers.requireById(anyLong())).thenAnswer(inv -> {
+            Long id = inv.getArgument(0);
+            return id == 2L ? config("backup") : config("mock");
+        });
+
+        AiModelConfig baseModel = AiModelConfig.restore("CHAT", 1L, "base-model", "基础模型", true,
+                32_000, 20, 10, true, 1000, 6, 2, null, 150, 600, "", 1L, 0, 100, "{}");
+        baseModel.setId(1L);
+        baseModel.attachProviderCode("mock");
+        AiModelConfig backupModel = AiModelConfig.restore("CHAT", 2L, "backup-model", "备用模型", true,
+                32_000, 20, 10, true, 1000, 6, 2, null, 120, 500, "", 1L, 0, 100, "{}");
+        backupModel.setId(2L);
+        backupModel.attachProviderCode("backup");
 
         ModelCatalog models = mock(ModelCatalog.class);
-        when(models.findEnabledChat(any())).thenReturn(Optional.empty());
-        when(models.findEnabledChatByProviderIdAndModel(anyLong(), anyString())).thenReturn(Optional.empty());
-        when(models.listEnabledChat()).thenReturn(List.of());
+        when(models.findEnabledChat(1L)).thenReturn(Optional.of(baseModel));
+        when(models.findEnabledChat(2L)).thenReturn(Optional.of(backupModel));
+        when(models.findEnabledChat(any())).thenAnswer(inv -> {
+            Object id = ((org.mockito.invocation.InvocationOnMock) inv).getArgument(0);
+            if (Long.valueOf(1L).equals(id)) {
+                return Optional.of(baseModel);
+            }
+            if (Long.valueOf(2L).equals(id)) {
+                return Optional.of(backupModel);
+            }
+            return Optional.empty();
+        });
+        when(models.listEnabledChat()).thenReturn(List.of(baseModel, backupModel));
 
         AiSceneRoute effectiveRoute = route != null
                 ? route
-                : AiSceneRoute.restore("PRODUCT_QA", "mock", "backup", null, null, null, null, 1L);
+                : AiSceneRoute.restore("PRODUCT_QA", 1L, null, null, null, 1L);
         SceneRouteCatalog routes = mock(SceneRouteCatalog.class);
         when(routes.find(anyString())).thenAnswer(inv -> "PRODUCT_QA".equals(inv.getArgument(0)) ? effectiveRoute : null);
+
+        ModelSelectionService modelSelectionService = new ModelSelectionService();
+        ReflectionTestUtils.setField(modelSelectionService, "modelCatalog", models);
+        ReflectionTestUtils.setField(modelSelectionService, "providerCatalog", providers);
+        ReflectionTestUtils.setField(modelSelectionService, "sceneRouteCatalog", routes);
 
         PlatformTransactionManager txManager = mock(PlatformTransactionManager.class);
         when(txManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
@@ -1114,8 +1249,7 @@ class AiChatApplicationServiceTest {
         ReflectionTestUtils.setField(service, "aiTurnRepository", turns);
         ReflectionTestUtils.setField(service, "aiToolCallRepository", toolCalls);
         ReflectionTestUtils.setField(service, "chatTurnAssembler", new ChatTurnAssembler());
-        ReflectionTestUtils.setField(service, "providerCatalog", providers);
-        ReflectionTestUtils.setField(service, "sceneRouteCatalog", routes);
+        ReflectionTestUtils.setField(service, "modelSelectionService", modelSelectionService);
         ReflectionTestUtils.setField(service, "modelCatalog", models);
         ReflectionTestUtils.setField(service, "conversationAgent", agent);
         ReflectionTestUtils.setField(service, "conversationStateStore", stateStore);
@@ -1176,13 +1310,13 @@ class AiChatApplicationServiceTest {
     private AiProviderConfig config(String code) {
         AiProviderConfig config;
         if ("backup".equals(code)) {
-            config = AiProviderConfig.create("backup", "Backup", "https://example.com/v1", "backup-model",
-                    "sk-backup123456", true, false, 30_000, 2, 120, 500, 1L);
+            config = AiProviderConfig.create("backup", "Backup", "https://example.com/v1",
+                    "sk-backup123456", true, 30_000, 2, "CUSTOM", 0, "{}");
             config.setId(2L);
             return config;
         }
-        config = AiProviderConfig.create("mock", "Mock", "https://example.com/v1", "base-model",
-                "sk-1234567890", true, true, 30_000, 2, 150, 600, 1L);
+        config = AiProviderConfig.create("mock", "Mock", "https://example.com/v1",
+                "sk-1234567890", true, 30_000, 2, "CUSTOM", 0, "{}");
         config.setId(1L);
         return config;
     }

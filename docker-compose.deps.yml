@@ -26,6 +26,7 @@ services:
       dockerfile: docker/postgres/Dockerfile
     image: youyu-postgres:pg19-paradedb
     container_name: youyu-postgres
+    restart: unless-stopped
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${DB_PASSWORD:-Xyz123456}
@@ -58,6 +59,7 @@ services:
   redis:
     image: redis:7.4-alpine
     container_name: youyu-redis
+    restart: unless-stopped
     environment:
       REDIS_PASSWORD: "${REDIS_PASSWORD:-Xyz123456}"
     command: ["sh", "-c", "exec redis-server --appendonly yes --requirepass \"$$REDIS_PASSWORD\""]

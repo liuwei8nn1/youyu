@@ -22,7 +22,6 @@ import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.SystemMessage;
-import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.ArrayList;
@@ -36,15 +35,14 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
  * ReactAgent 会话适配层测试（真实 ReactAgent + MemorySaver + MockChatModel，不联网不落库）。
  * <p>
- * 重点：跨轮状态连续性、请求级系统提示与窗口（不改状态）、模型参数覆盖、首段输出前降级不重复追加提问、
- * 同步异常兜底响应识别、吐字后中断带现场并修复状态、检查点保留条数。
+ * 重点：跨轮状态连续性、请求级系统提示与窗口（不改状态）、模型参数覆盖、首段输出前失败恢复状态
+ * （不重复追加提问，重试由上层换模型重新请求）、同步异常兜底响应识别、吐字后中断带现场并修复状态、检查点保留条数。
  */
 class ReactAgentConversationAdapterTest {
 
@@ -65,12 +63,12 @@ class ReactAgentConversationAdapterTest {
         ReactAgentConversationAdapter adapter = adapter(10, model);
         List<ChatStreamEvent> events = new ArrayList<>();
 
-        ChatRunResult result = adapter.stream(request("问题1", null, null, null, null), events::add);
+        ChatRunResult result = adapter.stream(request("问题1", null, null, null), events::add);
 
         assertEquals("你好，世界", result.answer());
         ChatRunMeta meta = result.meta();
         assertEquals("mock", meta.providerCode());
-        assertEquals("base-model", meta.model(), "未配置场景模型覆盖时用提供商默认模型");
+        assertEquals("base-model", meta.model(), "未配置场景路由时使用排序第一的启用 CHAT 模型");
         assertEquals(10, meta.promptTokens());
         assertEquals(2, meta.completionTokens());
         assertEquals(meta.costMicros(), (10L * 150 + 2L * 600) * 10L);
@@ -94,8 +92,8 @@ class ReactAgentConversationAdapterTest {
         MockChatModel model = MockChatModel.streaming(List.of("上一轮回答"), 5, 3);
         ReactAgentConversationAdapter adapter = adapter(10, model);
 
-        adapter.stream(request("上一轮提问", null, null, null, null), event -> { });
-        ChatRunResult second = adapter.stream(request("本轮提问", null, null, null, null), event -> { });
+        adapter.stream(request("上一轮提问", null, null, null), event -> { });
+        ChatRunResult second = adapter.stream(request("本轮提问", null, null, null), event -> { });
 
         assertEquals("上一轮回答", second.answer());
         List<Message> instructions = model.getLastPrompt().getInstructions();
@@ -113,9 +111,9 @@ class ReactAgentConversationAdapterTest {
         MockChatModel model = MockChatModel.streaming(List.of("回答"), 5, 3);
         ReactAgentConversationAdapter adapter = adapter(3, model, saver);
 
-        adapter.stream(request("问题1", null, null, null, null), event -> { });
-        adapter.stream(request("问题2", null, null, null, null), event -> { });
-        adapter.stream(request("问题3", null, null, null, null), event -> { });
+        adapter.stream(request("问题1", null, null, null), event -> { });
+        adapter.stream(request("问题2", null, null, null), event -> { });
+        adapter.stream(request("问题3", null, null, null), event -> { });
 
         // 状态里历史：[U1, A1, U2, A2]；窗口取最近 3 条 = [A1, U2, A2] → 裁到用户消息起头 → [U2, A2]，
         // 首条用户提问始终保留，再接本轮 U3
@@ -138,7 +136,7 @@ class ReactAgentConversationAdapterTest {
         MockChatModel model = MockChatModel.streaming(List.of("答"), 4, 1);
         ReactAgentConversationAdapter adapter = adapter(10, model);
 
-        ChatRunResult result = adapter.stream(request("问题", "custom-model", 0.2, 128, null), event -> { });
+        ChatRunResult result = adapter.stream(request("问题", "custom-model", 0.2, 128), event -> { });
 
         assertEquals("custom-model", result.meta().model());
         assertEquals("custom-model", model.getLastPrompt().getOptions().getModel());
@@ -147,59 +145,41 @@ class ReactAgentConversationAdapterTest {
     }
 
     @Test
-    @DisplayName("首段输出前主提供商失败：切降级，状态已恢复，本轮提问不会重复追加")
-    void fallbackBeforeFirstTokenRestoresStateAndDoesNotDuplicateQuestion() throws Exception {
+    @DisplayName("首段输出前失败：状态恢复到本轮调用前，H5 复用同一轮重试不重复追加提问")
+    void failureBeforeFirstTokenRestoresStateAndDoesNotDuplicateQuestion() throws Exception {
         MemorySaver saver = new MemorySaver();
         MockChatModel primary = MockChatModel.failing(new IllegalStateException("主挂"));
-        MockChatModel fallback = MockChatModel.streaming(List.of("备"), 3, 1);
-        ReactAgentConversationAdapter adapter = adapter(saver, primary, fallback);
+        MockChatModel retryModel = MockChatModel.streaming(List.of("备"), 3, 1);
+        ReactAgentConversationAdapter adapter = adapter(saver, primary, retryModel);
+
+        IllegalStateException thrown = assertThrows(IllegalStateException.class,
+                () -> adapter.stream(request("问题", null, null, null), event -> { }));
+        assertEquals("主挂", thrown.getMessage());
+        assertTrue(latestMessages(saver).isEmpty(), "首段输出前失败后状态恢复到本轮调用前");
+
+        // 上层（自动模式重新计算路由后）用另一个提供商复用同一轮重试：状态里只有一条本轮提问
         List<ChatStreamEvent> events = new ArrayList<>();
+        ChatRunResult retry = adapter.stream(request("extra", "问题", null, null, null), events::add);
 
-        ChatRunResult result = adapter.stream(request("问题", null, null, null, "backup"), events::add);
-
-        assertEquals("备", result.answer());
-        assertEquals("backup", result.meta().providerCode());
-        assertEquals("backup-model", result.meta().model());
-        assertEquals(3, result.meta().promptTokens());
-        assertEquals(1, result.meta().completionTokens());
+        assertEquals("备", retry.answer());
+        assertEquals("extra", retry.meta().providerCode());
+        assertEquals("extra-model", retry.meta().model());
+        assertEquals(3, retry.meta().promptTokens());
+        assertEquals(1, retry.meta().completionTokens());
         assertEquals(1, events.size());
         assertEquals("备", events.get(0).text());
 
-        List<Message> instructions = fallback.getLastPrompt().getInstructions();
-        assertEquals(2, instructions.size(), "降级那次只看到 system + 本轮提问，没有重复的提问");
+        List<Message> instructions = retryModel.getLastPrompt().getInstructions();
+        assertEquals(2, instructions.size(), "重试那次只看到 system + 本轮提问，没有重复的提问");
         assertEquals("问题", instructions.get(1).getText());
         List<Message> stateMessages = latestMessages(saver);
-        assertEquals(2, stateMessages.size(), "最终状态：问题 + 备（一条提问、一条回答）");
+        assertEquals(2, stateMessages.size(), "最终状态：问题 + 回答（一条提问、一条回答）");
         assertEquals("问题", stateMessages.get(0).getText());
         assertEquals("备", stateMessages.get(1).getText());
     }
 
     @Test
-    @DisplayName("降级提供商也失败：抛降级真实异常；失败状态已恢复，换提供商重试不会重复提问")
-    void fallbackFailureRestoresStateSoNextAttemptHasSingleQuestion() throws Exception {
-        MemorySaver saver = new MemorySaver();
-        MockChatModel primary = MockChatModel.failing(new IllegalStateException("主挂"));
-        MockChatModel fallback = MockChatModel.failing(new IllegalStateException("备挂"));
-        MockChatModel later = MockChatModel.streaming(List.of("后来成功"), 3, 1);
-        ReactAgentConversationAdapter adapter = adapter(saver, primary, fallback, later);
-
-        IllegalStateException thrown = assertThrows(IllegalStateException.class,
-                () -> adapter.stream(request("问题", null, null, null, "backup"), event -> { }));
-        assertEquals("备挂", thrown.getMessage(), "降级也失败时抛的是降级这次的真实异常");
-
-        // 降级提供商仍不可用，回抛主异常语义由上层负责；这里验证状态：失败轮次的提问已从状态里去掉
-        assertTrue(latestMessages(saver).isEmpty(), "首段输出前失败后状态恢复到本轮调用前");
-
-        // 换用可用提供商在同一会话重试：状态里只有一条本轮提问
-        ChatRunResult retry = adapter.stream(request("extra", "问题", null, null, null, null), event -> { });
-        assertEquals("后来成功", retry.answer());
-        List<Message> instructions = later.getLastPrompt().getInstructions();
-        assertEquals(2, instructions.size());
-        assertEquals("问题", instructions.get(1).getText());
-    }
-
-    @Test
-    @DisplayName("吐字后断流：抛 AiStreamAbortedException 带半截回答与现场，不降级，状态补齐半截回答")
+    @DisplayName("吐字后断流：抛 AiStreamAbortedException 带半截回答与现场，不自动换模型重试，状态补齐半截回答")
     void abortAfterFirstTokenCarriesPartialAndRepairsState() throws Exception {
         MemorySaver saver = new MemorySaver();
         MockChatModel primary = MockChatModel.streamingThenFailing(List.of("半", "截"), 7, 2,
@@ -209,7 +189,7 @@ class ReactAgentConversationAdapterTest {
         List<ChatStreamEvent> events = new ArrayList<>();
 
         AiStreamAbortedException thrown = assertThrows(AiStreamAbortedException.class,
-                () -> adapter.stream(request("问题", null, null, null, "backup"), events::add));
+                () -> adapter.stream(request("问题", null, null, null), events::add));
 
         assertEquals("半截", thrown.getAnswer());
         assertEquals("半截", events.stream().map(ChatStreamEvent::text)
@@ -220,7 +200,7 @@ class ReactAgentConversationAdapterTest {
         assertEquals("base-model", meta.model());
         assertEquals(7, meta.promptTokens());
         assertEquals(2, meta.completionTokens());
-        assertNull(fallback.getLastPrompt(), "吐过字后不能再切降级");
+        assertNull(fallback.getLastPrompt(), "吐过字后不能再自动换模型重试");
 
         // 状态修复为：本轮提问 + 半截回答，下一轮上下文与页面历史一致
         List<Message> stateMessages = latestMessages(saver);
@@ -234,10 +214,10 @@ class ReactAgentConversationAdapterTest {
     @DisplayName("同步异常兜底响应（Exception: 前缀）被识别转抛，不当作成功回答")
     void synchronousFailureMessageIsRethrownInsteadOfCommittedAsAnswer() {
         MockChatModel primary = MockChatModel.failing(new IllegalStateException("主挂"));
-        ReactAgentConversationAdapter adapter = adapter(new MemorySaver(), primary, null);
+        ReactAgentConversationAdapter adapter = adapter(10, primary);
 
         IllegalStateException thrown = assertThrows(IllegalStateException.class,
-                () -> adapter.stream(request("问题", null, null, null, null), event -> { }));
+                () -> adapter.stream(request("问题", null, null, null), event -> { }));
         assertEquals("主挂", thrown.getMessage());
     }
 
@@ -248,8 +228,8 @@ class ReactAgentConversationAdapterTest {
         MockChatModel model = MockChatModel.streaming(List.of("回答"), 5, 3);
         ReactAgentConversationAdapter adapter = adapter(10, model, saver);
 
-        adapter.stream(request("问题1", null, null, null, null), event -> { });
-        adapter.stream(request("问题2", null, null, null, null), event -> { });
+        adapter.stream(request("问题1", null, null, null), event -> { });
+        adapter.stream(request("问题2", null, null, null), event -> { });
 
         RunnableConfig config = RunnableConfig.builder().threadId(THREAD_ID).build();
         java.util.Collection<Checkpoint> checkpoints = saver.list(config);
@@ -264,9 +244,9 @@ class ReactAgentConversationAdapterTest {
         MockChatModel model = MockChatModel.streaming(List.of("回答"), 5, 3);
         ReactAgentConversationAdapter adapter = summaryAdapter(10, saver, model, 1, 2);
 
-        adapter.stream(request("问题1", null, null, null, null), event -> { });
-        adapter.stream(request("问题2", null, null, null, null), event -> { });
-        ChatRunResult third = adapter.stream(request("问题3", null, null, null, null), event -> { });
+        adapter.stream(request("问题1", null, null, null), event -> { });
+        adapter.stream(request("问题2", null, null, null), event -> { });
+        ChatRunResult third = adapter.stream(request("问题3", null, null, null), event -> { });
 
         // 第 3 轮前消息 [U1,A1,U2,A2,U3] 共 5 条 ≥ keep(2)+2；摘要 call 一次(5/3) + 正文 5/3
         assertEquals(10, third.meta().promptTokens());
@@ -304,9 +284,9 @@ class ReactAgentConversationAdapterTest {
                 new IllegalStateException("摘要挂了"));
         ReactAgentConversationAdapter adapter = summaryAdapter(10, saver, model, 1, 2);
 
-        adapter.stream(request("问题1", null, null, null, null), event -> { });
-        adapter.stream(request("问题2", null, null, null, null), event -> { });
-        ChatRunResult third = adapter.stream(request("问题3", null, null, null, null), event -> { });
+        adapter.stream(request("问题1", null, null, null), event -> { });
+        adapter.stream(request("问题2", null, null, null), event -> { });
+        ChatRunResult third = adapter.stream(request("问题3", null, null, null), event -> { });
 
         assertEquals("回答", third.answer());
         assertEquals(5, third.meta().promptTokens(), "摘要失败无用量，只计正文用量");
@@ -328,9 +308,9 @@ class ReactAgentConversationAdapterTest {
         MockChatModel model = MockChatModel.streaming(List.of("回答"), 5, 3);
         ReactAgentConversationAdapter adapter = summaryAdapter(1, saver, model, 1, 2);
 
-        adapter.stream(request("问题1", null, null, null, null), event -> { });
-        adapter.stream(request("问题2", null, null, null, null), event -> { });
-        adapter.stream(request("问题3", null, null, null, null), event -> { });
+        adapter.stream(request("问题1", null, null, null), event -> { });
+        adapter.stream(request("问题2", null, null, null), event -> { });
+        adapter.stream(request("问题3", null, null, null), event -> { });
 
         List<Message> instructions = model.getLastPrompt().getInstructions();
         assertEquals(3, instructions.size(), "system(含摘要) + 首条提问 + 本轮提问");
@@ -342,16 +322,28 @@ class ReactAgentConversationAdapterTest {
 
     // ==================== 辅助 ====================
 
-    private ChatRunRequest request(String question, String model, Double temperature, Integer maxTokens,
-                                   String fallbackCode) {
-        return request("mock", question, model, temperature, maxTokens, fallbackCode);
+    /** 默认提供商 mock 的单轮请求 */
+    private ChatRunRequest request(String question, String model, Double temperature, Integer maxTokens) {
+        return request("mock", question, model, temperature, maxTokens);
     }
 
     private ChatRunRequest request(String providerCode, String question, String model, Double temperature,
-                                   Integer maxTokens, String fallbackCode) {
-        ChatTarget target = new ChatTarget(providerCode, model, temperature, maxTokens, fallbackCode);
-        return new ChatRunRequest(USER, CONVERSATION_ID, TURN_ID, question, PRODUCT_ID, SYSTEM_PROMPT, target,
-                policy);
+                                   Integer maxTokens) {
+        String actualModel = model != null ? model : defaultModel(providerCode);
+        int inputPrice = "extra".equals(providerCode) ? 100 : 150;
+        int outputPrice = "extra".equals(providerCode) ? 400 : 600;
+        ChatTarget target = new ChatTarget(providerModelId(providerCode), providerCode, actualModel,
+                temperature, maxTokens, inputPrice, outputPrice);
+        return new ChatRunRequest(USER, CONVERSATION_ID, TURN_ID, question, PRODUCT_ID, SYSTEM_PROMPT,
+                target, policy);
+    }
+
+    private String defaultModel(String providerCode) {
+        return "extra".equals(providerCode) ? "extra-model" : "base-model";
+    }
+
+    private Long providerModelId(String providerCode) {
+        return "extra".equals(providerCode) ? 3L : 1L;
     }
 
     private ReactAgentConversationAdapter adapter(int windowSize, MockChatModel primary) {
@@ -362,62 +354,44 @@ class ReactAgentConversationAdapterTest {
         return build(windowSize, saver, primary, null);
     }
 
-    private ReactAgentConversationAdapter adapter(MemorySaver saver, MockChatModel primary, MockChatModel fallback) {
-        return build(10, saver, primary, fallback);
+    private ReactAgentConversationAdapter adapter(MemorySaver saver, MockChatModel primary, MockChatModel extra) {
+        return build(windowSizeDefault(), saver, primary, extra);
     }
 
-    private ReactAgentConversationAdapter adapter(MemorySaver saver, MockChatModel primary, MockChatModel fallback,
-                                                  MockChatModel extraProviderModel) {
-        return buildMulti(10, saver, primary, fallback, extraProviderModel);
+    private int windowSizeDefault() {
+        return 10;
     }
 
     private ReactAgentConversationAdapter summaryAdapter(int windowSize, MemorySaver saver, MockChatModel model,
                                                          int triggerTokens, int keepMessages) {
-        ReactAgentConversationAdapter adapter = buildMulti(windowSize, saver, model, null, null);
+        ReactAgentConversationAdapter adapter = build(windowSize, saver, model, null);
         policy = new ConversationPolicy(windowSize, 10, true, triggerTokens, keepMessages, 2);
         return adapter;
     }
 
+    /** primary 固定 mock 提供商；extra 编码 extra（用于"换可用提供商重试"） */
     private ReactAgentConversationAdapter build(int windowSize, MemorySaver saver, MockChatModel primary,
-                                                MockChatModel fallback) {
-        return buildMulti(windowSize, saver, primary, fallback, null);
-    }
-
-    /** primary 固定 mock 提供商；fallback 编码 backup；extra 编码 extra（用于"换可用提供商重试"） */
-    private ReactAgentConversationAdapter buildMulti(int windowSize, MemorySaver saver, MockChatModel primary,
-                                                     MockChatModel fallback, MockChatModel extra) {
+                                                MockChatModel extra) {
         AiProviderConfig mockConfig = AiProviderConfig.create("mock", "Mock", "https://example.com/v1",
-                "base-model", "sk-1234567890", true, true, 30_000, 2, 150, 600, 1L);
-        AiProviderConfig backupConfig = AiProviderConfig.create("backup", "Backup", "https://example.com/v1",
-                "backup-model", "sk-backup123456", true, false, 30_000, 2, 120, 500, 1L);
+                "sk-1234567890", true, 30_000, 2, "CUSTOM", 0, "{}");
         AiProviderConfig extraConfig = AiProviderConfig.create("extra", "Extra", "https://example.com/v1",
-                "extra-model", "sk-extra123456", true, false, 30_000, 2, 100, 400, 1L);
+                "sk-extra123456", true, 30_000, 2, "CUSTOM", 0, "{}");
 
         mockConfig.setId(1L);
-        backupConfig.setId(2L);
         extraConfig.setId(3L);
 
         ProviderCatalog providers = mock(ProviderCatalog.class);
         when(providers.require("mock")).thenReturn(mockConfig);
-        when(providers.require("backup")).thenReturn(backupConfig);
         when(providers.require("extra")).thenReturn(extraConfig);
 
         AiChatClientRegistry registry = mock(AiChatClientRegistry.class);
         when(registry.clientOf(any())).thenAnswer(inv -> {
             AiProviderConfig config = inv.getArgument(0);
-            return switch (config.getProviderCode()) {
-                case "backup" -> ChatClient.create(fallback);
-                case "extra" -> ChatClient.create(extra);
-                default -> ChatClient.create(primary);
-            };
+            return "extra".equals(config.getProviderCode()) ? ChatClient.create(extra) : ChatClient.create(primary);
         });
         when(registry.chatModelOf(any())).thenAnswer(inv -> {
             AiProviderConfig config = inv.getArgument(0);
-            return switch (config.getProviderCode()) {
-                case "backup" -> fallback;
-                case "extra" -> extra;
-                default -> primary;
-            };
+            return "extra".equals(config.getProviderCode()) ? extra : primary;
         });
 
         AiTurnRecorderRegistry recorderRegistry = new AiTurnRecorderRegistry();
@@ -427,7 +401,7 @@ class ReactAgentConversationAdapterTest {
         ReflectionTestUtils.setField(toolCallInterceptor, "recorderRegistry", recorderRegistry);
 
         ModelCatalog models = mock(ModelCatalog.class);
-        when(models.findEnabledChatByProviderIdAndModel(anyLong(), anyString())).thenReturn(Optional.empty());
+        when(models.findEnabledChat(anyLong())).thenReturn(Optional.empty());
 
         ReactAgentConversationAdapter adapter = new ReactAgentConversationAdapter();
         ReflectionTestUtils.setField(adapter, "providerCatalog", providers);

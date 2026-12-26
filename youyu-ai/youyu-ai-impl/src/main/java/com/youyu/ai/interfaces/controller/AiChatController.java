@@ -169,7 +169,8 @@ public class AiChatController {
     /** 把领域事件转成 SSE 帧；data 交给 Jackson 序列化，避免手拼 JSON 与手写转义 */
     private static void sendEvent(SseEmitter emitter, ChatStreamEvent event, AtomicBoolean cancelled) {
         Map<String, Object> payload = switch (event.type()) {
-            case ChatStreamEvent.TYPE_META -> Map.of("conversationId", (Object) event.conversationId());
+            case ChatStreamEvent.TYPE_META -> Map.of("conversationId", (Object) event.conversationId(),
+                    "turnId", (Object) event.turnId());
             case ChatStreamEvent.TYPE_DELTA -> Map.of("text", (Object) StringUtil.orEmpty(event.text()));
             case ChatStreamEvent.TYPE_REASONING_DELTA ->
                     Map.of("text", (Object) StringUtil.orEmpty(event.text()));

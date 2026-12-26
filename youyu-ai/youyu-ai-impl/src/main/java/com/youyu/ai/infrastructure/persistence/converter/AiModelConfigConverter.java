@@ -29,7 +29,8 @@ public final class AiModelConfigConverter {
                 intOrDefault(configDO.getSummaryKeepMessages(), AiModelConfig.DEFAULT_SUMMARY_KEEP_MESSAGES),
                 intOrDefault(configDO.getSummaryCharsPerToken(), AiModelConfig.DEFAULT_SUMMARY_CHARS_PER_TOKEN),
                 configDO.getEmbeddingDimension(),
-                intOrDefault(configDO.getEmbeddingPricePer1k(), 0),
+                intOrDefault(configDO.getInputPricePer1k(), 0),
+                intOrDefault(configDO.getOutputPricePer1k(), 0),
                 configDO.getRemark(),
                 configDO.getConfigVersion() == null ? 0L : configDO.getConfigVersion(),
                 intOrDefault(configDO.getSortOrder(), 0),
@@ -52,6 +53,8 @@ public final class AiModelConfigConverter {
         configDO.setEnabled(config.isEnabled() ? 1 : 0);
         configDO.setSortOrder(config.getSortOrder());
         configDO.setWeight(config.getWeight());
+        configDO.setInputPricePer1k(config.getInputPricePer1k());
+        configDO.setOutputPricePer1k(config.getOutputPricePer1k());
         configDO.setVendorParams(config.getVendorParams());
         configDO.setContextWindowTokens(config.getContextWindowTokens());
         configDO.setContextMessages(config.getContextMessages());
@@ -61,7 +64,6 @@ public final class AiModelConfigConverter {
         configDO.setSummaryKeepMessages(config.getSummaryKeepMessages());
         configDO.setSummaryCharsPerToken(config.getSummaryCharsPerToken());
         configDO.setEmbeddingDimension(config.getEmbeddingDimension());
-        configDO.setEmbeddingPricePer1k(config.getEmbeddingPricePer1k());
         configDO.setConfigVersion(config.getConfigVersion());
         configDO.setRemark(config.getRemark());
         return configDO;

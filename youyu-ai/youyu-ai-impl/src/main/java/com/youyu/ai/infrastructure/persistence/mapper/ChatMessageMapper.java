@@ -22,12 +22,14 @@ public interface ChatMessageMapper extends BaseDao<ChatMessageDO> {
     }
 
     /**
-     * 最近 N 条有正文的 user/assistant 消息（id 倒序，最新在前），供规划器组装历史上下文。
+     * 最近 N 条有正文的 user/assistant 消息（id 倒序，最新在前），供规划器组装历史上下文；
+     * {@code excludeTurnId} 非空时排除该轮次的消息（重试复用原轮次时排除当前问题）。
      */
-    default List<ChatMessageDO> listRecentMessages(Long conversationId, int limit) {
+    default List<ChatMessageDO> listRecentMessages(Long conversationId, int limit, Long excludeTurnId) {
         return selectList(new SmartQueryWrapper<ChatMessageDO>()
                 .select(ChatMessageDO.ID, ChatMessageDO.ROLE, ChatMessageDO.CONTENT)
                 .eq(ChatMessageDO.CONVERSATION_ID, conversationId)
+                .ne(excludeTurnId != null, ChatMessageDO.TURN_ID, excludeTurnId)
                 .in(ChatMessageDO.ROLE, List.of(ChatMessage.ROLE_USER, ChatMessage.ROLE_ASSISTANT))
                 .isNotNull(ChatMessageDO.CONTENT)
                 .ne(ChatMessageDO.CONTENT, "")

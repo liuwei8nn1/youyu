@@ -18,7 +18,10 @@ import java.time.LocalDate;
 @TableName("yy_ai_usage_stats")
 public class AiUsageStatsDO extends BaseDO {
 
+    public static final String USER_ID = "user_id";
+    public static final String SCENE_CODE = "scene_code";
     public static final String STAT_DATE = "stat_date";
+    public static final String COST_MICROS = "cost_micros";
 
     @Serial
     private static final long serialVersionUID = 1L;

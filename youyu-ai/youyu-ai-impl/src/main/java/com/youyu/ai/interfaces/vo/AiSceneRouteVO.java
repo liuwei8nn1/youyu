@@ -23,14 +23,8 @@ public class AiSceneRouteVO implements Serializable {
     /** 场景中文名（由 {@code AiScene} 枚举给出，仅用于展示） */
     private String sceneName;
 
-    /** 主提供商编码 */
-    private String providerCode;
-
-    /** 降级提供商编码 */
-    private String fallbackCode;
-
-    /** 场景级模型覆盖 */
-    private String modelOverride;
+    /** 场景指定模型 ID */
+    private Long modelId;
 
     /** 场景级温度覆盖 */
     private Double temperature;

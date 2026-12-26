@@ -2,6 +2,8 @@ package com.youyu.ai.domain.model;
 
 import lombok.Getter;
 
+import java.time.LocalDateTime;
+
 /**
  * 一次 AI 调用的账本记录（领域值对象）。
  * <p>
@@ -23,6 +25,10 @@ public class AiCallRecord {
     /** 调用状态：部分返回（流式客户端中断，已计数已发出 token） */
     public static final int STATUS_PARTIAL = 3;
 
+    /** 主键 ID（仅持久层恢复的记录有值） */
+    private final Long id;
+    /** 创建时间（仅持久层恢复的记录有值） */
+    private final LocalDateTime createTime;
     /** 所属会话 ID；0 = 非会话调用 */
     private final Long conversationId;
     /** 所属轮次 ID（yy_ai_turn.id）；0 = 非会话调用 */
@@ -62,7 +68,18 @@ public class AiCallRecord {
                          String model, int promptTokens, int completionTokens, long costMicros, boolean success,
                          int status, String errorCode, long processingTimeMs, String requestContent,
                          String responseContent, String traceId) {
+        this(null, null, context, userId, sceneCode, providerCode, callType, model, promptTokens,
+                completionTokens, costMicros, success, status, errorCode, processingTimeMs,
+                requestContent, responseContent, traceId);
+    }
+
+    private AiCallRecord(Long id, LocalDateTime createTime, AiCallContext context, Long userId, String sceneCode,
+                         String providerCode, String callType, String model, int promptTokens, int completionTokens,
+                         long costMicros, boolean success, int status, String errorCode, long processingTimeMs,
+                         String requestContent, String responseContent, String traceId) {
         AiCallContext safeContext = context == null ? AiCallContext.NONE : context;
+        this.id = id;
+        this.createTime = createTime;
         this.conversationId = safeContext.conversationId();
         this.turnId = safeContext.turnId();
         this.userId = userId;
@@ -139,6 +156,23 @@ public class AiCallRecord {
                                        String callType, String model, String requestContent, String traceId) {
         return new AiCallRecord(context, userId, sceneCode, providerCode, callType, model, 0, 0, 0L, false,
                 STATUS_RUNNING, null, 0L, requestContent, null, traceId);
+    }
+
+    /**
+     * 从持久层恢复调用记录（管理端只读观测用）。
+     * <p>
+     * 恢复时保留落库的 status 与原始 token/成本，不重新推导，避免把历史运行态或失败记录改写成成功。
+     */
+    public static AiCallRecord restore(Long id, LocalDateTime createTime,
+                                       Long conversationId, Long turnId, Long userId, String sceneCode,
+                                       String providerCode, String callType, String model,
+                                       int promptTokens, int completionTokens, long costMicros,
+                                       int status, String errorCode, long processingTimeMs,
+                                       String requestContent, String responseContent, String traceId) {
+        boolean success = status == STATUS_SUCCESS;
+        return new AiCallRecord(id, createTime, AiCallContext.of(conversationId, turnId), userId, sceneCode,
+                providerCode, callType, model, promptTokens, completionTokens, costMicros, success, status,
+                errorCode, processingTimeMs, requestContent, responseContent, traceId);
     }
 
     /** 成本（微元）；单价为「分/千 token」 */

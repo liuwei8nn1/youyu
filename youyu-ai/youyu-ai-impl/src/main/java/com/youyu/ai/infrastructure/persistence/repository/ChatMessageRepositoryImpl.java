@@ -46,11 +46,24 @@ public class ChatMessageRepositoryImpl
     }
 
     @Override
-    public List<ChatHistoryTurn> listRecentTurns(Long conversationId, int limitTurns) {
+    public Optional<ChatMessage> findUserMessageByTurnId(Long turnId) {
+        List<ChatMessageDO> rows = chatMessageMapper.selectList(new SmartQueryWrapper<ChatMessageDO>()
+                .eq(ChatMessageDO.TURN_ID, turnId)
+                .eq(ChatMessageDO.ROLE, ChatMessage.ROLE_USER)
+                .orderByAsc(ChatMessageDO.ID)
+                .limit(1));
+        if (rows == null || rows.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(ChatMessageConverter.toDomain(rows.get(0)));
+    }
+
+    @Override
+    public List<ChatHistoryTurn> listRecentTurns(Long conversationId, int limitTurns, Long excludeTurnId) {
         if (limitTurns <= 0) {
             return List.of();
         }
-        List<ChatMessageDO> rows = chatMessageMapper.listRecentMessages(conversationId, limitTurns * 2);
+        List<ChatMessageDO> rows = chatMessageMapper.listRecentMessages(conversationId, limitTurns * 2, excludeTurnId);
         if (rows == null || rows.isEmpty()) {
             return List.of();
         }

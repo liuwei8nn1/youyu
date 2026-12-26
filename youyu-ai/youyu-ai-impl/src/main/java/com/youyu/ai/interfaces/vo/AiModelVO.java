@@ -32,6 +32,10 @@ public class AiModelVO implements Serializable {
     private Integer sortOrder;
     /** 自动路由权重 */
     private Integer weight;
+    /** 输入单价（分/千 token）；EMBEDDING 模型即向量单价 */
+    private Integer inputPricePer1k;
+    /** 输出单价（分/千 token）；EMBEDDING 模型不使用 */
+    private Integer outputPricePer1k;
     /** 模型级厂商参数 JSON */
     private String vendorParams;
     /** 模型上下文窗口（token） */
@@ -50,8 +54,6 @@ public class AiModelVO implements Serializable {
     private Integer summaryCharsPerToken;
     /** 向量维度（仅 EMBEDDING，固定 1024） */
     private Integer embeddingDimension;
-    /** 向量单价（分/千 token，仅 EMBEDDING） */
-    private Integer embeddingPricePer1k;
     /** 备注 */
     private String remark;
     /** 配置版本，变更自增 */

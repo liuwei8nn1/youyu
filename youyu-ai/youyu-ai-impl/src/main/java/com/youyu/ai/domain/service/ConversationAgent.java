@@ -10,8 +10,8 @@ import java.util.function.Consumer;
  * 会话执行端口：在指定会话中流式回答一次。
  * <p>
  * 会话上下文（threadId 对应的 Agent 状态）由实现方维护；应用层只负责会话业务规则、
- * 记录与事务。实现方在首段输出前允许一次提供商降级，已有输出后中断抛
- * {@link com.youyu.ai.domain.model.AiStreamAbortedException}。
+ * 记录与事务。实现方不在内部换模型重试：首段输出前失败恢复状态并抛出（由 H5 复用同一轮重试并重新计算路由），
+ * 已有输出后中断抛 {@link com.youyu.ai.domain.model.AiStreamAbortedException}。
  */
 public interface ConversationAgent {
 

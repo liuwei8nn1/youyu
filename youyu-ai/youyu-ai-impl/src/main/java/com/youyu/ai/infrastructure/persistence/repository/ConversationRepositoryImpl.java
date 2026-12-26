@@ -57,6 +57,7 @@ public class ConversationRepositoryImpl
     public void softDelete(Long id, Long userId) {
         conversationMapper.update(null, new UpdateWrapper<ConversationDO>()
                 .set(ConversationDO.STATUS, Conversation.STATUS_DELETED)
+                .set(ConversationDO.TITLE, null)
                 .set(ConversationDO.UPDATE_TIME, LocalDateTime.now())
                 .eq(ConversationDO.ID, id)
                 .eq(ConversationDO.USER_ID, userId)

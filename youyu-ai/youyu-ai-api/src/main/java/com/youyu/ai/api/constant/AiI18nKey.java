@@ -161,6 +161,10 @@ public class AiI18nKey extends BaseI18nKey {
 
     /** 模型不存在或已停用 */
     public static final String AI_MODEL_NOT_AVAILABLE = "ai.model.not.available";
+    /** 尚未配置可用的 AI 聊天模型 */
+    public static final String AI_MODEL_NOT_CONFIGURED = "ai.model.not.configured";
+    /** 模型被场景路由引用，不能删除 */
+    public static final String AI_MODEL_IN_USE = "ai.model.in.use";
 
     /** 摘要触发阈值({0})必须小于上下文窗口({1}) */
     public static final String AI_MODEL_TRIGGER_EXCEEDS_WINDOW = "ai.model.trigger.exceeds.window";
@@ -176,6 +180,8 @@ public class AiI18nKey extends BaseI18nKey {
 
     /** 向量单价超出允许区间: 0-{0} */
     public static final String AI_MODEL_EMBEDDING_PRICE_INVALID = "ai.model.embedding.price.invalid";
+    /** 模型单价区间非法 */
+    public static final String AI_MODEL_PRICE_INVALID = "ai.model.price.invalid";
 
     /** 全局只能启用一个 Embedding 模型 */
     public static final String AI_EMBEDDING_MULTIPLE_ENABLED = "ai.embedding.multiple.enabled";
@@ -302,8 +308,14 @@ public class AiI18nKey extends BaseI18nKey {
     /** 主提供商编码不能为空 */
     public static final String AI_ROUTE_PROVIDER_REQUIRED = "ai.route.provider.required";
 
-    /** 降级提供商不存在: {0} */
-    public static final String AI_ROUTE_FALLBACK_NOT_FOUND = "ai.route.fallback.not.found";
+    /** 场景指定模型不能为空 */
+    public static final String AI_ROUTE_MODEL_REQUIRED = "ai.route.model.required";
+
+    /** 场景指定模型不存在或不是 CHAT 模型: {0} */
+    public static final String AI_ROUTE_MODEL_NOT_FOUND = "ai.route.model.not.found";
+
+    /** 提供商没有可用于连通性测试的启用 CHAT 模型 */
+    public static final String AI_PROVIDER_TEST_NO_MODEL = "ai.provider.test.no.model";
 
     /** 场景温度超出 0-1 */
     public static final String AI_ROUTE_TEMPERATURE_INVALID = "ai.route.temperature.invalid";
@@ -328,6 +340,15 @@ public class AiI18nKey extends BaseI18nKey {
     /** 会话正在生成回答或删除中，请稍后再试 */
     public static final String AI_CONVERSATION_BUSY = "ai.conversation.busy";
 
+    /** 重试失败轮次必须携带会话 ID */
+    public static final String AI_RETRY_CONVERSATION_REQUIRED = "ai.retry.conversation.required";
+
+    /** 该轮次不可重试（不存在、不属于当前会话、已成功、已有输出或工具调用） */
+    public static final String AI_RETRY_NOT_ALLOWED = "ai.retry.not.allowed";
+
+    /** 该轮次重试次数已达上限: {0} */
+    public static final String AI_RETRY_LIMIT_EXCEEDED = "ai.retry.limit.exceeded";
+
     /** AI 服务暂不可用，请稍后再试 */
     public static final String AI_UNAVAILABLE = "ai.unavailable";
 
@@ -339,4 +360,10 @@ public class AiI18nKey extends BaseI18nKey {
 
     /** 入口预置问题 3：秒杀规则 */
     public static final String AI_PRESET_QUESTION_SECKILL = "ai.preset.question.seckill";
+
+    /** 会话追踪：会话不存在 */
+    public static final String AI_TRACE_CONVERSATION_NOT_FOUND = "ai.trace.conversation.not.found";
+
+    /** 调用账本记录不存在 */
+    public static final String AI_TRACE_CALL_RECORD_NOT_FOUND = "ai.trace.call.record.not.found";
 }

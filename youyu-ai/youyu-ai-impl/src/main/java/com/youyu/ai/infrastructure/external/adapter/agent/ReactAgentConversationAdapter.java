@@ -24,6 +24,7 @@ import com.youyu.ai.domain.model.ChatRunMeta;
 import com.youyu.ai.domain.model.ChatRunRequest;
 import com.youyu.ai.domain.model.ChatRunResult;
 import com.youyu.ai.domain.model.ChatStreamEvent;
+import com.youyu.ai.domain.model.ChatTarget;
 import com.youyu.ai.domain.model.ConversationPolicy;
 import com.youyu.ai.domain.model.ModelCallUsage;
 import com.youyu.ai.domain.service.ConversationAgent;
@@ -59,7 +60,7 @@ import java.util.function.Consumer;
  * Agent 实例按「提供商配置版本 + 实际调用参数（model / temperature / maxTokens）」缓存复用；
  * 系统提示、商品锚点与上下文窗口都在请求级 ModelInterceptor 里处理，不写进共享实例。
  * <p>
- * 降级在这里完成（首段输出前允许一次，切降级前把状态恢复到本轮调用前，避免同一提问重复追加）；
+ * 失败不在这里换模型重试：首段输出前失败把状态恢复到本轮调用前（H5 可复用同一轮重新请求，并重新计算路由）；
  * 输出后中断抛 {@link AiStreamAbortedException}，并把「本轮提问 + 半截回答」修复进 Agent 状态，
  * 使下一轮上下文与页面历史一致。
  */
@@ -120,33 +121,12 @@ public class ReactAgentConversationAdapter implements ConversationAgent {
 
     @Override
     public ChatRunResult stream(ChatRunRequest request, Consumer<ChatStreamEvent> onEvent) {
-        AiProviderConfig primary = providerCatalog.require(request.target().providerCode());
+        AiProviderConfig provider = providerCatalog.require(request.target().providerCode());
         String threadId = ConversationAgent.threadId(request.userId(), request.conversationId());
         AiTurnRecorder recorder = recorderRegistry.register(request.turnId(), request.conversationId(),
                 request.userId(), onEvent, sseResultMaxChars);
         try {
-            try {
-                return attempt(primary, request, threadId, onEvent, recorder);
-            } catch (AiStreamAbortedException | AiStreamCancelledException e) {
-                // 吐过字就不能换提供商：用户已经看到半截，再来一次会出现两段回答；
-                // 客户端主动停止同样不能降级重跑
-                throw e;
-            } catch (RuntimeException primaryFailure) {
-                String fallbackCode = request.target().fallbackCode();
-                if (!StringUtils.hasText(fallbackCode) || fallbackCode.equals(primary.getProviderCode())) {
-                    throw primaryFailure;
-                }
-                AiProviderConfig fallback;
-                try {
-                    fallback = providerCatalog.require(fallbackCode);
-                } catch (RuntimeException e) {
-                    log.warn("降级提供商不可用: {}", fallbackCode);
-                    throw primaryFailure;
-                }
-                log.warn("AI 助理主提供商失败，首 token 前切降级: primary={} fallback={}",
-                        primary.getProviderCode(), fallbackCode);
-                return attempt(fallback, request, threadId, onEvent, recorder);
-            }
+            return attempt(provider, request, request.target(), threadId, onEvent, recorder);
         } finally {
             recorderRegistry.remove(request.turnId(), recorder);
         }
@@ -154,18 +134,18 @@ public class ReactAgentConversationAdapter implements ConversationAgent {
 
     /**
      * 针对指定提供商执行一轮。首段输出前失败时把 Agent 状态恢复到最后一次成功检查点之前的
-     * 消息列表（去掉本轮提问），避免降级重跑时同一提问被追加两次。
+     * 消息列表（去掉本轮提问），避免重试时同一提问被追加两次。
      */
-    private ChatRunResult attempt(AiProviderConfig config, ChatRunRequest request, String threadId,
-                                  Consumer<ChatStreamEvent> onEvent, AiTurnRecorder recorder) {
-        String model = request.target().modelOrDefault(config.getModel());
+    private ChatRunResult attempt(AiProviderConfig config, ChatRunRequest request, ChatTarget target,
+                                  String threadId, Consumer<ChatStreamEvent> onEvent, AiTurnRecorder recorder) {
+        String model = target.model();
         ConversationPolicy policy = request.policy() == null ? ConversationPolicy.defaults() : request.policy();
-        ReactAgent agent = agentOf(config, model, request.target().temperature(), request.target().maxTokens(), policy);
+        ReactAgent agent = agentOf(config, target, policy);
         CompiledGraph graph = agent.getAndCompileGraph();
         Optional<List<Message>> messagesBeforeTurn = messagesOf(graph, threadId);
         SummaryUsageTracker summaryUsage = new SummaryUsageTracker(recorder, config.getProviderCode(), model,
-                config.getInputPricePer1k(), config.getOutputPricePer1k());
-        RunnableConfig runConfig = runConfigOf(threadId, request, config, model, summaryUsage);
+                target.inputPricePer1k(), target.outputPricePer1k());
+        RunnableConfig runConfig = runConfigOf(threadId, request, config, target, summaryUsage);
         AttemptCapture capture = new AttemptCapture(onEvent);
         long[] fluxCompletedAt = {0L};
         long streamStartedAt = System.currentTimeMillis();
@@ -183,7 +163,7 @@ public class ReactAgentConversationAdapter implements ConversationAgent {
             restoreState(graph, runConfig, messagesBeforeTurn, null, null, null);
             throw new IllegalStateException("AI 会话执行失败: " + e.getMessage(), e);
         } catch (RuntimeException e) {
-            ChatRunMeta meta = metaOf(config, model, capture, summaryUsage, recorder);
+            ChatRunMeta meta = metaOf(config, target, capture, summaryUsage, recorder);
             if (capture.hasOutput(recorder)) {
                 String reasoning = recorder == null ? "" : recorder.reasoning();
                 restoreState(graph, runConfig, messagesBeforeTurn, request.question(), capture.answer(), reasoning);
@@ -218,26 +198,26 @@ public class ReactAgentConversationAdapter implements ConversationAgent {
                 recorder == null ? "" : recorder.reasoning(),
                 recorder == null ? List.of() : recorder.toolCalls(),
                 recorder == null ? List.of() : recorder.modelCalls(),
-                metaOf(config, model, capture, summaryUsage, recorder),
+                metaOf(config, target, capture, summaryUsage, recorder),
                 recorder == null ? List.of() : recorder.summaryCalls());
     }
 
-    private ChatRunMeta metaOf(AiProviderConfig config, String model, AttemptCapture capture,
+    private ChatRunMeta metaOf(AiProviderConfig config, ChatTarget target, AttemptCapture capture,
                                SummaryUsageTracker summaryUsage, AiTurnRecorder recorder) {
         boolean hasRecordedModelCalls = recorder != null && !recorder.modelCalls().isEmpty();
         int promptTokens = hasRecordedModelCalls ? recorder.promptTokens() : capture.promptTokens();
         int completionTokens = hasRecordedModelCalls ? recorder.completionTokens() : capture.completionTokens();
-        // recorder 存在时摘要调用已独立记账（含主/备两次 attempt），用它汇总避免降级重跑时漏记
+        // recorder 存在时摘要调用已独立记账，用它汇总
         int summaryPrompt = recorder != null ? recorder.summaryPromptTokens() : summaryUsage.promptTokens();
         int summaryCompletion = recorder != null ? recorder.summaryCompletionTokens() : summaryUsage.completionTokens();
-        return new ChatRunMeta(config.getProviderCode(), model, config.getInputPricePer1k(),
-                config.getOutputPricePer1k(),
+        return new ChatRunMeta(config.getProviderCode(), target.model(), target.inputPricePer1k(),
+                target.outputPricePer1k(),
                 promptTokens + summaryPrompt,
                 completionTokens + summaryCompletion);
     }
 
     private RunnableConfig runConfigOf(String threadId, ChatRunRequest request, AiProviderConfig config,
-                                       String model, SummaryUsageTracker summaryUsage) {
+                                       ChatTarget target, SummaryUsageTracker summaryUsage) {
         RunnableConfig.Builder builder = RunnableConfig.builder()
                 .threadId(threadId)
                 .checkpointsNumRetained(checkpointsRetained)
@@ -245,10 +225,10 @@ public class ReactAgentConversationAdapter implements ConversationAgent {
                 .addMetadata(ConversationSummaryHook.SUMMARY_USAGE_TRACKER, summaryUsage)
                 .addMetadata(AiRunMetadata.TURN_ID, request.turnId() == null ? "" : request.turnId().toString())
                 .addMetadata(AiRunMetadata.PROVIDER_CODE, config.getProviderCode())
-                .addMetadata(AiRunMetadata.MODEL, model)
-                .addMetadata(AiRunMetadata.INPUT_PRICE_PER_1K, config.getInputPricePer1k())
-                .addMetadata(AiRunMetadata.OUTPUT_PRICE_PER_1K, config.getOutputPricePer1k());
-        addVendorMetadata(builder, config, model);
+                .addMetadata(AiRunMetadata.MODEL, target.model())
+                .addMetadata(AiRunMetadata.INPUT_PRICE_PER_1K, target.inputPricePer1k())
+                .addMetadata(AiRunMetadata.OUTPUT_PRICE_PER_1K, target.outputPricePer1k());
+        addVendorMetadata(builder, config, target);
         if (request.productId() != null) {
             builder.addMetadata(RequestContextInterceptor.CONTEXT_PRODUCT_ID, request.productId().toString());
         }
@@ -260,10 +240,9 @@ public class ReactAgentConversationAdapter implements ConversationAgent {
      * <p>
      * 优先级：模型级 vendor_params &gt; 厂商级 vendor_params &gt; 枚举默认；都没有时留空走兜底扫描。
      */
-    private void addVendorMetadata(RunnableConfig.Builder builder, AiProviderConfig config, String model) {
+    private void addVendorMetadata(RunnableConfig.Builder builder, AiProviderConfig config, ChatTarget target) {
         VendorParams params = VendorParamsResolver.ofProvider(config);
-        AiModelConfig modelConfig = modelCatalog.findEnabledChatByProviderIdAndModel(config.getId(), model)
-                .orElse(null);
+        AiModelConfig modelConfig = modelCatalog.findEnabledChat(target.modelId()).orElse(null);
         VendorParamsResolver.merge(params, VendorParamsResolver.ofModel(config, modelConfig));
         AiVendor vendor = AiVendor.of(config.getVendor());
         String reasoningKey = VendorParamsResolver.reasoningKey(vendor, params);
@@ -276,15 +255,16 @@ public class ReactAgentConversationAdapter implements ConversationAgent {
         }
     }
 
-    private ReactAgent agentOf(AiProviderConfig config, String model, Double temperature, Integer maxTokens,
-                               ConversationPolicy policy) {
-        AgentKey key = new AgentKey(config.getProviderCode(), config.getConfigVersion(), model, temperature, maxTokens,
-                policy);
-        return agents.get(key, k -> buildAgent(config, model, temperature, maxTokens, policy));
+    private ReactAgent agentOf(AiProviderConfig config, ChatTarget target, ConversationPolicy policy) {
+        AgentKey key = new AgentKey(config.getProviderCode(), config.getConfigVersion(), target.model(),
+                target.temperature(), target.maxTokens(), policy);
+        return agents.get(key, k -> buildAgent(config, target, policy));
     }
 
-    private ReactAgent buildAgent(AiProviderConfig config, String model, Double temperature, Integer maxTokens,
-                                  ConversationPolicy policy) {
+    private ReactAgent buildAgent(AiProviderConfig config, ChatTarget target, ConversationPolicy policy) {
+        String model = target.model();
+        Double temperature = target.temperature();
+        Integer maxTokens = target.maxTokens();
         ToolCallingChatOptions.Builder<?> options = ToolCallingChatOptions.builder().model(model);
         if (temperature != null) {
             options.temperature(temperature);

@@ -38,4 +38,20 @@ public final class AiCallRecordConverter {
         entity.setTraceId(record.getTraceId());
         return entity;
     }
+
+    public static AiCallRecord toDomain(AiCallRecordDO entity) {
+        if (entity == null) {
+            return null;
+        }
+        return AiCallRecord.restore(entity.getId(), entity.getCreateTime(),
+                entity.getConversationId(), entity.getTurnId(), entity.getUserId(),
+                entity.getSceneCode(), entity.getProviderCode(), entity.getCallType(), entity.getModel(),
+                entity.getPromptTokens() == null ? 0 : entity.getPromptTokens(),
+                entity.getCompletionTokens() == null ? 0 : entity.getCompletionTokens(),
+                entity.getCostMicros() == null ? 0L : entity.getCostMicros(),
+                entity.getStatus() == null ? AiCallRecord.STATUS_FAIL : entity.getStatus(),
+                entity.getErrorCode(),
+                entity.getProcessingTimeMs() == null ? 0L : entity.getProcessingTimeMs(),
+                entity.getRequestContent(), entity.getResponseContent(), entity.getTraceId());
+    }
 }

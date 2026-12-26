@@ -73,9 +73,10 @@ class AiChatClientRegistryTest {
         MockChatModel model = new MockChatModel("pong", 3, 1);
         AiChatClientRegistry registry = registry(model, new AtomicInteger());
 
-        registry.ping(config(1L));
+        registry.ping(config(1L), "base-model");
 
         assertEquals("ping", model.getLastPrompt().getInstructions().get(0).getText());
+        assertEquals("base-model", model.getLastPrompt().getOptions().getModel());
         assertEquals(1, model.getLastPrompt().getOptions().getMaxTokens());
     }
 
@@ -91,7 +92,7 @@ class AiChatClientRegistryTest {
     }
 
     private AiProviderConfig config(long version) {
-        return AiProviderConfig.create("mock", "Mock", "https://example.com/v1", "base-model",
-                "sk-1234567890", true, true, 30_000, 2, 150, 600, version);
+        return AiProviderConfig.restore("mock", "Mock", "https://example.com/v1",
+                "sk-1234567890", true, 30_000, 2, "CUSTOM", 0, "{}", version);
     }
 }
