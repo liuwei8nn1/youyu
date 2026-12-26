@@ -17,7 +17,7 @@ YouYu AI Service 是一个独立的 AI 能力微服务，基于 Spring AI 框架
 
 一次性文本是 `ChatClient.prompt().user(...).call()`，纯函数式；会话交给 Spring AI Alibaba 的 `ReactAgent`（`ReactAgentConversationAdapter` 装配，应用层只依赖 `ConversationAgent` 端口），上下文与执行现场在 Agent 状态（saver 检查点）里，系统提示、商品锚点与窗口裁剪在请求级拦截器完成。两条线都只走 `AiChatClientRegistry` 拿 ChatClient（同一家厂商同一配置版本复用同一个客户端）。
 
-**路线（2026-12-21 更新）**：一次性文本、C 端会话（ReactAgent + SSE + 模型级摘要压缩）、商品描述润色接入、H5 底部导航 AI 入口与订单摘要受控上下文注入均已完成；**知识库 RAG 阶段一已落地并验收**（资料库 TXT / MD 归一化 → 切块 → 向量落库、检索核心、检索调试台、管理端页面，见第五章「5. 知识库管理」与 [知识库阶段一验收记录](./知识库阶段一验收记录.md)）。后续按 [AI 模块规划](./AI模块规划.md) 推进：AI-11 阶段二检索接入（LLM 检索规划 / 片段注入 / sources 溯源 / 用户端引用渲染）→ 阶段三评测调优 → 应用内只读工具 → MCP 与写操作。
+**当前能力**　商城「AI 助理」已接入知识库检索。正常回答完成时，H5 从 `sources` 展示参考来源，打开历史会话也能查看。管理端「平台运营 → AI 运行观测 → 会话追踪」可核对每轮检索规划、候选片段、实际注入的正文和模型调用记录。下一步按 [AI 模块规划](./AI模块规划.md) 建立评测集和自动化回归。
 
 ## 二、模块结构
 
@@ -165,12 +165,12 @@ Content-Type: application/json
 | POST | `/ai/model/create` | `ai:provider:create` | 新增模型配置：`providerId + modelCode` 唯一，未填的策略值用默认值；CHAT 填输入/输出单价，EMBEDDING 的输入单价即向量单价 |
 | POST | `/ai/model/update` | `ai:provider:update` | 编辑模型配置：提供商与模型编码不可改，其余字段（含单价）可改并递增配置版本 |
 | POST | `/ai/model/delete?id=` | `ai:provider:delete` | 删除模型配置（逻辑删除）；被场景路由引用时拒绝 |
-| GET | `/ai/scene-route/list` | `ai:route:view` | 路由列表（带 `sceneName`；`scene_code` 为 `DEFAULT` / `PRODUCT_DESC` / `PRODUCT_QA`） |
+| GET | `/ai/scene-route/list` | `ai:route:view` | 路由列表（带 `sceneName`；`scene_code` 为 `DEFAULT` / `PRODUCT_DESC` / `PRODUCT_QA` / `KNOWLEDGE_PLAN`） |
 | GET | `/ai/scene-route/scenes` | `ai:route:view` | 场景下拉（`code` + `name`，来自 `AiScene` 枚举） |
 | POST | `/ai/scene-route/save` | `ai:route:update` | 保存：`id` 空即新增，一个场景最多一条；`sceneCode` 不可改；`modelId` 必须是存在且非 EMBEDDING 的 CHAT 模型 |
 | POST | `/ai/scene-route/delete?id=` | `ai:route:delete` | 删除：删完该场景回落到 `DEFAULT` 路由；连 `DEFAULT` 也没有时取排序第一的启用 CHAT 模型 |
 
-业务规则集中在校验层与应用服务里：编码唯一、被模型或路由引用不可删；场景路由只引用 CHAT 模型；字段长度按表列宽校验；温度 0–1、`maxTokens` 1–8192、单价 0–1000000、超时 1000–300000ms、重试 0–5 次（预留未接线）。请求 DTO 全部 `@CheckForm` + `implements Form`，文案走 `AiI18nKey`（中英两份）。每个管理端方法显式 `@Permission(value = ..., userType = UserType.STAFF)`——方法级注解一旦存在类级不参与，只写 value 会丢掉员工身份校验。
+业务规则集中在校验层与应用服务里：编码唯一、被模型或路由引用不可删；场景路由只引用 CHAT 模型；字段长度按表列宽校验；温度 0–1、`maxTokens` 1–8192、单价 0–1000000、超时 1000–300000ms、批量向量化重试 0–5 次。请求 DTO 全部 `@CheckForm` + `implements Form`，文案走 `AiI18nKey`（中英两份）。每个管理端方法显式 `@Permission(value = ..., userType = UserType.STAFF)`——方法级注解一旦存在类级不参与，只写 value 会丢掉员工身份校验。
 
 ### 4. 用户端会话与流式问答（C 端）
 
@@ -178,11 +178,12 @@ Content-Type: application/json
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/ai/conversation/bootstrap` | 入口可用性、预置问题、可选模型列表 `models`（仅启用模型且所属提供商可用） |
+| GET | `/ai/conversation/bootstrap` | 入口可用性、预置问题、可选模型列表 `models`（仅启用且所属提供商可用的 CHAT 模型，`available` 只检查配置，不发起模型请求） |
 | GET | `/ai/conversation/list` | 历史会话列表（按更新时间倒序，默认 50 条） |
-| GET | `/ai/conversation/detail?id=` | 会话详情（完整消息流） |
-| POST | `/ai/conversation/delete?id=` | 删除会话（消息物理删 + Agent 检查点清理 + 账本正文；账单元数据保留） |
-| POST | `/ai/conversation/chat/stream` | 发送消息，**SSE** 流式返回；body `{ conversationId?, text, productId?, modelId?, retryTurnId? }`；`conversationId` 为空 = 新会话（服务端随首条消息创建，标题取首条消息截断 ≤200 字，真实 id 从首个 `meta` 事件拿回）；`retryTurnId` 为重试的失败轮次（见下文「轮次重试」）；没有「新建会话」接口 |
+| GET | `/ai/conversation/detail?id=` | 会话历史，含消息、思考内容、来源与工具调用摘要 |
+| GET | `/ai/conversation/message/tool-calls?messageId=` | 校验消息归属后，读取该轮完整工具调用记录 |
+| POST | `/ai/conversation/delete?id=` | 删除会话及消息、轮次和工具记录，清理 Agent 检查点与账本正文，保留账本统计元数据 |
+| POST | `/ai/conversation/chat/stream` | 发送消息，**SSE** 流式返回；body `{ conversationId?, text, productId?, modelId?, retryTurnId? }`；`conversationId` 为空 = 新会话（服务端随首条消息创建，标题取首条消息截断 ≤200 字，真实 id 从首个 `meta` 事件拿回）；`text` 必填，最多 4000 字。重试时还需同时传 `conversationId` 和 `retryTurnId`，实际提问和商品 ID 从原消息读取；没有「新建会话」接口 |
 
 **SSE 事件帧**（`data` 是 JSON）：
 
@@ -205,9 +206,10 @@ event: error           data: {"message":"用户可见的提示"}
   **摘要压缩（模型级配置，落库 `yy_ai_model_config`）**：`context_window_tokens`、`context_messages`、`max_model_calls_per_run`、`summary_enabled`、`summary_trigger_tokens`、`summary_keep_messages`、`summary_chars_per_token` 均按模型维护（`max_model_calls_per_run` 默认 10，是单次用户提问内最多模型迭代次数，工具循环按需调整）；状态内消息累计估算 token 达阈值时，由 `ConversationSummaryHook`（委托 SAA `SummarizationHook`）把较早对话压成摘要 `SystemMessage` 写回状态，保留首条用户提问与最近 `summary_keep_messages`（默认 6 条 ≈ 3 轮，按整轮对齐）完整问答；摘要失败/异常保持原历史不压缩。摘要由 `RequestContextInterceptor` 折叠进最前面的系统提示，兼容厂商只看到一条 system。请求级 `context_messages`（默认 20，0 不限）为兜底窗口，首个提问与摘要始终保留；摘要调用复用所选模型，usage 计入本轮账本。
   H5 可在 `bootstrap.models` 选模型并通过 `chat/stream` 的 `modelId` 指定；未指定为自动模式，由 `ModelSelectionService.resolveScene` 解析：场景路由模型可用则用，否则按排序取第一个可用 CHAT 模型。温度 / `maxTokens` 取场景路由覆盖，上下文与摘要策略取实际执行模型自身的配置。`productId` 按消息携带，同一会话不同消息可指向不同商品，系统提示按轮注入。
   **订单上下文（2026-12-18）**：每轮通过 `OrderFeignClient.listByUser`（内部只读接口 `/internal/orders/listByUser`，2s 读超时）拉取当前登录用户最近 10 条订单摘要，由 `OrderContextProvider` 格式化后拼进本轮系统提示；`userId` 只来自 Controller 登录态，DTO 白名单明确不含收货地址/电话/支付流水号，订单服务按 `user_id` 过滤。拉取失败静默降级为空字符串，不阻塞对话；订单摘要不写会话消息、不写 Agent 状态。
-  **知识库检索（RAG 阶段二）**：每轮先由 `KnowledgeQueryPlanner` 调 LLM（场景 `KNOWLEDGE_PLAN`，未配置路由回落 `DEFAULT`，账本 `call_type=plan`）结合最近 3 条用户提问判断意图（`POLICY` / `ORDER` / `PRODUCT` / `CHITCHAT` / `UNKNOWN`）、是否需要检索，并在需要时输出改写后的查询 `rewrittenQuery` 与词项关键词 `keywords`；`KnowledgeRetriever` 的向量通道用 `rewrittenQuery`，BM25 / TS_RANK 词项通道优先用 `keywords`（为空回退 `rewrittenQuery` 的 jieba 分词），RRF 融合不变。规划失败或输出无效时降级为直接检索原始问题并回填 `DEGRADED:PLAN_FAILED`；检索裁剪后的最终片段以 `<reference index/docId…>` 段落 + 注入防护语 + 回答规则拼进**本轮**系统提示，不写消息正文、不写 Agent 状态、不参与摘要，下一轮重新检索重新编号。`POLICY`/`UNKNOWN` 且无片段时只注入固定「没查到」兜底规则；`ORDER`/`PRODUCT`/`CHITCHAT` 只保留订单商品规则。检索异常 / 通道降级不发错误帧，账本仍按 `SUCCESS` 结算并回填 `DEGRADED:<原因码>`。
+- **知识库检索**　`KnowledgeQueryPlanner` 使用 `KNOWLEDGE_PLAN` 场景，结合当前问题和最近 3 轮历史问答判断意图与是否需要检索。历史回答仅供理解上下文。需要检索时，`KnowledgeRetriever` 用改写查询生成向量，以关键词或改写查询分词进行词项检索，按 RRF 融合并裁剪。规划失败时直接检索原问题，轮次的 `degraded_code` 记录 `PLAN_FAILED`。检索异常记 `RETRIEVE_FAILED`，单通道降级原因见第 5 节。
+- **证据与回答**　入选片段通过 `<reference>` 临时注入本轮系统提示，不写 Agent 检查点。意图为 `POLICY` 或 `UNKNOWN` 且无片段时，提示要求模型对政策问题说明未查到依据。`yy_ai_turn.selected_chunks` 保留实际注入的正文，`candidate_chunks` 保存候选与融合信息。消息与 SSE 的 `sources` 提供来源摘要，评测时还需核对回答是否符合原文。
 - **执行**：`ReactAgentConversationAdapter` 内部装配 Spring AI Alibaba `ReactAgent`（工具等后续按需启用）；单轮调用失败不自动切换备用模型（没有降级链路）：首段输出前失败时适配器把 Agent 状态恢复到本轮调用前再抛出，轮次落 `FAIL`，由用户在 H5 重试；吐字后中断落 `PARTIAL` 并保留半截回答，不再重试。检查点每轮只保留最近 `youyu.ai.conversation.checkpoints-retained`（默认 1）条。
-- **轮次重试**：请求带 `retryTurnId` 时复用原轮次与原用户消息（不新建轮次、不重复保存用户消息）：校验该轮属于当前用户与会话、是该会话最后一轮、状态为 `FAIL` 且不是 `SAVE_FAILED`、没有任何工具调用记录，成功后切 `RUNNING`、清空错误码、写入本次 `trace_id` 并 `retry_count + 1`，单轮最多 5 次，超限报 `AI_RETRY_LIMIT_EXCEEDED`。重试时每次请求都重新解析目标模型：自动模式重算路由（场景路由模型此时可用则用，否则按排序取第一个可用模型），手选模型则使用当前请求的 `modelId`（用户可在 H5 自行切换后再重试）。
+- **轮次重试**：H5 仅在最后一条助手消息报错、已获得轮次 ID 且无正文、思考及工具调用时提供重试入口，主动停止除外。请求带 `retryTurnId` 时复用原轮次与原用户消息（不新建轮次、不重复保存用户消息）：校验该轮属于当前用户与会话、是该会话最后一轮、状态为 `FAIL` 且不是 `SAVE_FAILED`、没有任何工具调用记录，成功后切 `RUNNING`、清空错误码、写入本次 `trace_id` 并 `retry_count + 1`，单轮最多 5 次，超限报 `AI_RETRY_LIMIT_EXCEEDED`。重试时每次请求都重新解析目标模型：自动模式重算路由（场景路由模型此时可用则用，否则按排序取第一个可用模型），手选模型则使用当前请求的 `modelId`（用户可在 H5 自行切换后再重试）。
 - **同会话互斥**：同一会话已有回答在生成时，再发消息返回 `AI_CONVERSATION_BUSY`（删除会话同理）；多实例用 `RedisUtil.attemptInWatchdogLock` 按会话加锁（watchdog 自动续期），锁覆盖整个流式执行 / 删除提交之后。会话**不限制轮数**，`turn_count` 仅做展示计数，长会话上下文交给摘要压缩。
 - **账本两段写**：开流前 `RUNNING` → `SUCCESS`；首 token 后中断 `PARTIAL`（并保留半截回答）；首 token 前失败 `FAIL`。每个实际模型调用按事实记一条 `call_type=chat` 记录，摘要调用单独记 `call_type=summary`，失败调用的 usage 与 errorCode 保留；客户端停止生成/断开 SSE 会取消模型生成并按已产生的半截内容走 `PARTIAL`。轮次状态与 assistant 消息同事务保存：消息保存失败时轮次记 `FAIL(SAVE_FAILED)`，不会标成 `SUCCESS` / `PARTIAL`。
 - **正文口径**：聊天消息存原文；账本正文默认不存（`youyu.ai.call-log.content-enabled=false`）。删会话会抹掉账本里这些调用的正文，并在事务提交后定向删除该会话的 Agent 检查点。
@@ -222,29 +224,16 @@ event: error           data: {"message":"用户可见的提示"}
 | `youyu.ai.stream.reap-interval-ms` | `300000` | 孤儿扫描间隔（5 分钟） |
 | `youyu.ai.stream.reap-initial-delay-ms` | `60000` | 启动后首次扫描延迟 |
 | `youyu.ai.call-log.content-enabled` | `false` | 是否在**账本**里记对话正文；聊天记录本身不受影响，永远存原文 |
+| `youyu.ai.tool.sse-result-max-chars` | `2048` | SSE 与会话详情中工具结果的展示长度上限，完整记录按消息查询 |
 | `youyu.ai.call-log.content-max-length` | `2000` | 账本正文截断长度 |
 | `youyu.ai.usage.rebuild-initial-delay-ms` | `60000` | 用量日聚合首跑延迟 |
 | `youyu.ai.usage.rebuild-interval-ms` | `300000` | 用量日聚合间隔（重算今天 + 昨天，先删后插） |
 
 > 用量日聚合**不是接口**，是 `interfaces/task/AiUsageStatsTask` 里的 `@Scheduled`；上生产把 `@EnableScheduling` 关掉、换成 xxl-job 触发 `AiUsageStatsApplicationService#rebuildRecent()` 即可。上下文与摘要参数已改为**模型级配置**（`yy_ai_model_config`），见下一节。
 
-### 5. 知识库管理（管理端，RAG 阶段一）
+### 5. 知识库管理（管理端）
 
 网关 `/api/ai/knowledge/**` → `ai-service`（`StripPrefix=2`），Controller 映射 `/knowledge/**`；管理端页面「平台运营 → 知识库」（`youyu-admin/src/views/platform/knowledge/index.vue`，含「资料列表 / 检索调试」两个页签）。仅员工（`@Permission(..., userType = UserType.STAFF)`），权限码 `ai:knowledge:{view,create,update,delete}`（检索调试复用 `ai:knowledge:view`，不单开权限码）。
-
-### 6. AI 运行观测（管理端，只读）
-
-网关 `/api/ai/observability/**` → `ai-service`（`StripPrefix=2`），Controller 映射 `/observability/**`；管理端页面「平台运营 → AI 运行观测」（`youyu-admin/src/views/platform/aiObservability/index.vue`，含「调用账本 / 用量统计 / 会话追踪」三个页签）。仅员工，统一权限码 `ai:trace:view`，不提供任何修改/删除入口；调用正文是否返回由 `youyu.ai.call-log.content-enabled` 落库开关决定。
-
-| 方法 | 路径 | 权限码 | 说明 |
-| --- | --- | --- | --- |
-| POST | `/ai/observability/call-record/page` | `ai:trace:view` | 调用账本分页（不含请求/响应正文）；支持用户、会话、轮次、场景、提供商、调用类型、模型、状态、traceId、时间范围筛选 |
-| GET | `/ai/observability/call-record/detail?id=` | `ai:trace:view` | 调用账本详情（含 `requestContent` / `responseContent`，可能为空） |
-| POST | `/ai/observability/usage-stat/page` | `ai:trace:view` | 用量日统计分页（`yy_ai_usage_stats`，日期、用户、场景筛选） |
-| POST | `/ai/observability/conversation/page` | `ai:trace:view` | 会话追踪分页（含已删除会话，按标题 / 用户 / 状态 / 创建时间筛选） |
-| GET | `/ai/observability/conversation/detail?id=` | `ai:trace:view` | 会话追踪详情：按 `conversation → turn` 聚合用户/助手消息（含思考内容）、检索规划与检索快照、工具调用、本轮每次模型调用账本 |
-
-> 评测打分（检索相关度 / 回答忠实度 / 正确性）尚未落表，当前页面只提供数据查看；待评测表设计后另行接入。
 
 | 方法 | 路径 | 权限码 | 说明 |
 | --- | --- | --- | --- |
@@ -293,7 +282,21 @@ event: error           data: {"message":"用户可见的提示"}
 - **代码常量 / 派生**：上传大小上限 10MB、归一化最大有效字符 200000、embedding 单批 16、调试台 topK 上限 50、生产词项策略 BM25、RRF `k=60`；扩展名白名单由 `DocumentNormalizerRegistry` 注册集合派生；切块默认模板与校验范围在 `KnowledgeChunkPolicy`；embedding 重试次数复用 `AiProviderConfig.maxRetries`。
 - **检索调优**（`yy_meta` 平台默认层，`domain=ai` / `merchant_id=-1` / `MetaType.AI_KNOWLEDGE_RETRIEVE`，值类型 `KnowledgeRetrieveConfig`，后台「平台运营 → 默认配置」维护）：`vectorTopK` / `lexicalTopK` / `fusionTopK`（1–50）、`vectorMaxDistance`（0–2）、`maxPerDoc`（1–10）、`maxContextChars`（200–20000）、`stopwords`（每条 1–32 字、最多 500 个）。未配置（返回 `null`）时用代码默认值（20 / 20 / 8 / 0.35 / 3 / 3000 / 默认中文停用词表）；该类型仅平台默认层可写（写入侧 `validate()` 保证合法），读取走 `MetaClient#getDefault`，读取异常直接上抛。
 
-> 检索规划走 LLM（场景 `KNOWLEDGE_PLAN`，未配置路由回落 `DEFAULT`），不再提供规则意图开关与词典配置。
+> 调试台直接检索指定查询。商城问答先通过 `KNOWLEDGE_PLAN` 判断是否检索并改写问题，排查两者结果差异时可先核对会话追踪中的改写查询和关键词。
+
+### 6. AI 运行观测（管理端，只读）
+
+网关 `/api/ai/observability/**` → `ai-service`（`StripPrefix=2`），Controller 映射 `/observability/**`；管理端页面「平台运营 → AI 运行观测」（`youyu-admin/src/views/platform/aiObservability/index.vue`，含「调用账本 / 用量统计 / 会话追踪」三个页签）。仅员工，统一权限码 `ai:trace:view`，不提供任何修改/删除入口；调用正文是否返回由 `youyu.ai.call-log.content-enabled` 落库开关决定。
+
+| 方法 | 路径 | 权限码 | 说明 |
+| --- | --- | --- | --- |
+| POST | `/ai/observability/call-record/page` | `ai:trace:view` | 调用账本分页（不含请求/响应正文）；支持用户、会话、轮次、场景、提供商、调用类型、模型、状态、traceId、时间范围筛选 |
+| GET | `/ai/observability/call-record/detail?id=` | `ai:trace:view` | 调用账本详情（含 `requestContent` / `responseContent`，可能为空） |
+| POST | `/ai/observability/usage-stat/page` | `ai:trace:view` | 用量日统计分页（`yy_ai_usage_stats`，日期、用户、场景筛选） |
+| POST | `/ai/observability/conversation/page` | `ai:trace:view` | 会话追踪分页（含已删除会话，按标题 / 用户 / 状态 / 创建时间筛选） |
+| GET | `/ai/observability/conversation/detail?id=` | `ai:trace:view` | 会话追踪详情：按 `conversation → turn` 聚合用户/助手消息（含思考内容）、检索规划与检索快照、工具调用、本轮每次模型调用账本 |
+
+> **排查示例**　遇到政策回答缺少依据，可先查看该轮是否触发检索、查询如何改写，再对照候选与入选片段，最后查看回答和引用。当前页面提供只读证据，自动评分与回归报告属于 AI-13。
 
 ---
 
@@ -323,7 +326,7 @@ event: error           data: {"message":"用户可见的提示"}
 | `base_url` | OpenAI 兼容端点 |
 | `api_key_cipher` | 密文，`@EncryptedField(context="ai.provider.api_key")` |
 | `enabled` | 启停；停用或未配置 key 的提供商不参与模型调用 |
-| `timeout_ms` / `max_retries` | 请求总超时（默认 30000ms）；`max_retries` 预留字段，暂未接线 |
+| `timeout_ms` / `max_retries` | 请求超时默认 30000ms。`max_retries` 用于知识库入库时的批量向量化，流式问答重试见第五章第 4 节 |
 | `health_status` / `last_check_time` | 最近一次连通性测试结论；改 `api_key` / `base_url` / `vendor_params` 时重置为 `UNKNOWN` 并清空检测时间 |
 | `config_version` | 每次变更 +1；版本没变不重建客户端 |
 
@@ -364,7 +367,7 @@ event: error           data: {"message":"用户可见的提示"}
 1. 在「提供商」页签新增：先选**厂商**（决定默认接口地址与思考提取策略，创建后不可改），再填编码 / 名称 / `base_url` / 明文 key；可按需勾选「快捷加模型」把该厂商的预置模型一并建好；「配置厂商参数」用结构化弹窗维护思考字段、思考口径、流式 usage、百炼的 `enableThinking` / `topK` 与 `extra` 键值对，保存即加密落库、自动广播、自动写操作日志；
 2. 点「测试」确认连通（使用该提供商下第一个启用的 CHAT 模型，健康状态写回列表；失败原因看服务端日志）；
 3. 「模型配置」页签维护每个模型的上下文窗口、摘要参数与输入/输出单价（EMBEDDING 填向量单价）；摘要触发阈值在未手动修改时默认跟随上下文窗口的一半自动推导（32k → 16000，1024 → 1023，且始终小于上下文窗口）；「配置模型级覆盖」复用同一参数弹窗，只保存需要覆盖的项，留空字段继承厂商级参数，不会把厂商参数复制进模型行；
-4. 「场景路由」页签按 CHAT 模型选择路由模型并配置参数覆盖；未配置路由（或路由模型不可用）的场景走 DEFAULT 或排序第一的可用模型。
+4. 在「场景路由」页签按场景选择 CHAT 模型及参数覆盖。场景路由可留空，自动选模顺序见 6.4。
 
 页面看不到明文 key（只回 `sk-****abcd`），编辑时留空 = 不改密钥。
 
@@ -465,7 +468,7 @@ VALUES
 ### 7.1 前置条件
 
 - [ ] **JDK 25**、**Maven 3.6+**
-- [ ] **PostgreSQL**（5432，库 `youyu_db`，需 pgvector 扩展）
+- [ ] **PostgreSQL**（5432，库 `youyu_db`，需 pgvector 和支持 `pdb.jieba` 的 pg_search 扩展）
 - [ ] **Redis**（6379，缓存同步 / 分布式锁）
 - [ ] **Nacos**（可选；dev 不依赖，prod 用于注册与配置）
 - [ ] **API Key**（通义千问 / OpenAI / 任意 OpenAI 兼容厂商）——**没有也能启动**，AI 接口返回「未配置」
@@ -478,7 +481,16 @@ AI 表与业务表同库（`youyu_db`），脚本只建表、不建库、不 see
 psql -h 127.0.0.1 -p 5432 -U postgres -d youyu_db -v ON_ERROR_STOP=1 -f youyu-ai/sql/init-ai.sql
 ```
 
-验证 `\dt yy_ai*`（psql），应看到：`yy_ai_provider_config`（提供商配置，key 密文落库）、`yy_ai_scene_route`（场景路由）、`yy_ai_model_config`（模型级上下文与摘要策略，含 `EMBEDDING` 模型）、`yy_ai_call_record`、`yy_ai_usage_stats`、`yy_ai_conversation` / `yy_ai_message`（C 端会话与消息）、`yy_ai_knowledge_doc` / `yy_ai_knowledge_chunk`（知识库资料与切片，依赖 `pgvector` 与 `pg_search` 的 `pdb.jieba` 分词）；检查点表 `graphthread` / `graphcheckpoint` 不在 init 脚本中，由 SAA `PostgresSaver` 在 AI 服务启动时自动创建（`createTables=true`）。
+在 psql 执行 `\dt yy_ai*`，核对初始化脚本创建的 11 张表。
+
+| 用途 | 表名 |
+| --- | --- |
+| 提供商、模型与场景路由 | `yy_ai_provider_config`、`yy_ai_model_config`、`yy_ai_scene_route` |
+| 调用账本与用量统计 | `yy_ai_call_record`、`yy_ai_usage_stats` |
+| 会话、轮次、消息与工具调用 | `yy_ai_conversation`、`yy_ai_turn`、`yy_ai_message`、`yy_ai_tool_call` |
+| 知识库资料与切片 | `yy_ai_knowledge_doc`、`yy_ai_knowledge_chunk` |
+
+AI 服务启动时，SAA `PostgresSaver` 另行创建检查点表 `graphthread` 和 `graphcheckpoint`（`createTables=true`）。
 
 ### 7.3 环境变量
 
@@ -589,7 +601,7 @@ const generated = gen.data.generatedText
 
 ### 3. 重试（无模型降级）
 
-AI 服务不可用时返回友好错误信息，不影响主业务流程，并记录错误日志便于排查。超时默认 30 秒。**单轮调用不做自动降级 / 切换备用模型**：首段输出前失败时适配器恢复 Agent 状态并抛出，轮次落 `FAIL`，由用户在 H5 点「重试」重发同一轮（`retryTurnId`）；自动模式重试时重新解析路由，手选模型由用户自行切换；每轮最多重试 5 次（`retry_count`）。吐字后中断落 `PARTIAL` 并保留半截回答，不支持重试；回答落库失败（`FAIL + SAVE_FAILED`）同样不可重试。`max_retries` 仍为预留字段，未接线到模型客户端。
+AI 服务不可用时返回友好错误信息，不影响主业务流程，并记录错误日志便于排查。超时默认 30 秒。**单轮调用不做自动降级 / 切换备用模型**：首段输出前失败时适配器恢复 Agent 状态并抛出，轮次落 `FAIL`，由用户在 H5 点「重试」重发同一轮（`retryTurnId`）；自动模式重试时重新解析路由，手选模型由用户自行切换；每轮最多重试 5 次（`retry_count`）。吐字后中断落 `PARTIAL` 并保留半截回答，不支持重试；回答落库失败（`FAIL + SAVE_FAILED`）同样不可重试。提供商的 `max_retries` 不控制会话轮次重试。
 
 ## 十、注意事项与 FAQ
 
@@ -608,12 +620,12 @@ AI 服务不可用时返回友好错误信息，不影响主业务流程，并�
 
 - 已设置合理的超时时间（默认 30 秒，`timeout_ms` 可按 provider 配置）；
 - 失败时返回友好错误信息；
-- 当前重试由 OpenAI SDK 默认策略兜底（`max_retries` 预留字段暂未接线）。
+- `max_retries` 控制知识库入库时的批量向量化重试。商城会话符合条件时由用户重试原轮次，详见第五章第 4 节。
 
 ### Q3: 用量与成本怎么记？
 
 - Token 取模型返回的真实 usage（`ChatResponse.getMetadata().getUsage()`），模型不返回时记 0，不估算；
-- 成本按 provider 配置的单价计算，落 `cost_micros`（整数微元，1 微元 = 1e-6 元），单价单位是「分 / 千 token」；
+- 成本按 实际执行模型配置的单价计算，落 `cost_micros`（整数微元，1 微元 = 1e-6 元），单价单位是「分 / 千 token」；
 - `yy_ai_call_record`（每次调用明细，含 `conversation_id` / `turn_id` / 场景 / 模型 / `call_type` / token / 成本 / 状态 / 耗时 / `trace_id`）、`yy_ai_usage_stats`（按 `user_id + scene_code + stat_date` 聚合，重算今天 + 昨天、先删后插幂等）；
 - 记账失败只打 error 日志，不影响本次调用；调用正文默认不落库。
 

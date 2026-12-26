@@ -33,14 +33,15 @@ docker compose up -d
 
 ### dev 最小启动（不依赖 Nacos / RocketMQ）
 
-dev profile 已关闭 Nacos 注册与配置，MQ 走 `redis_stream`，**只需本机 PostgreSQL(5432) + Redis(6379)**。
+dev profile 已关闭 Nacos 注册与配置，MQ 走 `redis_stream`。启动前确认能连接 PostgreSQL 和 Redis。
+各服务的 `application-dev.yml` 默认指向 `192.168.188.2`（5432 / 6379），可通过 `DB_URL`（完整 JDBC 地址）、`REDIS_HOST` 和 `REDIS_PORT` 覆盖。直接运行 JAR 时，按需向进程注入 `DB_USERNAME`、`DB_PASSWORD`、`REDIS_PASSWORD`。
 Nacos / RocketMQ 仅在切到其它 profile 或验证真实 Broker 时才需要。
 
 ```bash
 # 1) 全量构建
 mvn clean install -DskipTests
 
-# 2) 依次起 7 个 bootstrap（可并行，网关不依赖下游启动顺序）
+# 2) 在仓库根目录分别启动所需服务，每条命令使用独立终端。体验 AI 助理时也要启动 ai
 java -jar youyu-basics/youyu-basics-bootstrap/target/youyu-basics-bootstrap.jar
 java -jar youyu-auth/youyu-auth-bootstrap/target/youyu-auth-bootstrap.jar
 java -jar youyu-user/youyu-user-bootstrap/target/youyu-user-bootstrap.jar
@@ -48,9 +49,11 @@ java -jar youyu-product/youyu-product-bootstrap/target/youyu-product-bootstrap.j
 java -jar youyu-order/youyu-order-bootstrap/target/youyu-order-bootstrap.jar
 java -jar youyu-seckill/youyu-seckill-bootstrap/target/youyu-seckill-bootstrap.jar
 java -jar youyu-gateway/youyu-gateway-bootstrap/target/youyu-gateway-bootstrap.jar
+java -jar youyu-ai/youyu-ai-bootstrap/target/youyu-ai-bootstrap.jar
 
-# 3) C 端商城（可选）
-cd youyu-web/youyu-mall && npm run dev
+# 3) 在仓库根目录另开终端，分别启动管理后台和 C 端商城
+npm --prefix youyu-web/youyu-admin run dev
+npm --prefix youyu-web/youyu-mall run dev
 ```
 
 | 端口 | 服务 |
@@ -62,8 +65,13 @@ cd youyu-web/youyu-mall && npm run dev
 | 9004 | seckill |
 | 9005 | user |
 | 9006 | gateway（对外入口） |
+| 9010 | ai |
 | 3000 | admin 前端（dev） |
 | 3100 | mall 前端（dev） |
+
+**验证 AI 入口**　访问 `http://localhost:9010/actuator/health/readiness` 检查进程是否就绪。在管理后台「平台运营 → AI 模型配置」检查提供商和模型，再到 `http://localhost:3100/#/ai` 登录体验。就绪探针不验证上游模型能否生成回答。
+
+**Windows 下页面可访问但 `jps -l` 为空**　先用 `netstat -ano | findstr :9010` 找到监听行的 PID，再用 `Get-Process -Id <PID>` 核实进程。使用有权访问该进程的账号执行 `jcmd <PID> VM.flags -all | Select-String PerfDisableSharedMem`。若值为 `true`，JVM 未共享性能数据，`jps` 可能看不到它。检查运行账号对临时目录的访问权限，确保服务和诊断工具使用同一可读写的临时目录。
 
 秒杀库存不在 SQL 里初始化：首次读取活动时会按活动配置自动预热到 Redis
 （`getCachedActivity` → `initStockIfAbsent`），Redis 被清空后无需手工补库存。
@@ -270,7 +278,7 @@ GET /api/auth/merchant-menu/configurable
 | MQ | `ROCKETMQ_NAME_SERVER` | |
 | 限流 | `SENTINEL_DASHBOARD` / `SENTINEL_CLIENT_PORT` | |
 | 配置加密 | `CONFIG_ENCRYPT_KEY` | 代码里 `System.getenv` 读，**不在任何 yml**；不注入会落到兜底密钥 |
-| AI | `DASHSCOPE_API_KEY` / `ZHIPU_API_KEY` / `SILICONFLOW_API_KEY` / `OPENAI_API_KEY` / `MOONSHOT_API_KEY` / `DEEPSEEK_API_KEY` | 按启用的模型填 |
+| AI | `YOUYU_CRYPTO_MASTER_KEY` | AI 提供商密钥的字段加密主密钥，须与库内密文匹配。各提供商的 API Key 在管理后台「平台运营 → AI 模型配置」维护 |
 
 换机器 / 换 AI 工具时照这张表配一遍即可。为什么不提交 `.env`、样板怎么放，见根目录 `AGENTS.md` 的「可携带资产」。
 
