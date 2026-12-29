@@ -23,6 +23,7 @@
 | 写代码的取舍 / AI 纪律 | [AI开发规范](../规范/AI开发规范.md) |
 | 启动 / 排查环境 | [AGENTS-启动运维.md](./AGENTS-启动运维.md) |
 | 跑测试 | [测试规范](../规范/测试规范.md) + 技能 `test-runner` |
+| 改完 Java 整理 import | 技能 `optimize-imports`（`node docs/agents/skills/optimize-imports/scripts/optimize-imports.mjs --write <改动文件>`，只对改动文件跑） |
 | 提交前 | `node docs/agents/skills/pre-commit-check/scripts/check.mjs` |
 | 记一条跨会话结论 | [memory/MEMORY.md](./memory/MEMORY.md) 的写入约定 |
 | 配 MCP | [mcp/README.md](./mcp/README.md) |

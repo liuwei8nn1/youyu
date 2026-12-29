@@ -66,7 +66,7 @@
 | 🧪 **写 / 改测试** | `docs/规范/测试规范.md`（默认不启动服务，先看改动分级） |
 | 🗄️ **建表 / 改表** | `docs/规范/数据库设计规范.md` |
 | ⚙️ **加配置 / 用 Redis** | `docs/规范/配置规范.md` + `docs/规范/Redis使用规范.md` |
-| 🧰 **查有哪些项目技能** | `node docs/agents/scripts/list-skills.mjs`（`--check` 校验，`--markdown` 出目录表）；改动后按类型跑：`i18n-check`（改文案/国际化资源）、`db-init-check`（改 DDL）、`new-service`（新增服务）、`test-runner`（跑测试）、`pre-commit-check`（提交前） |
+| 🧰 **查有哪些项目技能** | `node docs/agents/scripts/list-skills.mjs`（`--check` 校验，`--markdown` 出目录表）；改动后按类型跑：`i18n-check`（改文案/国际化资源）、`db-init-check`（改 DDL）、`new-service`（新增服务）、`optimize-imports`（改 Java 后整理 import）、`test-runner`（跑测试）、`pre-commit-check`（提交前） |
 | 🔌 **配置 MCP（dbx / java-class-analyzer）** | `docs/agents/mcp/`（`README.md` 参数说明 + `mcp.json.example` 模板，模板不是复制即用，按 README 填参） |
 | 🏛️ **理解 DDD 分层** | `docs/架构/DDD分层.md` |
 | 🧱 **理解模块职责** | `docs/架构/模块职责划分.md` |
@@ -101,6 +101,7 @@
 | 📝 **提交代码 / 写提交说明** | `docs/规范/Git提交规范.md`（type/scope、提交粒度、提交前检查） |
 | ✅ **提交前检查（脚本）** | `node docs/agents/skills/pre-commit-check/scripts/check.mjs`（三个静态校验并行 + `-T` 并行编译 + 前端 type-check；`--incremental` 跳过 clean） |
 | ⚡ **跑测试太慢 / 要并行跑测试** | `node docs/agents/skills/test-runner/scripts/test.mjs`（模块级并行 + `--changed` 只跑改动模块，见 `docs/规范/测试规范.md` §二） |
+| 🧹 **改完 Java 整理 import / 检查导包** | `node docs/agents/skills/optimize-imports/scripts/optimize-imports.mjs --write <本次改动文件>`（只对改动/新增文件跑，别全仓 `--write`；`--check` 用于门禁，规则由根 `.editorconfig` 的 import 布局与阈值 5 驱动，见 `docs/agents/skills/optimize-imports/SKILL.md`） |
 | 🐛 **排查问题** | `docs/最佳实践/最佳实践与常见问题.md` |
 | ⚡ **快速查代码片段** | `docs/速查/快速参考手册.md` |
 | 📋 **查看待办** | `docs/待办清单.md` |
