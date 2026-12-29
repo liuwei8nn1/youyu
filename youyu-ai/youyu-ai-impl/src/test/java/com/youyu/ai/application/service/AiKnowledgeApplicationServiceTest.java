@@ -6,11 +6,14 @@ import com.youyu.ai.application.dto.KnowledgeDebugRequest;
 import com.youyu.ai.application.dto.KnowledgeReembedRequest;
 import com.youyu.ai.application.dto.KnowledgeUploadRequest;
 import com.youyu.ai.domain.model.AiKnowledgeChunk;
+import com.youyu.ai.domain.model.AiKnowledgeBase;
 import com.youyu.ai.domain.model.AiKnowledgeDoc;
 import com.youyu.ai.domain.model.AiModelConfig;
 import com.youyu.ai.domain.model.KnowledgeChunkHit;
 import com.youyu.ai.domain.model.KnowledgeChunkParams;
+import com.youyu.ai.domain.model.KnowledgeSearchScope;
 import com.youyu.ai.domain.model.KnowledgeLexicalStrategy;
+import com.youyu.ai.domain.repository.AiKnowledgeBaseRepository;
 import com.youyu.ai.domain.repository.AiKnowledgeChunkRepository;
 import com.youyu.ai.domain.repository.AiKnowledgeDocRepository;
 import com.youyu.ai.domain.service.ModelCatalog;
@@ -80,6 +83,7 @@ class AiKnowledgeApplicationServiceTest {
     private static final String OLD_MODEL = "dashscope:text-embedding-v2";
 
     private AiKnowledgeDocRepository docRepository;
+    private AiKnowledgeBaseRepository baseRepository;
     private AiKnowledgeChunkRepository chunkRepository;
     private ModelCatalog modelCatalog;
     private FileFeignClient fileFeignClient;
@@ -91,6 +95,7 @@ class AiKnowledgeApplicationServiceTest {
     @BeforeEach
     void setUp() {
         docRepository = mock(AiKnowledgeDocRepository.class);
+        baseRepository = mock(AiKnowledgeBaseRepository.class);
         chunkRepository = mock(AiKnowledgeChunkRepository.class);
         modelCatalog = mock(ModelCatalog.class);
         fileFeignClient = mock(FileFeignClient.class);
@@ -103,6 +108,10 @@ class AiKnowledgeApplicationServiceTest {
         ReflectionTestUtils.setField(service, "normalizerRegistry", new DocumentNormalizerRegistry(
                 List.of(new TxtDocumentNormalizer(), new MarkdownDocumentNormalizer())));
         ReflectionTestUtils.setField(service, "docRepository", docRepository);
+        ReflectionTestUtils.setField(service, "baseRepository", baseRepository);
+        AiKnowledgeBase base = AiKnowledgeBase.restore(1L, "默认库", null, "PUBLIC", USER, null, null);
+        when(baseRepository.findById(1L)).thenReturn(Optional.of(base));
+        when(baseRepository.listAll()).thenReturn(List.of(base));
         ReflectionTestUtils.setField(service, "chunkRepository", chunkRepository);
         ReflectionTestUtils.setField(service, "modelCatalog", modelCatalog);
         ReflectionTestUtils.setField(service, "fileFeignClient", fileFeignClient);
@@ -126,7 +135,7 @@ class AiKnowledgeApplicationServiceTest {
     void uploadRegistersPendingDoc() {
         byte[] content = "生鲜商品签收后七天内可以申请无理由退货，请保持商品完好。".getBytes(StandardCharsets.UTF_8);
         stubFile(FILE_ID, "policy.md", "md", "text/markdown", content);
-        when(docRepository.findByContentHash(anyString())).thenReturn(Optional.empty());
+        when(docRepository.findByKbIdAndContentHash(eq(1L), anyString())).thenReturn(Optional.empty());
         when(docRepository.save(any())).thenReturn(88L);
 
         KnowledgeUploadVO vo = service.upload(uploadRequest("退货政策"));
@@ -150,7 +159,7 @@ class AiKnowledgeApplicationServiceTest {
     void uploadKeepsTxtOptions() {
         byte[] content = "第一章 总则\n\n生鲜商品七天内可退货。".getBytes(StandardCharsets.UTF_8);
         stubFile(FILE_ID, "policy.txt", "txt", "text/plain", content);
-        when(docRepository.findByContentHash(anyString())).thenReturn(Optional.empty());
+        when(docRepository.findByKbIdAndContentHash(eq(1L), anyString())).thenReturn(Optional.empty());
         when(docRepository.save(any())).thenReturn(12L);
 
         KnowledgeUploadRequest request = uploadRequest("退货政策");
@@ -212,13 +221,13 @@ class AiKnowledgeApplicationServiceTest {
     void uploadRejectsDuplicateContent() {
         byte[] content = "生鲜商品签收后七天内可以申请无理由退货，请保持商品完好。".getBytes(StandardCharsets.UTF_8);
         stubFile(FILE_ID, "policy.md", "md", "text/markdown", content);
-        when(docRepository.findByContentHash(sha256Hex(content))).thenReturn(Optional.of(doc(1L,
+        when(docRepository.findByKbIdAndContentHash(eq(1L), eq(sha256Hex(content)))).thenReturn(Optional.of(doc(1L,
                 AiKnowledgeDoc.STATUS_READY, null, 1)));
         assertFault(BusinessFaultException.class, AiI18nKey.AI_KNOWLEDGE_DUPLICATE,
                 () -> service.upload(uploadRequest("退货政策")));
         verify(docRepository, never()).save(any());
 
-        when(docRepository.findByContentHash(sha256Hex(content))).thenReturn(Optional.empty());
+        when(docRepository.findByKbIdAndContentHash(eq(1L), eq(sha256Hex(content)))).thenReturn(Optional.empty());
         when(docRepository.save(any())).thenThrow(new DuplicateKeyException("uk_knowledge_doc_content_hash"));
         assertFault(BusinessFaultException.class, AiI18nKey.AI_KNOWLEDGE_DUPLICATE,
                 () -> service.upload(uploadRequest("退货政策")));
@@ -264,7 +273,7 @@ class AiKnowledgeApplicationServiceTest {
     void uploadSavesCustomChunkParams() {
         byte[] content = "生鲜商品签收后七天内可以申请无理由退货，请保持商品完好。".getBytes(StandardCharsets.UTF_8);
         stubFile(FILE_ID, "policy.md", "md", "text/markdown", content);
-        when(docRepository.findByContentHash(anyString())).thenReturn(Optional.empty());
+        when(docRepository.findByKbIdAndContentHash(eq(1L), anyString())).thenReturn(Optional.empty());
         when(docRepository.save(any())).thenReturn(88L);
 
         KnowledgeUploadRequest request = uploadRequest("退货政策");
@@ -318,7 +327,7 @@ class AiKnowledgeApplicationServiceTest {
         AiKnowledgeDoc failed = docWithError(3L, AiKnowledgeDoc.STATUS_FAILED, "PARSE_FAILED", null, 0);
         when(docRepository.findAllSummaries()).thenReturn(List.of(stale, current, failed));
 
-        List<KnowledgeDocVO> list = service.list();
+        List<KnowledgeDocVO> list = service.list(null);
 
         assertEquals(3, list.size());
         assertTrue(list.get(0).getStale());
@@ -331,7 +340,7 @@ class AiKnowledgeApplicationServiceTest {
     @DisplayName("详情：raw_text 预览截 2000 字、切片正文截 300 字；非法分页归一化并夹到最大页大小")
     void detailTruncatesPreviewAndNormalizesPaging() {
         String rawText = "退".repeat(2500);
-        AiKnowledgeDoc doc = AiKnowledgeDoc.restore(5L, "退货政策", "policy.md", FILE_ID, "md", 100L, "hash",
+        AiKnowledgeDoc doc = AiKnowledgeDoc.restore(5L, 1L, "退货政策", "policy.md", FILE_ID, "md", 100L, "hash",
                 AiKnowledgeDoc.STATUS_READY, 5, null, null, OLD_MODEL, rawText, "cfg", false, null, null,
                 new KnowledgeChunkParams(640, 800, 80, 60), 5, 5, USER, LocalDateTime.now());
         when(docRepository.findById(5L)).thenReturn(Optional.of(doc));
@@ -521,8 +530,8 @@ class AiKnowledgeApplicationServiceTest {
                 KnowledgeLexicalStrategy.TS_RANK, List.of("退货", "规则"), CURRENT_MODEL, true, null,
                 true, null, false, 123L, 45L, 12L, List.of(lexicalHit), List.of(vectorHit),
                 List.of(fused), List.of(selected));
-        when(knowledgeRetriever.search("退货怎么算", KnowledgeRetriever.SearchMode.HYBRID, 5, 6, 7, 0.5, 9L,
-                KnowledgeLexicalStrategy.TS_RANK)).thenReturn(outcome);
+        when(knowledgeRetriever.search("退货怎么算", KnowledgeRetriever.SearchMode.HYBRID, 5, 6, 7, 0.5,
+                KnowledgeSearchScope.ofDebug(9L, null), KnowledgeLexicalStrategy.TS_RANK)).thenReturn(outcome);
 
         KnowledgeDebugRequest request = new KnowledgeDebugRequest();
         request.setQuery("  退货怎么算  ");
@@ -613,7 +622,7 @@ class AiKnowledgeApplicationServiceTest {
         assertFault(ClientFaultException.class, AiI18nKey.AI_KNOWLEDGE_QUERY_TOO_LONG, () -> service.debug(base));
 
         verify(knowledgeRetriever, never()).search(anyString(), any(KnowledgeRetriever.SearchMode.class),
-                any(), any(), any(), any(), any(), any());
+                any(), any(), any(), any(), any(KnowledgeSearchScope.class), any());
     }
 
     // ==================== 工具 ====================
@@ -627,6 +636,7 @@ class AiKnowledgeApplicationServiceTest {
 
     private static KnowledgeUploadRequest uploadRequest(String title) {
         KnowledgeUploadRequest request = new KnowledgeUploadRequest();
+        request.setKbId(1L);
         request.setTitle(title);
         request.setFileId(FILE_ID);
         return request;
@@ -651,7 +661,7 @@ class AiKnowledgeApplicationServiceTest {
 
     private static AiKnowledgeDoc docWithError(long id, String status, String errorCode, String embeddingModel,
                                                int chunkCount) {
-        return AiKnowledgeDoc.restore(id, "退货政策", "policy.md", FILE_ID, "md", 100L, "hash", status,
+        return AiKnowledgeDoc.restore(id, 1L, "退货政策", "policy.md", FILE_ID, "md", 100L, "hash", status,
                 chunkCount, errorCode, null, embeddingModel, null, null, false, null, null,
                 new KnowledgeChunkParams(400, 500, 60, 50), 0, 0, USER, LocalDateTime.now());
     }

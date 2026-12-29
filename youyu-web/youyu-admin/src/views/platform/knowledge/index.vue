@@ -1,6 +1,63 @@
 <template>
   <div class="page-container">
     <el-tabs v-model="activeTab">
+      <!-- ==================== 知识库管理 ==================== -->
+      <el-tab-pane label="知识库" name="bases">
+        <el-alert
+          type="info"
+          :closable="false"
+          show-icon
+          title="知识库是资料的归属分组：一个知识库可包含多篇资料，删除前需先清空库内资料。"
+          description="可见性保持简单：PUBLIC 所有用户可检索；RESTRICTED 仅所有者与授权用户可检索。普通用户问答时只检索自己有权限的知识库；管理端评测与调试为显式范围，不受该限制。"
+          style="margin-bottom: 12px"
+        />
+        <div class="toolbar">
+          <el-button v-permission="'ai:knowledge:create'" type="primary" :icon="Plus" @click="openBaseDialog()">新建知识库</el-button>
+          <el-button :icon="Refresh" @click="loadBases()">刷新</el-button>
+        </div>
+        <el-table v-loading="baseLoading" :data="bases" border stripe>
+          <el-table-column label="名称" min-width="180">
+            <template #default="{ row }">
+              <div>{{ row.name }}</div>
+              <div class="muted">{{ row.description || "-" }}</div>
+            </template>
+          </el-table-column>
+          <el-table-column label="可见性" width="170">
+            <template #default="{ row }">
+              <el-tag :type="row.visibility === 'PUBLIC' ? 'success' : 'warning'" size="small">
+                {{ row.visibility === 'PUBLIC' ? '所有用户可检索' : '仅所有者与授权用户' }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="所有者" width="100">
+            <template #default="{ row }">{{ row.ownerId ?? "-" }}</template>
+          </el-table-column>
+          <el-table-column label="授权用户" min-width="160">
+            <template #default="{ row }">
+              <span v-if="row.visibility === 'PUBLIC'" class="muted">-</span>
+              <span v-else-if="row.grantUserIds.length" class="mono">{{ row.grantUserIds.join(", ") }}</span>
+              <span v-else class="muted">仅所有者</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="资料数" width="90" prop="docCount" />
+          <el-table-column label="更新时间" width="160">
+            <template #default="{ row }">{{ formatDateTime(row.updateTime) }}</template>
+          </el-table-column>
+          <el-table-column label="操作" width="160" fixed="right">
+            <template #default="{ row }">
+              <el-button v-permission="'ai:knowledge:update'" link type="primary" @click="openBaseDialog(row)">编辑</el-button>
+              <el-button v-permission="'ai:knowledge:delete'" link type="danger" @click="handleDeleteBase(row)">删除</el-button>
+            </template>
+          </el-table-column>
+          <template #empty>
+            <div class="empty">
+              <p>还没有知识库，先创建一个再上传资料。</p>
+              <el-button v-permission="'ai:knowledge:create'" type="primary" :icon="Plus" @click="openBaseDialog()">新建第一个知识库</el-button>
+            </div>
+          </template>
+        </el-table>
+      </el-tab-pane>
+
       <!-- ==================== 资料列表 ==================== -->
       <el-tab-pane label="资料列表" name="docs">
         <el-alert
@@ -28,6 +85,9 @@
           <el-button v-permission="'ai:knowledge:update'" :icon="RefreshRight" :loading="reembedLoading" @click="handleReembedAll">
             重新向量化过期资料
           </el-button>
+          <el-select v-model="kbFilter" clearable placeholder="全部知识库" style="width: 180px" @change="loadDocs()">
+            <el-option v-for="base in bases" :key="base.id" :label="base.name" :value="base.id" />
+          </el-select>
           <el-select v-model="statusFilter" clearable placeholder="全部状态" style="width: 140px">
             <el-option label="排队中" value="PENDING" />
             <el-option label="处理中" value="PROCESSING" />
@@ -43,6 +103,11 @@
             <template #default="{ row }">
               <span>{{ row.title }}</span>
               <div class="muted mono">{{ row.fileName }}</div>
+            </template>
+          </el-table-column>
+          <el-table-column label="所属知识库" min-width="150">
+            <template #default="{ row }">
+              {{ row.kbName || (row.kbId ? `#${row.kbId}` : '-') }}
             </template>
           </el-table-column>
           <el-table-column label="类型" width="80">
@@ -190,6 +255,12 @@
               <el-option v-for="doc in readyDocs" :key="doc.id" :label="doc.title" :value="doc.id" />
             </el-select>
           </el-form-item>
+          <el-form-item label="限定知识库">
+            <el-select v-model="debugForm.kbId" clearable filterable placeholder="全部知识库" style="width: 320px">
+              <el-option v-for="base in bases" :key="base.id" :label="base.name" :value="base.id" />
+            </el-select>
+            <span class="hint inline">管理端调试为显式范围，不受知识库可见性限制；可与限定资料叠加</span>
+          </el-form-item>
           <el-form-item label="通道参数">
             <div class="debug-params">
               <span>词项 TopK</span>
@@ -303,11 +374,27 @@
           </el-table>
         </template>
       </el-tab-pane>
+
+      <!-- ==================== 评测与回归 ==================== -->
+      <el-tab-pane label="评测与回归" name="evaluation">
+        <KnowledgeEvaluationPanel :docs="docs" :bases="bases" />
+      </el-tab-pane>
     </el-tabs>
 
     <!-- 上传登记 -->
     <el-dialog v-model="uploadDialogVisible" title="上传知识库资料" width="560px" destroy-on-close>
       <el-form label-width="100px">
+        <el-form-item label="所属知识库" required>
+          <el-select v-model="uploadForm.kbId" filterable placeholder="选择知识库" style="width: 100%">
+            <el-option
+              v-for="base in bases"
+              :key="base.id"
+              :label="`${base.name}${base.visibility === 'RESTRICTED' ? '（受限）' : ''}`"
+              :value="base.id"
+            />
+          </el-select>
+          <div class="hint">同一知识库内相同内容不允许重复上传；还没有知识库请先到「知识库」页签创建</div>
+        </el-form-item>
         <el-form-item label="资料标题" required>
           <el-input v-model="uploadForm.title" maxlength="200" show-word-limit placeholder="展示为来源名，默认取文件名" />
         </el-form-item>
@@ -416,6 +503,32 @@
       </template>
     </el-dialog>
 
+    <!-- 新建 / 编辑知识库 -->
+    <el-dialog v-model="baseDialogVisible" :title="baseForm.id ? '编辑知识库' : '新建知识库'" width="520px" destroy-on-close>
+      <el-form label-width="100px">
+        <el-form-item label="名称" required>
+          <el-input v-model="baseForm.name" maxlength="100" show-word-limit placeholder="如：平台政策知识库" />
+        </el-form-item>
+        <el-form-item label="描述">
+          <el-input v-model="baseForm.description" type="textarea" :rows="2" maxlength="500" show-word-limit placeholder="可选" />
+        </el-form-item>
+        <el-form-item label="可见性" required>
+          <el-radio-group v-model="baseForm.visibility">
+            <el-radio value="PUBLIC">所有用户可检索</el-radio>
+            <el-radio value="RESTRICTED">仅所有者与授权用户</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item v-if="baseForm.visibility === 'RESTRICTED'" label="授权用户 ID">
+          <el-input v-model="baseForm.userIdsText" placeholder="多个用户 ID 用逗号分隔，如 2,15" />
+          <div class="hint">创建者（所有者）始终可见，无需填写；此处为额外授权的用户 ID</div>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="baseDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="baseSaving" @click="handleSubmitBase">保存</el-button>
+      </template>
+    </el-dialog>
+
     <!-- 修改切块参数并重新切块 -->
     <el-dialog v-model="chunkDialogVisible" title="修改切块参数并重新切块" width="520px" destroy-on-close>
       <el-form label-width="110px">
@@ -446,6 +559,9 @@
     <el-drawer v-model="detailVisible" :title="detail?.title || '资料详情'" size="60%">
       <template v-if="detail">
         <el-descriptions :column="3" border size="small">
+          <el-descriptions-item label="所属知识库">
+            {{ detail.kbName || (detail.kbId ? `#${detail.kbId}` : '-') }}
+          </el-descriptions-item>
           <el-descriptions-item label="状态">
             <el-tag :type="statusTagType(detail.status)" size="small">{{ statusText(detail) }}</el-tag>
           </el-descriptions-item>
@@ -529,27 +645,124 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox, type UploadFile, type UploadInstance, type UploadRawFile } from 'element-plus'
-import { Refresh, RefreshRight, Search, Upload } from '@element-plus/icons-vue'
+import { Plus, Refresh, RefreshRight, Search, Upload } from '@element-plus/icons-vue'
 import {
+  createKnowledgeBase,
   debugKnowledgeSearch,
+  deleteKnowledgeBase,
   deleteKnowledgeDoc,
+  getKnowledgeBaseList,
   getKnowledgeDocDetail,
   getKnowledgeDocList,
   reembedKnowledgeDocs,
   reparseKnowledgeDoc,
   reprocessKnowledgeDoc,
   stopKnowledgeDoc,
+  updateKnowledgeBase,
   updateKnowledgeChunkConfig,
   uploadKnowledgeDoc,
+  type KnowledgeBaseVO,
   type KnowledgeDebugRequest,
   type KnowledgeDebugResult,
   type KnowledgeDetail,
   type KnowledgeDoc
 } from '@/api/ai'
 import { uploadFile } from '@/api/file'
+import KnowledgeEvaluationPanel from './components/KnowledgeEvaluationPanel.vue'
 
-const activeTab = ref<'docs' | 'debug'>('docs')
+const activeTab = ref<'bases' | 'docs' | 'debug' | 'evaluation'>('bases')
 const router = useRouter()
+
+// ==================== 知识库管理 ====================
+
+const bases = ref<KnowledgeBaseVO[]>([])
+const baseLoading = ref(false)
+const baseSaving = ref(false)
+const baseDialogVisible = ref(false)
+const kbFilter = ref<number | undefined>(undefined)
+const baseForm = reactive({
+  id: undefined as number | undefined,
+  name: '',
+  description: '',
+  visibility: 'PUBLIC' as 'PUBLIC' | 'RESTRICTED',
+  userIdsText: ''
+})
+
+async function loadBases() {
+  baseLoading.value = true
+  try {
+    const res = await getKnowledgeBaseList()
+    bases.value = res.data
+    if (kbFilter.value != null && !bases.value.some((b) => b.id === kbFilter.value)) {
+      kbFilter.value = undefined
+    }
+  } finally {
+    baseLoading.value = false
+  }
+}
+
+function openBaseDialog(row?: KnowledgeBaseVO) {
+  baseForm.id = row?.id
+  baseForm.name = row?.name ?? ''
+  baseForm.description = row?.description ?? ''
+  baseForm.visibility = (row?.visibility === 'RESTRICTED' ? 'RESTRICTED' : 'PUBLIC')
+  baseForm.userIdsText = row?.grantUserIds?.join(', ') ?? ''
+  baseDialogVisible.value = true
+}
+
+function parseUserIds(text: string) {
+  const ids = text.split(/[,，\s]+/).map((s) => s.trim()).filter(Boolean).map((s) => Number(s))
+  if (ids.some((n) => !Number.isInteger(n) || n <= 0)) return null
+  return [...new Set(ids)]
+}
+
+async function handleSubmitBase() {
+  if (!baseForm.name.trim()) {
+    ElMessage.warning('请填写知识库名称')
+    return
+  }
+  let userIds: number[] = []
+  if (baseForm.visibility === 'RESTRICTED') {
+    const parsed = parseUserIds(baseForm.userIdsText)
+    if (!parsed) {
+      ElMessage.warning('授权用户 ID 必须是正整数，多个用逗号分隔')
+      return
+    }
+    userIds = parsed
+  }
+  baseSaving.value = true
+  try {
+    const payload = {
+      ...(baseForm.id ? { id: baseForm.id } : {}),
+      name: baseForm.name.trim(),
+      description: baseForm.description.trim() || undefined,
+      visibility: baseForm.visibility,
+      ...(baseForm.visibility === 'RESTRICTED' ? { userIds } : {})
+    }
+    if (baseForm.id) {
+      await updateKnowledgeBase(payload)
+      ElMessage.success('知识库已更新')
+    } else {
+      await createKnowledgeBase(payload)
+      ElMessage.success('知识库已创建')
+    }
+    baseDialogVisible.value = false
+    await loadBases()
+  } finally {
+    baseSaving.value = false
+  }
+}
+
+async function handleDeleteBase(row: KnowledgeBaseVO) {
+  await ElMessageBox.confirm(`删除知识库「${row.name}」？仅当库内没有资料时可删除，授权关系会一并清理。`, '删除知识库', {
+    type: 'warning'
+  })
+  await deleteKnowledgeBase(row.id)
+  ElMessage.success('知识库已删除')
+  if (kbFilter.value === row.id) kbFilter.value = undefined
+  await loadBases()
+  await loadDocs()
+}
 
 // ==================== 资料列表 ====================
 
@@ -573,7 +786,7 @@ const filteredDocs = computed(() =>
 async function loadDocs(silent = false) {
   if (!silent) loading.value = true
   try {
-    const res = await getKnowledgeDocList()
+    const res = await getKnowledgeDocList(kbFilter.value || undefined)
     docs.value = res.data
   } finally {
     if (!silent) loading.value = false
@@ -637,7 +850,7 @@ async function handleReembedAll() {
   )
   reembedLoading.value = true
   try {
-    const res = await reembedKnowledgeDocs()
+    const res = await reembedKnowledgeDocs(undefined, kbFilter.value || undefined)
     ElMessage.success(res.data.queued > 0 ? `已提交 ${res.data.queued} 份资料` : '没有需要重新向量化的资料')
     await loadDocs()
   } finally {
@@ -684,6 +897,7 @@ const CHUNK_PRESETS: Record<string, { targetChars?: number; maxChars?: number; o
 }
 
 const uploadForm = reactive({
+  kbId: undefined as number | undefined,
   title: '',
   effectiveAt: '' as string,
   txtSeparator: '',
@@ -711,6 +925,7 @@ function handleChunkPresetChange(value: string) {
 }
 
 function openUploadDialog() {
+  uploadForm.kbId = kbFilter.value ?? bases.value.find((b) => b.visibility === 'PUBLIC')?.id ?? bases.value[0]?.id
   uploadForm.title = ''
   uploadForm.effectiveAt = ''
   uploadForm.txtSeparator = ''
@@ -740,6 +955,10 @@ function handleUploadExceed(files: File[]) {
 }
 
 async function handleSubmitUpload() {
+  if (uploadForm.kbId == null) {
+    ElMessage.warning('请先选择所属知识库（还没有知识库请先在「知识库」页签创建）')
+    return
+  }
   if (!uploadForm.title.trim()) {
     ElMessage.warning('请填写资料标题')
     return
@@ -766,6 +985,7 @@ async function handleSubmitUpload() {
   try {
     const info = await uploadFile(uploadFileObj.value, 'ai-policy')
     const res = await uploadKnowledgeDoc({
+      kbId: uploadForm.kbId,
       title: uploadForm.title.trim(),
       fileId: info.fileId,
       effectiveAt: uploadForm.effectiveAt || undefined,
@@ -782,7 +1002,7 @@ async function handleSubmitUpload() {
     })
     ElMessage.success(`已登记（docId=${res.data.docId}），等待后台处理`)
     uploadDialogVisible.value = false
-    await loadDocs()
+    await Promise.all([loadDocs(), loadBases()])
   } finally {
     uploadLoading.value = false
   }
@@ -880,6 +1100,7 @@ const debugForm = reactive({
   mode: 'HYBRID',
   lexicalStrategy: '',
   docId: undefined as number | undefined,
+  kbId: undefined as number | undefined,
   lexicalTopK: undefined as number | undefined,
   vectorTopK: undefined as number | undefined,
   fusionTopK: undefined as number | undefined,
@@ -897,6 +1118,7 @@ async function handleDebug() {
   }
   if (debugForm.lexicalStrategy) payload.lexicalStrategy = debugForm.lexicalStrategy
   if (debugForm.docId != null) payload.docId = debugForm.docId
+  if (debugForm.kbId != null) payload.kbId = debugForm.kbId
   if (debugForm.lexicalTopK != null) payload.lexicalTopK = debugForm.lexicalTopK
   if (debugForm.vectorTopK != null) payload.vectorTopK = debugForm.vectorTopK
   if (debugForm.fusionTopK != null) payload.fusionTopK = debugForm.fusionTopK
@@ -980,6 +1202,7 @@ function formatSize(size?: number | null) {
 }
 
 onMounted(async () => {
+  await loadBases()
   await loadDocs()
   startPolling()
 })

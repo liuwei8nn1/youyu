@@ -19,6 +19,8 @@ public class AiKnowledgeDocDO extends LogicDeleteBaseDO {
     @Serial
     private static final long serialVersionUID = 1L;
 
+    public static final String KB_ID = "kb_id";
+    private Long kbId;
     private String title;
     private String fileName;
     private String fileId;

@@ -19,6 +19,8 @@ public class AiKnowledgeDoc {
     public static final String STATUS_FAILED = "FAILED";
 
     private Long id;
+    /** 所属知识库 ID */
+    private Long kbId;
     private String title;
     private String fileName;
     private String fileId;
@@ -49,10 +51,11 @@ public class AiKnowledgeDoc {
     private AiKnowledgeDoc() {
     }
 
-    public static AiKnowledgeDoc create(String title, String fileName, String fileId, String fileExt,
+    public static AiKnowledgeDoc create(Long kbId, String title, String fileName, String fileId, String fileExt,
                                         long fileSize, String contentHash, LocalDateTime effectiveAt,
                                         String txtSeparator, Integer maxTokens, KnowledgeChunkParams chunkParams) {
         AiKnowledgeDoc doc = new AiKnowledgeDoc();
+        doc.kbId = kbId;
         doc.title = title;
         doc.fileName = fileName;
         doc.fileId = fileId;
@@ -68,17 +71,16 @@ public class AiKnowledgeDoc {
         return doc;
     }
 
-    public static AiKnowledgeDoc restore(Long id, String title, String fileName, String fileId, String fileExt,
-                                         long fileSize, String contentHash, String status, int chunkCount,
-                                         String errorCode, LocalDateTime effectiveAt, String embeddingModel,
-                                         String rawText, String chunkConfigHash,
-                                         boolean reparseRequested,
-                                         String txtSeparator, Integer maxTokens,
-                                         KnowledgeChunkParams chunkParams,
-                                         int processedChunks, int totalChunks,
+    public static AiKnowledgeDoc restore(Long id, Long kbId, String title, String fileName, String fileId,
+                                         String fileExt, long fileSize, String contentHash, String status,
+                                         int chunkCount, String errorCode, LocalDateTime effectiveAt,
+                                         String embeddingModel, String rawText, String chunkConfigHash,
+                                         boolean reparseRequested, String txtSeparator, Integer maxTokens,
+                                         KnowledgeChunkParams chunkParams, int processedChunks, int totalChunks,
                                          Long createBy, LocalDateTime updateTime) {
         AiKnowledgeDoc doc = new AiKnowledgeDoc();
         doc.id = id;
+        doc.kbId = kbId;
         doc.title = title;
         doc.fileName = fileName;
         doc.fileId = fileId;

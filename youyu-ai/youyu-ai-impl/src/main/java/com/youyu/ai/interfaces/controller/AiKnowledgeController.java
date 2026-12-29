@@ -52,8 +52,8 @@ public class AiKnowledgeController {
     @Operation(summary = "资料列表")
     @GetMapping("/list")
     @Permission(value = "ai:knowledge:view", userType = UserType.STAFF)
-    public Result<List<KnowledgeDocVO>> list() {
-        return Result.success(knowledgeApplicationService.list());
+    public Result<List<KnowledgeDocVO>> list(@RequestParam(value = "kbId", required = false) Long kbId) {
+        return Result.success(knowledgeApplicationService.list(kbId));
     }
 
     @Operation(summary = "资料详情")

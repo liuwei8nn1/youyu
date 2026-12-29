@@ -306,10 +306,51 @@ export function polishText(data: AiPolishPayload) {
   })
 }
 
+// ==================== 知识库管理 ====================
+
+export interface KnowledgeBaseVO {
+  id: number
+  name: string
+  description: string | null
+  /** PUBLIC 所有用户可检索 / RESTRICTED 仅所有者与授权用户可检索 */
+  visibility: string
+  ownerId: number | null
+  grantUserIds: number[]
+  docCount: number
+  createTime: string | null
+  updateTime: string | null
+}
+
+export interface KnowledgeBasePayload {
+  id?: number
+  name: string
+  description?: string
+  visibility: 'PUBLIC' | 'RESTRICTED'
+  userIds?: number[]
+}
+
+export function getKnowledgeBaseList() {
+  return request<KnowledgeBaseVO[]>({ url: '/ai/knowledge/base/list', method: 'get' })
+}
+
+export function createKnowledgeBase(data: KnowledgeBasePayload) {
+  return request<{ id: number }>({ url: '/ai/knowledge/base/create', method: 'post', data })
+}
+
+export function updateKnowledgeBase(data: KnowledgeBasePayload) {
+  return request<void>({ url: '/ai/knowledge/base/update', method: 'post', data })
+}
+
+export function deleteKnowledgeBase(id: number) {
+  return request<void>({ url: '/ai/knowledge/base/delete', method: 'post', params: { id } })
+}
+
 // ==================== 知识库（RAG 阶段一） ====================
 
 export interface KnowledgeDoc {
   id: number
+  kbId: number
+  kbName: string | null
   title: string
   fileName: string
   fileExt: string
@@ -322,6 +363,8 @@ export interface KnowledgeDoc {
   errorMessage: string | null
   effectiveAt: string | null
   embeddingModel: string | null
+  /** 资料原文内容 SHA-256（自定义单篇评测时用于自动回填 sourceSha256） */
+  contentHash?: string | null
   /** 是否与当前启用的向量模型不一致（需要重新向量化） */
   stale: boolean
   /** PROCESSING 进度：已向量化切片数 / 总切片数 */
@@ -367,6 +410,7 @@ export interface KnowledgeDebugRequest {
   fusionTopK?: number
   maxDistance?: number
   docId?: number
+  kbId?: number
 }
 
 export interface KnowledgeDebugHit {
@@ -403,6 +447,7 @@ export interface KnowledgeDebugResult {
 }
 
 export function uploadKnowledgeDoc(data: {
+  kbId: number
   title: string
   fileId: string
   effectiveAt?: string
@@ -423,10 +468,11 @@ export function uploadKnowledgeDoc(data: {
   })
 }
 
-export function getKnowledgeDocList() {
+export function getKnowledgeDocList(kbId?: number) {
   return request<KnowledgeDoc[]>({
     url: '/ai/knowledge/list',
-    method: 'get'
+    method: 'get',
+    params: kbId != null ? { kbId } : undefined
   })
 }
 
@@ -476,11 +522,11 @@ export function stopKnowledgeDoc(id: number) {
   })
 }
 
-export function reembedKnowledgeDocs(docIds?: number[]) {
+export function reembedKnowledgeDocs(docIds?: number[], kbId?: number) {
   return request<{ queued: number }>({
     url: '/ai/knowledge/reembed',
     method: 'post',
-    data: docIds && docIds.length ? { docIds } : {}
+    data: { ...(docIds && docIds.length ? { docIds } : {}), ...(kbId != null ? { kbId } : {}) }
   })
 }
 
@@ -498,6 +544,120 @@ export function debugKnowledgeSearch(data: KnowledgeDebugRequest) {
     method: 'post',
     data,
     timeout: 30000
+  })
+}
+
+// ==================== 知识库评测（管理端） ====================
+
+export interface KnowledgeEvaluationSuite {
+  version: string
+  source: string
+  sourceSha256: string
+  caseCount: number
+}
+
+export interface KnowledgeEvaluationStartPayload {
+  /** 单篇资料评测；与 kbIds 互斥；都不传表示全部知识库 */
+  docId?: number
+  /** 一个或多个知识库评测；不传且 docId 为空表示全部知识库 */
+  kbIds?: number[]
+  /** all / retrieval / planned / chat，默认 all */
+  mode?: string
+  /** 内置用例版本，与 suiteJson 二选一 */
+  suiteVersion?: string
+  /** 自定义用例 JSON，与 suiteVersion 二选一 */
+  suiteJson?: string
+  /** 可选：只跑指定用例 ID */
+  caseIds?: string[]
+}
+
+export interface KnowledgeEvaluationLayerSummary {
+  cases: number
+  evidenceCases: number
+  recallAt8: number | null
+  hitAt8: number | null
+  mrrAt8: number | null
+  top1: number | null
+  selectedEvidenceRecall: number | null
+  allEvidenceSelectedRate: number | null
+  planningCorrectRate: number | null
+  retrievalP95Ms: number | null
+  retrievalSamples: number
+  firstTokenP95Ms: number | null
+  turnP95Ms: number | null
+  vectorDistances?: { samples: number; min: number | null; median: number | null; p95: number | null }
+  refusalRulePass?: { passed: number; total: number }
+  textRuleFailures: string[]
+  citationNumberFailures: string[]
+  transportFailures: string[]
+  planningFailures: string[]
+  executionErrors: { id: string; error: string }[]
+  degradedCases: string[]
+  missingEvidence: string[]
+  ledgerCostMicros: number
+  semanticReview: string
+}
+
+export interface KnowledgeEvaluationRun {
+  id: number
+  name: string
+  docId: number | null
+  docTitle: string
+  /** DOC / KB / ALL */
+  scopeType: string
+  scopeJson: string | null
+  suiteVersion: string
+  suiteSha256: string
+  sourceSha256: string
+  mode: string
+  /** PENDING / RUNNING / SUCCESS / FAILED */
+  status: string
+  progressCurrent: number
+  progressTotal: number
+  errorMessage: string | null
+  summary: Record<string, KnowledgeEvaluationLayerSummary> | null
+  startedAt: string | null
+  finishedAt: string | null
+  createTime: string | null
+}
+
+export interface KnowledgeEvaluationDetail extends KnowledgeEvaluationRun {
+  report: {
+    manifest: Record<string, unknown>
+    smoke: Record<string, unknown>[]
+    cases: Record<string, unknown>[]
+    results: Record<string, unknown>[]
+    summary: Record<string, KnowledgeEvaluationLayerSummary>
+  } | null
+}
+
+export function getKnowledgeEvaluationSuites() {
+  return request<KnowledgeEvaluationSuite[]>({
+    url: '/ai/knowledge/evaluation/suites',
+    method: 'get'
+  })
+}
+
+export function getKnowledgeEvaluationRuns() {
+  return request<KnowledgeEvaluationRun[]>({
+    url: '/ai/knowledge/evaluation/runs',
+    method: 'get'
+  })
+}
+
+export function getKnowledgeEvaluationDetail(id: number) {
+  return request<KnowledgeEvaluationDetail>({
+    url: '/ai/knowledge/evaluation/detail',
+    method: 'get',
+    params: { id }
+  })
+}
+
+export function startKnowledgeEvaluation(data: KnowledgeEvaluationStartPayload) {
+  return request<{ id: number; status: string }>({
+    url: '/ai/knowledge/evaluation/start',
+    method: 'post',
+    data
   })
 }
 

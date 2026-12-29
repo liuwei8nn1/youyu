@@ -1,6 +1,7 @@
 package com.youyu.ai.domain.repository;
 
 import com.youyu.ai.domain.model.AiKnowledgeDoc;
+import com.youyu.ai.domain.model.KnowledgeChunkParams;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -17,8 +18,14 @@ public interface AiKnowledgeDocRepository {
 
     Optional<AiKnowledgeDoc> findByContentHash(String contentHash);
 
+    /** 同一知识库内按内容指纹查重 */
+    Optional<AiKnowledgeDoc> findByKbIdAndContentHash(Long kbId, String contentHash);
+
     /** 全部未删除资料（不含 raw_text 大字段），按 update_time DESC, id DESC */
     List<AiKnowledgeDoc> findAllSummaries();
+
+    /** 指定知识库下的未删除资料摘要，按 update_time DESC, id DESC */
+    List<AiKnowledgeDoc> findSummariesByKbIds(List<Long> kbIds);
 
     /** 按 id 批量取资料摘要（不含 raw_text 大字段）：会话回答的来源回填 effectiveAt 用 */
     List<AiKnowledgeDoc> findSummariesByIds(List<Long> ids);
@@ -62,4 +69,14 @@ public interface AiKnowledgeDocRepository {
 
     /** 逻辑删除（@TableLogic），返回是否命中 */
     boolean removeById(Long id);
+
+    /**
+     * 评测临时资料：直接以 PROCESSING + raw_text 落库，交给生产 ingest 切块/向量化；
+     * fileId 使用评测专用标记，删除时按 id + fileId 双重校验，避免误删业务资料。
+     */
+    Long saveEvaluationFixture(Long kbId, String title, String fileName, String fileId, long fileSize,
+                               String contentHash, String rawText, KnowledgeChunkParams params, Long createBy);
+
+    /** 物理删除评测临时资料（须同时匹配 id 与专用 fileId）。 */
+    int deleteEvaluationFixture(Long id, String fileId);
 }

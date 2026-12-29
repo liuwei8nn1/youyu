@@ -1,0 +1,40 @@
+package com.youyu.ai.domain.repository;
+
+import com.youyu.ai.domain.model.AiKnowledgeBase;
+
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * AI 知识库及用户授权仓储端口。
+ */
+public interface AiKnowledgeBaseRepository {
+
+    Long save(AiKnowledgeBase base);
+
+    int update(AiKnowledgeBase base);
+
+    Optional<AiKnowledgeBase> findById(Long id);
+
+    List<AiKnowledgeBase> listAll();
+
+    boolean existsByName(String name, Long excludeId);
+
+    /** 统计未删除文档数：用于列表展示与删除前保护 */
+    long countDocs(Long kbId);
+
+    List<Long> findGrantUserIds(Long kbId);
+
+    /** 全量替换某知识库的授权用户（调用方负责事务） */
+    void replaceGrants(Long kbId, Collection<Long> userIds);
+
+    /**
+     * 当前用户可检索的知识库 ID：PUBLIC、自己是 owner、或被显式授权的 RESTRICTED 库。
+     * 返回空列表表示没有任何可检索知识库。
+     */
+    List<Long> findAccessibleKbIds(Long userId);
+
+    /** 逻辑删除知识库（授权由调用方先清理） */
+    boolean removeById(Long id);
+}

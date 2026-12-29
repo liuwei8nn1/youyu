@@ -5,6 +5,7 @@ import com.youyu.ai.application.dto.ChatSendRequest;
 import com.youyu.ai.application.dto.ModelOption;
 import com.youyu.ai.domain.model.*;
 import com.youyu.ai.domain.repository.AiCallRecordRepository;
+import com.youyu.ai.domain.repository.AiKnowledgeBaseRepository;
 import com.youyu.ai.domain.repository.AiKnowledgeDocRepository;
 import com.youyu.ai.domain.repository.AiToolCallRepository;
 import com.youyu.ai.domain.repository.AiTurnRepository;
@@ -66,7 +67,7 @@ public class AiChatApplicationService {
     private static final int ORDER_CONTEXT_LIMIT = 10;
 
     /** 检索规划读取的最近轮数（每轮包含 user 提问与其后的 assistant 回答） */
-    private static final int PLAN_HISTORY_TURNS = 3;
+    private static final int PLAN_HISTORY_TURNS = KnowledgeQueryPlanner.PLAN_HISTORY_TURNS;
 
     /** 来源卡片里的切片摘要长度 */
     private static final int SOURCE_SNIPPET_CHARS = 80;
@@ -121,6 +122,9 @@ public class AiChatApplicationService {
 
     @Resource
     private AiKnowledgeDocRepository knowledgeDocRepository;
+
+    @Resource
+    private AiKnowledgeBaseRepository knowledgeBaseRepository;
 
     @Value("${youyu.ai.call-log.content-enabled:false}")
     private boolean logContent;
@@ -215,7 +219,7 @@ public class AiChatApplicationService {
      * @param onEvent 事件回调（按到达顺序调用）
      */
     public void streamMessage(Long userId, ChatSendRequest request, Consumer<ChatStreamEvent> onEvent) {
-        streamMessage(userId, request, onEvent, () -> false);
+        streamMessage(userId, request, onEvent, () -> false, null);
     }
 
     /**
@@ -224,6 +228,15 @@ public class AiChatApplicationService {
      */
     public void streamMessage(Long userId, ChatSendRequest request, Consumer<ChatStreamEvent> onEvent,
                               BooleanSupplier cancelled) {
+        streamMessage(userId, request, onEvent, cancelled, null);
+    }
+
+    /**
+     * 评测专用重载：{@code knowledgeScope} 非空时检索按指定的资料 / 知识库范围执行（绕过普通用户 ACL）；
+     * 普通聊天入口传 null，按当前用户可访问知识库过滤。
+     */
+    public void streamMessage(Long userId, ChatSendRequest request, Consumer<ChatStreamEvent> onEvent,
+                              BooleanSupplier cancelled, KnowledgeSearchScope knowledgeScope) {
         // 先只读解析目标：模型/提供商配置错误时直接失败，不建会话、不落消息、不发 meta
         ResolvedTarget resolved = resolveTarget(request.getModelId());
         Long existingId = request.getConversationId();
@@ -235,7 +248,7 @@ public class AiChatApplicationService {
             if (existingId != null) {
                 requireOwned(userId, conversationId);
             }
-            doStreamMessage(userId, conversationId, request, resolved, onEvent, cancelled);
+            doStreamMessage(userId, conversationId, request, resolved, onEvent, cancelled, knowledgeScope);
             return Boolean.TRUE;
         }, () -> Boolean.FALSE);
         if (!Boolean.TRUE.equals(acquired)) {
@@ -249,7 +262,7 @@ public class AiChatApplicationService {
 
     private void doStreamMessage(Long userId, Long conversationId, ChatSendRequest request,
                                  ResolvedTarget resolved, Consumer<ChatStreamEvent> onEvent,
-                                 BooleanSupplier cancelled) {
+                                 BooleanSupplier cancelled, KnowledgeSearchScope knowledgeScope) {
         long startTime = System.currentTimeMillis();
         String traceId = TraceIdGenerator.getCurFullTraceId();
         Long retryTurnId = request.getRetryTurnId();
@@ -297,7 +310,7 @@ public class AiChatApplicationService {
         }
 
         // 检索只作用于本轮系统提示与来源；失败 / 降级都不阻断回答
-        RetrievalOutcome retrieval = retrieve(userId, callContext, history, userText);
+        RetrievalOutcome retrieval = retrieve(userId, callContext, history, userText, knowledgeScope);
         long retrieveDoneAt = System.currentTimeMillis();
 
         ChatTarget target = resolved.target();
@@ -560,7 +573,7 @@ public class AiChatApplicationService {
      * 片段为空时本轮按无资料回答。
      */
     private RetrievalOutcome retrieve(Long userId, AiCallContext context, List<ChatHistoryTurn> history,
-                                      String question) {
+                                      String question, KnowledgeSearchScope knowledgeScope) {
         KnowledgeRetrievalPlan plan;
         String planDegraded = null;
         try {
@@ -575,8 +588,11 @@ public class AiChatApplicationService {
                     combineDegraded(planDegraded, null), Map.of());
         }
         try {
+            // 普通聊天必须按当前用户可访问的知识库过滤；评测专用重载显式传入范围时不再叠加 ACL。
+            KnowledgeSearchScope effectiveScope = knowledgeScope != null ? knowledgeScope
+                    : KnowledgeSearchScope.ofAccessible(knowledgeBaseRepository.findAccessibleKbIds(userId));
             KnowledgeRetriever.SearchOutcome outcome = knowledgeRetriever.search(plan.rewrittenQuery(),
-                    plan.keywords(), KnowledgeRetriever.SearchMode.HYBRID, null, null, null, null, null,
+                    plan.keywords(), KnowledgeRetriever.SearchMode.HYBRID, null, null, null, null, effectiveScope,
                     context);
             List<KnowledgeRetriever.FusedHit> fragments = outcome.getSelected();
             Map<Long, LocalDateTime> effectiveAtByDoc = effectiveAtByDoc(fragments);

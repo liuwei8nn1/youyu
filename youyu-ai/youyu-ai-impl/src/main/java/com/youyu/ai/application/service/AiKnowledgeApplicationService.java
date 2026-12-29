@@ -6,9 +6,12 @@ import com.youyu.ai.application.dto.KnowledgeDebugRequest;
 import com.youyu.ai.application.dto.KnowledgeReembedRequest;
 import com.youyu.ai.application.dto.KnowledgeUploadRequest;
 import com.youyu.ai.domain.model.AiKnowledgeDoc;
+import com.youyu.ai.domain.model.AiKnowledgeBase;
 import com.youyu.ai.domain.model.AiModelConfig;
 import com.youyu.ai.domain.model.KnowledgeChunkParams;
 import com.youyu.ai.domain.model.KnowledgeLexicalStrategy;
+import com.youyu.ai.domain.model.KnowledgeSearchScope;
+import com.youyu.ai.domain.repository.AiKnowledgeBaseRepository;
 import com.youyu.ai.domain.repository.AiKnowledgeChunkRepository;
 import com.youyu.ai.domain.repository.AiKnowledgeDocRepository;
 import com.youyu.ai.domain.service.ModelCatalog;
@@ -49,6 +52,8 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * 知识库管理应用服务（管理端读写 + 检索调试台薄封装）。
@@ -71,6 +76,9 @@ public class AiKnowledgeApplicationService {
 
     @Resource
     private AiKnowledgeDocRepository docRepository;
+
+    @Resource
+    private AiKnowledgeBaseRepository baseRepository;
 
     @Resource
     private AiKnowledgeChunkRepository chunkRepository;
@@ -97,6 +105,10 @@ public class AiKnowledgeApplicationService {
      */
     public KnowledgeUploadVO upload(KnowledgeUploadRequest request) {
         Long ownerUserId = UserContextHolder.getUserId();
+        Long kbId = request.getKbId();
+        baseRepository.findById(kbId)
+                .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND,
+                        AiI18nKey.AI_KNOWLEDGE_BASE_NOT_FOUND));
         String fileId = request.getFileId().trim();
         verifyOwnership(fileId, ownerUserId);
 
@@ -118,7 +130,7 @@ public class AiKnowledgeApplicationService {
                 AiI18nKey.AI_KNOWLEDGE_FILE_TOO_LARGE, maxFileSizeMb());
 
         String contentHash = sha256Hex(content);
-        if (docRepository.findByContentHash(contentHash).isPresent()) {
+        if (docRepository.findByKbIdAndContentHash(kbId, contentHash).isPresent()) {
             throw BusinessFaultException.of(AiI18nKey.AI_KNOWLEDGE_DUPLICATE);
         }
 
@@ -131,7 +143,7 @@ public class AiKnowledgeApplicationService {
         KnowledgeChunkParams chunkParams = KnowledgeChunkPolicy.resolve(request.getTargetChars(),
                 request.getMaxChars(), request.getOverlapChars(), request.getMinChars(), maxTokens);
 
-        AiKnowledgeDoc doc = AiKnowledgeDoc.create(request.getTitle().trim(), fileName, fileId, ext,
+        AiKnowledgeDoc doc = AiKnowledgeDoc.create(kbId, request.getTitle().trim(), fileName, fileId, ext,
                 content.length, contentHash, request.getEffectiveAt(), txtSeparator, maxTokens, chunkParams);
         Long docId;
         try {
@@ -140,20 +152,28 @@ public class AiKnowledgeApplicationService {
             // 并发上传同内容：部分唯一索引兜底（23505），转成同一业务错误，不落 500
             throw BusinessFaultException.of(AiI18nKey.AI_KNOWLEDGE_DUPLICATE);
         }
-        publishAudit("上传知识库资料", Map.of("docId", docId, "fileExt", ext, "fileSize", content.length));
-        log.info("知识库资料已登记: docId={}, title={}, ext={}, size={}", docId, request.getTitle(), ext,
-                content.length);
+        publishAudit("上传知识库资料", Map.of("docId", docId, "kbId", kbId, "fileExt", ext,
+                "fileSize", content.length));
+        log.info("知识库资料已登记: docId={}, kbId={}, title={}, ext={}, size={}", docId, kbId, request.getTitle(),
+                ext, content.length);
         return new KnowledgeUploadVO(docId, AiKnowledgeDoc.STATUS_PENDING);
     }
 
     /**
-     * 全部未删除资料，按 update_time DESC。
+     * 资料列表：kbId 为空返回全部，传了只返回该知识库下的资料；按 update_time DESC。
      */
-    public List<KnowledgeDocVO> list() {
+    public List<KnowledgeDocVO> list(Long kbId) {
         String currentModel = currentEmbeddingModelKey();
-        return docRepository.findAllSummaries().stream()
-                .map(doc -> KnowledgeVoConverter.INSTANCE.toDocVO(doc, currentModel))
-                .toList();
+        List<AiKnowledgeDoc> docs = kbId == null ? docRepository.findAllSummaries()
+                : docRepository.findSummariesByKbIds(List.of(kbId));
+        Map<Long, AiKnowledgeBase> bases = baseRepository.listAll().stream()
+                .collect(Collectors.toMap(AiKnowledgeBase::getId, Function.identity()));
+        return docs.stream().map(doc -> {
+            KnowledgeDocVO vo = KnowledgeVoConverter.INSTANCE.toDocVO(doc, currentModel);
+            AiKnowledgeBase base = bases.get(doc.getKbId());
+            vo.setKbName(base == null ? null : base.getName());
+            return vo;
+        }).toList();
     }
 
     /**
@@ -172,6 +192,9 @@ public class AiKnowledgeApplicationService {
                 : List.of();
 
         KnowledgeDetailVO vo = KnowledgeVoConverter.INSTANCE.toDetailVO(doc, currentEmbeddingModelKey());
+        if (doc.getKbId() != null) {
+            vo.setKbName(baseRepository.findById(doc.getKbId()).map(AiKnowledgeBase::getName).orElse(null));
+        }
         vo.setChunkTotal(total);
         vo.setPage(actualPage);
         vo.setSize(actualSize);
@@ -263,8 +286,11 @@ public class AiKnowledgeApplicationService {
 
         List<Long> targetIds = new ArrayList<>();
         List<Long> requested = request == null ? null : request.getDocIds();
+        Long kbId = request == null ? null : request.getKbId();
         if (requested == null || requested.isEmpty()) {
-            for (AiKnowledgeDoc doc : docRepository.findAllSummaries()) {
+            List<AiKnowledgeDoc> candidates = kbId == null ? docRepository.findAllSummaries()
+                    : docRepository.findSummariesByKbIds(List.of(kbId));
+            for (AiKnowledgeDoc doc : candidates) {
                 if (isReembedEligible(doc) && doc.isStale(currentModel)) {
                     targetIds.add(doc.getId());
                 }
@@ -327,9 +353,10 @@ public class AiKnowledgeApplicationService {
         AssertParam.assertTrue(query.length() <= MAX_DEBUG_QUERY_CHARS, AiI18nKey.AI_KNOWLEDGE_QUERY_TOO_LONG,
                 MAX_DEBUG_QUERY_CHARS);
 
+        KnowledgeSearchScope scope = KnowledgeSearchScope.ofDebug(request.getDocId(), request.getKbId());
         KnowledgeRetriever.SearchOutcome outcome = knowledgeRetriever.search(query, mode,
                 request.getVectorTopK(), request.getLexicalTopK(), request.getFusionTopK(),
-                request.getMaxDistance(), request.getDocId(), lexicalStrategy);
+                request.getMaxDistance(), scope, lexicalStrategy);
         return KnowledgeVoConverter.INSTANCE.toDebugVO(outcome, query, mode.name());
     }
 

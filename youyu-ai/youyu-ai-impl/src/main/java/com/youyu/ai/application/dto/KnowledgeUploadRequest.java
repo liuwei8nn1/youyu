@@ -27,6 +27,9 @@ public class KnowledgeUploadRequest implements Form, Serializable {
     private static final int MAX_TOKENS_MIN = 50;
     private static final int MAX_TOKENS_MAX = 2000;
 
+    /** 所属知识库 ID，必填 */
+    private Long kbId;
+
     /** 资料标题（展示为来源名），必填，最长 200 字 */
     private String title;
 
@@ -56,6 +59,7 @@ public class KnowledgeUploadRequest implements Form, Serializable {
 
     @Override
     public void validate() {
+        AssertParam.assertTrue(kbId != null && kbId > 0, AiI18nKey.AI_KNOWLEDGE_BASE_ID_REQUIRED);
         AssertParam.assertTrue(title != null && !title.isBlank(), AiI18nKey.AI_KNOWLEDGE_TITLE_REQUIRED);
         AssertParam.assertTrue(title == null || title.length() <= 200, AiI18nKey.AI_KNOWLEDGE_TITLE_TOO_LONG, 200);
         AssertParam.assertTrue(fileId != null && !fileId.isBlank(), AiI18nKey.AI_KNOWLEDGE_FILE_ID_REQUIRED);

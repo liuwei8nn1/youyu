@@ -18,8 +18,8 @@ public final class AiKnowledgeConverter {
         if (entity == null) {
             return null;
         }
-        return AiKnowledgeDoc.restore(entity.getId(), entity.getTitle(), entity.getFileName(), entity.getFileId(),
-                entity.getFileExt(), entity.getFileSize() == null ? 0L : entity.getFileSize(),
+        return AiKnowledgeDoc.restore(entity.getId(), entity.getKbId(), entity.getTitle(), entity.getFileName(),
+                entity.getFileId(), entity.getFileExt(), entity.getFileSize() == null ? 0L : entity.getFileSize(),
                 entity.getContentHash(), entity.getStatus(),
                 entity.getChunkCount() == null ? 0 : entity.getChunkCount(),
                 entity.getErrorCode(), entity.getEffectiveAt(), entity.getEmbeddingModel(),
@@ -35,6 +35,7 @@ public final class AiKnowledgeConverter {
 
     public static AiKnowledgeDocDO toDocDO(AiKnowledgeDoc doc) {
         AiKnowledgeDocDO entity = new AiKnowledgeDocDO();
+        entity.setKbId(doc.getKbId());
         entity.setTitle(doc.getTitle());
         entity.setFileName(doc.getFileName());
         entity.setFileId(doc.getFileId());

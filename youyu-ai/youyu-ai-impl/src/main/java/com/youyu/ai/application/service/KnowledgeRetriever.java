@@ -4,6 +4,7 @@ import com.youyu.ai.application.config.KnowledgeProperties;
 import com.youyu.ai.domain.model.AiCallContext;
 import com.youyu.ai.domain.model.KnowledgeChunkHit;
 import com.youyu.ai.domain.model.KnowledgeLexicalStrategy;
+import com.youyu.ai.domain.model.KnowledgeSearchScope;
 import com.youyu.ai.domain.model.AiModelConfig;
 import com.youyu.ai.domain.model.AiProviderConfig;
 import com.youyu.ai.domain.model.AiKnowledgeChunk;
@@ -114,8 +115,16 @@ public class KnowledgeRetriever {
     public SearchOutcome search(String query, SearchMode mode, Integer vectorTopK, Integer lexicalTopK,
                                 Integer fusionTopK, Double maxDistance, Long docId,
                                 KnowledgeLexicalStrategy lexicalStrategyOverride) {
-        return searchInternal(query, null, mode, vectorTopK, lexicalTopK, fusionTopK, maxDistance, docId,
-                lexicalStrategyOverride, AiCallContext.NONE);
+        return searchInternal(query, null, mode, vectorTopK, lexicalTopK, fusionTopK, maxDistance,
+                scopeOfDoc(docId), lexicalStrategyOverride, AiCallContext.NONE);
+    }
+
+    /** 管理端调试：可同时按资料 / 知识库 / 权限范围过滤（显式范围不受普通用户 ACL 限制）。 */
+    public SearchOutcome search(String query, SearchMode mode, Integer vectorTopK, Integer lexicalTopK,
+                                Integer fusionTopK, Double maxDistance, KnowledgeSearchScope scope,
+                                KnowledgeLexicalStrategy lexicalStrategyOverride) {
+        return searchInternal(query, null, mode, vectorTopK, lexicalTopK, fusionTopK, maxDistance,
+                scope == null ? KnowledgeSearchScope.all() : scope, lexicalStrategyOverride, AiCallContext.NONE);
     }
 
     /**
@@ -134,18 +143,38 @@ public class KnowledgeRetriever {
                                 Integer vectorTopK, Integer lexicalTopK, Integer fusionTopK,
                                 Double maxDistance, Long docId, AiCallContext context) {
         return searchInternal(query, lexicalKeywords, mode, vectorTopK, lexicalTopK, fusionTopK, maxDistance,
-                docId, null, context);
+                scopeOfDoc(docId), null, context);
+    }
+
+    /**
+     * 带检索范围的会话检索：普通用户 RAG 传权限范围（必填 allowedKbIds），评测/调试传显式资料或知识库范围。
+     */
+    public SearchOutcome search(String query, List<String> lexicalKeywords, SearchMode mode,
+                                Integer vectorTopK, Integer lexicalTopK, Integer fusionTopK,
+                                Double maxDistance, KnowledgeSearchScope scope, AiCallContext context) {
+        return searchInternal(query, lexicalKeywords, mode, vectorTopK, lexicalTopK, fusionTopK, maxDistance,
+                scope == null ? KnowledgeSearchScope.all() : scope, null, context);
+    }
+
+    private static KnowledgeSearchScope scopeOfDoc(Long docId) {
+        return docId == null ? KnowledgeSearchScope.all() : KnowledgeSearchScope.ofDoc(docId);
     }
 
     private SearchOutcome searchInternal(String query, List<String> lexicalKeywords, SearchMode mode,
                                          Integer vectorTopK, Integer lexicalTopK, Integer fusionTopK,
-                                         Double maxDistance, Long docId,
+                                         Double maxDistance, KnowledgeSearchScope scope,
                                          KnowledgeLexicalStrategy lexicalStrategyOverride,
                                          AiCallContext context) {
         long startNanos = System.nanoTime();
+        AiCallContext effectiveContext = context == null ? AiCallContext.NONE : context;
         KnowledgeRetrieveConfig config = retrieveConfig();
         KnowledgeLexicalStrategy lexicalStrategy = lexicalStrategyOverride != null
                 ? lexicalStrategyOverride : DEFAULT_LEXICAL_STRATEGY;
+        // 没有可检索知识库时直接返回空结果，不调用 embedding，也不触发词项 SQL。
+        if (scope.noAccess()) {
+            return new SearchOutcome(lexicalStrategy, List.of(), null, true, null, true, null, false,
+                    elapsedMs(startNanos), 0L, 0L, List.of(), List.of(), List.of(), List.of());
+        }
         TokenizeOutcome tokenize = resolveQueryTokens(query, lexicalKeywords, lexicalStrategy,
                 stopwordSet(config));
         List<String> queryTokens = tokenize.tokens();
@@ -182,11 +211,13 @@ public class KnowledgeRetriever {
                     if (lexicalStrategy == KnowledgeLexicalStrategy.TS_RANK) {
                         String tsQuery = TsQueryBuilder.orQuery(queryTokens);
                         if (!tsQuery.isBlank()) {
-                            lexicalHits = chunkRepository.lexicalTsRankSearch(tsQuery, docId, actualLexicalTopK);
+                            lexicalHits = chunkRepository.lexicalTsRankSearch(tsQuery, scope.docId(), scope.kbId(),
+                                    scope.allowedKbIds(), actualLexicalTopK);
                         }
                     } else {
                         String bm25Query = String.join(" ", queryTokens);
-                        lexicalHits = chunkRepository.lexicalBm25Search(bm25Query, docId, actualLexicalTopK);
+                        lexicalHits = chunkRepository.lexicalBm25Search(bm25Query, scope.docId(), scope.kbId(),
+                                scope.allowedKbIds(), actualLexicalTopK);
                     }
                 } catch (RuntimeException e) {
                     log.warn("知识库词项检索失败: strategy={}, query={}", lexicalStrategy, query, e);
@@ -210,7 +241,7 @@ public class KnowledgeRetriever {
                     vectorError = REASON_PROVIDER_UNAVAILABLE;
                 } else {
                     queryVector = embeddingAdapter.embedQuery(provider, embeddingModel, query,
-                            properties.getQueryEmbedTimeoutMs(), context);
+                            properties.getQueryEmbedTimeoutMs(), effectiveContext);
                     if (queryVector == null) {
                         vectorError = REASON_QUERY_EMBED_FAILED;
                     }
@@ -219,7 +250,8 @@ public class KnowledgeRetriever {
             if (queryVector != null) {
                 try {
                     vectorHits = chunkRepository.vectorSearch(AiKnowledgeChunk.formatVector(queryVector),
-                            embeddingModelKey, actualMaxDistance, docId, actualVectorTopK);
+                            embeddingModelKey, actualMaxDistance, scope.docId(), scope.kbId(),
+                            scope.allowedKbIds(), actualVectorTopK);
                     vectorAvailable = true;
                 } catch (RuntimeException e) {
                     log.warn("知识库向量检索失败: query={}", query, e);

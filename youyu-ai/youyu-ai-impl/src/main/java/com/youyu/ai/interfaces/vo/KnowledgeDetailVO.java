@@ -17,6 +17,9 @@ public class KnowledgeDetailVO implements Serializable {
     private static final long serialVersionUID = 1L;
 
     private Long id;
+    /** 所属知识库 ID / 名称 */
+    private Long kbId;
+    private String kbName;
     private String title;
     private String fileName;
     private String fileExt;
@@ -27,6 +30,8 @@ public class KnowledgeDetailVO implements Serializable {
     private String errorMessage;
     private LocalDateTime effectiveAt;
     private String embeddingModel;
+    /** 资料原文内容 SHA-256 */
+    private String contentHash;
     private Boolean stale;
     /** 当前是否参与检索：READY 且 embedding_model 等于当前启用向量模型 */
     private Boolean searchable;

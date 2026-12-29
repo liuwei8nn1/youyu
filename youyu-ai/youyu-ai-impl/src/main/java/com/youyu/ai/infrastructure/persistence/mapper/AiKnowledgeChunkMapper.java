@@ -92,12 +92,25 @@ public interface AiKnowledgeChunkMapper extends BaseDao<AiKnowledgeChunkDO> {
               AND d.status = 'READY'
               AND c.search_vector @@ to_tsquery('simple', #{tsQuery})
               <if test="docId != null">AND c.doc_id = #{docId}</if>
+              <if test="kbId != null">AND d.kb_id = #{kbId}</if>
+              <if test="allowedKbIds != null">
+                <choose>
+                  <when test="allowedKbIds.size() > 0">
+                    AND d.kb_id IN
+                    <foreach collection="allowedKbIds" item="allowedKbId" open="(" separator="," close=")">#{allowedKbId}</foreach>
+                  </when>
+                  <otherwise>AND 1 = 0</otherwise>
+                </choose>
+              </if>
             ORDER BY score DESC, c.id ASC
             LIMIT #{limit}
             </script>
             """)
     List<KnowledgeChunkHit> lexicalTsRankSearch(@Param("tsQuery") String tsQuery,
-                                                 @Param("docId") Long docId, @Param("limit") int limit);
+                                                 @Param("docId") Long docId,
+                                                 @Param("kbId") Long kbId,
+                                                 @Param("allowedKbIds") List<Long> allowedKbIds,
+                                                 @Param("limit") int limit);
 
     /**
      * BM25 词项通道（ParadeDB pg_search + pdb.jieba）：索引字段为 content 与 section_path；不按 embedding_model 过滤。
@@ -113,12 +126,25 @@ public interface AiKnowledgeChunkMapper extends BaseDao<AiKnowledgeChunkDO> {
               AND d.status = 'READY'
               AND (c.content ||| CAST(#{query} AS text) OR c.section_path ||| CAST(#{query} AS text))
               <if test="docId != null">AND c.doc_id = #{docId}</if>
+              <if test="kbId != null">AND d.kb_id = #{kbId}</if>
+              <if test="allowedKbIds != null">
+                <choose>
+                  <when test="allowedKbIds.size() > 0">
+                    AND d.kb_id IN
+                    <foreach collection="allowedKbIds" item="allowedKbId" open="(" separator="," close=")">#{allowedKbId}</foreach>
+                  </when>
+                  <otherwise>AND 1 = 0</otherwise>
+                </choose>
+              </if>
             ORDER BY score DESC, c.id ASC
             LIMIT #{limit}
             </script>
             """)
     List<KnowledgeChunkHit> lexicalBm25Search(@Param("query") String query,
-                                              @Param("docId") Long docId, @Param("limit") int limit);
+                                              @Param("docId") Long docId,
+                                              @Param("kbId") Long kbId,
+                                              @Param("allowedKbIds") List<Long> allowedKbIds,
+                                              @Param("limit") int limit);
 
     /**
      * 用 ParadeDB pdb.jieba 对查询文本分词，按换行返回，供两种词项策略共用。
@@ -137,6 +163,16 @@ public interface AiKnowledgeChunkMapper extends BaseDao<AiKnowledgeChunkDO> {
               AND d.embedding_model = #{embeddingModel}
               AND (c.embedding &lt;=&gt; CAST(#{queryVector} AS vector)) &lt;= #{maxDistance}
               <if test="docId != null">AND c.doc_id = #{docId}</if>
+              <if test="kbId != null">AND d.kb_id = #{kbId}</if>
+              <if test="allowedKbIds != null">
+                <choose>
+                  <when test="allowedKbIds.size() > 0">
+                    AND d.kb_id IN
+                    <foreach collection="allowedKbIds" item="allowedKbId" open="(" separator="," close=")">#{allowedKbId}</foreach>
+                  </when>
+                  <otherwise>AND 1 = 0</otherwise>
+                </choose>
+              </if>
             ORDER BY score ASC, c.id ASC
             LIMIT #{limit}
             </script>
@@ -144,5 +180,8 @@ public interface AiKnowledgeChunkMapper extends BaseDao<AiKnowledgeChunkDO> {
     List<KnowledgeChunkHit> vectorSearch(@Param("queryVector") String queryVector,
                                          @Param("embeddingModel") String embeddingModel,
                                          @Param("maxDistance") double maxDistance,
-                                         @Param("docId") Long docId, @Param("limit") int limit);
+                                         @Param("docId") Long docId,
+                                         @Param("kbId") Long kbId,
+                                         @Param("allowedKbIds") List<Long> allowedKbIds,
+                                         @Param("limit") int limit);
 }

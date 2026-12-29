@@ -72,3 +72,8 @@ youyu:
       process-poll-interval-ms: 5000   # PENDING 轮询间隔（首次轮询启动后固定延迟 15 秒）
       process-concurrency: 2           # 并发工作槽位数（认领数量 = 空闲槽位数）
       query-embed-timeout-ms: 5000     # 检索时 query embedding 超时，超时降级仅词项
+    evaluation:
+      user-id: 9000000000000013        # 评测专用内部身份：会话/账本归属，不占用真实用户会话
+      poll-interval-ms: 3000           # PENDING 评测任务轮询间隔（首次延迟 5 秒）
+      concurrency: 1                   # 同时执行的评测任务数，默认 1 避免放大模型费用
+      list-limit: 50                   # 管理端运行列表返回上限

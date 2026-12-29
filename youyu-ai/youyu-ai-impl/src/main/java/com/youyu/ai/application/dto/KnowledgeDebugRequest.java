@@ -43,6 +43,9 @@ public class KnowledgeDebugRequest implements Form, Serializable {
     /** 资料 ID，可空；传了只在该资料的切片内检索 */
     private Long docId;
 
+    /** 知识库 ID，可空；传了只在该知识库的切片内检索 */
+    private Long kbId;
+
     @Override
     public void validate() {
         AssertParam.assertTrue(query != null && !query.isBlank(), AiI18nKey.AI_KNOWLEDGE_QUERY_REQUIRED);

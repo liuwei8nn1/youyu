@@ -149,7 +149,7 @@ class AiKnowledgeIngestServiceTest {
     @DisplayName("文档级切块参数生效：按资料保存的 target / max / overlap / min 切块并写回对应指纹")
     void usesDocChunkParamsForChunkingAndFingerprint() {
         String rawText = "## 退货规则\n\n" + "生鲜商品签收后七天内可以申请无理由退货，请保持商品完好。".repeat(12);
-        AiKnowledgeDoc doc = AiKnowledgeDoc.restore(DOC_ID, "退货政策", "policy.txt", "file-1", "txt", 100L, "hash",
+        AiKnowledgeDoc doc = AiKnowledgeDoc.restore(DOC_ID, 1L, "退货政策", "policy.txt", "file-1", "txt", 100L, "hash",
                 AiKnowledgeDoc.STATUS_PROCESSING, 0, null, null, null, rawText, "old-hash", false, null, null,
                 new KnowledgeChunkParams(120, 180, 0, 30), 0, 0, 100L, LocalDateTime.now());
         when(docRepository.findById(DOC_ID)).thenReturn(Optional.of(doc));
@@ -375,7 +375,7 @@ class AiKnowledgeIngestServiceTest {
 
     private AiKnowledgeDoc doc(String status, String rawText, String configHash, boolean reparseRequested,
                                int chunkCount) {
-        return AiKnowledgeDoc.restore(DOC_ID, "退货政策", "policy.txt", "file-1", "txt", 100L, "hash", status,
+        return AiKnowledgeDoc.restore(DOC_ID, 1L, "退货政策", "policy.txt", "file-1", "txt", 100L, "hash", status,
                 chunkCount, null, null, null, rawText, configHash, reparseRequested, null, null,
                 new KnowledgeChunkParams(KnowledgeChunkPolicy.DEFAULT_TARGET_CHARS,
                         KnowledgeChunkPolicy.DEFAULT_MAX_CHARS, KnowledgeChunkPolicy.DEFAULT_OVERLAP_CHARS,

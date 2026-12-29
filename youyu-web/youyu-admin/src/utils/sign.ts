@@ -12,6 +12,9 @@
  * 不能把浏览器端签名当作安全边界；真正的兜底仍然是服务端校验与鉴权。
  */
 
+import { sha256 as nobleSha256 } from '@noble/hashes/sha256'
+import { hmac as nobleHmac } from '@noble/hashes/hmac'
+
 // 默认值必须与网关 nacos-config/youyu-gateway.yml 中 api-sign.clients.web-app.secret 的 fallback 保持一致，
 // 否则环境变量漏配时会永久验签失败。生产环境务必通过 VITE_APP_SIGN_SECRET 显式注入强密钥。
 const APP_ID = (import.meta.env.VITE_APP_SIGN_APP_ID as string | undefined) || 'web-app'
@@ -93,12 +96,11 @@ const textEncoder = new TextEncoder()
 
 /**
  * Web Crypto 只在安全上下文可用：HTTPS 或 localhost。
- * 用局域网 IP + http 访问管理端时签名会不可用，这里给出明确提示，避免排查半天。
+ * 局域网 IP + http 访问时 crypto.subtle 为 undefined，此时降级到 @noble 的纯 JS 实现，
+ * 保证本地联调页面也能正常签名（算法与 Web Crypto 完全一致）。
  */
-function assertSecureContext(): void {
-  if (!globalThis.crypto || !globalThis.crypto.subtle) {
-    throw new Error('当前页面不是安全上下文（HTTPS 或 localhost），无法进行请求签名')
-  }
+function hasSubtle(): boolean {
+  return !!(globalThis.crypto && globalThis.crypto.subtle)
 }
 
 /** TS 6 的 Uint8Array 泛型与 BufferSource 定义存在摩擦，这里统一收口 */
@@ -106,9 +108,8 @@ function asBufferSource(bytes: Uint8Array): BufferSource {
   return bytes as unknown as BufferSource
 }
 
-/** ArrayBuffer -> Base64（分块处理，避免超长数组触发参数数量上限） */
-function toBase64(buffer: ArrayBuffer): string {
-  const bytes = new Uint8Array(buffer)
+/** Uint8Array -> Base64（分块处理，避免超长数组触发参数数量上限） */
+function toBase64(bytes: Uint8Array): string {
   const chunkSize = 0x8000
   let binary = ''
   for (let i = 0; i < bytes.length; i += chunkSize) {
@@ -117,9 +118,17 @@ function toBase64(buffer: ArrayBuffer): string {
   return btoa(binary)
 }
 
+/** SHA-256：安全上下文走 Web Crypto，非安全上下文（局域网 HTTP）走纯 JS 降级 */
+async function sha256Bytes(bytes: Uint8Array): Promise<Uint8Array> {
+  if (hasSubtle()) {
+    return new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', asBufferSource(bytes)))
+  }
+  return nobleSha256(bytes)
+}
+
 /** 计算原始 body 的摘要：sha-256=:BASE64: */
 export async function contentDigest(body: Uint8Array): Promise<string> {
-  const hash = await crypto.subtle.digest('SHA-256', asBufferSource(body))
+  const hash = await sha256Bytes(body)
   return `sha-256=:${toBase64(hash)}:`
 }
 
@@ -173,20 +182,28 @@ export function canonicalParams(pathWithQuery: string, body: string): string {
 /** 表单参数摘要：sha-256-form=:BASE64:，输入是规范化参数串 */
 export async function paramDigest(pathWithQuery: string, body: string): Promise<string> {
   const canonical = canonicalParams(pathWithQuery, body)
-  const hash = await crypto.subtle.digest('SHA-256', asBufferSource(textEncoder.encode(canonical)))
+  const hash = await sha256Bytes(textEncoder.encode(canonical))
   return `sha-256-form=:${toBase64(hash)}:`
 }
 
 /** HMAC-SHA256 后 Base64，与服务端 Mac("HmacSHA256") 输出一致 */
 async function hmacSha256(secret: string, message: string): Promise<string> {
-  const key = await crypto.subtle.importKey(
-    'raw',
-    asBufferSource(textEncoder.encode(secret)),
-    { name: 'HMAC', hash: 'SHA-256' },
-    false,
-    ['sign']
-  )
-  const signature = await crypto.subtle.sign('HMAC', key, asBufferSource(textEncoder.encode(message)))
+  if (hasSubtle()) {
+    const key = await globalThis.crypto.subtle.importKey(
+      'raw',
+      asBufferSource(textEncoder.encode(secret)),
+      { name: 'HMAC', hash: 'SHA-256' },
+      false,
+      ['sign']
+    )
+    const signature = await globalThis.crypto.subtle.sign(
+      'HMAC',
+      key,
+      asBufferSource(textEncoder.encode(message))
+    )
+    return toBase64(new Uint8Array(signature))
+  }
+  const signature = nobleHmac(nobleSha256, textEncoder.encode(secret), textEncoder.encode(message))
   return toBase64(signature)
 }
 
@@ -200,13 +217,19 @@ export function canonicalQuery(rawQuery: string): string {
     .join('&')
 }
 
-/** nonce：优先 randomUUID，降级到 16 字节随机 hex */
+/** nonce：优先 randomUUID，降级到 16 字节随机 hex（非安全上下文没有 randomUUID 但仍有 getRandomValues） */
 function createNonce(): string {
-  if (typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID().replace(/-/g, '')
+  if (globalThis.crypto && typeof globalThis.crypto.randomUUID === 'function') {
+    return globalThis.crypto.randomUUID().replace(/-/g, '')
   }
   const bytes = new Uint8Array(16)
-  crypto.getRandomValues(bytes)
+  if (globalThis.crypto && typeof globalThis.crypto.getRandomValues === 'function') {
+    globalThis.crypto.getRandomValues(bytes)
+  } else {
+    for (let i = 0; i < bytes.length; i++) {
+      bytes[i] = Math.floor(Math.random() * 256)
+    }
+  }
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
 }
 
@@ -222,8 +245,6 @@ export async function buildSignatureHeaders(
   pathWithQuery: string,
   digest: string
 ): Promise<Record<string, string>> {
-  assertSecureContext()
-
   const queryIndex = pathWithQuery.indexOf('?')
   const rawPath = queryIndex >= 0 ? pathWithQuery.slice(0, queryIndex) : pathWithQuery
   const rawQuery = queryIndex >= 0 ? pathWithQuery.slice(queryIndex + 1) : ''

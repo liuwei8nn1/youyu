@@ -366,4 +366,66 @@ public class AiI18nKey extends BaseI18nKey {
 
     /** 调用账本记录不存在 */
     public static final String AI_TRACE_CALL_RECORD_NOT_FOUND = "ai.trace.call.record.not.found";
+
+    // ==================== 管理端：知识库评测 ====================
+
+    /** 知识库不存在或已删除 */
+    public static final String AI_KNOWLEDGE_BASE_NOT_FOUND = "ai.knowledge.base.not.found";
+
+    /** 知识库 ID 不能为空 */
+    public static final String AI_KNOWLEDGE_BASE_ID_REQUIRED = "ai.knowledge.base.id.required";
+
+    /** 知识库名称不能为空 */
+    public static final String AI_KNOWLEDGE_BASE_NAME_REQUIRED = "ai.knowledge.base.name.required";
+
+    /** 知识库名称不能超过 {0} 字 */
+    public static final String AI_KNOWLEDGE_BASE_NAME_TOO_LONG = "ai.knowledge.base.name.too.long";
+
+    /** 知识库名称已存在 */
+    public static final String AI_KNOWLEDGE_BASE_NAME_DUPLICATE = "ai.knowledge.base.name.duplicate";
+
+    /** 知识库说明不能超过 {0} 字 */
+    public static final String AI_KNOWLEDGE_BASE_DESCRIPTION_TOO_LONG = "ai.knowledge.base.description.too.long";
+
+    /** 知识库可见性不合法 */
+    public static final String AI_KNOWLEDGE_BASE_VISIBILITY_INVALID = "ai.knowledge.base.visibility.invalid";
+
+    /** 授权用户 ID 不合法 */
+    public static final String AI_KNOWLEDGE_BASE_GRANT_INVALID = "ai.knowledge.base.grant.invalid";
+
+    /** 知识库下仍有资料，请先删除或迁移资料 */
+    public static final String AI_KNOWLEDGE_BASE_HAS_DOCS = "ai.knowledge.base.has.docs";
+
+    /** 评测资料 ID 不能为空 */
+    public static final String AI_EVALUATION_DOC_ID_REQUIRED = "ai.evaluation.doc.id.required";
+
+    /** 评测范围内没有可用资料 */
+    public static final String AI_EVALUATION_SCOPE_EMPTY = "ai.evaluation.scope.empty";
+
+    /** 评测范围参数不合法 */
+    public static final String AI_EVALUATION_SCOPE_INVALID = "ai.evaluation.scope.invalid";
+
+    /** 评测模式不合法 */
+    public static final String AI_EVALUATION_MODE_INVALID = "ai.evaluation.mode.invalid";
+
+    /** 请选择内置用例或提供自定义用例 JSON */
+    public static final String AI_EVALUATION_SUITE_REQUIRED = "ai.evaluation.suite.required";
+
+    /** 评测用例 JSON 不合法或校验未通过 */
+    public static final String AI_EVALUATION_SUITE_INVALID = "ai.evaluation.suite.invalid";
+
+    /** 评测资料内容指纹与用例 sourceSha256 不一致 */
+    public static final String AI_EVALUATION_SOURCE_MISMATCH = "ai.evaluation.source.mismatch";
+
+    /** 评测资料必须处于 READY 状态 */
+    public static final String AI_EVALUATION_DOC_NOT_READY = "ai.evaluation.doc.not.ready";
+
+    /** 评测资料向量模型已过期，请先重新向量化 */
+    public static final String AI_EVALUATION_DOC_STALE = "ai.evaluation.doc.stale";
+
+    /** 指定的评测用例 ID 不存在 */
+    public static final String AI_EVALUATION_CASE_INVALID = "ai.evaluation.case.invalid";
+
+    /** 评测运行记录不存在 */
+    public static final String AI_EVALUATION_RUN_NOT_FOUND = "ai.evaluation.run.not.found";
 }

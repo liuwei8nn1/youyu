@@ -6,6 +6,7 @@ import com.youyu.ai.domain.model.AiKnowledgeChunk;
 import com.youyu.ai.domain.model.AiModelConfig;
 import com.youyu.ai.domain.model.AiProviderConfig;
 import com.youyu.ai.domain.model.KnowledgeChunkHit;
+import com.youyu.ai.domain.model.KnowledgeSearchScope;
 import com.youyu.ai.domain.repository.AiKnowledgeChunkRepository;
 import com.youyu.ai.domain.service.ModelCatalog;
 import com.youyu.ai.domain.service.ProviderCatalog;
@@ -78,10 +79,10 @@ class KnowledgeRetrieverTest {
         when(modelCatalog.findEnabledEmbedding()).thenReturn(Optional.empty());
         when(chunkRepository.tokenizeJieba("生鲜怎么退吗")).thenReturn("生鲜\n怎么\n退\n吗");
         KnowledgeChunkHit hit = hit(1L, 10L, "生鲜商品签收后七天内可以申请无理由退货。");
-        when(chunkRepository.lexicalBm25Search("生鲜 退", null, 20)).thenReturn(List.of(hit));
+        when(chunkRepository.lexicalBm25Search("生鲜 退", null, null, null, 20)).thenReturn(List.of(hit));
 
         KnowledgeRetriever.SearchOutcome lexical = retriever.search("生鲜怎么退吗",
-                KnowledgeRetriever.SearchMode.LEXICAL, null, null, null, null, null, null);
+                KnowledgeRetriever.SearchMode.LEXICAL, null, null, null, null, KnowledgeSearchScope.all(), null);
         assertEquals(List.of("生鲜", "退"), lexical.getQueryTokens(), "停用词「怎么 / 吗」应被过滤");
         assertTrue(lexical.isLexicalAvailable());
         assertNull(lexical.getLexicalError());
@@ -91,14 +92,14 @@ class KnowledgeRetrieverTest {
         assertTrue(lexical.getFused().isEmpty(), "LEXICAL 模式不做 RRF 融合");
 
         KnowledgeRetriever.SearchOutcome hybrid = retriever.search("生鲜怎么退吗",
-                KnowledgeRetriever.SearchMode.HYBRID, null, null, null, null, null, null);
+                KnowledgeRetriever.SearchMode.HYBRID, null, null, null, null, KnowledgeSearchScope.all(), null);
         assertTrue(hybrid.isDegraded());
         assertFalse(hybrid.isVectorAvailable());
         assertEquals(KnowledgeRetriever.REASON_NO_EMBEDDING_MODEL, hybrid.getVectorError());
         assertEquals(1, hybrid.getLexicalHits().size(), "HYBRID 降级后仍应返回词项结果");
         assertEquals(1, hybrid.getFused().size());
         assertEquals(1, hybrid.getSelected().size(), "selected 为裁剪后的最终注入片段");
-        verify(chunkRepository, org.mockito.Mockito.atLeastOnce()).lexicalBm25Search("生鲜 退", null, 20);
+        verify(chunkRepository, org.mockito.Mockito.atLeastOnce()).lexicalBm25Search("生鲜 退", null, null, null, 20);
     }
 
     @Test
@@ -106,11 +107,11 @@ class KnowledgeRetrieverTest {
     void lexicalFailureIsReported() {
         when(modelCatalog.findEnabledEmbedding()).thenReturn(Optional.empty());
         when(chunkRepository.tokenizeJieba(anyString())).thenReturn("退货");
-        when(chunkRepository.lexicalBm25Search(anyString(), isNull(), anyInt()))
+        when(chunkRepository.lexicalBm25Search(anyString(), isNull(), isNull(), isNull(), anyInt()))
                 .thenThrow(new RuntimeException("db down"));
 
         KnowledgeRetriever.SearchOutcome outcome = retriever.search("退货",
-                KnowledgeRetriever.SearchMode.LEXICAL, null, null, null, null, null, null);
+                KnowledgeRetriever.SearchMode.LEXICAL, null, null, null, null, KnowledgeSearchScope.all(), null);
         assertFalse(outcome.isLexicalAvailable());
         assertEquals(KnowledgeRetriever.REASON_LEXICAL_SEARCH_FAILED, outcome.getLexicalError());
         assertTrue(outcome.isDegraded());
@@ -124,7 +125,7 @@ class KnowledgeRetrieverTest {
         when(modelCatalog.findEnabledEmbedding()).thenReturn(Optional.empty());
         when(chunkRepository.tokenizeJieba(anyString())).thenThrow(new RuntimeException("jieba down"));
         KnowledgeRetriever.SearchOutcome tokenizeFailed = retriever.search("退货",
-                KnowledgeRetriever.SearchMode.HYBRID, null, null, null, null, null, null);
+                KnowledgeRetriever.SearchMode.HYBRID, null, null, null, null, KnowledgeSearchScope.all(), null);
         assertEquals(KnowledgeRetriever.REASON_LEXICAL_TOKENIZE_FAILED, tokenizeFailed.getLexicalError());
         assertEquals(KnowledgeRetriever.REASON_NO_EMBEDDING_MODEL, tokenizeFailed.getVectorError());
         assertTrue(tokenizeFailed.isDegraded());
@@ -144,12 +145,12 @@ class KnowledgeRetrieverTest {
                 .thenReturn(new float[1024]);
         KnowledgeChunkHit hit = hit(1L, 10L, "退货政策正文");
         when(chunkRepository.tokenizeJieba(anyString())).thenReturn("退货");
-        when(chunkRepository.lexicalBm25Search(anyString(), isNull(), anyInt())).thenReturn(List.of(hit));
-        when(chunkRepository.vectorSearch(anyString(), eq("dashscope:text-embedding-v3"), anyDouble(), isNull(),
+        when(chunkRepository.lexicalBm25Search(anyString(), isNull(), isNull(), isNull(), anyInt())).thenReturn(List.of(hit));
+        when(chunkRepository.vectorSearch(anyString(), eq("dashscope:text-embedding-v3"), anyDouble(), isNull(), isNull(), isNull(),
                 anyInt())).thenThrow(new RuntimeException("vector sql down"));
 
         KnowledgeRetriever.SearchOutcome vectorFailed = retriever.search("退货",
-                KnowledgeRetriever.SearchMode.HYBRID, null, null, null, null, null, null);
+                KnowledgeRetriever.SearchMode.HYBRID, null, null, null, null, KnowledgeSearchScope.all(), null);
         assertTrue(vectorFailed.isLexicalAvailable());
         assertFalse(vectorFailed.isVectorAvailable());
         assertEquals(KnowledgeRetriever.REASON_VECTOR_SEARCH_FAILED, vectorFailed.getVectorError());
@@ -163,14 +164,14 @@ class KnowledgeRetrieverTest {
         stubVectorEnvironment();
         when(chunkRepository.tokenizeJieba(anyString())).thenReturn("不该用到");
         KnowledgeChunkHit hit = hit(1L, 10L, "生鲜商品退货范围");
-        when(chunkRepository.lexicalBm25Search("生鲜 退货", null, 20)).thenReturn(List.of(hit));
+        when(chunkRepository.lexicalBm25Search("生鲜 退货", null, null, null, 20)).thenReturn(List.of(hit));
 
         KnowledgeRetriever.SearchOutcome outcome = retriever.search("生鲜类商品能否退货",
                 List.of(" 生鲜 ", "退货", "生鲜", "  ", "怎么"), KnowledgeRetriever.SearchMode.HYBRID,
-                null, null, null, null, null);
+                null, null, null, null, KnowledgeSearchScope.all(), null);
 
         assertEquals(List.of("生鲜", "退货"), outcome.getQueryTokens(), "关键词去重、去空白与停用词");
-        verify(chunkRepository).lexicalBm25Search("生鲜 退货", null, 20);
+        verify(chunkRepository).lexicalBm25Search("生鲜 退货", null, null, null, 20);
         verify(chunkRepository, org.mockito.Mockito.never()).tokenizeJieba(anyString());
         verify(embeddingAdapter).embedQuery(any(), any(), eq("生鲜类商品能否退货"), anyLong(), eq(AiCallContext.NONE));
         assertEquals(1, outcome.getSelected().size());
@@ -181,10 +182,10 @@ class KnowledgeRetrieverTest {
     void emptyKeywordsFallBackToJiebaTokens() {
         when(modelCatalog.findEnabledEmbedding()).thenReturn(Optional.empty());
         when(chunkRepository.tokenizeJieba("生鲜怎么退吗")).thenReturn("生鲜\n怎么\n退\n吗");
-        when(chunkRepository.lexicalBm25Search("生鲜 退", null, 20)).thenReturn(List.of());
+        when(chunkRepository.lexicalBm25Search("生鲜 退", null, null, null, 20)).thenReturn(List.of());
 
         KnowledgeRetriever.SearchOutcome outcome = retriever.search("生鲜怎么退吗",
-                List.of("  ", "！"), KnowledgeRetriever.SearchMode.LEXICAL, null, null, null, null, null);
+                List.of("  ", "！"), KnowledgeRetriever.SearchMode.LEXICAL, null, null, null, null, KnowledgeSearchScope.all(), null);
 
         assertEquals(List.of("生鲜", "退"), outcome.getQueryTokens());
         verify(chunkRepository).tokenizeJieba("生鲜怎么退吗");
@@ -198,9 +199,9 @@ class KnowledgeRetrieverTest {
         retrieveConfig.setVectorMaxDistance(0.6);
         stubVectorEnvironment();
 
-        retriever.search("退货", KnowledgeRetriever.SearchMode.VECTOR, null, null, null, null, null, null);
+        retriever.search("退货", KnowledgeRetriever.SearchMode.VECTOR, null, null, null, null, KnowledgeSearchScope.all(), null);
 
-        verify(chunkRepository).vectorSearch(anyString(), eq("dashscope:text-embedding-v3"), eq(0.6), isNull(),
+        verify(chunkRepository).vectorSearch(anyString(), eq("dashscope:text-embedding-v3"), eq(0.6), isNull(), isNull(), isNull(),
                 eq(7));
         verify(metaClient, times(1)).getDefault(any());
     }
@@ -211,9 +212,9 @@ class KnowledgeRetrieverTest {
         when(metaClient.getDefault(any())).thenReturn(null);
         stubVectorEnvironment();
 
-        retriever.search("退货", KnowledgeRetriever.SearchMode.VECTOR, null, null, null, null, null, null);
+        retriever.search("退货", KnowledgeRetriever.SearchMode.VECTOR, null, null, null, null, KnowledgeSearchScope.all(), null);
 
-        verify(chunkRepository).vectorSearch(anyString(), eq("dashscope:text-embedding-v3"), eq(0.35), isNull(),
+        verify(chunkRepository).vectorSearch(anyString(), eq("dashscope:text-embedding-v3"), eq(0.35), isNull(), isNull(), isNull(),
                 eq(20));
     }
 
@@ -223,7 +224,7 @@ class KnowledgeRetrieverTest {
         when(metaClient.getDefault(any())).thenThrow(new IllegalStateException("meta json broken"));
 
         assertThrows(IllegalStateException.class, () -> retriever.search("退货",
-                KnowledgeRetriever.SearchMode.VECTOR, null, null, null, null, null, null));
+                KnowledgeRetriever.SearchMode.VECTOR, null, null, null, null, KnowledgeSearchScope.all(), null));
     }
 
     private void stubVectorEnvironment() {
@@ -236,7 +237,7 @@ class KnowledgeRetrieverTest {
         when(providerCatalog.require("dashscope")).thenReturn(provider);
         when(embeddingAdapter.embedQuery(eq(provider), eq(model), anyString(), anyLong(), any()))
                 .thenReturn(new float[1024]);
-        when(chunkRepository.vectorSearch(anyString(), eq("dashscope:text-embedding-v3"), anyDouble(), isNull(),
+        when(chunkRepository.vectorSearch(anyString(), eq("dashscope:text-embedding-v3"), anyDouble(), isNull(), isNull(), isNull(),
                 anyInt())).thenReturn(List.of());
     }
 

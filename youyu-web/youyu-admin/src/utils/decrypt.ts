@@ -10,6 +10,9 @@
  * 但派生时加盐 "resp" 与签名 HMAC 隔离。
  */
 
+import { gcm } from '@noble/ciphers/aes'
+import { sha256 as nobleSha256 } from '@noble/hashes/sha256'
+
 // 与后端 ResponseEncryptProperties.salt 保持一致
 const SALT = 'resp'
 const IV_LENGTH = 12
@@ -33,11 +36,16 @@ function fromBase64(base64: string): Uint8Array {
 
 /** 派生 AES-256 密钥：sha256(secret + salt) */
 async function deriveKey(secret: string): Promise<CryptoKey> {
-  const digest = await crypto.subtle.digest(
+  const digest = await globalThis.crypto.subtle.digest(
     'SHA-256',
     asBufferSource(textEncoder.encode(secret + SALT))
   )
-  return crypto.subtle.importKey('raw', digest, { name: 'AES-GCM' }, false, ['decrypt'])
+  return globalThis.crypto.subtle.importKey('raw', digest, { name: 'AES-GCM' }, false, ['decrypt'])
+}
+
+/** Web Crypto 可用时（HTTPS / localhost）走原生实现，非安全上下文返回 null */
+function hasSubtle(): boolean {
+  return !!(globalThis.crypto && globalThis.crypto.subtle)
 }
 
 /**
@@ -55,8 +63,15 @@ export async function decryptData(cipherText: string, secret: string): Promise<s
   const iv = data.slice(0, IV_LENGTH)
   const cipherBody = data.slice(IV_LENGTH)
 
+  // 局域网 IP + http 时 crypto.subtle 不可用，降级到纯 JS AES-GCM 实现。
+  if (!hasSubtle()) {
+    const key = nobleSha256(textEncoder.encode(secret + SALT))
+    const plain = gcm(key, iv).decrypt(cipherBody)
+    return new TextDecoder().decode(plain)
+  }
+
   const key = await deriveKey(secret)
-  const plainBuffer = await crypto.subtle.decrypt(
+  const plainBuffer = await globalThis.crypto.subtle.decrypt(
     { name: 'AES-GCM', iv: asBufferSource(iv) },
     key,
     asBufferSource(cipherBody)

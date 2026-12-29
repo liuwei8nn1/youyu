@@ -64,13 +64,15 @@ public class AiKnowledgeChunkRepositoryImpl
     }
 
     @Override
-    public List<KnowledgeChunkHit> lexicalTsRankSearch(String tsQuery, Long docId, int limit) {
-        return baseDao.lexicalTsRankSearch(tsQuery, docId, limit);
+    public List<KnowledgeChunkHit> lexicalTsRankSearch(String tsQuery, Long docId, Long kbId,
+                                                       List<Long> allowedKbIds, int limit) {
+        return baseDao.lexicalTsRankSearch(tsQuery, docId, kbId, allowedKbIds, limit);
     }
 
     @Override
-    public List<KnowledgeChunkHit> lexicalBm25Search(String query, Long docId, int limit) {
-        return baseDao.lexicalBm25Search(query, docId, limit);
+    public List<KnowledgeChunkHit> lexicalBm25Search(String query, Long docId, Long kbId, List<Long> allowedKbIds,
+                                                     int limit) {
+        return baseDao.lexicalBm25Search(query, docId, kbId, allowedKbIds, limit);
     }
 
     @Override
@@ -80,7 +82,7 @@ public class AiKnowledgeChunkRepositoryImpl
 
     @Override
     public List<KnowledgeChunkHit> vectorSearch(String queryVector, String embeddingModel, double maxDistance,
-                                                Long docId, int limit) {
-        return baseDao.vectorSearch(queryVector, embeddingModel, maxDistance, docId, limit);
+                                                Long docId, Long kbId, List<Long> allowedKbIds, int limit) {
+        return baseDao.vectorSearch(queryVector, embeddingModel, maxDistance, docId, kbId, allowedKbIds, limit);
     }
 }

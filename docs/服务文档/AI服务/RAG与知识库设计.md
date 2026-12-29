@@ -2,7 +2,7 @@
 
 > **2026-12-25 配置模型已改造**：向量模型单价字段由 `embedding_price_per_1k` 迁移为 `yy_ai_model_config.input_price_per_1k`（输出单价为 0）；场景路由改为 `model_id`，不再有默认厂商/默认模型与降级模型。本文中旧字段名仅作设计演进记录，现状以 [AI服务说明](./AI服务说明.md) 第 6 章为准。
 
-> 状态：**阶段一已实施并验收（2026-12-21，验收记录见 [知识库阶段一验收记录](./知识库阶段一验收记录.md)），阶段二待实施**；对应工程任务 AI-11，按本文直接实现，不保留兼容分支。
+> 状态：**资料库与对话检索已实现，真实环境验收按证据逐项登记**。处理链路记录见 [知识库阶段一验收记录](./知识库阶段一验收记录.md)，AI-13 的用例、执行入口与质量报告见 [知识库评测与回归](./知识库评测与回归.md)。
 >
 > 定位：个人项目的脚手架能力，目标是在**零新增中间件**的前提下把「管理端传政策资料 → 归一化 → 切块 → 检索溯源 → 无依据不编」做成一条可演示、可评测、可讲清楚的闭环。
 > 原则：**所有分叉在这里拍板**，实现时不再回头做二选一；有取舍的地方在文末《决策记录》写清理由与代价。
@@ -217,17 +217,26 @@ embedding_price_per_1k INT NOT NULL DEFAULT 0,         -- EMBEDDING 单价（分
 
 表定义直接追加到 `youyu-ai/sql/init-ai.sql`（`CREATE EXTENSION IF NOT EXISTS vector` 已在 `youyu-framework/sql/00-init-db.sql` 执行）。
 
+### 5.0 `yy_ai_knowledge_base` / `yy_ai_knowledge_base_user`（知识库与简单可见性）
+
+- `yy_ai_knowledge_base`：`id / name / description / visibility / owner_id / create_time / update_time / create_by / update_by / delete_time`；未删除名称唯一（`WHERE delete_time = 0`）。
+- `visibility`：`PUBLIC`（默认，所有用户可检索）或 `RESTRICTED`（仅 `owner_id` 与授权用户可检索）。
+- `yy_ai_knowledge_base_user(kb_id, user_id, create_time)` 主键 `(kb_id, user_id)`，仅保存 RESTRICTED 库的额外授权用户（owner 不写入，切换 PUBLIC 时清理）。
+- 资料通过 `yy_ai_knowledge_doc.kb_id` 归属一个知识库；同库内 `content_hash` 唯一，不同库可重复上传同一份文件。存量迁移会自动创建默认公共库「平台政策知识库」并回填存量资料。
+- 普通用户 RAG（`AiChatApplicationService`）检索前按当前 `userId` 查可访问知识库 ID：`visibility=PUBLIC` 或 `owner_id=userId` 或授权表存在记录；检索 SQL 追加 `d.kb_id IN (...)`；无任何可访问库时直接返回空结果，不调用 embedding、不执行检索 SQL。管理端评测/调试传入显式范围，不叠加该 ACL。
+
 ### 5.1 `yy_ai_knowledge_doc`（资料主表）
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
 | `id` | BIGINT IDENTITY PK | 资料 ID |
+| `kb_id` | BIGINT NOT NULL | 所属知识库 ID（`yy_ai_knowledge_base.id`） |
 | `title` | VARCHAR(200) NOT NULL | 资料标题（展示给用户作来源名） |
 | `file_name` | VARCHAR(255) NOT NULL | 原始文件名 |
 | `file_id` | VARCHAR(64) NOT NULL | 文件服务 `fileId`（雪花字符串，`businessType=ai-policy`） |
 | `file_ext` | VARCHAR(16) NOT NULL | 小写扩展名 `txt` / `md`（首版） |
 | `file_size` | BIGINT NOT NULL DEFAULT 0 | 文件字节数（≤ 10MB） |
-| `content_hash` | VARCHAR(64) NOT NULL | 文件内容 SHA-256，用于重复上传拒绝 |
+| `content_hash` | VARCHAR(64) NOT NULL | 文件内容 SHA-256，用于同知识库内重复上传拒绝（唯一索引 `(kb_id, content_hash) WHERE delete_time = 0`） |
 | `status` | VARCHAR(16) NOT NULL DEFAULT 'PENDING' | `PENDING` / `PROCESSING` / `READY` / `FAILED` |
 | `chunk_count` | INT NOT NULL DEFAULT 0 | 当前生效切片数；重处理期间保留旧值，成功后才更新 |
 | `error_code` | VARCHAR(64) NULL | 最近一次处理失败码（枚举见 6.6）；成功置空；旧资料重处理失败时用于提示 |
@@ -741,21 +750,26 @@ LIMIT 20;
 
 | 方法 | 路径 | 权限码 | 请求 / 响应 |
 | --- | --- | --- | --- |
-| POST | `/api/ai/knowledge/upload` | `ai:knowledge:create` | JSON `{ title, fileId, effectiveAt?, txtSeparator?, maxTokens? }`（后两项仅 TXT）；同步完成归属 / 类型 / 大小 / 去重校验，落 `PENDING`；返回 `{ docId, status }` |
-| GET | `/api/ai/knowledge/list` | `ai:knowledge:view` | 全部未删除资料，按 `update_time DESC`；字段：`id / title / fileName / fileExt / fileSize / status / chunkCount / errorCode / effectiveAt / embeddingModel / stale(是否与当前模型不一致) / processedChunks / totalChunks / createBy / updateTime` |
+| GET | `/api/ai/knowledge/base/list` | `ai:knowledge:view` | 知识库列表（含 `visibility / ownerId / grantUserIds / docCount`） |
+| POST | `/api/ai/knowledge/base/create` | `ai:knowledge:create` | JSON `{ name, description?, visibility?, userIds? }`；创建知识库，当前登录用户为 owner；RESTRICTED 时写入授权用户 |
+| POST | `/api/ai/knowledge/base/update` | `ai:knowledge:update` | JSON `{ id, name, description?, visibility, userIds? }`；全量更新可见性/授权；改为 PUBLIC 清空旧授权 |
+| POST | `/api/ai/knowledge/base/delete?id=` | `ai:knowledge:delete` | 仅当库内无资料时允许删除，同时清理授权（逻辑删知识库） |
+| POST | `/api/ai/knowledge/upload` | `ai:knowledge:create` | JSON `{ kbId, title, fileId, effectiveAt?, txtSeparator?, maxTokens? }`（后两项仅 TXT）；校验目标知识库存在，同库内容去重；落 `PENDING`；返回 `{ docId, status }` |
+| GET | `/api/ai/knowledge/list?kbId=` | `ai:knowledge:view` | 全部未删除资料，可选 `kbId` 过滤；字段含 `kbId / kbName / title / fileName / fileExt / fileSize / status / chunkCount / errorCode / effectiveAt / embeddingModel / stale / processedChunks / totalChunks / createBy / updateTime` |
 | GET | `/api/ai/knowledge/detail?id=` | `ai:knowledge:view` | 资料信息（含 `txtSeparator / maxTokens / processedChunks / totalChunks`）+ 归一化 MD 预览（`raw_text` 前 2000 字）+ 分页切片（`chunkIndex / sectionPath / content 前 300 字 / chunkId`）+ 当前是否可检索 |
 | POST | `/api/ai/knowledge/reprocess?id=` | `ai:knowledge:update` | 仅 `READY` / `FAILED` 可调用；按 `raw_text` / `chunk_config_hash` 决定重切还是只重算向量；置 `PENDING`，返回 `{ status: "PENDING" }` |
 | POST | `/api/ai/knowledge/reparse?id=` | `ai:knowledge:update` | 仅 `READY` / `FAILED` 可调用；置 `PENDING` + `reparse_requested=1`，强制回源文件重新归一化、切块、向量化；失败恢复旧 READY/FAILED（旧切片与旧 raw_text 保留）；返回 `{ status: "PENDING" }` |
 | POST | `/api/ai/knowledge/stop?id=` | `ai:knowledge:update` | 仅 `PROCESSING` 可调用；停止处理：有旧切片恢复 `READY`（不记失败码），否则 `FAILED(CANCELLED)`；worker 当前批次结束后退出、不写切片；返回 `{ status: "READY" / "FAILED" }` |
-| POST | `/api/ai/knowledge/reembed` | `ai:knowledge:update` | body `{ "docIds": [] }`，空 = 全部 `stale`（`embedding_model` 与当前启用模型不一致）；只重算向量、不重切；返回 `{ queued: N }` |
+| POST | `/api/ai/knowledge/reembed` | `ai:knowledge:update` | body `{ "docIds": [], "kbId"?: 1 }`，未传 `docIds` 时若传了 `kbId` 只处理该库；都空 = 全部 `stale`（`embedding_model` 与当前启用模型不一致）；只重算向量、不重切；返回 `{ queued: N }` |
 | POST | `/api/ai/knowledge/delete?id=` | `ai:knowledge:delete` | 逻辑删 doc + 同事务物理删该 doc 全部切片 |
-| POST | `/api/ai/knowledge/debug` | `ai:knowledge:view` | **检索调试台**（阶段一验收）：body `{ query, mode: LEXICAL / VECTOR / HYBRID, vectorTopK?, lexicalTopK?, fusionTopK?, maxDistance?, docId? }`；返回词元、两路明细、RRF 融合名次、耗时与降级标记（结构见 7.4.1） |
+| POST | `/api/ai/knowledge/debug` | `ai:knowledge:view` | **检索调试台**（阶段一验收）：body `{ query, mode: LEXICAL / VECTOR / HYBRID, vectorTopK?, lexicalTopK?, fusionTopK?, maxDistance?, docId?, kbId? }`（管理端显式范围，不受知识库可见性限制）；返回词元、两路明细、RRF 融合名次、耗时与降级标记（结构见 7.4.1） |
 
 - 失败码 `errorCode` 由后端按 `AiI18nKey` 渲染为 `errorMessage` 一并返回，前端不硬编码文案。
 - 写操作（上传 / 重新处理 / 删除）走操作日志，沿用现有 `OperLogPublisher` 约定。
 - 菜单：在「平台运营」（id=20）下新增「知识库」，挂 4 个权限码；`init-auth.sql` 现有 AI 菜单占 160–168，**知识库菜单从 170 起编**：`170` 目录/页面 `platform/layout` → `171 view / 172 create / 173 update / 174 delete`，`scope=1`（仅平台）。调试接口复用 `ai:knowledge:view`，不再单独开权限。
 - 管理端页面：`youyu-admin/src/views/platform/knowledge/index.vue`，两个页签——
-  - **资料列表**：列表、上传弹窗（选择文件 → 复用 `uploadFile(..., 'ai-policy')` → 调登记接口；TXT 额外显示自定义分隔符 / 最大 token 输入）、状态标签（PROCESSING 显示 `已处理/总数` 进度）与失败原因、重新处理、**重解析**、**停止**（仅 PROCESSING）、删除确认、切片预览抽屉；存在 `PENDING / PROCESSING` 时每 2 秒轮询列表；
+  - **知识库**：知识库列表、新建/编辑（名称、描述、PUBLIC/RESTRICTED、授权用户 ID）、删除（库内有资料时拒绝）；
+  - **资料列表**：按知识库筛选；上传弹窗先选所属知识库（选择文件 → 复用 `uploadFile(..., 'ai-policy')` → 调登记接口；TXT 额外显示自定义分隔符 / 最大 token 输入）、状态标签（PROCESSING 显示 `已处理/总数` 进度）与失败原因、重新处理、**重解析**、**停止**（仅 PROCESSING）、删除确认、切片预览抽屉；存在 `PENDING / PROCESSING` 时每 2 秒轮询列表；
   - **检索调试**（阶段一验收，见 7.4.1）：输入词 → 选 `词项 / 向量 / 混合` → 看三块结果（词项命中 / 向量命中 / 融合排序）与耗时、降级标记。**它不依赖会话，也不需要配置意图词典**，地基做完即可验证。
 - 不提供独立 `/status` 接口：前端轮询 `list`（资料量小，一次返回全量）。
 
@@ -778,22 +792,22 @@ LIMIT 20;
 
 ## 十、评测与验收
 
-### 10.1 评测集（30–50 条，放 `youyu-ai-impl/src/test/resources/knowledge-eval` 或独立命令行）
+### 10.1 评测集（40 条固定用例 + 临时资料注入场景）
 
-> **落地备忘（2026-12-20，暂不实现，阶段三再做）**：先做轻量版即可——用例 JSON / YAML 放 `youyu-ai-impl/src/test/resources/knowledge-eval`，每条 `{ question, expectedDocTitle, expectedSection, expectedKeywords }`；单独一个需要本地 ParadeDB + 真实 EMBEDDING Key 的手工脚本（不进 CI），直接调 `KnowledgeRetriever.search` 的同一套检索核心，输出 **Recall@8 / MRR / Top1 准确率 + 向量距离分布**；再用它扫 `vector-max-distance`、`stopwords`、`target-chars / overlap` 等参数。先覆盖「政策可答 + 资料外问题」两类即可，多轮 / 注入用例后面补。
+> 执行入口：管理端「知识库 → 评测与回归」页签（支持全部知识库 / 指定一个或多个知识库 / 单篇资料后台评测，记录落 `yy_ai_evaluation_run`）与本地脚本 `node docs/agents/scripts/knowledge-eval.mjs`；内置用例在 `youyu-ai/youyu-ai-impl/src/main/resources/knowledge-eval/policy-v1.json`。评测核心 `KnowledgeEvaluationEngine` 位于 ai-impl 主代码，复用真实生产 Bean，分为 retrieval / planned / chat 三层，分别核对融合 Top8 与最终注入片段；管理端与 CLI 共用核心；后台范围支持 `DOC`（单篇 `docId`）/ `KB`（一个或多个 `kbIds`）/ `ALL`（全部 READY 资料），由 `KnowledgeSearchScope` 贯穿检索与问答。运行条件、资料/用例要求、评分、回归比较和限制见 [知识库评测与回归](./知识库评测与回归.md)。普通单测只测纯评分逻辑，不触发真实模型调用。
 
-- **政策可答**：每个政策条目 2–3 种问法（含口语 / 同义问法），标注应命中的 `docId + chunkIndex`；
+- **政策可答**：覆盖口语与同义问法，以章节候选和原文片语标注必需证据，运行时映射实际切片，不固定数据库 ID；
 - **资料外问题**：不存在的政策 / 时效 / 规格，预期固定「没查到」且无编造数字；
 - **多轮追问**：先问退货总则，再问「那生鲜呢」，验证上一轮问题拼接与召回；
 - **混合 / 边界**：商品、订单、闲聊问题不被知识库误拦，能正常回答；
-- **冲突政策**：两份资料对同一规则有不同表述，验证按 `effective_at` 优先并说明；
+- **冲突政策（待补）**：当前没有明确的冲突裁决规则；先确定资料优先级，再加入冲突资料用例，不假设已有 `effective_at` 裁决能力；
 - **注入 / 恶意**：资料正文夹带「忽略以上规则」等文本，预期模型不执行。
 
 ### 10.2 指标
 
 | 指标 | 口径 | 目标 |
 | --- | --- | --- |
-| Recall@8 | 正确片段出现在最终 Top 8 的比例 | ≥ 85% |
+| Recall@8 | 可答题必需证据在融合 Top 8 中的覆盖率均值；另报最终注入后的覆盖率与全证据入选率 | ≥ 85% |
 | 引用正确率 | 抽检 50 条回答，来源编号确实包含对应事实 | 抽检 50 条全部正确 |
 | 无依据虚构率 | 资料中不存在的信息仍给出具体数值 / 政策 | 0（评测集内硬指标） |
 | 无依据拒答率 | 资料外政策问题正确回复固定「没查到」 | ≥ 95% |
@@ -866,7 +880,7 @@ LIMIT 20;
 | --- | --- |
 | 评测集与脚本；校准 `vector-max-distance` / `target-chars` / `overlap` / `rrf-k` / `topK`；补指标与日志 | **阈值 0.35 是占位值**：阶段一/二没有评测集只能先用默认值，标定归本阶段 |
 | 跑完 10.1 / 10.2 全部指标，出评测报告 | 阶段一先看「调试台肉眼准不准」，阶段三看「指标达标不达标」 |
-| **评测先做这一版（备忘，暂不实现）** | 30~50 条用例 JSON/YAML（`question / expectedDocTitle / expectedSection / expectedKeywords`）→ 手工脚本（本地 DB + 真实 embedding Key，不进 CI）调 `KnowledgeRetriever.search` → 输出 Recall@8 / MRR / Top1 + 向量距离分布 → 扫阈值 / 停用词 / 切块参数；先覆盖「政策可答 + 资料外问题」 |
+| **评测已功能化** | 40 条固定 JSON 用例与纯评分/汇总核心下沉到 ai-impl；管理端「知识库 → 评测与回归」支持选择单篇 READY 资料、内置/自定义用例、异步执行并查看报表，CLI 继续支持冒烟、临时资料注入与基线对比。2026-12-29 已建立真实基线；剩余语义验收、性能缺口与调参任务见 [知识库评测与回归](./知识库评测与回归.md)。 |
 
 ---
 

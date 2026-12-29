@@ -40,3 +40,4 @@ mcp.json
 /*.log
 docs/assets/prototypes/*
 /.openidea/*
+/.memsearch/

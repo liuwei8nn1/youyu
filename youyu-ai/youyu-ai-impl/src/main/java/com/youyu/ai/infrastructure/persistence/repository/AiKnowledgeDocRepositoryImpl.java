@@ -2,6 +2,7 @@ package com.youyu.ai.infrastructure.persistence.repository;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.youyu.ai.domain.model.AiKnowledgeDoc;
+import com.youyu.ai.domain.model.KnowledgeChunkParams;
 import com.youyu.ai.domain.repository.AiKnowledgeDocRepository;
 import com.youyu.ai.infrastructure.persistence.converter.AiKnowledgeConverter;
 import com.youyu.ai.infrastructure.persistence.entity.AiKnowledgeDocDO;
@@ -24,7 +25,7 @@ public class AiKnowledgeDocRepositoryImpl
 
     /** 列表不查 raw_text 大字段，详情再按 id 回源 */
     private static final String[] SUMMARY_COLUMNS = {
-            "id", "title", "file_name", "file_id", "file_ext", "file_size", "content_hash", "status",
+            "id", "kb_id", "title", "file_name", "file_id", "file_ext", "file_size", "content_hash", "status",
             "chunk_count", "error_code", "effective_at", "embedding_model", "chunk_config_hash",
             "txt_separator", "max_tokens", "target_chars", "max_chars", "overlap_chars", "min_chars",
             "processed_chunks", "total_chunks",
@@ -52,9 +53,31 @@ public class AiKnowledgeDocRepositoryImpl
     }
 
     @Override
+    public Optional<AiKnowledgeDoc> findByKbIdAndContentHash(Long kbId, String contentHash) {
+        AiKnowledgeDocDO entity = baseDao.selectOne(new QueryWrapper<AiKnowledgeDocDO>()
+                .eq(AiKnowledgeDocDO.KB_ID, kbId)
+                .eq(AiKnowledgeDocDO.CONTENT_HASH, contentHash)
+                .last("LIMIT 1"));
+        return Optional.ofNullable(AiKnowledgeConverter.toDoc(entity));
+    }
+
+    @Override
     public List<AiKnowledgeDoc> findAllSummaries() {
         List<AiKnowledgeDocDO> list = baseDao.selectList(new QueryWrapper<AiKnowledgeDocDO>()
                 .select(SUMMARY_COLUMNS)
+                .orderByDesc("update_time")
+                .orderByDesc("id"));
+        return list.stream().map(AiKnowledgeConverter::toDoc).toList();
+    }
+
+    @Override
+    public List<AiKnowledgeDoc> findSummariesByKbIds(List<Long> kbIds) {
+        if (kbIds == null || kbIds.isEmpty()) {
+            return List.of();
+        }
+        List<AiKnowledgeDocDO> list = baseDao.selectList(new QueryWrapper<AiKnowledgeDocDO>()
+                .select(SUMMARY_COLUMNS)
+                .in(AiKnowledgeDocDO.KB_ID, kbIds)
                 .orderByDesc("update_time")
                 .orderByDesc("id"));
         return list.stream().map(AiKnowledgeConverter::toDoc).toList();
@@ -141,5 +164,38 @@ public class AiKnowledgeDocRepositoryImpl
     @Override
     public boolean removeById(Long id) {
         return deleteById(id);
+    }
+
+    @Override
+    public Long saveEvaluationFixture(Long kbId, String title, String fileName, String fileId, long fileSize,
+                                      String contentHash, String rawText, KnowledgeChunkParams params,
+                                      Long createBy) {
+        AiKnowledgeDocDO entity = new AiKnowledgeDocDO();
+        entity.setKbId(kbId);
+        entity.setTitle(title);
+        entity.setFileName(fileName);
+        entity.setFileId(fileId);
+        entity.setFileExt("md");
+        entity.setFileSize(fileSize);
+        entity.setContentHash(contentHash);
+        entity.setStatus(AiKnowledgeDoc.STATUS_PROCESSING);
+        entity.setChunkCount(0);
+        entity.setRawText(rawText);
+        entity.setTargetChars(params.targetChars());
+        entity.setMaxChars(params.maxChars());
+        entity.setOverlapChars(params.overlapChars());
+        entity.setMinChars(params.minChars());
+        entity.setReparseRequested(0);
+        entity.setProcessedChunks(0);
+        entity.setTotalChunks(0);
+        entity.setCreateBy(createBy);
+        entity.setUpdateBy(createBy);
+        baseDao.insert(entity);
+        return entity.getId();
+    }
+
+    @Override
+    public int deleteEvaluationFixture(Long id, String fileId) {
+        return baseDao.deleteEvaluationFixture(id, fileId);
     }
 }

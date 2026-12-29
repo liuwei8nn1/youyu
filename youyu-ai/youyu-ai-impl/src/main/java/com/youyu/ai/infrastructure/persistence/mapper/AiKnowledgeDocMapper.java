@@ -142,4 +142,10 @@ public interface AiKnowledgeDocMapper extends BaseDao<AiKnowledgeDocDO> {
             """)
     int markPendingBatch(@Param("ids") List<Long> ids, @Param("now") LocalDateTime now);
 
+    /** 物理删除评测临时资料：必须 id + 专用 file_id 同时匹配。 */
+    @org.apache.ibatis.annotations.Delete("""
+            DELETE FROM yy_ai_knowledge_doc WHERE id = #{id} AND file_id = #{fileId}
+            """)
+    int deleteEvaluationFixture(@Param("id") Long id, @Param("fileId") String fileId);
+
 }

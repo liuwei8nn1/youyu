@@ -21,10 +21,12 @@ public interface KnowledgeVoConverter {
 
     KnowledgeVoConverter INSTANCE = Mappers.getMapper(KnowledgeVoConverter.class);
 
+    @Mapping(target = "kbName", ignore = true)
     @Mapping(target = "errorMessage", expression = "java(KnowledgeVoSupport.errorMessage(doc.getErrorCode()))")
     @Mapping(target = "stale", expression = "java(doc.isStale(currentEmbeddingModel))")
     KnowledgeDocVO toDocVO(AiKnowledgeDoc doc, String currentEmbeddingModel);
 
+    @Mapping(target = "kbName", ignore = true)
     @Mapping(target = "errorMessage", expression = "java(KnowledgeVoSupport.errorMessage(doc.getErrorCode()))")
     @Mapping(target = "stale", expression = "java(doc.isStale(currentEmbeddingModel))")
     @Mapping(target = "searchable", expression = "java(doc.isSearchable() && currentEmbeddingModel != null"

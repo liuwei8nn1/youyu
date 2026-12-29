@@ -43,6 +43,9 @@ public class KnowledgeQueryPlanner {
     /** 账本调用类型 */
     public static final String CALL_TYPE_PLAN = "plan";
 
+    /** 规划与真实聊天统一使用的最近历史轮数，评测与生产保持一致。 */
+    public static final int PLAN_HISTORY_TURNS = 3;
+
     /** 规划输出默认最大 token（场景未覆盖时使用） */
     private static final int DEFAULT_MAX_TOKENS = 512;
 
