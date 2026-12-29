@@ -1,0 +1,9 @@
+root = true
+
+# OpenIDEA 内置 Java LSP（java-analyzer）的导入整理规则：
+# 其他导入 → 空行 → javax → java → 空行 → static（与仓库现有代码布局一致）
+# 阈值 5 对应「达到 5 个即合并通配符」，与 optimize-imports 脚本保持一致
+[*.java]
+ij_java_imports_layout = *,|,javax.**,java.**,|,$*
+ij_java_class_count_to_use_import_on_demand = 5
+ij_java_names_count_to_use_static_import_on_demand = 5
