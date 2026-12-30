@@ -237,6 +237,16 @@ public class AiChatApplicationService {
      */
     public void streamMessage(Long userId, ChatSendRequest request, Consumer<ChatStreamEvent> onEvent,
                               BooleanSupplier cancelled, KnowledgeSearchScope knowledgeScope) {
+        streamMessage(userId, request, onEvent, cancelled, knowledgeScope, null);
+    }
+
+    /**
+     * 评测专用重载：{@code importedHistory} 非空时直接用导入的历史轮次（含 assistantContent）
+     * 作为本轮规划、检索与模型上下文，不再让模型逐轮重生成历史回答。
+     */
+    public void streamMessage(Long userId, ChatSendRequest request, Consumer<ChatStreamEvent> onEvent,
+                              BooleanSupplier cancelled, KnowledgeSearchScope knowledgeScope,
+                              List<ChatHistoryTurn> importedHistory) {
         // 先只读解析目标：模型/提供商配置错误时直接失败，不建会话、不落消息、不发 meta
         ResolvedTarget resolved = resolveTarget(request.getModelId());
         Long existingId = request.getConversationId();
@@ -248,7 +258,8 @@ public class AiChatApplicationService {
             if (existingId != null) {
                 requireOwned(userId, conversationId);
             }
-            doStreamMessage(userId, conversationId, request, resolved, onEvent, cancelled, knowledgeScope);
+            doStreamMessage(userId, conversationId, request, resolved, onEvent, cancelled, knowledgeScope,
+                    importedHistory);
             return Boolean.TRUE;
         }, () -> Boolean.FALSE);
         if (!Boolean.TRUE.equals(acquired)) {
@@ -262,7 +273,8 @@ public class AiChatApplicationService {
 
     private void doStreamMessage(Long userId, Long conversationId, ChatSendRequest request,
                                  ResolvedTarget resolved, Consumer<ChatStreamEvent> onEvent,
-                                 BooleanSupplier cancelled, KnowledgeSearchScope knowledgeScope) {
+                                 BooleanSupplier cancelled, KnowledgeSearchScope knowledgeScope,
+                                 List<ChatHistoryTurn> importedHistory) {
         long startTime = System.currentTimeMillis();
         String traceId = TraceIdGenerator.getCurFullTraceId();
         Long retryTurnId = request.getRetryTurnId();
@@ -301,8 +313,10 @@ public class AiChatApplicationService {
 
         // 先取本轮之前的历史对话（user + assistant）：普通轮次在落库本轮用户消息之前取；
         // 重试复用原轮次，需要排除该轮已落库的 user 消息，避免把当前问题当成上一轮历史
-        List<ChatHistoryTurn> history = chatMessageRepository.listRecentTurns(
-                conversationId, PLAN_HISTORY_TURNS, retryTurnId);
+        boolean useImportedHistory = importedHistory != null && retryTurnId == null;
+        List<ChatHistoryTurn> history = useImportedHistory
+                ? importedHistory
+                : chatMessageRepository.listRecentTurns(conversationId, PLAN_HISTORY_TURNS, retryTurnId);
 
         if (retryTurnId == null) {
             // 用户消息立即落库并关联 turnId
@@ -322,8 +336,10 @@ public class AiChatApplicationService {
         final Long runningCallId = persistRunningChatCall(callContext, userId, primary.getProviderCode(),
                 primaryModel, systemPrompt + "\n用户：" + userText, traceId);
 
+        // 只有评测显式导入历史时才回填给 Agent；普通会话的历史已由 Agent 检查点维护，
+        // 再传数据库历史会与检查点叠加造成上下文重复
         ChatRunRequest runRequest = new ChatRunRequest(userId, conversationId, turnId, userText, productId,
-                systemPrompt, target, resolved.policy());
+                systemPrompt, target, resolved.policy(), useImportedHistory ? history : List.of());
         long[] firstDeltaAt = {0L};
         long[] lastDeltaAt = {0L};
         Consumer<ChatStreamEvent> timedOnEvent = event -> {

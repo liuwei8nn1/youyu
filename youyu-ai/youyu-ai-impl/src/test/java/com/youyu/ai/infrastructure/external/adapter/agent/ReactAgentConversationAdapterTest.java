@@ -5,6 +5,7 @@ import com.alibaba.cloud.ai.graph.checkpoint.Checkpoint;
 import com.alibaba.cloud.ai.graph.checkpoint.savers.MemorySaver;
 import com.youyu.ai.domain.model.AiProviderConfig;
 import com.youyu.ai.domain.model.AiStreamAbortedException;
+import com.youyu.ai.domain.model.ChatHistoryTurn;
 import com.youyu.ai.domain.model.ChatRunMeta;
 import com.youyu.ai.domain.model.ChatRunRequest;
 import com.youyu.ai.domain.model.ChatRunResult;
@@ -320,6 +321,29 @@ class ReactAgentConversationAdapterTest {
         assertEquals("问题3", instructions.get(2).getText());
     }
 
+    @Test
+    @DisplayName("评测导入历史：完整还原用户与助手内容，不重生成历史回答")
+    void importedHistoryRestoresAssistantContent() {
+        MockChatModel model = MockChatModel.streaming(List.of("新回答"), 5, 3);
+        ReactAgentConversationAdapter adapter = adapter(10, model);
+        ChatRunRequest request = requestWithHistory("当前追问", List.of(
+                new ChatHistoryTurn("第一问", "第一种方案"),
+                new ChatHistoryTurn("第二问", "第二种方案")));
+
+        ChatRunResult result = adapter.stream(request, event -> { });
+
+        assertEquals("新回答", result.answer());
+        List<Message> instructions = model.getLastPrompt().getInstructions();
+        assertEquals(6, instructions.size(), "system + 两轮导入历史 + 当前提问");
+        assertEquals("第一问", instructions.get(1).getText());
+        assertInstanceOf(AssistantMessage.class, instructions.get(2));
+        assertEquals("第一种方案", instructions.get(2).getText());
+        assertEquals("第二问", instructions.get(3).getText());
+        assertInstanceOf(AssistantMessage.class, instructions.get(4));
+        assertEquals("第二种方案", instructions.get(4).getText());
+        assertEquals("当前追问", instructions.get(5).getText());
+    }
+
     // ==================== 辅助 ====================
 
     /** 默认提供商 mock 的单轮请求 */
@@ -336,6 +360,13 @@ class ReactAgentConversationAdapterTest {
                 temperature, maxTokens, inputPrice, outputPrice);
         return new ChatRunRequest(USER, CONVERSATION_ID, TURN_ID, question, PRODUCT_ID, SYSTEM_PROMPT,
                 target, policy);
+    }
+
+    private ChatRunRequest requestWithHistory(String question, List<ChatHistoryTurn> history) {
+        ChatTarget target = new ChatTarget(providerModelId("mock"), "mock", defaultModel("mock"),
+                null, null, 150, 600);
+        return new ChatRunRequest(USER, CONVERSATION_ID, TURN_ID, question, PRODUCT_ID, SYSTEM_PROMPT,
+                target, policy, history);
     }
 
     private String defaultModel(String providerCode) {

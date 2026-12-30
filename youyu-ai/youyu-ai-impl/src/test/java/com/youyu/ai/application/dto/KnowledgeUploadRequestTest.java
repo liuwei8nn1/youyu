@@ -82,8 +82,25 @@ class KnowledgeUploadRequestTest {
         assertFault(AiI18nKey.AI_KNOWLEDGE_CHUNK_MIN_INVALID, minHigh);
     }
 
+    @Test
+    @DisplayName("kbId 缺失或非法（0 / 负数）统一按知识库必填校验拒绝")
+    void rejectsMissingOrInvalidKbId() {
+        KnowledgeUploadRequest missing = base();
+        missing.setKbId(null);
+        assertFault(AiI18nKey.AI_KNOWLEDGE_BASE_ID_REQUIRED, missing);
+
+        KnowledgeUploadRequest zero = base();
+        zero.setKbId(0L);
+        assertFault(AiI18nKey.AI_KNOWLEDGE_BASE_ID_REQUIRED, zero);
+
+        KnowledgeUploadRequest negative = base();
+        negative.setKbId(-1L);
+        assertFault(AiI18nKey.AI_KNOWLEDGE_BASE_ID_REQUIRED, negative);
+    }
+
     private static KnowledgeUploadRequest base() {
         KnowledgeUploadRequest request = new KnowledgeUploadRequest();
+        request.setKbId(1L);
         request.setTitle("退货政策");
         request.setFileId("file-1");
         return request;

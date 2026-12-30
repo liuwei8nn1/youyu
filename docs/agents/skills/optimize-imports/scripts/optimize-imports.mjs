@@ -294,16 +294,30 @@ export function processImportGroup(imports, options) {
 	const result = [];
 	let added = 0;
 	let merged = 0;
+	// 同一组导入内跨包的通配符数量：多个通配符并存时，简单类名可能冲突，
+	// 无法从静态文本判断包内容，保守保留显式导入并跳过多包合并。
+	const wildcardPackageCount = new Set(candidates.filter(imp => imp.isWildcard).map(imp => imp.path)).size;
+	// 本轮会合并为通配符的包数量也要纳入判断：即使原文件没有通配符，
+	// 两个包同时达到阈值也会生成多个通配符，可能让 Date 之类的简单类名产生歧义。
+	const mergeEligiblePackageCount = [...byPackage.values()].filter(group =>
+		group.wildcards.length === 0 && threshold > 0 && group.specifics.length >= threshold && !keepExplicit
+	).length;
+	const canMergeToWildcard = threshold > 0 && !keepExplicit
+		&& wildcardPackageCount === 0 && mergeEligiblePackageCount === 1;
 
 	for (const [pkg, group] of byPackage) {
 		const {wildcards, specifics} = group;
 
 		if (wildcards.length > 0) {
-			// 已有通配符：保留一个通配符，删除同包所有具体导入（冲突）及其他重复通配符
+			// 已有通配符：保留一个通配符及其他重复通配符；存在其他包通配符时保留同包显式导入用于消歧义
 			result.push({...wildcards[0], raw: `${prefix}${pkg}.*;`});
-			removed += specifics.length;
 			removed += wildcards.length - 1;
-		} else if (threshold > 0 && specifics.length >= threshold && !keepExplicit) {
+			if (wildcardPackageCount > 1) {
+				for (const sp of specifics) result.push(sp);
+			} else {
+				removed += specifics.length;
+			}
+		} else if (canMergeToWildcard && specifics.length >= threshold) {
 			// 同一包具体导入数量「达到」阈值：合并为通配符（与 OpenIDEA java-analyzer 的 >= 语义一致）
 			result.push({
 				type: isStatic ? 'static' : 'normal',

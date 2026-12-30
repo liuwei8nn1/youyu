@@ -43,7 +43,17 @@ public class AiKnowledgeBaseApplicationService {
     private OperLogPublisher operLogPublisher;
 
     public List<KnowledgeBaseVO> list() {
-        return baseRepository.listAll().stream().map(this::toVO).toList();
+        List<AiKnowledgeBase> bases = baseRepository.listAll();
+        if (bases.isEmpty()) {
+            return List.of();
+        }
+        List<Long> baseIds = bases.stream().map(AiKnowledgeBase::getId).toList();
+        Map<Long, Long> docCounts = baseRepository.countDocsByKbIds(baseIds);
+        Map<Long, List<Long>> grants = baseRepository.findGrantUserIdsByKbIds(baseIds);
+        return bases.stream()
+                .map(base -> toVO(base, docCounts.getOrDefault(base.getId(), 0L),
+                        grants.getOrDefault(base.getId(), List.of())))
+                .toList();
     }
 
     public Long create(KnowledgeBaseRequest request) {
@@ -104,23 +114,27 @@ public class AiKnowledgeBaseApplicationService {
     }
 
     public void delete(Long id) {
-        AiKnowledgeBase base = requireBase(id);
-        if (baseRepository.countDocs(id) > 0) {
-            throw BusinessFaultException.of(AiI18nKey.AI_KNOWLEDGE_BASE_HAS_DOCS);
-        }
-        transactionTemplate.executeWithoutResult(status -> {
+        AiKnowledgeBase base = transactionTemplate.execute(status -> {
+            // 与资料上传保存共用知识库行锁：防止“上传校验通过 → 删除空库 → 上传落库”产生孤儿资料
+            AiKnowledgeBase locked = baseRepository.findByIdForUpdate(id)
+                    .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND,
+                            AiI18nKey.AI_KNOWLEDGE_BASE_NOT_FOUND));
+            if (baseRepository.countDocs(id) > 0) {
+                throw BusinessFaultException.of(AiI18nKey.AI_KNOWLEDGE_BASE_HAS_DOCS);
+            }
             baseRepository.replaceGrants(id, List.of());
             boolean removed = baseRepository.removeById(id);
             if (!removed) {
                 throw BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND,
                         AiI18nKey.AI_KNOWLEDGE_BASE_NOT_FOUND);
             }
+            return locked;
         });
         publishAudit("删除AI知识库", Map.of("kbId", id, "name", base.getName()));
         log.info("AI知识库已删除: kbId={}, name={}", id, base.getName());
     }
 
-    private KnowledgeBaseVO toVO(AiKnowledgeBase base) {
+    private KnowledgeBaseVO toVO(AiKnowledgeBase base, long docCount, List<Long> grantUserIds) {
         KnowledgeBaseVO vo = new KnowledgeBaseVO();
         vo.setId(base.getId());
         vo.setName(base.getName());
@@ -128,8 +142,8 @@ public class AiKnowledgeBaseApplicationService {
         vo.setVisibility(base.getVisibility());
         vo.setOwnerId(base.getOwnerId());
         vo.setGrantUserIds(AiKnowledgeBase.VISIBILITY_RESTRICTED.equals(base.getVisibility())
-                ? baseRepository.findGrantUserIds(base.getId()) : new ArrayList<>());
-        vo.setDocCount(baseRepository.countDocs(base.getId()));
+                ? new ArrayList<>(grantUserIds) : new ArrayList<>());
+        vo.setDocCount(docCount);
         vo.setCreateTime(base.getCreateTime());
         vo.setUpdateTime(base.getUpdateTime());
         return vo;

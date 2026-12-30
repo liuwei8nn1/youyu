@@ -123,6 +123,29 @@ class KnowledgeEvaluationRunServiceTest {
     }
 
     @Test
+    void startTruncatesLongKnowledgeBaseLabelForDocTitleColumn() {
+        AiModelConfig model = embedding();
+        when(modelCatalog.findEnabledEmbedding()).thenReturn(Optional.of(model));
+        String nameA = "A".repeat(100);
+        String nameB = "B".repeat(100);
+        when(baseRepository.findById(1L)).thenReturn(Optional.of(AiKnowledgeBase.restore(1L, nameA, null, "PUBLIC", 1L, null, null)));
+        when(baseRepository.findById(2L)).thenReturn(Optional.of(AiKnowledgeBase.restore(2L, nameB, null, "PUBLIC", 1L, null, null)));
+        when(docRepository.findSummariesByKbIds(List.of(1L, 2L))).thenReturn(List.of(readyDoc(suite.sourceSha256())));
+        when(runRepository.save(any())).thenReturn(101L);
+
+        KnowledgeEvaluationStartRequest request = new KnowledgeEvaluationStartRequest();
+        request.setKbIds(List.of(1L, 2L));
+        request.setSuiteVersion("policy-v1");
+        service.start(request);
+
+        ArgumentCaptor<KnowledgeEvaluationRun> captor = ArgumentCaptor.forClass(KnowledgeEvaluationRun.class);
+        verify(runRepository).save(captor.capture());
+        KnowledgeEvaluationRun saved = captor.getValue();
+        assertEquals(200, saved.getDocTitle().length());
+        assertEquals(200, saved.getName().length());
+    }
+
+    @Test
     void startDefaultsToAllKnowledgeBasesWhenNoScopeGiven() {
         AiModelConfig model = embedding();
         when(modelCatalog.findEnabledEmbedding()).thenReturn(Optional.of(model));

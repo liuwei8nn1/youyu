@@ -106,7 +106,7 @@ public class KnowledgeEvaluationRunService {
         String caseIdsJson = caseIds == null ? null : JacksonJsonUtil.toJson(caseIds);
         int progressTotal = caseIds == null ? suite.cases().size() : caseIds.size();
         String name = truncate(scope.label() + " · " + mode + " · " + suite.version(), 200);
-        KnowledgeEvaluationRun run = KnowledgeEvaluationRun.create(name, scope.docId(), scope.label(),
+        KnowledgeEvaluationRun run = KnowledgeEvaluationRun.create(name, scope.docId(), truncate(scope.label(), 200),
                 scope.scopeType(), scope.scopeJson(), suite.version(), suite.suiteSha256(), suite.sourceSha256(),
                 mode, suite.canonicalJson(), caseIdsJson, progressTotal);
         Long id = runRepository.save(run);

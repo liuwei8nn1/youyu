@@ -4,6 +4,7 @@ import com.youyu.ai.domain.model.AiKnowledgeBase;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -17,6 +18,9 @@ public interface AiKnowledgeBaseRepository {
 
     Optional<AiKnowledgeBase> findById(Long id);
 
+    /** 锁定未删除的知识库行（SELECT ... FOR UPDATE，调用方负责事务） */
+    Optional<AiKnowledgeBase> findByIdForUpdate(Long id);
+
     List<AiKnowledgeBase> listAll();
 
     boolean existsByName(String name, Long excludeId);
@@ -24,7 +28,13 @@ public interface AiKnowledgeBaseRepository {
     /** 统计未删除文档数：用于列表展示与删除前保护 */
     long countDocs(Long kbId);
 
+    /** 批量统计各知识库未删除文档数，仅返回有资料的库（无记录视为 0） */
+    Map<Long, Long> countDocsByKbIds(Collection<Long> kbIds);
+
     List<Long> findGrantUserIds(Long kbId);
+
+    /** 批量查询各知识库的授权用户，避免列表逐库查询 */
+    Map<Long, List<Long>> findGrantUserIdsByKbIds(Collection<Long> kbIds);
 
     /** 全量替换某知识库的授权用户（调用方负责事务） */
     void replaceGrants(Long kbId, Collection<Long> userIds);

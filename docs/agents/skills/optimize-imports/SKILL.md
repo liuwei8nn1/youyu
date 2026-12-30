@@ -14,10 +14,11 @@ description: Java 导包优化与清理。对齐 OpenIDEA 内置 java-analyzer L
    - 完全重复的 import 行只留一行；
    - 普通导入与当前文件**同包**（`import 当前包.类`）→ 删；
    - `java.lang` 下的直接类（如 `import java.lang.String`、`import java.lang.*`）→ 删（`java.lang.Thread.State` 这类嵌套类保留）；
-   - 已有 `pkg.*` 时，同一包的具体导入 `pkg.Class` 冗余 → 删（`pkg.*` 不覆盖子包，`pkg.sub.Class` 保留）；`import static pkg.Class.*` 与 `import static pkg.Class.MEMBER` 同理。
+   - 已有 `pkg.*` 时，同一包的具体导入 `pkg.Class` 通常冗余 → 删（`pkg.*` 不覆盖子包，`pkg.sub.Class` 保留）；`import static pkg.Class.*` 与 `import static pkg.Class.MEMBER` 同理。**例外**：同组存在其他包的通配符时（多个通配符并存，简单类名可能冲突），保留显式导入用于消歧义。
 3. **达到阈值合并为通配符**：同一包下的具体导入**达到**阈值（默认 5，即 5 个及以上）→ 合并为 `pkg.*`；同一个类的静态导入**达到**阈值（默认 5）→ 合并为 `import static pkg.Class.*`。
    - 所有包统一规则，**没有白名单**，也不单独区分项目内部包；
    - 语义是 `count >= 阈值`（与 OpenIDEA 内置 java-analyzer 的 `>=` 语义一致）；计数只算经过上面清理后仍保留（判定为用到）的具体导入。
+   - **存在通配符时跳过合并**：组内已有任何通配符（`pkg.*` 或静态 `pkg.Class.*`），或本轮有多个包同时达到阈值（会生成多个通配符）时，不再把具体导入合并为通配符，避免引入跨包同名类歧义。
    - 注意：配置了阈值的 OpenIDEA 在整理时还会把「用到不足阈值个名字」的已有 `pkg.*` **展开**成具体导入（需要类型解析判断用到了哪些类）；本脚本不做展开，只合并，两边对已有通配符的处理存在这一已知差异。
 4. **不展开已有的 `pkg.*`**：脚本识别不出 `.*` 后面实际用到几个类，因此已有通配符保持原样；`--check` 也不会把多余的 `pkg.*` 当问题。
 5. **分组排序**（由根目录 `.editorconfig` 的 `ij_java_imports_layout` 驱动，OpenIDEA 与脚本共用这一份配置）：

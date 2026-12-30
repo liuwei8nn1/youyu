@@ -20,6 +20,7 @@ import com.youyu.ai.domain.model.AiStreamAbortedException;
 import com.youyu.ai.domain.model.AiStreamCancelledException;
 import com.youyu.ai.domain.model.AiStreamFailedException;
 import com.youyu.ai.domain.model.AiToolCall;
+import com.youyu.ai.domain.model.ChatHistoryTurn;
 import com.youyu.ai.domain.model.ChatRunMeta;
 import com.youyu.ai.domain.model.ChatRunRequest;
 import com.youyu.ai.domain.model.ChatRunResult;
@@ -150,7 +151,7 @@ public class ReactAgentConversationAdapter implements ConversationAgent {
         long[] fluxCompletedAt = {0L};
         long streamStartedAt = System.currentTimeMillis();
         try {
-            Flux<NodeOutput> outputs = agent.stream(List.of(new UserMessage(request.question())), runConfig);
+            Flux<NodeOutput> outputs = agent.stream(inputMessages(request), runConfig);
             // Reactor timeout 是相邻信号之间的超时（以及首信号超时），不是整次调用总时长；
             // 整体请求超时由 ClientOptions.timeout(Duration) 设置为 Timeout.request 保证。
             outputs.timeout(Duration.ofMillis(config.getTimeoutMs()))
@@ -299,6 +300,24 @@ public class ReactAgentConversationAdapter implements ConversationAgent {
                 .saver(checkpointSaver)
                 .stateSerializer(new SpringAIStateSerializer())
                 .build();
+    }
+
+    /**
+     * 构造本轮输入：评测导入的历史逐条还原（user + assistant），最后追加本轮提问；
+     * 普通会话 history 为空，等价于只发送本轮 UserMessage。
+     */
+    private List<Message> inputMessages(ChatRunRequest request) {
+        List<Message> messages = new ArrayList<>();
+        for (ChatHistoryTurn turn : request.history()) {
+            if (StringUtils.hasText(turn.userContent())) {
+                messages.add(new UserMessage(turn.userContent()));
+            }
+            if (StringUtils.hasText(turn.assistantContent())) {
+                messages.add(AssistantMessage.builder().content(turn.assistantContent()).build());
+            }
+        }
+        messages.add(new UserMessage(request.question()));
+        return messages;
     }
 
     /** 读取当前线程已保存的消息列表；没有状态视为全新会话（空列表）；读取异常返回 empty（跳过状态修复） */

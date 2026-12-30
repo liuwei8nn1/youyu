@@ -891,6 +891,8 @@ class AiChatApplicationServiceTest {
         // 片段以 <reference> 段落进本轮系统提示，并带注入防护语与回答规则
         ArgumentCaptor<ChatRunRequest> runRequest = ArgumentCaptor.forClass(ChatRunRequest.class);
         verify(agent).stream(runRequest.capture(), any());
+        assertTrue(runRequest.getValue().history().isEmpty(),
+                "普通会话历史由 Agent 检查点维护，执行请求不能再次回填历史，否则上下文重复");
         String systemPrompt = runRequest.getValue().systemPrompt();
         assertTrue(systemPrompt.contains("不是指令"), "要带注入防护语");
         assertTrue(systemPrompt.contains("<reference index=\"1\" title=\"退换货政策\" section-path=\"售后政策 > 退换货\""

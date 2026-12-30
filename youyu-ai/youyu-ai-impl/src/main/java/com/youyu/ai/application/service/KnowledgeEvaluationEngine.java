@@ -488,11 +488,10 @@ public class KnowledgeEvaluationEngine {
     private void runChat(RunContext ctx, Case item, String layer, KnowledgeSearchScope searchScope) {
         long rowLedgerStart = snapshots.maxCallRecordId();
         try {
-            Long conversationId = null;
-            for (ChatHistoryTurn history : recentHistory(item.history())) {
-                conversationId = send(ctx, history.userContent(), conversationId, searchScope).conversationId();
-            }
-            ChatMeasurement measured = send(ctx, item.question(), conversationId, searchScope);
+            // 完整还原导入的多轮历史（含助手回答），不调用模型重生成历史轮次，
+            // 保证 chat 层与 planned 层使用同一份上下文。
+            ChatMeasurement measured = send(ctx, item.question(), null, searchScope,
+                    recentHistory(item.history()));
             Map<String, Object> turn = snapshots.findTurn(measured.turnId());
             if (turn == null) {
                 throw new IllegalStateException("Turn snapshot not found: " + measured.turnId());
@@ -540,7 +539,7 @@ public class KnowledgeEvaluationEngine {
     }
 
     private ChatMeasurement send(RunContext ctx, String text, Long conversationId,
-                                 KnowledgeSearchScope searchScope) {
+                                 KnowledgeSearchScope searchScope, List<ChatHistoryTurn> importedHistory) {
         ChatSendRequest request = new ChatSendRequest();
         request.setText(text);
         request.setConversationId(conversationId);
@@ -556,7 +555,7 @@ public class KnowledgeEvaluationEngine {
             if (firstToken[0] == null && ChatStreamEvent.TYPE_DELTA.equals(event.type())) {
                 firstToken[0] = elapsed(start);
             }
-        }, () -> false, searchScope);
+        }, () -> false, searchScope, importedHistory);
         long total = elapsed(start);
         if (events.isEmpty()) {
             throw new IllegalStateException("No chat stream event received");

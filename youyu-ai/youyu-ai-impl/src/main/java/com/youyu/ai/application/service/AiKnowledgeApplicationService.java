@@ -147,7 +147,16 @@ public class AiKnowledgeApplicationService {
                 content.length, contentHash, request.getEffectiveAt(), txtSeparator, maxTokens, chunkParams);
         Long docId;
         try {
-            docId = docRepository.save(doc);
+            docId = transactionTemplate.execute(status -> {
+                // 与删除知识库共用知识库行锁：锁内重新确认库仍存在，避免保存到已删除知识库产生孤儿资料
+                baseRepository.findByIdForUpdate(kbId)
+                        .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.RESOURCE_NOT_FOUND,
+                                AiI18nKey.AI_KNOWLEDGE_BASE_NOT_FOUND));
+                if (docRepository.findByKbIdAndContentHash(kbId, contentHash).isPresent()) {
+                    throw BusinessFaultException.of(AiI18nKey.AI_KNOWLEDGE_DUPLICATE);
+                }
+                return docRepository.save(doc);
+            });
         } catch (DuplicateKeyException e) {
             // 并发上传同内容：部分唯一索引兜底（23505），转成同一业务错误，不落 500
             throw BusinessFaultException.of(AiI18nKey.AI_KNOWLEDGE_DUPLICATE);

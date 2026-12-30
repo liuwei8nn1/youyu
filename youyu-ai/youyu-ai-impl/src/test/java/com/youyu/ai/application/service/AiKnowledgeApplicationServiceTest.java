@@ -111,6 +111,7 @@ class AiKnowledgeApplicationServiceTest {
         ReflectionTestUtils.setField(service, "baseRepository", baseRepository);
         AiKnowledgeBase base = AiKnowledgeBase.restore(1L, "默认库", null, "PUBLIC", USER, null, null);
         when(baseRepository.findById(1L)).thenReturn(Optional.of(base));
+        when(baseRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(base));
         when(baseRepository.listAll()).thenReturn(List.of(base));
         ReflectionTestUtils.setField(service, "chunkRepository", chunkRepository);
         ReflectionTestUtils.setField(service, "modelCatalog", modelCatalog);
@@ -152,6 +153,19 @@ class AiKnowledgeApplicationServiceTest {
         assertEquals(sha256Hex(content), doc.getContentHash());
         assertEquals(AiKnowledgeDoc.STATUS_PENDING, doc.getStatus());
         verify(operLogPublisher).publish(any());
+    }
+
+    @Test
+    @DisplayName("上传登记：获取知识库行锁时库已被删除 → 拒绝保存，避免孤儿资料")
+    void uploadRejectsBaseDeletedBeforeLock() {
+        byte[] content = "生鲜商品签收后七天内可以申请无理由退货。".getBytes(StandardCharsets.UTF_8);
+        stubFile(FILE_ID, "policy.md", "md", "text/markdown", content);
+        when(docRepository.findByKbIdAndContentHash(eq(1L), anyString())).thenReturn(Optional.empty());
+        when(baseRepository.findByIdForUpdate(1L)).thenReturn(Optional.empty());
+
+        assertFault(BusinessFaultException.class, AiI18nKey.AI_KNOWLEDGE_BASE_NOT_FOUND,
+                () -> service.upload(uploadRequest("退货政策")));
+        verify(docRepository, never()).save(any());
     }
 
     @Test

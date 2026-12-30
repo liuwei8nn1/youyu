@@ -17,8 +17,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -63,6 +65,11 @@ public class AiKnowledgeBaseRepositoryImpl
     }
 
     @Override
+    public Optional<AiKnowledgeBase> findByIdForUpdate(Long id) {
+        return Optional.ofNullable(AiKnowledgeBaseConverter.toBase(baseDao.selectForUpdate(id)));
+    }
+
+    @Override
     public List<AiKnowledgeBase> listAll() {
         List<AiKnowledgeBaseDO> list = baseDao.selectList(new QueryWrapper<AiKnowledgeBaseDO>()
                 .select(SUMMARY_COLUMNS)
@@ -87,8 +94,34 @@ public class AiKnowledgeBaseRepositoryImpl
     }
 
     @Override
+    public Map<Long, Long> countDocsByKbIds(Collection<Long> kbIds) {
+        if (kbIds == null || kbIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, Long> counts = new LinkedHashMap<>();
+        for (Map<String, Object> row : baseDao.countDocsByKbIds(kbIds)) {
+            counts.put(((Number) row.get("kb_id")).longValue(), ((Number) row.get("doc_count")).longValue());
+        }
+        return counts;
+    }
+
+    @Override
     public List<Long> findGrantUserIds(Long kbId) {
         return baseDao.selectGrantUserIds(kbId);
+    }
+
+    @Override
+    public Map<Long, List<Long>> findGrantUserIdsByKbIds(Collection<Long> kbIds) {
+        if (kbIds == null || kbIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, List<Long>> grants = new LinkedHashMap<>();
+        for (Map<String, Object> row : baseDao.selectGrantUserIdsByKbIds(kbIds)) {
+            Long kbId = ((Number) row.get("kb_id")).longValue();
+            Long userId = ((Number) row.get("user_id")).longValue();
+            grants.computeIfAbsent(kbId, key -> new ArrayList<>()).add(userId);
+        }
+        return grants;
     }
 
     @Override
