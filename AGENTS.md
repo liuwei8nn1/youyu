@@ -106,7 +106,7 @@
 | ⚡ **快速查代码片段** | `docs/速查/快速参考手册.md` |
 | 📋 **查看待办** | `docs/待办清单.md` |
 | 🗂️ **AI 项目记忆规范 / 历史踩坑索引** | `docs/agents/memory/MEMORY.md`（记忆索引 + 写入约定；维护流程见同目录 README.md） |
-| 🧠 **把值得复用的对话结论记进 memsearch 记忆** | `docs/agents/skills/memory-capture/SKILL.md`（仅 Trae / 豆包等无自动采集插件的宿主用；追加 `<项目>/.memsearch/memory/YYYY-MM-DD.md` + `memsearch index --collection`） |
+| 🧠 **把值得复用的对话结论记进 memsearch 记忆** | `docs/agents/skills/memory-capture/SKILL.md`（仅 Trae / 豆包等无自动采集插件的宿主用；用 `scripts/capture.mjs` 追加 `<项目>/.memsearch/memory/YYYY-MM-DD.md` 并增量 `memsearch index --collection`） |
 
 > 上面只列高频入口。**框架能力共 20 余篇**，本表不可能列全 ——
 > 表里没写到不等于没有，先去 `docs/README.md` 的「框架组件」表按关键词找。
