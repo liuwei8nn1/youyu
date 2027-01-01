@@ -104,7 +104,7 @@ CREATE TABLE IF NOT EXISTS yy_ai_model_config (
     vendor_params VARCHAR(2048) NOT NULL DEFAULT '{}',
     context_window_tokens INT NOT NULL DEFAULT 32000,
     context_messages INT NOT NULL DEFAULT 20,
-    max_model_calls_per_run INT NOT NULL DEFAULT 5,
+    max_model_calls_per_run INT NOT NULL DEFAULT 10,
     summary_enabled SMALLINT NOT NULL DEFAULT 1,
     summary_trigger_tokens INT NOT NULL DEFAULT 16000,
     summary_keep_messages INT NOT NULL DEFAULT 6,

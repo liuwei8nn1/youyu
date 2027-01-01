@@ -23,7 +23,7 @@ public class AiModelConfig {
 
     public static final int DEFAULT_CONTEXT_WINDOW_TOKENS = 32_000;
     public static final int DEFAULT_CONTEXT_MESSAGES = 20;
-    public static final int DEFAULT_MAX_MODEL_CALLS_PER_RUN = 5;
+    public static final int DEFAULT_MAX_MODEL_CALLS_PER_RUN = 10;
     public static final int DEFAULT_SUMMARY_TRIGGER_TOKENS = 16_000;
     public static final int DEFAULT_SUMMARY_KEEP_MESSAGES = 6;
     public static final int DEFAULT_SUMMARY_CHARS_PER_TOKEN = 2;

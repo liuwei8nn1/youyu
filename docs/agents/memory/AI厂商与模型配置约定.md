@@ -9,7 +9,7 @@
 - `yy_ai_scene_route` 按模型 ID 引用：`model_id BIGINT NOT NULL`（2026-12-26 已删除 `fallback_model_id`，降级整套移除）；保存时模型必须是存在且非 EMBEDDING 的 CHAT 模型；删除模型时被路由引用则拦截。
 - 单价随模型走：CHAT 区分输入/输出单价；EMBEDDING 用 `input_price_per_1k` 作为向量单价，`output_price_per_1k` 恒为 0。
 - `weight`（0–100）参与自动选路排序：`sort_order ASC → weight DESC → providerCode → modelCode`。
-- `max_model_calls_per_run` 在模型配置表，默认 **5**。
+- `max_model_calls_per_run` 在模型配置表，默认 **10**。
 - `vendor` 创建后不可改；删除厂商时仍有子模型直接报 `AI_PROVIDER_HAS_MODELS`。
 - 新增厂商支持快捷加模型（`presetModels` 批量建，单价取预置值，当前不强制预置列表校验），也可后续单独加。
 

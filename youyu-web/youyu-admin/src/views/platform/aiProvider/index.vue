@@ -699,6 +699,8 @@ async function handleDeleteProvider(row: AiProvider) {
 const modelDialogVisible = ref(false)
 const modelFormRef = ref<FormInstance>()
 
+const DEFAULT_MAX_MODEL_CALLS_PER_RUN = 10
+
 const emptyModelForm = () => ({
   id: undefined as number | undefined,
   providerId: null as number | null,
@@ -711,7 +713,7 @@ const emptyModelForm = () => ({
   vendorParams: '{}',
   contextWindowTokens: 32000,
   contextMessages: 20,
-  maxModelCallsPerRun: 5,
+  maxModelCallsPerRun: DEFAULT_MAX_MODEL_CALLS_PER_RUN,
   summaryEnabled: true,
   summaryTriggerTokens: 16000,
   summaryKeepMessages: 6,
@@ -784,7 +786,7 @@ function resetModelForm(row?: AiModel) {
     modelForm.vendorParams = row.vendorParams || '{}'
     modelForm.contextWindowTokens = row.contextWindowTokens
     modelForm.contextMessages = row.contextMessages
-    modelForm.maxModelCallsPerRun = row.maxModelCallsPerRun ?? 5
+    modelForm.maxModelCallsPerRun = row.maxModelCallsPerRun ?? DEFAULT_MAX_MODEL_CALLS_PER_RUN
     modelForm.summaryEnabled = row.summaryEnabled === 1
     modelForm.summaryTriggerTokens = row.summaryTriggerTokens
     modelForm.summaryKeepMessages = row.summaryKeepMessages
