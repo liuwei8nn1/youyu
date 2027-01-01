@@ -38,8 +38,6 @@ public class ChatMessageDO extends BaseDO {
     private String content;
     /** 思考内容（仅 assistant，可为空） */
     private String reasoningContent;
-    /** 商品上下文 ID（可为空） */
-    private Long productId;
     /** 引用来源 JSON 数组（仅 assistant） */
     private String sources;
     /** 输入 token（仅 assistant） */

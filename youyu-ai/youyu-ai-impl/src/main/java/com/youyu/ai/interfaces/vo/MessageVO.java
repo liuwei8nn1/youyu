@@ -35,16 +35,19 @@ public class MessageVO {
     private LocalDateTime createTime;
 
     public static MessageVO of(ChatMessage message) {
-        return of(message, List.of());
+        return of(message, null, List.of());
     }
 
-    public static MessageVO of(ChatMessage message, List<ToolCallVO> toolCalls) {
+    /**
+     * @param productId 本轮商品上下文 ID（从同轮 {@code yy_ai_turn.context_snapshot} 取，消息表不再存）
+     */
+    public static MessageVO of(ChatMessage message, Long productId, List<ToolCallVO> toolCalls) {
         MessageVO vo = new MessageVO();
         vo.setId(message.getId());
         vo.setRole(message.getRole());
         vo.setContent(message.getContent());
         vo.setReasoningContent(message.getReasoningContent() == null ? "" : message.getReasoningContent());
-        vo.setProductId(message.getProductId());
+        vo.setProductId(productId);
         vo.setSources(JacksonJsonUtil.toList(message.getSources(), KnowledgeSourceVO.class));
         vo.setToolCalls(toolCalls == null ? List.of() : toolCalls);
         vo.setCreateTime(message.getCreateTime());

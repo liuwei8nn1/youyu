@@ -16,6 +16,14 @@ package com.youyu.ai.domain.model;
 public record ConversationPolicy(int contextMessages, int maxModelCallsPerRun, boolean summaryEnabled,
                                  int summaryTriggerTokens, int summaryKeepMessages, int summaryCharsPerToken) {
 
+    /** 正常使用商品工具至少需要两次模型调用：一次发起工具调用、一次根据工具结果生成回答 */
+    public static final int MIN_MODEL_CALLS_FOR_TOOLS = 2;
+
+    /** 本策略下是否允许向模型提供业务工具 */
+    public boolean toolsAvailable() {
+        return maxModelCallsPerRun >= MIN_MODEL_CALLS_FOR_TOOLS;
+    }
+
     public static ConversationPolicy defaults() {
         return new ConversationPolicy(AiModelConfig.DEFAULT_CONTEXT_MESSAGES,
                 AiModelConfig.DEFAULT_MAX_MODEL_CALLS_PER_RUN, true,

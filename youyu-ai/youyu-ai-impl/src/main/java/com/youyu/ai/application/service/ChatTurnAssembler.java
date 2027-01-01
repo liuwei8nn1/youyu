@@ -3,6 +3,7 @@ package com.youyu.ai.application.service;
 import com.youyu.ai.domain.model.ChatTurn;
 import com.youyu.ai.domain.model.KnowledgeChunkHit;
 import com.youyu.ai.domain.model.KnowledgeRetrievalPlan;
+import com.youyu.ai.domain.model.TurnContextSnapshot;
 import com.youyu.common.util.JacksonJsonUtil;
 import org.springframework.stereotype.Component;
 
@@ -27,7 +28,8 @@ public class ChatTurnAssembler {
     public ChatTurn assemble(Long turnId, Long conversationId, Long userId, int status, String errorCode,
                              KnowledgeRetrievalPlan plan, String degradedCode,
                              KnowledgeRetriever.SearchOutcome outcome, boolean retrieveFailed,
-                             Map<Long, LocalDateTime> effectiveAtByDoc) {
+                             Map<Long, LocalDateTime> effectiveAtByDoc,
+                             TurnContextSnapshot contextSnapshot) {
         KnowledgeRetrievalPlan safePlan = plan == null
                 ? new KnowledgeRetrievalPlan(com.youyu.ai.domain.model.KnowledgeIntent.UNKNOWN, false, "", List.of())
                 : plan;
@@ -94,10 +96,12 @@ public class ChatTurnAssembler {
         String retrievalMode = safePlan.needRetrieval() && !retrieveFailed ? "HYBRID" : null;
         String candidateJson = candidates.isEmpty() ? EMPTY_JSON_ARRAY : JacksonJsonUtil.toJson(candidates);
         String selectedJson = selected.isEmpty() ? EMPTY_JSON_ARRAY : JacksonJsonUtil.toJson(selected);
+        String contextJson = contextSnapshot == null ? "{}" : contextSnapshot.toJson();
         return new ChatTurn(turnId, conversationId, userId, status, errorCode, safePlan.intent().name(),
                 safePlan.needRetrieval(), safePlan.rewrittenQuery(), keywordsJson,
                 blankToNull(degradedCode), retrievalMode, lexicalStrategy, queryTokensJson, embeddingModel,
-                lexicalAvailable, vectorAvailable, retrievalElapsedMs, selectedJson, candidateJson, null);
+                lexicalAvailable, vectorAvailable, retrievalElapsedMs, selectedJson, candidateJson,
+                contextJson, null);
     }
 
     private static Map<Long, Double> scoreByChunkId(List<KnowledgeChunkHit> hits) {

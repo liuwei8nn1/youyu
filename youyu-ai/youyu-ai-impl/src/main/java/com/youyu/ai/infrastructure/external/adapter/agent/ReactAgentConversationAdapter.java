@@ -3,6 +3,7 @@ package com.youyu.ai.infrastructure.external.adapter.agent;
 import com.alibaba.cloud.ai.graph.CompiledGraph;
 import com.alibaba.cloud.ai.graph.NodeOutput;
 import com.alibaba.cloud.ai.graph.RunnableConfig;
+import com.alibaba.cloud.ai.graph.agent.Builder;
 import com.alibaba.cloud.ai.graph.agent.ReactAgent;
 import com.alibaba.cloud.ai.graph.agent.hook.Hook;
 import com.alibaba.cloud.ai.graph.agent.hook.modelcalllimit.ModelCallLimitHook;
@@ -15,23 +16,10 @@ import com.alibaba.cloud.ai.graph.streaming.OutputType;
 import com.alibaba.cloud.ai.graph.streaming.StreamingOutput;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
-import com.youyu.ai.domain.model.AiProviderConfig;
-import com.youyu.ai.domain.model.AiStreamAbortedException;
-import com.youyu.ai.domain.model.AiStreamCancelledException;
-import com.youyu.ai.domain.model.AiStreamFailedException;
-import com.youyu.ai.domain.model.AiToolCall;
-import com.youyu.ai.domain.model.ChatHistoryTurn;
-import com.youyu.ai.domain.model.ChatRunMeta;
-import com.youyu.ai.domain.model.ChatRunRequest;
-import com.youyu.ai.domain.model.ChatRunResult;
-import com.youyu.ai.domain.model.ChatStreamEvent;
-import com.youyu.ai.domain.model.ChatTarget;
-import com.youyu.ai.domain.model.ConversationPolicy;
-import com.youyu.ai.domain.model.ModelCallUsage;
-import com.youyu.ai.domain.service.ConversationAgent;
 import com.youyu.ai.api.constant.AiVendor;
 import com.youyu.ai.api.constant.vendor.VendorParams;
-import com.youyu.ai.domain.model.AiModelConfig;
+import com.youyu.ai.domain.model.*;
+import com.youyu.ai.domain.service.ConversationAgent;
 import com.youyu.ai.domain.service.ProviderCatalog;
 import com.youyu.ai.infrastructure.external.adapter.chat.AiChatClientRegistry;
 import jakarta.annotation.Resource;
@@ -41,6 +29,8 @@ import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.ai.model.tool.ToolCallingChatOptions;
+import org.springframework.ai.support.ToolCallbacks;
+import org.springframework.ai.tool.ToolCallback;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
@@ -105,9 +95,32 @@ public class ReactAgentConversationAdapter implements ConversationAgent {
     @Resource
     private ToolCallInterceptor toolCallInterceptor;
 
+    @Resource
+    private ProductFactsTool productFactsTool;
+
+    /** 商品事实工具开关（关闭后不注册任何业务工具） */
+    @Value("${youyu.ai.tool.product-facts.enabled:true}")
+    private boolean productFactsEnabled = true;
+
+    /** 同一工具在单轮提问内最多被调用的次数 */
+    @Value("${youyu.ai.tool.max-calls-per-tool:2}")
+    private int maxCallsPerTool = 2;
+
+    /** 单轮提问内所有工具调用总次数上限（防止工具循环拖长回答） */
+    @Value("${youyu.ai.tool.max-total-calls-per-turn:4}")
+    private int maxTotalToolCalls = 4;
+
     /** SSE tool_result 结果正文最大字符数；完整结果仍落 yy_ai_tool_call */
     @Value("${youyu.ai.tool.sse-result-max-chars:2048}")
     private int sseResultMaxChars = 2048;
+
+    /**
+     * 每个工具调用预留给 Agent 外层输出流超时的等待预算（毫秒）。
+     * 模型请求本身仍由 ChatClient 的 provider timeoutMs 单独控制；外层流超时要覆盖合法的工具执行等待，
+     * 避免提供商超时较短（最低 1000ms）时商品工具（读超时 2000ms）被外层提前中断。
+     */
+    @Value("${youyu.ai.tool.outer-timeout-allowance-ms:3000}")
+    private long toolWaitAllowanceMs = 3000L;
 
     /** 每个会话保留的检查点条数：状态只增不减，必须限制保留数 */
     @Value("${youyu.ai.conversation.checkpoints-retained:1}")
@@ -129,6 +142,8 @@ public class ReactAgentConversationAdapter implements ConversationAgent {
         try {
             return attempt(provider, request, request.target(), threadId, onEvent, recorder);
         } finally {
+            // 正常返回后也关闭采集器：流收尾后迟到的工具回调不再下发 SSE / 写账本
+            recorder.close();
             recorderRegistry.remove(request.turnId(), recorder);
         }
     }
@@ -146,15 +161,20 @@ public class ReactAgentConversationAdapter implements ConversationAgent {
         Optional<List<Message>> messagesBeforeTurn = messagesOf(graph, threadId);
         SummaryUsageTracker summaryUsage = new SummaryUsageTracker(recorder, config.getProviderCode(), model,
                 target.inputPricePer1k(), target.outputPricePer1k());
-        RunnableConfig runConfig = runConfigOf(threadId, request, config, target, summaryUsage);
+        RunnableConfig runConfig = runConfigOf(threadId, request, config, target, summaryUsage, policy);
         AttemptCapture capture = new AttemptCapture(onEvent);
         long[] fluxCompletedAt = {0L};
         long streamStartedAt = System.currentTimeMillis();
         try {
             Flux<NodeOutput> outputs = agent.stream(inputMessages(request), runConfig);
-            // Reactor timeout 是相邻信号之间的超时（以及首信号超时），不是整次调用总时长；
-            // 整体请求超时由 ClientOptions.timeout(Duration) 设置为 Timeout.request 保证。
-            outputs.timeout(Duration.ofMillis(config.getTimeoutMs()))
+            // Reactor timeout 是相邻信号之间的超时（以及首信号超时），模型调用等待期间有流式信号，
+            // 但工具执行期间没有新 NodeOutput；因此外层流超时要叠加本工具轮允许的等待预算。
+            // 模型请求自身的超时由 ClientOptions.timeout(Duration) 按 provider timeoutMs 单独保证。
+            long toolBudgetMs = toolEnabled()
+                    ? Math.max(0L, maxTotalToolCalls) * Math.max(0L, toolWaitAllowanceMs)
+                    : 0L;
+            long outerTimeoutMs = Math.max(1L, config.getTimeoutMs()) + toolBudgetMs;
+            outputs.timeout(Duration.ofMillis(outerTimeoutMs))
                     .doOnNext(capture::accept)
                     .doOnComplete(() -> fluxCompletedAt[0] = System.currentTimeMillis())
                     .blockLast();
@@ -164,8 +184,15 @@ public class ReactAgentConversationAdapter implements ConversationAgent {
             restoreState(graph, runConfig, messagesBeforeTurn, null, null, null);
             throw new IllegalStateException("AI 会话执行失败: " + e.getMessage(), e);
         } catch (RuntimeException e) {
+            // 外层超时 / 异常退出时，已开始但未完成的工具调用统一按超时收尾并补发一次 tool_result，
+            // 同时关闭采集器忽略迟到回调，避免工具记录丢失或重复事件
+            if (recorder != null) {
+                recorder.abortUnfinishedToolCalls();
+            }
             ChatRunMeta meta = metaOf(config, target, capture, summaryUsage, recorder);
-            if (capture.hasOutput(recorder)) {
+            // 已执行过工具调用也算本轮已产出：按 PARTIAL 保留工具调用记录（否则记录丢失、重试口径前后端不一致）
+            boolean hasToolCalls = recorder != null && !recorder.toolCalls().isEmpty();
+            if (capture.hasOutput(recorder) || hasToolCalls) {
                 String reasoning = recorder == null ? "" : recorder.reasoning();
                 restoreState(graph, runConfig, messagesBeforeTurn, request.question(), capture.answer(), reasoning);
                 throw new AiStreamAbortedException(capture.answer(), reasoning,
@@ -218,11 +245,14 @@ public class ReactAgentConversationAdapter implements ConversationAgent {
     }
 
     private RunnableConfig runConfigOf(String threadId, ChatRunRequest request, AiProviderConfig config,
-                                       ChatTarget target, SummaryUsageTracker summaryUsage) {
+                                       ChatTarget target, SummaryUsageTracker summaryUsage,
+                                       ConversationPolicy policy) {
         RunnableConfig.Builder builder = RunnableConfig.builder()
                 .threadId(threadId)
                 .checkpointsNumRetained(checkpointsRetained)
                 .addMetadata(RequestContextInterceptor.CONTEXT_SYSTEM_PROMPT, request.systemPrompt())
+                .addMetadata(RequestContextInterceptor.CONTEXT_MODEL_CALL_BUDGET,
+                        new RequestContextInterceptor.ModelCallBudget(policy.maxModelCallsPerRun()))
                 .addMetadata(ConversationSummaryHook.SUMMARY_USAGE_TRACKER, summaryUsage)
                 .addMetadata(AiRunMetadata.TURN_ID, request.turnId() == null ? "" : request.turnId().toString())
                 .addMetadata(AiRunMetadata.PROVIDER_CODE, config.getProviderCode())
@@ -273,7 +303,21 @@ public class ReactAgentConversationAdapter implements ConversationAgent {
         if (maxTokens != null) {
             options.maxTokens(maxTokens);
         }
+        // 工具可用性还要与模型调用预算联动：上限 1 时一次工具调用后没有第二次模型调用生成回答，
+        // 因此不注册工具，系统提示同步关闭商品查询能力
+        boolean toolsAvailable = toolEnabled() && policy.toolsAvailable();
+        // 工具定义同时放进本轮模型选项：SAA 的 AgentLlmNode 只把 AgentToolNode 的工具定义留在节点侧，
+        // ModelRequest.options 默认不带 toolCallbacks；RequestContextInterceptor 需要以这里为基底补齐，
+        // 否则工具定义到不了模型请求，模型发起的工具调用会被判定为 Tool not available。
+        List<ToolCallback> toolCallbacks = toolsAvailable
+                ? List.of(ToolCallbacks.from(productFactsTool))
+                : List.of();
+        if (!toolCallbacks.isEmpty()) {
+            options.toolCallbacks(toolCallbacks);
+        }
         List<Hook> hooks = new ArrayList<>();
+        // 先清理模型历史 / 检查点里的非法无参工具入参，再交给摘要压缩
+        hooks.add(new ToolCallHistorySanitizerHook());
         if (policy.summaryEnabled()) {
             SummaryChatModel summaryModel = new SummaryChatModel(chatClientRegistry.chatModelOf(config), model);
             hooks.add(new ConversationSummaryHook(summaryModel, policy.summaryTriggerTokens(),
@@ -283,9 +327,9 @@ public class ReactAgentConversationAdapter implements ConversationAgent {
                 .runLimit(policy.maxModelCallsPerRun())
                 .exitBehavior(ModelCallLimitHook.ExitBehavior.ERROR)
                 .build());
-        log.info("构建 AI 会话 Agent: provider={}, model={}, temperature={}, maxTokens={}, policy={}",
-                config.getProviderCode(), model, temperature, maxTokens, policy);
-        return ReactAgent.builder()
+        log.info("构建 AI 会话 Agent: provider={}, model={}, temperature={}, maxTokens={}, policy={}, productTool={}",
+                config.getProviderCode(), model, temperature, maxTokens, policy, toolsAvailable);
+        Builder agentBuilder = ReactAgent.builder()
                 .name(AGENT_NAME)
                 .chatClient(chatClientRegistry.clientOf(config))
                 .interceptors(List.of(
@@ -297,9 +341,26 @@ public class ReactAgentConversationAdapter implements ConversationAgent {
                 .interceptors(toolCallInterceptor)
                 .returnReasoningContents(true)
                 .hooks(hooks)
-                .saver(checkpointSaver)
+                .saver(saverOf(checkpointSaver))
                 .stateSerializer(new SpringAIStateSerializer())
-                .build();
+                // 框架捕获工具异常转换为普通响应时也只返回固定占位，不把异常原文带进模型 / 检查点
+                .toolExecutionExceptionProcessor(ToolCallInterceptor.SAFE_EXCEPTION_PROCESSOR);
+        if (toolsAvailable) {
+            // 只注册只读商品事实工具；上限约束工具循环，避免模型反复调用拖长首字与总耗时
+            agentBuilder.tools(toolCallbacks)
+                    .toolCallLimits(maxCallsPerTool, maxTotalToolCalls);
+        }
+        return agentBuilder.build();
+    }
+
+    /** 工具是否启用：配置开关打开且工具 Bean 已启用（单测未注入工具 Bean 时为 false） */
+    private boolean toolEnabled() {
+        return productFactsEnabled && productFactsTool != null && productFactsTool.isEnabled();
+    }
+
+    /** 检查点存储统一包一层写入脱敏；已包装过则不重复包 */
+    private static BaseCheckpointSaver saverOf(BaseCheckpointSaver saver) {
+        return saver instanceof SanitizingCheckpointSaver ? saver : new SanitizingCheckpointSaver(saver);
     }
 
     /**

@@ -36,13 +36,18 @@ spring:
         register-enabled: true
         heart-beat-interval: 5000
         heart-beat-timeout: 15000
-      # 知识库读取文件内容（最多 10MB）走 fileFeignClient，单独特调大读超时，避免默认超时截断
-      openfeign:
-        client:
-          config:
-            fileFeignClient:
-              connect-timeout: 5000
-              read-timeout: 60000
+    # 知识库读取文件内容（最多 10MB）走 fileFeignClient，单独特调大读超时，避免默认超时截断
+    openfeign:
+      client:
+        config:
+          fileFeignClient:
+            connect-timeout: 5000
+            read-timeout: 60000
+          # 商品事实工具（ProductFactsTool）是轻量只读单商品查询：短超时快速失败后降级为固定提示，
+          # 避免默认 60s 读超时超过 Agent 总超时把整段回答打断
+          product-service:
+            connect-timeout: 1000
+            read-timeout: 2000
   config:
     import:
       - "nacos:common-db.yaml"

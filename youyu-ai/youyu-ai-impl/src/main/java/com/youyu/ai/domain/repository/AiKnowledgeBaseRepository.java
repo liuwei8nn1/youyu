@@ -23,6 +23,12 @@ public interface AiKnowledgeBaseRepository {
 
     List<AiKnowledgeBase> listAll();
 
+    /** 按 ID 批量查知识库摘要信息（只查展示所需列，按 id 升序） */
+    List<AiKnowledgeBase> findSummariesByIds(Collection<Long> ids);
+
+    /** 全部未删除知识库 ID（轻量投影，按 id 升序） */
+    List<Long> listAllIds();
+
     boolean existsByName(String name, Long excludeId);
 
     /** 统计未删除文档数：用于列表展示与删除前保护 */

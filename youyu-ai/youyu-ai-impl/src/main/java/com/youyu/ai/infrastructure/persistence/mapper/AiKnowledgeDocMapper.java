@@ -1,6 +1,7 @@
 package com.youyu.ai.infrastructure.persistence.mapper;
 
 import com.youyu.ai.infrastructure.persistence.entity.AiKnowledgeDocDO;
+import com.youyu.ai.infrastructure.persistence.entity.AiKnowledgeDocTitleDO;
 import com.youyu.framework.datasource.mybatis.BaseDao;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -130,6 +131,26 @@ public interface AiKnowledgeDocMapper extends BaseDao<AiKnowledgeDocDO> {
     int markPendingForChunkConfig(@Param("id") Long id, @Param("targetChars") int targetChars,
                                   @Param("maxChars") int maxChars, @Param("overlapChars") int overlapChars,
                                   @Param("minChars") int minChars, @Param("now") LocalDateTime now);
+
+    /**
+     * 每个知识库最多取 limitPerKb 条 READY 资料标题（SQL 层按库窗口限量，规划清单展示用）。
+     * 只投影 kb_id + title，返回独立轻量对象，不经过完整资料转换器。
+     */
+    @Select("""
+            <script>
+            SELECT kb_id, title FROM (
+                SELECT kb_id, title,
+                       ROW_NUMBER() OVER (PARTITION BY kb_id ORDER BY update_time DESC, id DESC) AS rn
+                FROM yy_ai_knowledge_doc
+                WHERE delete_time = 0 AND status = 'READY'
+                  AND title IS NOT NULL AND title &lt;&gt; ''
+                  AND kb_id IN
+                  <foreach collection="kbIds" item="kbId" open="(" separator="," close=")">#{kbId}</foreach>
+            ) t WHERE rn &lt;= #{limitPerKb}
+            </script>
+            """)
+    List<AiKnowledgeDocTitleDO> selectReadyTitlesByKbIds(@Param("kbIds") List<Long> kbIds,
+                                                         @Param("limitPerKb") int limitPerKb);
 
     @Update("""
             <script>

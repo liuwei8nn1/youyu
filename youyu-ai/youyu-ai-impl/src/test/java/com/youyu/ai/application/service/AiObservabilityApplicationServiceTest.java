@@ -51,11 +51,11 @@ class AiObservabilityApplicationServiceTest {
         ChatTurn turn = new ChatTurn(33L, 11L, 22L, 1, null, "PRODUCT_QA", true,
                 "查看最近订单", "[\"订单\",\"最近\"]", null, "HYBRID", "BM25",
                 "[\"订单\"]", "BAAI/bge-m3", true, true, 120L,
-                "[{\"chunkId\":1}]", "[{\"chunkId\":1}]", "trace-1", now);
+                "[{\"chunkId\":1}]", "[{\"chunkId\":1}]", "{\"productId\":888,\"kbIds\":[]}", "trace-1", now);
         ChatMessage user = new ChatMessage(101L, 11L, 22L, 33L, ChatMessage.ROLE_USER,
-                "我最近的订单到哪了", null, null, null, 0, 0, 0L, now);
+                "我最近的订单到哪了", null, null, 0, 0, 0L, now);
         ChatMessage assistant = new ChatMessage(102L, 11L, 22L, 33L, ChatMessage.ROLE_ASSISTANT,
-                "已发货", "先查订单", null, "[]", 12, 8, 900L, now);
+                "已发货", "先查订单", "[]", 12, 8, 900L, now);
         AiToolCall toolCall = new AiToolCall(201L, 33L, 11L, 22L, 1, "tc-1", "queryOrder",
                 "{\"limit\":1}", "{\"orderNo\":\"A1\"}", AiToolCall.STATUS_SUCCESS, null, 50L, now);
         AiCallRecord record = AiCallRecord.restore(301L, now, 11L, 33L, 22L, "PRODUCT_QA",
@@ -78,6 +78,9 @@ class AiObservabilityApplicationServiceTest {
         assertEquals(1, vo.getNeedRetrieval());
         assertEquals(120L, vo.getRetrievalElapsedMs());
         assertEquals("我最近的订单到哪了", vo.getUserMessage().getContent());
+        // 消息表不再存商品 ID，会话详情的 productId 从本轮上下文快照回填
+        assertEquals(888L, vo.getUserMessage().getProductId());
+        assertEquals(888L, vo.getAssistantMessage().getProductId());
         assertEquals("先查订单", vo.getAssistantMessage().getReasoningContent());
         assertEquals(1, vo.getToolCalls().size());
         assertEquals("queryOrder", vo.getToolCalls().get(0).getToolName());

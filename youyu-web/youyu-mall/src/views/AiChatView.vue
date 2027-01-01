@@ -745,7 +745,7 @@ onBeforeUnmount(() => {
           <div class="welcome-mark">AI</div>
           <h2>有什么想了解的？</h2>
           <p>
-            <template v-if="productId">可以问我这件商品的规格、适用场景和选购建议。</template>
+            <template v-if="productId">可以问我这件商品的卖点介绍、是否上架有货，或平台售后政策。</template>
             <template v-else>商品怎么选、活动怎么参加、我的订单到哪了，都可以直接问我。</template>
           </p>
           <div v-if="presetQuestions.length" class="presets">

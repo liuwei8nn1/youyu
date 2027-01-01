@@ -11,6 +11,7 @@ import com.youyu.basics.api.meta.MetaFeignClient;
 import com.youyu.basics.api.operlog.OperLogFeignClient;
 import com.youyu.common.util.JacksonJsonUtil;
 import com.youyu.order.api.client.OrderFeignClient;
+import com.youyu.product.api.client.ProductFeignClient;
 import org.junit.jupiter.api.Test;
 import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -105,7 +106,7 @@ class KnowledgeEvaluationIT {
             "com.youyu.ai.infrastructure", "com.youyu.ai.interfaces.converter"})
     @MapperScan("com.youyu.ai.infrastructure.persistence.mapper")
     @EnableFeignClients(clients = {AuthFeignClient.class, OperLogFeignClient.class,
-            OrderFeignClient.class, FileFeignClient.class, MetaFeignClient.class})
+            OrderFeignClient.class, ProductFeignClient.class, FileFeignClient.class, MetaFeignClient.class})
     static class Application {
     }
 }

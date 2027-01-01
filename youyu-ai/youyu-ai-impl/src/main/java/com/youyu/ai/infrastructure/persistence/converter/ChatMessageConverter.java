@@ -23,7 +23,6 @@ public final class ChatMessageConverter {
         entity.setRole(message.getRole());
         entity.setContent(message.getContent());
         entity.setReasoningContent(message.getReasoningContent());
-        entity.setProductId(message.getProductId());
         entity.setSources(message.getSources());
         entity.setPromptTokens(message.getPromptTokens());
         entity.setCompletionTokens(message.getCompletionTokens());
@@ -33,8 +32,7 @@ public final class ChatMessageConverter {
 
     public static ChatMessage toDomain(ChatMessageDO entity) {
         return new ChatMessage(entity.getId(), entity.getConversationId(), entity.getUserId(), entity.getTurnId(),
-                entity.getRole(), entity.getContent(), entity.getReasoningContent(), entity.getProductId(),
-                entity.getSources(),
+                entity.getRole(), entity.getContent(), entity.getReasoningContent(), entity.getSources(),
                 entity.getPromptTokens() == null ? 0 : entity.getPromptTokens(),
                 entity.getCompletionTokens() == null ? 0 : entity.getCompletionTokens(),
                 entity.getProcessingTimeMs() == null ? 0L : entity.getProcessingTimeMs(),

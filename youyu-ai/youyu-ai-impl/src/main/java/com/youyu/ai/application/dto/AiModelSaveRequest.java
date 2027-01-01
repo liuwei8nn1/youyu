@@ -72,7 +72,7 @@ public class AiModelSaveRequest implements Form, Serializable {
     /** 请求保留历史条数兜底上限，0 表示不限，默认 20 */
     private Integer contextMessages;
 
-    /** 单次用户提问内最多模型迭代次数（工具循环每多一轮工具多一次模型调用），默认 10 */
+    /** 单次用户提问内最多模型迭代次数（工具循环每多一轮工具多一次模型调用），默认 5 */
     private Integer maxModelCallsPerRun;
 
     /** 是否启用摘要压缩，默认启用 */

@@ -39,7 +39,7 @@ public class GraphCheckpointConfig {
             int port = uri.getPort() > 0 ? uri.getPort() : 5432;
             // SAA 的 PostgresSaver.Builder 只接收 host/port/user/password/database（内部自建 PGSimpleDataSource），
             // 不接受现成 DataSource；首次启动 createTables=true 自动建 graphthread / graphcheckpoint
-            return PostgresSaver.builder()
+            BaseCheckpointSaver saver = PostgresSaver.builder()
                     .host(host)
                     .port(port)
                     .user(username)
@@ -49,6 +49,8 @@ public class GraphCheckpointConfig {
                     .createTables(true)
                     .dropTablesFirst(false)
                     .build();
+            // 检查点写入边界统一清理待持久化状态副本里的非法工具入参
+            return new SanitizingCheckpointSaver(saver);
         } catch (Exception e) {
             log.error("PostgreSQL 检查点表初始化失败，拒绝降级为内存存储", e);
             throw new IllegalStateException("AI 会话检查点 PostgreSQL 存储初始化失败", e);

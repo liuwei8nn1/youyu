@@ -465,6 +465,7 @@ public class ProductApplicationService {
         dto.setProductId(product.getId());
         dto.setMerchantId(product.getMerchantId());
         dto.setProductName(product.getProductName());
+        dto.setDescription(product.getDescription());
         dto.setPrice(product.getPrice());
         dto.setStock(product.getStock());
         dto.setStatus(product.getStatus());

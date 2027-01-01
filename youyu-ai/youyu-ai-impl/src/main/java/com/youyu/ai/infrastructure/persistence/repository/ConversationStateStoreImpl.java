@@ -4,6 +4,7 @@ import com.alibaba.cloud.ai.graph.RunnableConfig;
 import com.alibaba.cloud.ai.graph.checkpoint.BaseCheckpointSaver;
 import com.alibaba.cloud.ai.graph.checkpoint.savers.postgresql.PostgresSaver;
 import com.youyu.ai.domain.service.ConversationStateStore;
+import com.youyu.ai.infrastructure.external.adapter.agent.SanitizingCheckpointSaver;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -36,9 +37,11 @@ public class ConversationStateStoreImpl implements ConversationStateStore {
 
     @Override
     public void clear(String threadId) {
-        if (!(checkpointSaver instanceof PostgresSaver)) {
+        // 底层存储必须是 PostgresSaver：Bean 可能被 SanitizingCheckpointSaver 装饰，不能直接用 Bean 判断 instanceof
+        BaseCheckpointSaver underlying = SanitizingCheckpointSaver.unwrap(checkpointSaver);
+        if (!(underlying instanceof PostgresSaver)) {
             throw new IllegalStateException("AI 会话检查点必须使用 PostgresSaver，当前实现: "
-                    + checkpointSaver.getClass().getSimpleName());
+                    + underlying.getClass().getSimpleName());
         }
         DataSource dataSource = dataSourceProvider.getIfAvailable();
         if (dataSource == null) {

@@ -7,6 +7,7 @@ import com.youyu.ai.domain.model.AiProviderConfig;
 import com.youyu.ai.domain.model.AiScene;
 import com.youyu.ai.domain.model.AiSceneRoute;
 import com.youyu.ai.domain.model.ChatHistoryTurn;
+import com.youyu.ai.domain.model.KnowledgeCatalog;
 import com.youyu.ai.domain.model.KnowledgeIntent;
 import com.youyu.ai.domain.model.KnowledgeRetrievalPlan;
 import com.youyu.ai.domain.model.SceneRouteTarget;
@@ -50,7 +51,7 @@ class KnowledgeQueryPlannerTest {
 
         AiCallContext context = AiCallContext.of(55L, 7001L);
         KnowledgeRetrievalPlan plan = planner.plan(1001L, context, "那生鲜呢",
-                List.of(new ChatHistoryTurn("退货政策是什么", "上一轮助手回答")));
+                List.of(new ChatHistoryTurn("退货政策是什么", "上一轮助手回答")), KnowledgeCatalog.EMPTY);
 
         assertEquals(KnowledgeIntent.POLICY, plan.intent());
         assertTrue(plan.needRetrieval());
@@ -88,7 +89,8 @@ class KnowledgeQueryPlannerTest {
         RecordingCallRecordRepository ledger = new RecordingCallRecordRepository();
         KnowledgeQueryPlanner planner = planner(model, ledger, null);
 
-        KnowledgeRetrievalPlan plan = planner.plan(null, AiCallContext.NONE, "我的订单到哪了", List.of());
+        KnowledgeRetrievalPlan plan = planner.plan(null, AiCallContext.NONE, "我的订单到哪了", List.of(),
+                KnowledgeCatalog.EMPTY);
 
         assertEquals(KnowledgeIntent.ORDER, plan.intent());
         assertFalse(plan.needRetrieval());
@@ -107,7 +109,7 @@ class KnowledgeQueryPlannerTest {
         KnowledgeQueryPlanner planner = planner(model, ledger, route("KNOWLEDGE_PLAN", 1L, null, null));
 
         assertThrows(RuntimeException.class,
-                () -> planner.plan(1001L, AiCallContext.NONE, "运费怎么算", List.of()));
+                () -> planner.plan(1001L, AiCallContext.NONE, "运费怎么算", List.of(), KnowledgeCatalog.EMPTY));
         assertTrue(ledger.single().isSuccess(), "模型调用本身成功，仍按实际消耗记账");
     }
 
@@ -120,7 +122,7 @@ class KnowledgeQueryPlannerTest {
                 route("KNOWLEDGE_PLAN", 1L, null, null));
 
         assertThrows(IllegalStateException.class,
-                () -> planner.plan(1001L, AiCallContext.NONE, "运费怎么算", List.of()));
+                () -> planner.plan(1001L, AiCallContext.NONE, "运费怎么算", List.of(), KnowledgeCatalog.EMPTY));
     }
 
     @Test
@@ -131,12 +133,41 @@ class KnowledgeQueryPlannerTest {
         KnowledgeQueryPlanner planner = planner(model, ledger, route("KNOWLEDGE_PLAN", 1L, null, null));
 
         assertThrows(IllegalStateException.class,
-                () -> planner.plan(1001L, AiCallContext.NONE, "运费怎么算", List.of()));
+                () -> planner.plan(1001L, AiCallContext.NONE, "运费怎么算", List.of(), KnowledgeCatalog.EMPTY));
 
         AiCallRecord record = ledger.single();
         assertFalse(record.isSuccess());
         assertEquals("IllegalStateException", record.getErrorCode());
         assertEquals(0, record.totalTokens());
+    }
+
+    @Test
+    @DisplayName("可检索知识库清单进入规划提示：带库名、说明与资料标题；空清单提示无可用库")
+    void accessibleCatalogIsRenderedIntoPlannerPrompt() {
+        MockChatModel model = new MockChatModel(
+                "{\"intent\":\"POLICY\",\"needRetrieval\":true,\"rewrittenQuery\":\"生鲜退货规则\",\"keywords\":[\"生鲜\"]}",
+                20, 10);
+        KnowledgeQueryPlanner planner = planner(model, new RecordingCallRecordRepository(), null);
+        KnowledgeCatalog catalog = new KnowledgeCatalog(List.of(
+                new KnowledgeCatalog.Entry(10L, "平台政策库", "发货、退换与秒杀规则", List.of("退换货规则", "秒杀活动说明")),
+                new KnowledgeCatalog.Entry(11L, "客服话术库", null, List.of())));
+
+        planner.plan(1001L, AiCallContext.NONE, "生鲜能退吗", List.of(), catalog);
+
+        String prompt = model.getLastPrompt().getInstructions().get(0).getText();
+        assertTrue(prompt.contains("平台政策库"), prompt);
+        assertTrue(prompt.contains("发货、退换与秒杀规则"), prompt);
+        assertTrue(prompt.contains("《退换货规则》"), prompt);
+        assertTrue(prompt.contains("客服话术库"), prompt);
+        assertFalse(prompt.contains("（当前没有可检索的知识库）"), prompt);
+
+        // 空清单：明确告诉规划器当前没有可检索知识库
+        MockChatModel emptyModel = new MockChatModel(
+                "{\"intent\":\"POLICY\",\"needRetrieval\":false,\"rewrittenQuery\":\"\",\"keywords\":[]}", 20, 10);
+        KnowledgeQueryPlanner emptyPlanner = planner(emptyModel, new RecordingCallRecordRepository(), null);
+        emptyPlanner.plan(1001L, AiCallContext.NONE, "生鲜能退吗", List.of(), KnowledgeCatalog.EMPTY);
+        assertTrue(emptyModel.getLastPrompt().getInstructions().get(0).getText()
+                .contains("（当前没有可检索的知识库）"));
     }
 
     private KnowledgeQueryPlanner planner(MockChatModel model, AiCallRecordRepository ledger,

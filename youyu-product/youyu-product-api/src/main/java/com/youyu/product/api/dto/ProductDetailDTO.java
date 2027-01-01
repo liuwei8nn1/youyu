@@ -40,6 +40,10 @@ public class ProductDetailDTO implements Serializable {
     @Schema(description = "商品名称")
     private String productName;
 
+    /** 商品描述 / 卖点 */
+    @Schema(description = "商品描述")
+    private String description;
+
     /** 商品价格 */
     @Schema(description = "商品价格")
     private BigDecimal price;

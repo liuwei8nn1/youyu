@@ -6,6 +6,7 @@ import com.youyu.ai.application.service.AiChatApplicationService;
 import com.youyu.ai.domain.model.AiToolCall;
 import com.youyu.ai.domain.model.ChatMessage;
 import com.youyu.ai.domain.model.ChatStreamEvent;
+import com.youyu.ai.domain.model.TurnContextSnapshot;
 import com.youyu.ai.interfaces.vo.BootstrapVO;
 import com.youyu.ai.interfaces.vo.ConversationVO;
 import com.youyu.ai.interfaces.vo.ModelOptionVO;
@@ -95,6 +96,8 @@ public class AiChatController {
     public Result<List<MessageVO>> detail(@RequestParam("id") Long conversationId) {
         long userId = UserContextHolder.requireUserId();
         List<ChatMessage> messages = aiChatApplicationService.conversationDetail(userId, conversationId);
+        Map<Long, TurnContextSnapshot> turnContexts =
+                aiChatApplicationService.conversationTurnContexts(userId, conversationId);
         List<AiToolCall> calls = aiChatApplicationService.conversationToolCalls(userId, conversationId);
         Map<Long, List<ToolCallVO>> callsByTurn = new HashMap<>();
         for (AiToolCall call : calls) {
@@ -103,10 +106,19 @@ public class AiChatController {
         }
         return Result.success(messages.stream()
                 .map(message -> MessageVO.of(message,
+                        productIdOf(message.getTurnId(), turnContexts),
                         ChatMessage.ROLE_ASSISTANT.equals(message.getRole()) && message.getTurnId() != null
                                 ? callsByTurn.getOrDefault(message.getTurnId(), List.of())
                                 : List.of()))
                 .toList());
+    }
+
+    private static Long productIdOf(Long turnId, Map<Long, TurnContextSnapshot> turnContexts) {
+        if (turnId == null) {
+            return null;
+        }
+        TurnContextSnapshot snapshot = turnContexts.get(turnId);
+        return snapshot == null ? null : snapshot.productId();
     }
 
     @Operation(summary = "消息工具调用完整明细")

@@ -9,6 +9,7 @@ import com.youyu.ai.domain.model.AiToolCall;
 import com.youyu.ai.domain.model.ChatMessage;
 import com.youyu.ai.domain.model.ChatTurn;
 import com.youyu.ai.domain.model.Conversation;
+import com.youyu.ai.domain.model.TurnContextSnapshot;
 import com.youyu.ai.domain.query.AiCallRecordQuery;
 import com.youyu.ai.domain.query.AiConversationQuery;
 import com.youyu.ai.domain.query.AiUsageStatsQuery;
@@ -149,13 +150,15 @@ public class AiObservabilityApplicationService {
         vo.setRetrievalElapsedMs(turn.getRetrievalElapsedMs());
         vo.setSelectedChunks(turn.getSelectedChunks());
         vo.setCandidateChunks(turn.getCandidateChunks());
+        vo.setContextSnapshot(turn.getContextSnapshot());
         vo.setTraceId(turn.getTraceId());
 
+        TurnContextSnapshot snapshot = TurnContextSnapshot.parse(turn.getContextSnapshot());
         for (ChatMessage message : messages) {
             if (ChatMessage.ROLE_USER.equals(message.getRole()) && vo.getUserMessage() == null) {
-                vo.setUserMessage(MessageVO.of(message));
+                vo.setUserMessage(MessageVO.of(message, snapshot.productId(), List.of()));
             } else if (ChatMessage.ROLE_ASSISTANT.equals(message.getRole()) && vo.getAssistantMessage() == null) {
-                vo.setAssistantMessage(MessageVO.of(message));
+                vo.setAssistantMessage(MessageVO.of(message, snapshot.productId(), List.of()));
             }
         }
         vo.setToolCalls(toolCalls.stream().map(ToolCallVO::of).toList());

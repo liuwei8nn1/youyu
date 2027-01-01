@@ -41,6 +41,8 @@ public class AiTurnTraceVO {
     private String selectedChunks;
     /** 候选与融合明细 JSON 文本 */
     private String candidateChunks;
+    /** 本轮注入上下文快照 JSON 文本（productId、检索范围 kbIds） */
+    private String contextSnapshot;
     private String traceId;
 
     /** 本轮用户提问消息 */

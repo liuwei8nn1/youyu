@@ -368,7 +368,7 @@
         </el-form-item>
         <el-form-item label="单次提问最多模型调用">
           <el-input-number v-model="modelForm.maxModelCallsPerRun" :min="1" :max="50" controls-position="right" />
-          <span class="hint inline">工具循环每多一轮工具就多一次模型调用，不是会话轮数上限</span>
+          <span class="hint inline">工具循环每多一轮工具就多一次模型调用，不是会话轮数上限；小于 2 时本轮不启用商品查询工具</span>
         </el-form-item>
         <el-form-item label="启用摘要压缩">
           <el-switch v-model="modelForm.summaryEnabled" />
@@ -711,7 +711,7 @@ const emptyModelForm = () => ({
   vendorParams: '{}',
   contextWindowTokens: 32000,
   contextMessages: 20,
-  maxModelCallsPerRun: 10,
+  maxModelCallsPerRun: 5,
   summaryEnabled: true,
   summaryTriggerTokens: 16000,
   summaryKeepMessages: 6,
@@ -784,7 +784,7 @@ function resetModelForm(row?: AiModel) {
     modelForm.vendorParams = row.vendorParams || '{}'
     modelForm.contextWindowTokens = row.contextWindowTokens
     modelForm.contextMessages = row.contextMessages
-    modelForm.maxModelCallsPerRun = row.maxModelCallsPerRun ?? 10
+    modelForm.maxModelCallsPerRun = row.maxModelCallsPerRun ?? 5
     modelForm.summaryEnabled = row.summaryEnabled === 1
     modelForm.summaryTriggerTokens = row.summaryTriggerTokens
     modelForm.summaryKeepMessages = row.summaryKeepMessages

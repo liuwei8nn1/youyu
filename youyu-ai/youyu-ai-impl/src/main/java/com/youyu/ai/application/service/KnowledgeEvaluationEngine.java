@@ -91,6 +91,9 @@ public class KnowledgeEvaluationEngine {
     private KnowledgeQueryPlanner queryPlanner;
 
     @Resource
+    private KnowledgeCatalogProvider knowledgeCatalogProvider;
+
+    @Resource
     private AiChatApplicationService chatService;
 
     @Resource
@@ -435,7 +438,8 @@ public class KnowledgeEvaluationEngine {
             if (planned) {
                 long start = System.nanoTime();
                 KnowledgeRetrievalPlan plan = queryPlanner.plan(ctx.evaluationUserId, AiCallContext.NONE,
-                        item.question(), recentHistory(item.history()));
+                        item.question(), recentHistory(item.history()),
+                        knowledgeCatalogProvider.forScope(ctx.searchScope));
                 planning = new PlanCheck(plan.intent().name(), plan.needRetrieval(), plan.rewrittenQuery(),
                         plan.keywords(), item.needRetrieval() == plan.needRetrieval()
                         && item.expectedIntents().contains(plan.intent().name()), elapsed(start));

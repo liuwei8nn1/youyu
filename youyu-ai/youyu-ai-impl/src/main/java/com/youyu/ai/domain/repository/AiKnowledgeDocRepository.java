@@ -2,6 +2,7 @@ package com.youyu.ai.domain.repository;
 
 import com.youyu.ai.domain.model.AiKnowledgeDoc;
 import com.youyu.ai.domain.model.KnowledgeChunkParams;
+import com.youyu.ai.domain.model.KnowledgeDocTitle;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -26,6 +27,9 @@ public interface AiKnowledgeDocRepository {
 
     /** 指定知识库下的未删除资料摘要，按 update_time DESC, id DESC */
     List<AiKnowledgeDoc> findSummariesByKbIds(List<Long> kbIds);
+
+    /** 指定知识库下各取最多 limitPerKb 条 READY 资料标题（轻量投影，不走完整资料转换，规划清单展示用） */
+    List<KnowledgeDocTitle> findReadyTitlesByKbIds(List<Long> kbIds, int limitPerKb);
 
     /** 按 id 批量取资料摘要（不含 raw_text 大字段）：会话回答的来源回填 effectiveAt 用 */
     List<AiKnowledgeDoc> findSummariesByIds(List<Long> ids);

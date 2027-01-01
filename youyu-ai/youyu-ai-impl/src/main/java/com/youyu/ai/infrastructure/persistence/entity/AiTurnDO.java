@@ -37,6 +37,7 @@ public class AiTurnDO extends BaseDO {
     public static final String RETRIEVAL_ELAPSED_MS = "retrieval_elapsed_ms";
     public static final String SELECTED_CHUNKS = "selected_chunks";
     public static final String CANDIDATE_CHUNKS = "candidate_chunks";
+    public static final String CONTEXT_SNAPSHOT = "context_snapshot";
     public static final String RETRY_COUNT = "retry_count";
     public static final String TRACE_ID = "trace_id";
 
@@ -83,6 +84,9 @@ public class AiTurnDO extends BaseDO {
     /** 候选切片快照 JSON 数组（不含正文） */
     @TableField(typeHandler = JsonbStringTypeHandler.class)
     private String candidateChunks;
+    /** 本轮注入上下文快照 JSON（productId、检索范围 kbIds 等） */
+    @TableField(typeHandler = JsonbStringTypeHandler.class)
+    private String contextSnapshot;
     /** 已重试次数（失败后复用同一轮次重试，单轮最多 5 次） */
     private Integer retryCount;
     /** 链路 TraceId */

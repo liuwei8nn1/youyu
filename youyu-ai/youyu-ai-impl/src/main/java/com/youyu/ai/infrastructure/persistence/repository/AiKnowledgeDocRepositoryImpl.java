@@ -3,9 +3,11 @@ package com.youyu.ai.infrastructure.persistence.repository;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.youyu.ai.domain.model.AiKnowledgeDoc;
 import com.youyu.ai.domain.model.KnowledgeChunkParams;
+import com.youyu.ai.domain.model.KnowledgeDocTitle;
 import com.youyu.ai.domain.repository.AiKnowledgeDocRepository;
 import com.youyu.ai.infrastructure.persistence.converter.AiKnowledgeConverter;
 import com.youyu.ai.infrastructure.persistence.entity.AiKnowledgeDocDO;
+import com.youyu.ai.infrastructure.persistence.entity.AiKnowledgeDocTitleDO;
 import com.youyu.ai.infrastructure.persistence.mapper.AiKnowledgeDocMapper;
 import com.youyu.framework.datasource.mybatis.BaseRepositoryImpl;
 import org.springframework.stereotype.Repository;
@@ -13,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -81,6 +84,21 @@ public class AiKnowledgeDocRepositoryImpl
                 .orderByDesc("update_time")
                 .orderByDesc("id"));
         return list.stream().map(AiKnowledgeConverter::toDoc).toList();
+    }
+
+    @Override
+    public List<KnowledgeDocTitle> findReadyTitlesByKbIds(List<Long> kbIds, int limitPerKb) {
+        if (kbIds == null || kbIds.isEmpty() || limitPerKb <= 0) {
+            return List.of();
+        }
+        List<AiKnowledgeDocTitleDO> list = baseDao.selectReadyTitlesByKbIds(kbIds, limitPerKb);
+        if (list == null || list.isEmpty()) {
+            return List.of();
+        }
+        return list.stream()
+                .filter(Objects::nonNull)
+                .map(row -> new KnowledgeDocTitle(row.getKbId(), row.getTitle()))
+                .toList();
     }
 
     @Override

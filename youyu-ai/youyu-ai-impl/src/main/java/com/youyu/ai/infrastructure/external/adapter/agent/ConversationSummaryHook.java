@@ -85,16 +85,27 @@ class ConversationSummaryHook extends MessagesModelHook {
         model.bind(tracker);
         tracker.clearFailure();
         try {
+            // 摘要输入不携带已完成轮次的商品工具事实：商品上下文只对当轮有效，
+            // 避免旧商品的上架 / 库存信息被压进长期摘要后长期污染后续对话
+            List<Message> summarySource = ConversationToolHistoryFilter.stripCompletedProductTools(previousMessages);
+            if (tokenCounter.countTokens(summarySource) < maxTokensBeforeSummary) {
+                return new AgentCommand(previousMessages);
+            }
+            int keep = safeKeep(summarySource);
+            if (keep < 0) {
+                // 当前轮还没有可安全压缩的历史（例如首轮连续调用工具）：跳过摘要，不裁当前轮工具链
+                return new AgentCommand(previousMessages);
+            }
             SummarizationHook delegate = SummarizationHook.builder()
                     .model(model)
                     .maxTokensBeforeSummary(maxTokensBeforeSummary)
-                    .messagesToKeep(alignedKeep(previousMessages))
+                    .messagesToKeep(keep)
                     .keepFirstUserMessage(keepFirstUserMessage)
                     .tokenCounter(tokenCounter)
                     .summaryPrompt(summaryPrompt)
                     .summaryPrefix(SUMMARY_PREFIX)
                     .build();
-            AgentCommand command = delegate.beforeModel(previousMessages, config);
+            AgentCommand command = delegate.beforeModel(summarySource, config);
             if (tracker.summaryFailed()) {
                 log.warn("会话摘要生成失败，保留原历史不压缩: threadId={}", threadIdOf(config));
                 return new AgentCommand(previousMessages);
@@ -109,21 +120,42 @@ class ConversationSummaryHook extends MessagesModelHook {
     }
 
     /**
-     * SAA 的裁剪位置是 {@code size - messagesToKeep}，可能落在 AssistantMessage 上；
-     * 向前找到最近的 UserMessage 作为裁剪点（保留条数相应变大），让最近几轮从完整提问起头。
+     * 计算保留条数：裁剪点必须是 UserMessage，且不能越过「当前轮提问」（最后一个 UserMessage），
+     * 保证当前轮提问及其后续工具调用链整段保留、不拆配对。没有可安全裁剪的历史时返回 -1（跳过摘要）。
      */
-    private int alignedKeep(List<Message> messages) {
+    private int safeKeep(List<Message> messages) {
         int size = messages.size();
-        int targetCutoff = size - messagesToKeep;
-        if (targetCutoff <= 1) {
-            return messagesToKeep;
+        int lastUserIndex = -1;
+        for (int i = size - 1; i >= 0; i--) {
+            if (messages.get(i) instanceof UserMessage) {
+                lastUserIndex = i;
+                break;
+            }
         }
+        if (lastUserIndex <= 0) {
+            // 没有用户消息或首轮提问（当前轮就是第一轮）：前面没有可摘要的历史
+            return -1;
+        }
+        int targetCutoff = Math.min(size - messagesToKeep, lastUserIndex);
         int cutoff = targetCutoff;
         while (cutoff > 1 && !(messages.get(cutoff) instanceof UserMessage)) {
             cutoff--;
         }
         if (cutoff <= 1) {
-            return messagesToKeep;
+            // 裁剪点会落到首条提问或更前：没有可安全压缩的历史
+            return -1;
+        }
+        // 待压缩区域（索引 1 ~ cutoff-1，索引 0 首条提问保留）除已有摘要外没有任何新增历史时跳过，
+        // 避免对已有摘要反复再生成摘要（无新增内容、浪费 token 且丢信息）
+        boolean hasNewHistory = false;
+        for (int i = 1; i < cutoff; i++) {
+            if (!isSummaryMessage(messages.get(i))) {
+                hasNewHistory = true;
+                break;
+            }
+        }
+        if (!hasNewHistory) {
+            return -1;
         }
         return size - cutoff;
     }

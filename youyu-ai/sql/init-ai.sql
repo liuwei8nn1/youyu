@@ -104,7 +104,7 @@ CREATE TABLE IF NOT EXISTS yy_ai_model_config (
     vendor_params VARCHAR(2048) NOT NULL DEFAULT '{}',
     context_window_tokens INT NOT NULL DEFAULT 32000,
     context_messages INT NOT NULL DEFAULT 20,
-    max_model_calls_per_run INT NOT NULL DEFAULT 10,
+    max_model_calls_per_run INT NOT NULL DEFAULT 5,
     summary_enabled SMALLINT NOT NULL DEFAULT 1,
     summary_trigger_tokens INT NOT NULL DEFAULT 16000,
     summary_keep_messages INT NOT NULL DEFAULT 6,
@@ -306,6 +306,7 @@ CREATE TABLE IF NOT EXISTS yy_ai_turn (
     retrieval_elapsed_ms BIGINT NOT NULL DEFAULT 0,
     selected_chunks JSONB NOT NULL DEFAULT '[]'::jsonb,
     candidate_chunks JSONB DEFAULT NULL,
+    context_snapshot JSONB NOT NULL DEFAULT '{}'::jsonb,
     retry_count INT NOT NULL DEFAULT 0,
     trace_id VARCHAR(64) DEFAULT NULL,
     create_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -338,6 +339,7 @@ COMMENT ON COLUMN yy_ai_turn.vector_available IS '向量通道是否可用：0-�
 COMMENT ON COLUMN yy_ai_turn.retrieval_elapsed_ms IS '检索核心总耗时（毫秒）';
 COMMENT ON COLUMN yy_ai_turn.selected_chunks IS '实际注入模型的片段完整快照 JSON 数组（含正文）';
 COMMENT ON COLUMN yy_ai_turn.candidate_chunks IS '候选与融合明细 JSON 数组（不存正文）';
+COMMENT ON COLUMN yy_ai_turn.context_snapshot IS '本轮注入上下文快照 JSON：productId、本轮检索范围 kbIds；后续注入上下文继续加 key 不增列';
 COMMENT ON COLUMN yy_ai_turn.retry_count IS '该轮已重试次数（失败后复用同一轮次重试，单轮最多 5 次）';
 COMMENT ON COLUMN yy_ai_turn.trace_id IS '链路 TraceId';
 COMMENT ON COLUMN yy_ai_turn.create_time IS '创建时间';
@@ -396,7 +398,6 @@ CREATE TABLE IF NOT EXISTS yy_ai_message (
     role VARCHAR(16) NOT NULL,
     content TEXT,
     reasoning_content TEXT,
-    product_id BIGINT DEFAULT NULL,
     sources TEXT,
     prompt_tokens INT NOT NULL DEFAULT 0,
     completion_tokens INT NOT NULL DEFAULT 0,
@@ -419,7 +420,6 @@ COMMENT ON COLUMN yy_ai_message.turn_id IS '所属轮次ID = yy_ai_turn.id；该
 COMMENT ON COLUMN yy_ai_message.role IS '角色: user / assistant';
 COMMENT ON COLUMN yy_ai_message.content IS '消息正文（原文；聊天记录不受调用日志正文开关影响）';
 COMMENT ON COLUMN yy_ai_message.reasoning_content IS 'assistant 思考内容（推理模型返回的 reasoning/thinking；非推理模型或 user 消息为空）';
-COMMENT ON COLUMN yy_ai_message.product_id IS '可选商品上下文：该条回答引用的商品';
 COMMENT ON COLUMN yy_ai_message.sources IS '引用来源 JSON 数组（阶段 B 起由检索填充）';
 COMMENT ON COLUMN yy_ai_message.prompt_tokens IS '本条输入 token（模型 usage）';
 COMMENT ON COLUMN yy_ai_message.completion_tokens IS '本条输出 token（模型 usage）';

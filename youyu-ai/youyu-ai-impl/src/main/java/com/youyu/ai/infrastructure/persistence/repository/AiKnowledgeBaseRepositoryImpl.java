@@ -21,6 +21,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -75,6 +76,31 @@ public class AiKnowledgeBaseRepositoryImpl
                 .select(SUMMARY_COLUMNS)
                 .orderByAsc("id"));
         return list.stream().map(AiKnowledgeBaseConverter::toBase).toList();
+    }
+
+    @Override
+    public List<AiKnowledgeBase> findSummariesByIds(Collection<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return List.of();
+        }
+        List<Long> distinctIds = new ArrayList<>(new LinkedHashSet<>(
+                ids.stream().filter(Objects::nonNull).toList()));
+        if (distinctIds.isEmpty()) {
+            return List.of();
+        }
+        List<AiKnowledgeBaseDO> list = baseDao.selectList(new QueryWrapper<AiKnowledgeBaseDO>()
+                .select(SUMMARY_COLUMNS)
+                .in("id", distinctIds)
+                .orderByAsc("id"));
+        return list.stream().map(AiKnowledgeBaseConverter::toBase).toList();
+    }
+
+    @Override
+    public List<Long> listAllIds() {
+        List<AiKnowledgeBaseDO> list = baseDao.selectList(new QueryWrapper<AiKnowledgeBaseDO>()
+                .select("id")
+                .orderByAsc("id"));
+        return list.stream().map(AiKnowledgeBaseDO::getId).filter(Objects::nonNull).toList();
     }
 
     @Override

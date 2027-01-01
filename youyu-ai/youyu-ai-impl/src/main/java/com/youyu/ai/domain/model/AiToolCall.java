@@ -33,7 +33,7 @@ public class AiToolCall {
     private final String toolName;
     /** 工具入参 JSON 文本 */
     private final String arguments;
-    /** 工具结果 JSON 文本（阶段 C 接入工具后按脱敏白名单处理） */
+    /** 工具结果文本（落库与 SSE 前按白名单脱敏） */
     private final String result;
     /** 工具调用状态：0 失败 / 1 成功 / 2 超时 */
     private final int status;

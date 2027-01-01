@@ -123,7 +123,7 @@ class SeckillOrderIdempotencyTest {
     }
 
     private static ProductDetailDTO product() {
-        return new ProductDetailDTO(PRODUCT_ID, MERCHANT_ID, "测试商品", new BigDecimal("10.00"),
+        return new ProductDetailDTO(PRODUCT_ID, MERCHANT_ID, "测试商品", "测试商品描述", new BigDecimal("10.00"),
                 100L, 1, false);
     }
 

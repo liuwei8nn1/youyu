@@ -27,12 +27,17 @@ class AiTurnRecorder {
     private final Consumer<ChatStreamEvent> onEvent;
     private final int sseResultMaxChars;
 
+    private static final String ERROR_CODE_TIMEOUT = "TOOL_TIMEOUT";
+
     private final List<ModelCallSnapshot> modelCalls = new ArrayList<>();
     private final List<ModelCallSnapshot> summaryCalls = new ArrayList<>();
     private final List<AiToolCall> toolCalls = new ArrayList<>();
+    private final List<ToolCallStart> activeToolCalls = new ArrayList<>();
     private final StringBuilder reasoning = new StringBuilder();
     private final AtomicInteger modelCallSeq = new AtomicInteger();
     private final AtomicInteger toolCallSeq = new AtomicInteger();
+    /** 本轮已收尾（正常结束或超时退出）：之后迟到的工具回调一律忽略，不再下发 SSE / 写账本 */
+    private boolean closed;
 
     AiTurnRecorder(Long turnId, Long conversationId, Long userId, Consumer<ChatStreamEvent> onEvent,
                    int sseResultMaxChars) {
@@ -182,6 +187,12 @@ class AiTurnRecorder {
         int callIndex = toolCallSeq.incrementAndGet();
         ToolCallStart start = new ToolCallStart(callIndex, toolCallId, toolName, arguments,
                 System.currentTimeMillis());
+        if (closed) {
+            // 超时退出后迟到的工具启动：不再下发 SSE，后续 finish 也会被忽略
+            start.finished = true;
+            return start;
+        }
+        activeToolCalls.add(start);
         emit(ChatStreamEvent.toolCall(callIndex, toolCallId, toolName, arguments));
         return start;
     }
@@ -190,7 +201,42 @@ class AiTurnRecorder {
         if (start == null || start.finished) {
             return;
         }
+        if (closed) {
+            start.finished = true;
+            activeToolCalls.remove(start);
+            return;
+        }
         start.finished = true;
+        activeToolCalls.remove(start);
+        completeToolCall(start, result, status, errorCode);
+    }
+
+    /**
+     * 外层流超时 / 异常退出时收尾所有已开始但未完成的工具调用：
+     * 以固定超时占位写入工具记录并补发一次 tool_result，避免迟到的真实结果丢失 / 重复，
+     * 同时关闭采集器抑制后续迟到回调。
+     */
+    synchronized void abortUnfinishedToolCalls() {
+        for (ToolCallStart start : new ArrayList<>(activeToolCalls)) {
+            if (!start.finished) {
+                start.finished = true;
+                try {
+                    completeToolCall(start, ToolPayloadPolicy.failureResult(true),
+                            AiToolCall.STATUS_TIMEOUT, ERROR_CODE_TIMEOUT);
+                } catch (AiStreamCancelledException e) {
+                    // 客户端已取消：记录已收尾，继续关闭采集器抑制后续事件
+                }
+            }
+        }
+        activeToolCalls.clear();
+        closed = true;
+    }
+
+    synchronized void close() {
+        closed = true;
+    }
+
+    private void completeToolCall(ToolCallStart start, String result, int status, String errorCode) {
         long elapsedMs = Math.max(0L, System.currentTimeMillis() - start.startMs);
         toolCalls.add(new AiToolCall(null, turnId, conversationId, userId, start.callIndex, start.toolCallId,
                 start.toolName, toJsonColumn(start.arguments), toJsonColumn(result), status, errorCode,

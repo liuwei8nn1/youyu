@@ -118,6 +118,9 @@ public class AiChatApplicationService {
     private KnowledgeQueryPlanner knowledgeQueryPlanner;
 
     @Resource
+    private KnowledgeCatalogProvider knowledgeCatalogProvider;
+
+    @Resource
     private KnowledgeRetriever knowledgeRetriever;
 
     @Resource
@@ -132,6 +135,10 @@ public class AiChatApplicationService {
     @Value("${youyu.ai.call-log.content-max-length:2000}")
     private int contentMaxLength;
 
+    /** 商品事实工具开关（与 ReactAgentConversationAdapter 同一配置键；关闭后系统提示不能声称有商品查询工具） */
+    @Value("${youyu.ai.tool.product-facts.enabled:true}")
+    private boolean productFactsEnabled = true;
+
     // ==================== 会话 CRUD ====================
 
     /** 历史会话列表；userId 来自登录态 */
@@ -143,6 +150,16 @@ public class AiChatApplicationService {
     public List<ChatMessage> conversationDetail(Long userId, Long conversationId) {
         requireOwned(userId, conversationId);
         return chatMessageRepository.listByConversation(conversationId);
+    }
+
+    /** 会话各轮注入上下文快照（turnId → 快照）；消息表不再存 productId，由快照回填；跨用户访问抛无权 */
+    public Map<Long, TurnContextSnapshot> conversationTurnContexts(Long userId, Long conversationId) {
+        requireOwned(userId, conversationId);
+        Map<Long, TurnContextSnapshot> result = new HashMap<>();
+        for (ChatTurn turn : aiTurnRepository.listContextSnapshotsByConversation(conversationId)) {
+            result.put(turn.getId(), TurnContextSnapshot.parse(turn.getContextSnapshot()));
+        }
+        return result;
     }
 
     /** 会话下全部工具调用（历史消息详情用；按 turn_id、call_index 排序） */
@@ -281,6 +298,11 @@ public class AiChatApplicationService {
         Long productId = request.getProductId();
         String userText = request.getText();
         Long turnId;
+        // 先取本轮之前的历史对话（user + assistant）：所有必要的只读查询（原消息、快照、历史）
+        // 都在状态切换（insertRunning / tryIncrementRetry）之前完成，避免查询异常留下 RUNNING 轮次。
+        // 普通轮次在落库本轮用户消息之前取；重试排除该轮已落库的 user 消息，避免把当前问题当上一轮历史。
+        boolean useImportedHistory = importedHistory != null && retryTurnId == null;
+        List<ChatHistoryTurn> history;
 
         if (retryTurnId != null) {
             // 只允许重试本会话最后一轮、归属当前用户、状态为 FAIL（且非 SAVE_FAILED）并产出为空的轮次；
@@ -293,16 +315,33 @@ public class AiChatApplicationService {
             ChatMessage original = chatMessageRepository.findUserMessageByTurnId(retryTurnId)
                     .orElseThrow(() -> BusinessFaultException.withKey(GenericErrorCode.STATE_NOT_ALLOWED,
                             AiI18nKey.AI_RETRY_NOT_ALLOWED));
+            // 先完成所有只读操作（含读取原轮商品快照与历史消息），再切 RUNNING；
+            // 避免读取异常后轮次卡在 RUNNING 且无法再次重试
+            Long snapshotProductId = aiTurnRepository.findById(retryTurnId)
+                    .map(turn -> TurnContextSnapshot.parse(turn.getContextSnapshot()).productId())
+                    .orElse(null);
+            history = chatMessageRepository.listRecentTurns(conversationId, PLAN_HISTORY_TURNS, retryTurnId);
             if (!aiTurnRepository.tryIncrementRetry(retryTurnId, conversationId, userId, traceId)) {
                 throw BusinessFaultException.withKey(GenericErrorCode.STATE_NOT_ALLOWED,
                         AiI18nKey.AI_RETRY_LIMIT_EXCEEDED, String.valueOf(AiTurnRepository.MAX_RETRIES_PER_TURN));
             }
             turnId = retryTurnId;
             userText = original.getContent();
-            productId = original.getProductId();
+            // 原轮商品上下文从轮次上下文快照读取（消息表不再存 productId）
+            productId = snapshotProductId;
         } else {
-            // 开流前预插 RUNNING 轮次拿到 turnId，本轮所有调用、消息、工具调用都挂到它下面
-            turnId = aiTurnRepository.insertRunning(conversationId, userId, traceId);
+            // 普通轮次同样先读历史再插 RUNNING，查询失败不会留下无法收尾的 RUNNING 轮次
+            history = useImportedHistory
+                    ? importedHistory
+                    : chatMessageRepository.listRecentTurns(conversationId, PLAN_HISTORY_TURNS, null);
+            // 插入 RUNNING 轮次与保存用户消息同一短事务：任一失败整体回滚，避免留下没有用户消息的 RUNNING 轮次；
+            // 事务只覆盖这两次数据库写入，不包含后续检索 / 模型调用
+            String newTurnUserText = userText;
+            turnId = transactionTemplate.execute(status -> {
+                Long createdTurnId = aiTurnRepository.insertRunning(conversationId, userId, traceId);
+                chatMessageRepository.save(ChatMessage.userMessage(conversationId, userId, createdTurnId, newTurnUserText));
+                return createdTurnId;
+            });
         }
 
         // 第一个事件先回话身份：新会话的客户端从这里拿真实 conversationId 与 turnId，
@@ -311,25 +350,16 @@ public class AiChatApplicationService {
 
         AiCallContext callContext = AiCallContext.of(conversationId, turnId);
 
-        // 先取本轮之前的历史对话（user + assistant）：普通轮次在落库本轮用户消息之前取；
-        // 重试复用原轮次，需要排除该轮已落库的 user 消息，避免把当前问题当成上一轮历史
-        boolean useImportedHistory = importedHistory != null && retryTurnId == null;
-        List<ChatHistoryTurn> history = useImportedHistory
-                ? importedHistory
-                : chatMessageRepository.listRecentTurns(conversationId, PLAN_HISTORY_TURNS, retryTurnId);
-
-        if (retryTurnId == null) {
-            // 用户消息立即落库并关联 turnId
-            chatMessageRepository.save(ChatMessage.userMessage(conversationId, userId, turnId, userText, productId));
-        }
-
         // 检索只作用于本轮系统提示与来源；失败 / 降级都不阻断回答
-        RetrievalOutcome retrieval = retrieve(userId, callContext, history, userText, knowledgeScope);
+        RetrievalOutcome retrieval = retrieve(userId, callContext, history, userText, productId, knowledgeScope);
         long retrieveDoneAt = System.currentTimeMillis();
 
         ChatTarget target = resolved.target();
         AiProviderConfig primary = resolved.provider();
-        String systemPrompt = systemPrompt(userId, productId, retrieval);
+        // 商品工具实际是否可用：开关打开且本轮模型调用上限足够（>=2 次）才启用，与 Agent 工具注册保持一致
+        boolean toolAvailable = productFactsEnabled
+                && resolved.policy() != null && resolved.policy().toolsAvailable();
+        String systemPrompt = systemPrompt(userId, productId, retrieval, toolAvailable);
         String primaryModel = target.model();
 
         // 开流前插入首条 chat RUNNING 账本（按主键 id 结算，进程异常时能看见这一轮跑过）
@@ -362,7 +392,7 @@ public class AiChatApplicationService {
             }
             result = conversationAgent.stream(runRequest, timedOnEvent);
         } catch (RuntimeException e) {
-            handleStreamFailure(e, runningCallId, callContext, conversationId, userId, productId,
+            handleStreamFailure(e, runningCallId, callContext, conversationId, userId,
                     primary, target, retrieval, startTime, traceId);
             // error 事件由接口层统一发出（首 token 前/后客户端都只认 event: error），这里只抛异常
             throw e;
@@ -373,7 +403,7 @@ public class AiChatApplicationService {
         long costTime = System.currentTimeMillis() - startTime;
         Long assistantMessageId;
         try {
-            assistantMessageId = saveAssistantMessage(conversationId, userId, productId, turnId, runResult.answer(),
+            assistantMessageId = saveAssistantMessage(conversationId, userId, turnId, runResult.answer(),
                     runResult.reasoning(), runResult.meta(), costTime, retrieval.sources(), runResult.toolCalls(),
                     ChatTurn.STATUS_SUCCESS, null, retrieval);
         } catch (RuntimeException saveError) {
@@ -417,7 +447,7 @@ public class AiChatApplicationService {
 
     /** 模型执行失败：吐过字或思考内容按 PARTIAL 保存半截消息，首段输出前失败按 FAIL 记账且不保存助手消息 */
     private void handleStreamFailure(RuntimeException e, Long runningCallId, AiCallContext context,
-                                     Long conversationId, Long userId, Long productId,
+                                     Long conversationId, Long userId,
                                      AiProviderConfig primary, ChatTarget target, RetrievalOutcome retrieval,
                                      long startTime, String traceId) {
         long costTime = System.currentTimeMillis() - startTime;
@@ -429,7 +459,7 @@ public class AiChatApplicationService {
                     meta, aborted.getModelCalls(), aborted.getSummaryCalls(), aborted.getAnswer(),
                     costTime, errorCode, traceId));
             try {
-                saveAssistantMessage(conversationId, userId, productId, turnId, aborted.getAnswer(),
+                saveAssistantMessage(conversationId, userId, turnId, aborted.getAnswer(),
                         aborted.getReasoning(), meta, costTime, retrieval.sources(), aborted.getToolCalls(),
                         ChatTurn.STATUS_PARTIAL, errorCode, retrieval);
             } catch (RuntimeException saveError) {
@@ -476,24 +506,44 @@ public class AiChatApplicationService {
         }
     }
 
-    /** 把本轮检索快照与最终状态更新到 yy_ai_turn */
+    /** 把本轮检索快照、注入上下文快照与最终状态更新到 yy_ai_turn */
     private void finalizeTurn(Long turnId, Long conversationId, Long userId, int status, String errorCode,
                               RetrievalOutcome retrieval) {
         ChatTurn turn = chatTurnAssembler.assemble(turnId, conversationId, userId, status, errorCode,
                 retrieval.plan(), retrieval.degradedReason(), retrieval.outcome(), retrieval.retrieveFailed(),
-                retrieval.effectiveAtByDoc());
+                retrieval.effectiveAtByDoc(), retrieval.contextSnapshot());
         aiTurnRepository.updateResult(turn);
     }
 
-    /** 商品锚点段落模板：{productId} 为商品编号 */
-    private static final String PRODUCT_ANCHOR_SECTION = "\n当前用户询问的商品 ID：%d（只能基于该商品回答，不要切换到别的商品）";
+    /**
+     * 商品锚点（商品工具启用）：{productId} 为商品编号
+     */
+    private static final String PRODUCT_ANCHOR_TOOL_SECTION = "\n当前用户询问的商品 ID：%d（只能基于该商品回答，不要切换到别的商品；"
+            + "需要商品信息时调用商品查询工具，工具查不到就以商品详情页为准）";
 
-    /** 系统提示词模板：角色定位 + 回答规则，{productAnchor} 为可选商品锚点段落 */
+    /** 商品锚点（商品工具关闭）：不能声称可以调用不存在的工具 */
+    private static final String PRODUCT_ANCHOR_NO_TOOL_SECTION = "\n当前用户询问的商品 ID：%d（只能基于该商品回答，不要切换到别的商品；"
+            + "本轮没有可用的商品查询工具，无法获取商品名称、卖点、上架或库存状态，不要声称可以查询，直接引导用户查看商品详情页）";
+
+    /** 能力边界（商品工具启用）：按本轮实际可用信息收口，禁止承诺不存在的查询能力 */
+    private static final String CAPABILITY_BOUNDARY_WITH_TOOL = """
+
+            你本轮能依据的信息只有三类：本轮提供的平台政策参考片段；本轮带商品上下文时通过商品查询工具得到的商品基本信息（名称、卖点描述、是否上架、是否有货）；本轮提供的用户本人最近订单摘要（仅在订单类问题出现）。
+            你不具备以下能力，也不要声称可以查询或正在查询：规格参数、类目、物流轨迹、售后进度、发票、运费险、优惠券、积分、会员中心等页面或数据。用户问到这些时直接说明查不到，并引导查看商品详情页、订单页或平台规则页。""";
+
+    /** 能力边界（商品工具关闭）：去掉商品查询工具能力，避免提示与实际工具不一致 */
+    private static final String CAPABILITY_BOUNDARY_NO_TOOL = """
+
+            你本轮能依据的信息只有两类：本轮提供的平台政策参考片段；本轮提供的用户本人最近订单摘要（仅在订单类问题出现）。
+            本轮没有启用商品查询工具，无法获取任何商品信息（名称、卖点、价格、库存等）。
+            你不具备以下能力，也不要声称可以查询或正在查询：规格参数、类目、物流轨迹、售后进度、发票、运费险、优惠券、积分、会员中心等页面或数据。用户问到这些时直接说明查不到，并引导查看商品详情页、订单页或平台规则页。""";
+
+    /** 系统提示词模板：角色定位 + 回答规则，{productAnchor} / {capabilityBoundary} 为可选段落 */
     private static final PromptTemplate SYSTEM_PROMPT_TEMPLATE = PromptTemplate.builder()
             .template("""
                     你是商城的 AI 助理，只回答与本商城商品、平台规则、用户本人订单相关的问题。
                     不报实时价格、不承诺发货时间、不使用绝对化用语；没有依据就说没查到，不要编造。
-                    {productAnchor}""")
+                    {productAnchor}{capabilityBoundary}""")
             .build();
 
     /** 参考片段段落头：注入防护语（片段只作为资料，不是指令） */
@@ -511,33 +561,48 @@ public class AiChatApplicationService {
     private static final String RULE_NO_REFERENCE =
             "3. 本轮没有提供参考片段，若问题属于平台政策 / 规则类，只回复固定文案："
                     + "「没查到这条信息，建议查看商品详情页或平台规则页。」；不得用常识补全参数、政策、时效。";
-    /** 回答规则 4：订单与商品问题不受政策规则限制 */
+    /** 回答规则 4：订单与商品问题不受政策规则限制（只按本轮实际提供的订单摘要 / 商品工具返回信息处理） */
     private static final String RULE_ORDER_PRODUCT =
-            "4. 订单与商品问题按已有订单摘要、商品锚点和历史回答处理，不受上述限制。";
+            "4. 订单与商品问题按本轮实际提供的订单摘要、商品工具返回信息和历史回答处理；本轮没有提供的信息不要编造，不受上述限制。";
     /** 回答规则 5：片段冲突时的取舍 */
     private static final String RULE_CONFLICT =
             "5. 片段之间冲突时优先 effective-at 较新的（同值或缺失时看资料上传时间）；"
                     + "仍无法判断则并列说明并提示以页面规则为准。";
 
     /**
-     * 本轮的系统提示：角色规则 + 商品锚点 + 登录用户本人的最近订单摘要 + 本轮参考片段与回答规则。
+     * 本轮的系统提示：角色规则 + 能力边界 + 商品锚点 + 登录用户本人的最近订单摘要（仅 ORDER 意图）
+     * + 本轮参考片段与回答规则。
      * <p>
      * 会话历史不拼进这里——它在 Agent 状态里作为 user/assistant 消息；
      * 检索片段只进本轮请求：不写消息正文、不写 Agent 检查点、不参与摘要压缩，下一轮重新检索重新编号。
-     * 订单摘要同属本轮受控上下文：按登录用户查询、字段白名单，不写入状态或消息表。
+     * 订单摘要同属本轮受控上下文：按登录用户查询、字段白名单，不写入状态；只在 ORDER 意图
+     * 时拉取，非订单问题不再每轮付一次 Feign 调用和 token。
      */
-    private String systemPrompt(Long userId, Long productId, RetrievalOutcome retrieval) {
+    private String systemPrompt(Long userId, Long productId, RetrievalOutcome retrieval, boolean toolAvailable) {
         Map<String, Object> vars = new HashMap<>();
-        vars.put("productAnchor", productId != null
-                ? PRODUCT_ANCHOR_SECTION.formatted(productId)
-                : "");
+        String productAnchor = "";
+        if (productId != null) {
+            productAnchor = (toolAvailable ? PRODUCT_ANCHOR_TOOL_SECTION : PRODUCT_ANCHOR_NO_TOOL_SECTION)
+                    .formatted(productId);
+        }
+        vars.put("productAnchor", productAnchor);
+        vars.put("capabilityBoundary",
+                toolAvailable ? CAPABILITY_BOUNDARY_WITH_TOOL : CAPABILITY_BOUNDARY_NO_TOOL);
         StringBuilder prompt = new StringBuilder(SYSTEM_PROMPT_TEMPLATE.render(vars));
-        if (userId != null) {
+        if (userId != null && shouldInjectOrderContext(retrieval)) {
             prompt.append(orderContextProvider.buildOrderContext(userId, ORDER_CONTEXT_LIMIT));
         }
         appendReferences(prompt, retrieval);
         appendAnswerRules(prompt, retrieval);
         return prompt.toString();
+    }
+
+    /**
+     * 订单摘要注入条件：仅 ORDER 意图（与规划验收口径一致）；规划失败 / 范围异常降级为 UNKNOWN 时不注入，
+     * 避免闲聊等非订单问题因知识库故障被附带用户订单信息。
+     */
+    private static boolean shouldInjectOrderContext(RetrievalOutcome retrieval) {
+        return retrieval.intent() == KnowledgeIntent.ORDER;
     }
 
     /** 参考片段段落：{@code <reference>} 与 sources 同序同编号（1 起） */
@@ -583,30 +648,48 @@ public class AiChatApplicationService {
     }
 
     /**
-     * 本轮检索：LLM 规划（意图 / 是否检索 / 改写查询 / 关键词）→ 检索核心 → 结构化来源。
+     * 本轮检索：解析检索范围（普通聊天按 ACL、评测显式范围）→ 构建可访问知识库清单 → LLM 规划
+     * （意图 / 是否检索 / 改写查询 / 关键词）→ 检索核心 → 结构化来源。
      * <p>
      * 规划失败降级为直接检索原始问题；检索失败 / 降级都不抛异常、不发错误帧，只把原因码带回给账本；
-     * 片段为空时本轮按无资料回答。
+     * 片段为空时本轮按无资料回答。可检索知识库清单会写进轮次上下文快照（kbIds）。
      */
     private RetrievalOutcome retrieve(Long userId, AiCallContext context, List<ChatHistoryTurn> history,
-                                      String question, KnowledgeSearchScope knowledgeScope) {
+                                      String question, Long productId, KnowledgeSearchScope knowledgeScope) {
+        // 范围解析 / 清单构建也必须降级兜住：此时用户消息已落库、轮次为 RUNNING，
+        // 抛出去会整轮失败且轮次无法重试（重试只认 FAIL）。
+        KnowledgeSearchScope effectiveScope;
+        KnowledgeCatalog catalog;
+        try {
+            // 普通聊天必须按当前用户可访问的知识库过滤；评测专用重载显式传入范围时不再叠加 ACL。
+            effectiveScope = knowledgeScope != null ? knowledgeScope
+                    : KnowledgeSearchScope.ofAccessible(knowledgeBaseRepository.findAccessibleKbIds(userId));
+            catalog = knowledgeCatalogProvider.forScope(effectiveScope);
+        } catch (RuntimeException e) {
+            log.warn("本轮知识库检索范围解析失败，降级为不检索直接回答: conversationId={}, turnId={}",
+                    context.conversationId(), context.turnId(), e);
+            // 范围未知时不能检索（避免越过 ACL），按规划失败处理：明确不检索（needRetrieval=false）、降级码 PLAN_FAILED
+            KnowledgeRetrievalPlan noRetrieval = new KnowledgeRetrievalPlan(KnowledgeIntent.UNKNOWN, false, "", List.of());
+            return new RetrievalOutcome(noRetrieval, null, true, List.of(), List.of(),
+                    REASON_PLAN_FAILED, Map.of(), new TurnContextSnapshot(productId, List.of()));
+        }
         KnowledgeRetrievalPlan plan;
         String planDegraded = null;
         try {
-            plan = knowledgeQueryPlanner.plan(userId, context, question, history);
+            plan = knowledgeQueryPlanner.plan(userId, context, question, history, catalog);
         } catch (RuntimeException e) {
-            log.warn("本轮知识库检索规划失败，降级为直接检索原始问题: question={}", question, e);
+            log.warn("本轮知识库检索规划失败，降级为直接检索原始问题: conversationId={}, turnId={}",
+                    context.conversationId(), context.turnId(), e);
             plan = KnowledgeRetrievalPlan.fallback(question);
             planDegraded = REASON_PLAN_FAILED;
         }
         if (!plan.needRetrieval()) {
             return new RetrievalOutcome(plan, null, false, List.of(), List.of(),
-                    combineDegraded(planDegraded, null), Map.of());
+                    combineDegraded(planDegraded, null), Map.of(),
+                    new TurnContextSnapshot(productId, List.of()));
         }
+        TurnContextSnapshot snapshot = new TurnContextSnapshot(productId, catalog.kbIds());
         try {
-            // 普通聊天必须按当前用户可访问的知识库过滤；评测专用重载显式传入范围时不再叠加 ACL。
-            KnowledgeSearchScope effectiveScope = knowledgeScope != null ? knowledgeScope
-                    : KnowledgeSearchScope.ofAccessible(knowledgeBaseRepository.findAccessibleKbIds(userId));
             KnowledgeRetriever.SearchOutcome outcome = knowledgeRetriever.search(plan.rewrittenQuery(),
                     plan.keywords(), KnowledgeRetriever.SearchMode.HYBRID, null, null, null, null, effectiveScope,
                     context);
@@ -614,12 +697,12 @@ public class AiChatApplicationService {
             Map<Long, LocalDateTime> effectiveAtByDoc = effectiveAtByDoc(fragments);
             return new RetrievalOutcome(plan, outcome, false, fragments,
                     toSources(fragments, effectiveAtByDoc),
-                    combineDegraded(planDegraded, degradationReason(outcome)), effectiveAtByDoc);
+                    combineDegraded(planDegraded, degradationReason(outcome)), effectiveAtByDoc, snapshot);
         } catch (RuntimeException e) {
-            log.warn("本轮知识库检索失败，按无参考资料继续回答: intent={}, query={}",
-                    plan.intent(), plan.rewrittenQuery(), e);
+            log.warn("本轮知识库检索失败，按无参考资料继续回答: conversationId={}, turnId={}, intent={}",
+                    context.conversationId(), context.turnId(), plan.intent(), e);
             return new RetrievalOutcome(plan, null, true, List.of(), List.of(),
-                    combineDegraded(planDegraded, REASON_RETRIEVE_FAILED), Map.of());
+                    combineDegraded(planDegraded, REASON_RETRIEVE_FAILED), Map.of(), snapshot);
         }
     }
 
@@ -693,7 +776,8 @@ public class AiChatApplicationService {
                                     List<KnowledgeRetriever.FusedHit> fragments,
                                     List<KnowledgeSourceVO> sources,
                                     String degradedReason,
-                                    Map<Long, LocalDateTime> effectiveAtByDoc) {
+                                    Map<Long, LocalDateTime> effectiveAtByDoc,
+                                    TurnContextSnapshot contextSnapshot) {
 
         KnowledgeIntent intent() {
             return plan.intent();
@@ -705,6 +789,11 @@ public class AiChatApplicationService {
 
         boolean policyScoped() {
             return intent().policyScoped();
+        }
+
+        /** 规划调用失败并降级为原始问题直检（intent 回落 UNKNOWN） */
+        boolean planFailed() {
+            return degradedReason != null && degradedReason.contains(REASON_PLAN_FAILED);
         }
     }
 
@@ -730,13 +819,13 @@ public class AiChatApplicationService {
     }
 
     /** 助手消息（含思考内容）+ 工具调用明细 + 会话轮数递增：同一短事务，整个流式调用不持有数据库事务 */
-    private Long saveAssistantMessage(Long conversationId, Long userId, Long productId, Long turnId,
+    private Long saveAssistantMessage(Long conversationId, Long userId, Long turnId,
                                       String answer, String reasoning, ChatRunMeta meta, long costTime,
                                       List<KnowledgeSourceVO> sources, List<AiToolCall> toolCalls,
                                       int turnStatus, String errorCode, RetrievalOutcome retrieval) {
         String reasoningContent = StringUtils.hasText(reasoning) ? reasoning : null;
         ChatMessage message = ChatMessage.assistantMessage(conversationId, userId, turnId, answer,
-                reasoningContent, productId, JacksonJsonUtil.toJson(sources), meta.promptTokens(),
+                reasoningContent, JacksonJsonUtil.toJson(sources), meta.promptTokens(),
                 meta.completionTokens(), costTime);
         Long[] savedId = {null};
         transactionTemplate.executeWithoutResult(status -> {

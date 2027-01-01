@@ -62,6 +62,8 @@ public class ChatTurn {
     private final String selectedChunks;
     /** 候选切片快照 JSON 数组（不含正文，便于评测） */
     private final String candidateChunks;
+    /** 本轮注入上下文快照 JSON（{@link TurnContextSnapshot}：productId、检索范围 kbIds） */
+    private final String contextSnapshot;
     /** 链路 TraceId */
     private final String traceId;
     /** 创建时间（仅持久层恢复的记录有值） */
@@ -71,17 +73,18 @@ public class ChatTurn {
                     boolean needRetrieval, String rewrittenQuery, String keywords, String degradedCode,
                     String retrievalMode, String lexicalStrategy, String queryTokens, String embeddingModel,
                     boolean lexicalAvailable, boolean vectorAvailable, long retrievalElapsedMs,
-                    String selectedChunks, String candidateChunks, String traceId) {
+                    String selectedChunks, String candidateChunks, String contextSnapshot, String traceId) {
         this(id, conversationId, userId, status, errorCode, intent, needRetrieval, rewrittenQuery, keywords,
                 degradedCode, retrievalMode, lexicalStrategy, queryTokens, embeddingModel, lexicalAvailable,
-                vectorAvailable, retrievalElapsedMs, selectedChunks, candidateChunks, traceId, null);
+                vectorAvailable, retrievalElapsedMs, selectedChunks, candidateChunks, contextSnapshot, traceId, null);
     }
 
     public ChatTurn(Long id, Long conversationId, Long userId, int status, String errorCode, String intent,
                     boolean needRetrieval, String rewrittenQuery, String keywords, String degradedCode,
                     String retrievalMode, String lexicalStrategy, String queryTokens, String embeddingModel,
                     boolean lexicalAvailable, boolean vectorAvailable, long retrievalElapsedMs,
-                    String selectedChunks, String candidateChunks, String traceId, LocalDateTime createTime) {
+                    String selectedChunks, String candidateChunks, String contextSnapshot, String traceId,
+                    LocalDateTime createTime) {
         this.id = id;
         this.conversationId = conversationId;
         this.userId = userId;
@@ -101,6 +104,7 @@ public class ChatTurn {
         this.retrievalElapsedMs = retrievalElapsedMs;
         this.selectedChunks = selectedChunks;
         this.candidateChunks = candidateChunks;
+        this.contextSnapshot = contextSnapshot;
         this.traceId = traceId;
         this.createTime = createTime;
     }

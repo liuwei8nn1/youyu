@@ -36,6 +36,11 @@
             <groupId>com.youyu</groupId>
             <artifactId>youyu-order-api</artifactId>
         </dependency>
+        <!-- Product Service API（商品事实只读工具：ProductFeignClient.getProductDetail） -->
+        <dependency>
+            <groupId>com.youyu</groupId>
+            <artifactId>youyu-product-api</artifactId>
+        </dependency>
 
         <!-- Spring Boot Web -->
         <dependency>

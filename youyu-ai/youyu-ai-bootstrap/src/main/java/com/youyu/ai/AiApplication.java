@@ -4,8 +4,9 @@ import com.youyu.auth.api.client.AuthFeignClient;
 import com.youyu.basics.api.file.FileFeignClient;
 import com.youyu.basics.api.meta.MetaFeignClient;
 import com.youyu.basics.api.operlog.OperLogFeignClient;
-import com.youyu.order.api.client.OrderFeignClient;
 import com.youyu.framework.BaseApplication;
+import com.youyu.order.api.client.OrderFeignClient;
+import com.youyu.product.api.client.ProductFeignClient;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.cloud.client.discovery.EnableDiscoveryClient;
 import org.springframework.cloud.openfeign.EnableFeignClients;
@@ -19,6 +20,8 @@ import org.springframework.scheduling.annotation.EnableScheduling;
  * <p>
  * {@code OrderFeignClient} 用于会话中拉取登录用户本人的最近订单摘要（只读）。
  * <p>
+ * {@code ProductFeignClient} 用于商品事实只读工具按消息商品 ID 查询商品基本信息（只读）。
+ * <p>
  * {@code @EnableFeignClients} 是显式列表，新增 Feign 客户端必须登记在这里，否则启动时不会生成代理 Bean。
  * <p>
  * {@code FileFeignClient} 用于知识库登记时校验文件归属，以及异步处理时读取文件元信息与字节内容（只读）。
@@ -30,7 +33,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @SpringBootApplication
 @EnableDiscoveryClient
 @EnableFeignClients(clients = { AuthFeignClient.class, OperLogFeignClient.class, OrderFeignClient.class,
-        FileFeignClient.class, MetaFeignClient.class })
+        ProductFeignClient.class, FileFeignClient.class, MetaFeignClient.class })
 @EnableScheduling
 public class AiApplication extends BaseApplication {
 
