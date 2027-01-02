@@ -124,6 +124,19 @@ class AiTextApplicationServiceTest {
     }
 
     @Test
+    @DisplayName("温度留空：请求与场景路由均未配置时不下发 temperature")
+    void temperatureOmittedWhenRequestAndRouteBothNull() {
+        MockChatModel model = new MockChatModel("生成的文案", 1, 1);
+        AiTextApplicationService service = service(model, new RecordingCallRecordRepository(), config(), null);
+
+        service.generateText(generateRequest("写一段介绍", null, null));
+
+        ChatOptions options = model.getLastPrompt().getOptions();
+        assertEquals("base-model", options.getModel());
+        assertNull(options.getTemperature());
+    }
+
+    @Test
     @DisplayName("模型抛异常：异常照常抛给调用方，账本记一条失败")
     void failureIsRecordedAndRethrown() {
         MockChatModel model = MockChatModel.failing(new IllegalStateException("boom"));

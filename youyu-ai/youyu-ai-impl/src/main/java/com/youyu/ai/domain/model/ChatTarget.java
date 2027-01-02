@@ -8,7 +8,7 @@ package com.youyu.ai.domain.model;
  * @param modelId         模型配置 ID（yy_ai_model_config.id），用于查模型级厂商参数
  * @param providerCode    提供商编码
  * @param model           实际执行模型编码
- * @param temperature     温度覆盖；为空表示用客户端默认值
+ * @param temperature     温度覆盖；为空时不下发温度参数（由模型自身默认决定）
  * @param maxTokens       最大输出 token 覆盖；为空表示不限制
  * @param inputPricePer1k  输入单价（分/千 token）
  * @param outputPricePer1k 输出单价（分/千 token）

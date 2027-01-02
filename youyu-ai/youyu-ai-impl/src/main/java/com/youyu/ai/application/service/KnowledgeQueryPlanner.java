@@ -50,9 +50,6 @@ public class KnowledgeQueryPlanner {
     /** 规划输出默认最大 token（场景未覆盖时使用） */
     private static final int DEFAULT_MAX_TOKENS = 512;
 
-    /** 规划输出默认温度（需要稳定 JSON，默认 0） */
-    private static final double DEFAULT_TEMPERATURE = 0.0;
-
     /** 关键词数量上限 */
     private static final int MAX_KEYWORDS = 8;
 
@@ -124,15 +121,17 @@ public class KnowledgeQueryPlanner {
         AiProviderConfig config = resolved.provider();
         AiModelConfig modelConfig = resolved.model();
         String model = modelConfig.getModelCode();
-        double temperature = route.temperature() != null ? route.temperature() : DEFAULT_TEMPERATURE;
         int maxTokens = route.maxTokens() != null ? route.maxTokens() : DEFAULT_MAX_TOKENS;
 
         String prompt = buildPrompt(question, history, catalog);
         log.debug("调用知识库检索规划模型: turnId={}, provider={}, model={}", callContext.turnId(),
                 config.getProviderCode(), model);
 
-        ChatOptions.Builder<?> options = ChatOptions.builder().model(model)
-                .temperature(temperature).maxTokens(maxTokens);
+        ChatOptions.Builder<?> options = ChatOptions.builder().model(model).maxTokens(maxTokens);
+        // 温度仅按场景路由显式配置下发；留空不下发 temperature，由模型默认决定（兼容不支持该参数的模型）
+        if (route.temperature() != null) {
+            options.temperature(route.temperature());
+        }
         ChatResponse response;
         try {
             response = chatClientRegistry.clientOf(config).prompt()

@@ -2,16 +2,19 @@ package com.youyu.ai.infrastructure.external.adapter.chat;
 
 import com.youyu.ai.domain.model.AiProviderConfig;
 import com.youyu.ai.support.MockChatModel;
+import io.micrometer.observation.ObservationRegistry;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.prompt.ChatOptions;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
  * 客户端注册表：参数确实下发、usage 正确透出、客户端按 config_version 缓存。
@@ -78,6 +81,19 @@ class AiChatClientRegistryTest {
         assertEquals("ping", model.getLastPrompt().getInstructions().get(0).getText());
         assertEquals("base-model", model.getLastPrompt().getOptions().getModel());
         assertEquals(1, model.getLastPrompt().getOptions().getMaxTokens());
+    }
+
+    @Test
+    @DisplayName("默认选项不含 temperature：场景路由留空时由模型默认决定，兼容不支持该参数的模型")
+    void defaultOptionsHaveNoTemperature() {
+        AiChatClientRegistry registry = new AiChatClientRegistry();
+        ReflectionTestUtils.setField(registry, "observationRegistry", ObservationRegistry.NOOP);
+        registry.initHttpClient();
+
+        ChatOptions defaults = registry.chatModelOf(config(1L)).getDefaultOptions();
+
+        assertNotNull(defaults);
+        assertNull(defaults.getTemperature());
     }
 
     /** 用匿名子类覆写构建入口，绕开真实 OpenAI 客户端 */

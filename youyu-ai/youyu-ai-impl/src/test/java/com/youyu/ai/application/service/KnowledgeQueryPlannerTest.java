@@ -26,6 +26,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -98,6 +99,7 @@ class KnowledgeQueryPlannerTest {
         assertEquals("", plan.rewrittenQuery());
         assertTrue(plan.keywords().isEmpty());
         assertEquals("base-model", model.getLastPrompt().getOptions().getModel(), "无专用路由时取排序第一的启用模型");
+        assertNull(model.getLastPrompt().getOptions().getTemperature(), "场景路由未配置温度时不下发 temperature");
         assertTrue(ledger.single().isSuccess());
     }
 

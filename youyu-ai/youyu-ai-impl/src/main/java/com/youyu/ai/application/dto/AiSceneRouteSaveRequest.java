@@ -32,7 +32,7 @@ public class AiSceneRouteSaveRequest implements Form, Serializable {
     /** 场景指定模型 ID，必填（必须是 CHAT 模型） */
     private Long modelId;
 
-    /** 场景级温度覆盖，可空，0-1 */
+    /** 场景级温度覆盖，可空，0-1；为空时请求不下发 temperature（由模型自身默认决定） */
     private Double temperature;
 
     /** 场景级最大输出 token，可空，1-8192 */

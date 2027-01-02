@@ -432,7 +432,7 @@
         </el-form-item>
         <el-form-item label="温度">
           <el-input-number v-model="routeForm.temperature" :min="0" :max="1" :step="0.1" :precision="2" controls-position="right" />
-          <span class="hint inline">0-1，留空用默认值</span>
+          <span class="hint inline">0-1，留空不传 temperature（由模型默认）</span>
         </el-form-item>
         <el-form-item label="最大 token">
           <el-input-number v-model="routeForm.maxTokens" :min="1" :max="8192" controls-position="right" />

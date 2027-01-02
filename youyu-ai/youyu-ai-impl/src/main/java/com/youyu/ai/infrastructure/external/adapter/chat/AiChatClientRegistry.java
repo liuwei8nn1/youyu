@@ -152,10 +152,10 @@ public class AiChatClientRegistry {
 
         // 厂商参数里的 streamUsage 优先；未声明时保持开启，避免 token 静默丢失
         boolean streamUsage = resolveStreamUsage(config);
-        // 提供商不再持有默认模型：默认选项只放与模型无关的参数，
-        // 每次调用必须通过 ChatOptions.model(...) 传入模型配置中的 modelCode
+        // 提供商不再持有默认模型：默认选项只放与模型无关的协议参数，
+        // 不设 temperature 默认值：场景路由留空时不下发该参数，由模型自身默认决定，
+        // 兼容不支持 temperature 的模型；每次调用必须通过 ChatOptions.model(...) 传入模型配置中的 modelCode
         OpenAiChatOptions options = OpenAiChatOptions.builder()
-                .temperature(0.7)
                 // OpenAI 兼容协议只有 stream_options.include_usage=true 才在最后一个 chunk 返回 usage；
                 // Spring AI 2.0.3 默认已开启，这里显式声明避免升级后默认值变化导致 token 静默丢失
                 .streamUsage(streamUsage)
