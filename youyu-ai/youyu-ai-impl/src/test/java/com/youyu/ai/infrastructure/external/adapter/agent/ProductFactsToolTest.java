@@ -1,5 +1,6 @@
 package com.youyu.ai.infrastructure.external.adapter.agent;
 
+import com.youyu.common.exception.GenericErrorCode;
 import com.youyu.common.model.Result;
 import com.youyu.product.api.client.ProductFeignClient;
 import com.youyu.product.api.dto.ProductDetailDTO;
@@ -78,16 +79,43 @@ class ProductFactsToolTest {
     }
 
     @Test
-    @DisplayName("下架 / 不存在由商品服务直接拒绝（业务失败结果）：工具降级为「未查到在架信息」固定提示")
-    void offShelfRejectedByProductServiceDegradesToNotFound() {
-        // 真实契约：ProductApplicationService.getProductDetail 对下架 / 已删除商品直接抛业务异常，不会返回 status=0 的成功 DTO
-        when(productFeignClient.getProductDetail(888L)).thenReturn(Result.error("400001", "商品未上架"));
-
-        String result = tool.getProductFacts(toolContext("888"));
-
-        assertTrue(result.contains("未查到该商品的在架信息"), result);
-        assertTrue(result.contains("商品详情页"), result);
+    @DisplayName("商品不存在 / 已删除 / 未上架（业务拒绝码）：工具降级为「未查到在架信息」固定提示")
+    void expectedBusinessRejectionsDegradeToNotFound() {
+        // 真实契约：ProductApplicationService.getProductDetail 对不存在 / 下架 / 已删除商品抛业务异常，
+        // 分别对应 RESOURCE_NOT_FOUND(404001) 与 STATE_NOT_ALLOWED(409003)
+        when(productFeignClient.getProductDetail(888L))
+                .thenReturn(Result.error(GenericErrorCode.RESOURCE_NOT_FOUND.code(), "商品不存在"));
+        String notFound = tool.getProductFacts(toolContext("888"));
+        assertTrue(notFound.contains("未查到该商品的在架信息"), notFound);
+        assertTrue(notFound.contains("商品详情页"), notFound);
         assertTrue(ProductFactsTool.consumeFailureHint() == null, "业务上的查不到不算工具执行失败");
+
+        when(productFeignClient.getProductDetail(888L))
+                .thenReturn(Result.error(GenericErrorCode.STATE_NOT_ALLOWED.code(), "商品未上架"));
+        String offShelf = tool.getProductFacts(toolContext("888"));
+        assertTrue(offShelf.contains("未查到该商品的在架信息"), offShelf);
+        assertTrue(ProductFactsTool.consumeFailureHint() == null, "业务上的查不到不算工具执行失败");
+    }
+
+    @Test
+    @DisplayName("非预期失败响应 / 成功但无数据：按工具执行失败处理，不记成正常的查无商品")
+    void unexpectedFailureAndEmptyDataAreMarkedAsToolFailure() {
+        when(productFeignClient.getProductDetail(888L))
+                .thenReturn(Result.error(GenericErrorCode.INTERNAL_ERROR.code(), "系统异常"));
+        String serverError = tool.getProductFacts(toolContext("888"));
+        assertTrue(serverError.contains("暂时无法查询"), serverError);
+        assertEquals(ProductFactsTool.FAILURE_ERROR, ProductFactsTool.consumeFailureHint());
+
+        when(productFeignClient.getProductDetail(888L))
+                .thenReturn(Result.error(GenericErrorCode.BUSINESS_FAILED.code(), "操作失败"));
+        String businessFailed = tool.getProductFacts(toolContext("888"));
+        assertTrue(businessFailed.contains("暂时无法查询"), businessFailed);
+        assertEquals(ProductFactsTool.FAILURE_ERROR, ProductFactsTool.consumeFailureHint());
+
+        when(productFeignClient.getProductDetail(888L)).thenReturn(Result.success(null));
+        String emptyData = tool.getProductFacts(toolContext("888"));
+        assertTrue(emptyData.contains("暂时无法查询"), emptyData);
+        assertEquals(ProductFactsTool.FAILURE_ERROR, ProductFactsTool.consumeFailureHint());
     }
 
     @Test

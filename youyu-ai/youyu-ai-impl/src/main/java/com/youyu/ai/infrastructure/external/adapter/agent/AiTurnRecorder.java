@@ -192,8 +192,10 @@ class AiTurnRecorder {
             start.finished = true;
             return start;
         }
-        activeToolCalls.add(start);
+        // 先下发 tool_call 再登记活动工具：客户端取消导致事件发送失败时还没进入工具执行阶段，
+        // 不能留在 activeToolCalls 里被外层收尾误记为 TOOL_TIMEOUT
         emit(ChatStreamEvent.toolCall(callIndex, toolCallId, toolName, arguments));
+        activeToolCalls.add(start);
         return start;
     }
 

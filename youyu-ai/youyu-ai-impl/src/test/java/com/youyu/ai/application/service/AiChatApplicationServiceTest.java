@@ -591,6 +591,79 @@ class AiChatApplicationServiceTest {
     }
 
     @Test
+    @DisplayName("模型返回 usage 后取消（如 tool_call 回调中断）：按真实用量结算成本，轮次记 FAIL 并保留取消错误码")
+    void cancelAfterModelUsageSettlesRealTokensAndCost() {
+        ConversationRepository conversations = mock(ConversationRepository.class);
+        when(conversations.findByIdAndUser(CONVERSATION_ID, USER))
+                .thenReturn(Optional.of(conversation(USER, 0)));
+        ChatMessageRepository messages = mock(ChatMessageRepository.class);
+        AiCallRecordRepository ledger = mock(AiCallRecordRepository.class);
+        AiTurnRepository turns = mock(AiTurnRepository.class);
+        ConversationAgent agent = mock(ConversationAgent.class);
+        AiChatApplicationService service = assemble(conversations, messages, ledger, agent,
+                mock(ConversationStateStore.class), null, turns, mock(AiToolCallRepository.class));
+
+        ChatRunMeta meta = new ChatRunMeta("mock", "base-model", 150, 600, 10, 2);
+        List<ModelCallUsage> calls = List.of(
+                new ModelCallUsage("mock", "base-model", 10, 2, 150, 600, 50L, true, null));
+        org.mockito.Mockito.doThrow(new AiStreamFailedException(
+                        new com.youyu.ai.domain.model.AiStreamCancelledException(), meta, calls, List.of()))
+                .when(agent).stream(any(), any());
+
+        assertThrows(AiStreamFailedException.class,
+                () -> service.streamMessage(USER, sendRequest(CONVERSATION_ID, "问题", null), event -> { },
+                        () -> false));
+
+        ArgumentCaptor<CallSettlement> settlement = ArgumentCaptor.forClass(CallSettlement.class);
+        verify(ledger).settle(eq(RUNNING_CALL_ID), settlement.capture());
+        assertEquals(10, settlement.getValue().promptTokens());
+        assertEquals(2, settlement.getValue().completionTokens());
+        assertEquals(AiCallRecord.costMicros(10, 2, 150, 600), settlement.getValue().costMicros());
+        ArgumentCaptor<ChatTurn> turn = ArgumentCaptor.forClass(ChatTurn.class);
+        verify(turns).updateResult(turn.capture());
+        assertEquals(ChatTurn.STATUS_FAIL, turn.getValue().getStatus());
+        assertEquals("AiStreamCancelledException", turn.getValue().getErrorCode());
+    }
+
+    @Test
+    @DisplayName("SSE 回调吞掉发送异常并置 cancelled=true 时，应用层在事件发送后立即抛取消，阻断后续工具执行")
+    void sendFailureSettingCancelledFlagAbortsToolCallCallbackImmediately() {
+        ConversationRepository conversations = mock(ConversationRepository.class);
+        when(conversations.findByIdAndUser(CONVERSATION_ID, USER))
+                .thenReturn(Optional.of(conversation(USER, 0)));
+        ChatMessageRepository messages = mock(ChatMessageRepository.class);
+        AiCallRecordRepository ledger = mock(AiCallRecordRepository.class);
+        AiTurnRepository turns = mock(AiTurnRepository.class);
+        ConversationAgent agent = mock(ConversationAgent.class);
+        AiChatApplicationService service = assemble(conversations, messages, ledger, agent,
+                mock(ConversationStateStore.class), null, turns, mock(AiToolCallRepository.class));
+
+        java.util.concurrent.atomic.AtomicBoolean cancelled = new java.util.concurrent.atomic.AtomicBoolean(false);
+        boolean[] toolExecuted = {false};
+        org.mockito.Mockito.doAnswer(inv -> {
+            Consumer<ChatStreamEvent> cb = inv.getArgument(1);
+            cb.accept(ChatStreamEvent.toolCall(1, "call-1", "getProductFacts", "{}"));
+            // 若 cb.accept 未抛取消，这里会继续模拟执行工具
+            toolExecuted[0] = true;
+            return new ChatRunResult("答", "", List.of(), List.of(),
+                    new ChatRunMeta("mock", "base-model", 150, 600, 0, 0), List.of());
+        }).when(agent).stream(any(), any());
+
+        assertThrows(com.youyu.ai.domain.model.AiStreamCancelledException.class,
+                () -> service.streamMessage(USER, sendRequest(CONVERSATION_ID, "问题", null), event -> {
+                    if (ChatStreamEvent.TYPE_TOOL_CALL.equals(event.type())) {
+                        // 模拟 Controller sendEvent 发送 tool_call 失败：内部 catch 后只置 cancelled=true，不抛异常
+                        cancelled.set(true);
+                    }
+                }, cancelled::get));
+
+        assertFalse(toolExecuted[0], "SSE tool_call 发送失败后必须立即中止，不能继续执行工具");
+        ArgumentCaptor<ChatTurn> turn = ArgumentCaptor.forClass(ChatTurn.class);
+        verify(turns).updateResult(turn.capture());
+        assertEquals(ChatTurn.STATUS_FAIL, turn.getValue().getStatus());
+    }
+
+    @Test
     @DisplayName("首段输出后断流：账本记部分成功、带真实用量与半截回答")
     void streamInterruptedAfterFirstTokenSettlesPartial() {
         ConversationRepository conversations = mock(ConversationRepository.class);

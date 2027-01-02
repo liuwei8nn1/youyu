@@ -1,5 +1,6 @@
 package com.youyu.ai.infrastructure.external.adapter.agent;
 
+import com.youyu.common.exception.GenericErrorCode;
 import com.youyu.common.model.Result;
 import com.youyu.common.util.StringUtil;
 import com.youyu.product.api.client.ProductFeignClient;
@@ -108,13 +109,30 @@ public class ProductFactsTool {
             FAILURE_HINT.set(FAILURE_ERROR);
             return UNAVAILABLE;
         }
-        // 业务失败（商品不存在 / 已下架）是正常的「查不到」结果，不算工具执行失败
-        if (!result.isSuccess() || result.getData() == null) {
+        if (result.isSuccess()) {
+            if (result.getData() == null) {
+                log.warn("商品事实工具调用商品服务返回空数据: productId={}", productId);
+                FAILURE_HINT.set(FAILURE_ERROR);
+                return UNAVAILABLE;
+            }
+            return format(result.getData());
+        }
+        // 商品不存在 / 已删除 / 未上架（业务拒绝）是正常的「查不到」结果；其他错误码按下游异常处理
+        if (isExpectedNotFound(result.getCode())) {
             log.info("商品事实工具未查到在架商品: productId={}, code={}, message={}", productId,
                     result.getCode(), result.getMessage());
             return NOT_FOUND;
         }
-        return format(result.getData());
+        log.warn("商品事实工具调用商品服务返回失败: productId={}, code={}, message={}", productId,
+                result.getCode(), result.getMessage());
+        FAILURE_HINT.set(FAILURE_ERROR);
+        return UNAVAILABLE;
+    }
+
+    /** 商品服务对「不存在 / 已删除 / 未上架」的业务拒绝码（见 ProductApplicationService#getProductDetail） */
+    private static boolean isExpectedNotFound(String code) {
+        return GenericErrorCode.RESOURCE_NOT_FOUND.code().equals(code)
+                || GenericErrorCode.STATE_NOT_ALLOWED.code().equals(code);
     }
 
     /** 异常链里识别超时（连接 / 读取超时、Feign RetryableException 等） */

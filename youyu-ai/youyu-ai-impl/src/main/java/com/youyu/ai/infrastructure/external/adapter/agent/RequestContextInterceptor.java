@@ -6,6 +6,8 @@ import com.alibaba.cloud.ai.graph.agent.interceptor.ModelRequest;
 import com.alibaba.cloud.ai.graph.agent.interceptor.ModelResponse;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.SystemMessage;
+import org.springframework.ai.chat.messages.ToolResponseMessage;
+import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.model.tool.ToolCallingChatOptions;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.util.StringUtils;
@@ -37,6 +39,8 @@ class RequestContextInterceptor extends ModelInterceptor {
     static final String CONTEXT_MODEL_CALL_BUDGET = "ai.chat.modelCallBudget";
 
     private final ToolCallingChatOptions options;
+    private final int maxCallsPerTool;
+    private final int maxTotalToolCalls;
 
     /** 单轮提问内的模型调用预算：每次模型请求递增计数，最后一次允许的调用不再暴露工具 */
     static final class ModelCallBudget {
@@ -55,8 +59,10 @@ class RequestContextInterceptor extends ModelInterceptor {
         }
     }
 
-    RequestContextInterceptor(ToolCallingChatOptions options) {
+    RequestContextInterceptor(ToolCallingChatOptions options, int maxCallsPerTool, int maxTotalToolCalls) {
         this.options = options;
+        this.maxCallsPerTool = maxCallsPerTool;
+        this.maxTotalToolCalls = maxTotalToolCalls;
     }
 
     @Override
@@ -123,9 +129,6 @@ class RequestContextInterceptor extends ModelInterceptor {
      */
     private ToolCallingChatOptions optionsOf(ModelRequest request, boolean allowTools) {
         ToolCallingChatOptions requestOptions = request.getOptions();
-        if (requestOptions == null && allowTools) {
-            return options;
-        }
         ToolCallingChatOptions.Builder<?> builder = requestOptions != null ? requestOptions.mutate() : options.mutate();
         builder.model(options.getModel());
         if (options.getTemperature() != null) {
@@ -144,9 +147,59 @@ class RequestContextInterceptor extends ModelInterceptor {
         List<ToolCallback> merged = mergeToolCallbacks(requestOptions == null ? null : requestOptions.getToolCallbacks(),
                 options.getToolCallbacks());
         if (!merged.isEmpty()) {
-            builder.toolCallbacks(merged);
+            builder.toolCallbacks(filterToolCallbacks(merged, hasProductContext(request), request.getMessages()));
         }
         return builder.build();
+    }
+
+    /** 商品工具只在本轮带商品上下文且未耗尽工具调用预算时提供，避免无商品轮次或额度耗尽后的无效工具调用 */
+    private List<ToolCallback> filterToolCallbacks(List<ToolCallback> callbacks, boolean hasProductContext,
+                                                   List<Message> messages) {
+        List<ToolCallback> result = new ArrayList<>(callbacks.size());
+        for (ToolCallback callback : callbacks) {
+            String toolName = callback.getToolDefinition() == null ? null : callback.getToolDefinition().name();
+            if (ProductFactsTool.TOOL_NAME.equals(toolName)
+                    && (!hasProductContext || productToolBudgetExhausted(messages))) {
+                continue;
+            }
+            result.add(callback);
+        }
+        return result;
+    }
+
+    /**
+     * 与 SAA AgentToolNode.checkToolCallLimits 同口径：从当前轮最后一个 UserMessage 之后统计
+     * ToolResponseMessage（含未注册工具或超限额被框架直接拒绝产生的工具响应），-1 表示不限次数。
+     */
+    private boolean productToolBudgetExhausted(List<Message> messages) {
+        if (maxCallsPerTool < 0 && maxTotalToolCalls < 0) {
+            return false;
+        }
+        int total = 0;
+        int productCount = 0;
+        if (messages != null) {
+            for (int i = messages.size() - 1; i >= 0; i--) {
+                Message message = messages.get(i);
+                if (message instanceof UserMessage) {
+                    break;
+                }
+                if (message instanceof ToolResponseMessage toolResponse) {
+                    for (ToolResponseMessage.ToolResponse response : toolResponse.getResponses()) {
+                        total++;
+                        if (ProductFactsTool.TOOL_NAME.equals(response.name())) {
+                            productCount++;
+                        }
+                    }
+                }
+            }
+        }
+        return (maxTotalToolCalls >= 0 && total >= maxTotalToolCalls)
+                || (maxCallsPerTool >= 0 && productCount >= maxCallsPerTool);
+    }
+
+    private static boolean hasProductContext(ModelRequest request) {
+        Object productId = request.getContext().get(CONTEXT_PRODUCT_ID);
+        return productId != null && StringUtils.hasText(productId.toString());
     }
 
     private static List<ToolCallback> mergeToolCallbacks(List<ToolCallback> requestCallbacks,

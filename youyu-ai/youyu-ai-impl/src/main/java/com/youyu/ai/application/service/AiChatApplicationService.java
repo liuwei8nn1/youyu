@@ -377,6 +377,11 @@ public class AiChatApplicationService {
                 throw new AiStreamCancelledException();
             }
             onEvent.accept(event);
+            // 回调内部吞掉发送异常（如 SSE 写失败只置 cancelled=true）时，在这里补查取消标记，
+            // 避免 tool_call 发送失败后仍继续执行工具
+            if (cancelled != null && cancelled.getAsBoolean()) {
+                throw new AiStreamCancelledException();
+            }
             if (ChatStreamEvent.TYPE_DELTA.equals(event.type())) {
                 long now = System.currentTimeMillis();
                 if (firstDeltaAt[0] == 0L) {

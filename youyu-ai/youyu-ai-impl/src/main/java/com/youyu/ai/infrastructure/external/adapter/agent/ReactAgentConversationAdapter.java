@@ -67,7 +67,7 @@ public class ReactAgentConversationAdapter implements ConversationAgent {
     private static final String SUMMARY_PROMPT = """
             你负责把下面的历史对话压缩成一份简明摘要，供后续对话继续使用。
             要求：
-            1. 保留用户身份/背景、关注点与明确要求，保留已确认的结论、关键事实、数字、编号、商品ID等；
+            1. 保留用户身份/背景、关注点与明确要求，保留已确认的结论、关键事实、数字、编号、商品ID等；不要保留商品是否有货、是否上架等会过期的状态信息；
             2. 记录尚未解决的问题和后续待办；
             3. 只输出摘要内容，用中文分点表述，不要编造未出现的信息，不要输出无关说明。
 
@@ -201,14 +201,16 @@ public class ReactAgentConversationAdapter implements ConversationAgent {
                         recorder == null ? List.of() : recorder.summaryCalls(), meta, e);
             }
             restoreState(graph, runConfig, messagesBeforeTurn, null, null, null);
-            if (e instanceof AiStreamCancelledException) {
-                throw e;
-            }
             boolean hasUsage = recorder != null && recorder.modelCalls().stream()
                     .anyMatch(call -> call.promptTokens() > 0 || call.completionTokens() > 0);
             boolean hasSummary = recorder != null && !recorder.summaryCalls().isEmpty();
             if (hasUsage || hasSummary) {
+                // 客户端取消发生在模型已返回 usage 之后（如工具启动前取消）：仍按 AiStreamFailedException
+                // 带出真实模型 / 摘要调用事实结算费用，cause 保留 AiStreamCancelledException
                 throw new AiStreamFailedException(e, meta, recorder.modelCalls(), recorder.summaryCalls());
+            }
+            if (e instanceof AiStreamCancelledException) {
+                throw e;
             }
             throw e;
         }
@@ -335,7 +337,7 @@ public class ReactAgentConversationAdapter implements ConversationAgent {
                 .interceptors(List.of(
                         // 第一个是链的最外层：先识别同步异常兜底响应，再处理请求态上下文与窗口
                         new SyncFailureGuardInterceptor(),
-                        new RequestContextInterceptor(options.build()),
+                        new RequestContextInterceptor(options.build(), maxCallsPerTool, maxTotalToolCalls),
                         new ContextWindowInterceptor(policy.contextMessages())))
                 .streamingInterceptors(List.of(modelCallStreamingInterceptor))
                 .interceptors(toolCallInterceptor)

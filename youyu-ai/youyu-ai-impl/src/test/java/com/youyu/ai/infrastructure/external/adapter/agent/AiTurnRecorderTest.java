@@ -179,6 +179,26 @@ class AiTurnRecorderTest {
     }
 
     @Test
+    @DisplayName("工具调用：tool_call 事件发送时客户端取消，不进入活动集合，收尾不会生成超时记录")
+    void cancelDuringToolCallEventDoesNotLeaveActiveToolCall() {
+        List<ChatStreamEvent> events = new ArrayList<>();
+        AiTurnRecorder recorder = new AiTurnRecorder(7001L, 55L, 1001L, event -> {
+            if (ChatStreamEvent.TYPE_TOOL_CALL.equals(event.type())) {
+                throw new AiStreamCancelledException();
+            }
+            events.add(event);
+        }, 2048);
+
+        assertThrows(AiStreamCancelledException.class,
+                () -> recorder.beginToolCall("call-1", "getProductFacts", "{}"));
+        // 外层异常收尾：尚未进入工具执行，不应补记 TOOL_TIMEOUT，也不应补发 tool_result
+        recorder.abortUnfinishedToolCalls();
+
+        assertTrue(recorder.toolCalls().isEmpty(), "客户端取消发生在工具执行前，不应产生工具调用记录");
+        assertTrue(events.isEmpty(), "取消后不应再发出其它事件: " + events);
+    }
+
+    @Test
     @DisplayName("思考内容提取：兼容字符串、列表、嵌套 Map 与优先级 key")
     void extractsReasoningFromProviderMetadata() {
         assertEquals("想一下", ReasoningContentExtractor.extract(response(Map.of("reasoning_content", "想一下"))));

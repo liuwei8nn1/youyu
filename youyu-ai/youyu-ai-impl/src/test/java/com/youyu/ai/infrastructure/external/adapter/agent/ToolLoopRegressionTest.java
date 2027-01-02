@@ -36,6 +36,7 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -222,6 +223,125 @@ class ToolLoopRegressionTest {
                 }
             }
         }
+    }
+
+    @Test
+    @DisplayName("客户端在 tool_call 事件发送时取消：不执行工具、不记超时，模型已产生的 token 用量仍保留")
+    void clientCancelDuringToolCallEventKeepsUsageWithoutTimeout() {
+        ProductFeignClient feign = mock(ProductFeignClient.class);
+        ProductDetailDTO product = new ProductDetailDTO();
+        product.setProductName("丹东草莓");
+        product.setStatus(1);
+        product.setStock(10L);
+        when(feign.getProductDetail(PRODUCT_ID)).thenReturn(Result.success(product));
+        ProductFactsTool productTool = productTool(feign);
+        ScriptedToolModel model = new ScriptedToolModel(List.of(new Step(ProductFactsTool.TOOL_NAME, "{}")));
+        ReactAgentConversationAdapter adapter = adapter(model, productTool, 30_000, 3000, 4, 1, new MemorySaver());
+        ChatTarget target = new ChatTarget(1L, "mock", "base-model", null, null, 150, 600);
+        ChatRunRequest request = new ChatRunRequest(USER, CONVERSATION_ID, TURN_ID, "这个商品怎么样",
+                PRODUCT_ID, SYSTEM_PROMPT, target, ConversationPolicy.defaults());
+        List<ChatStreamEvent> events = new ArrayList<>();
+
+        AiStreamFailedException error = assertThrows(AiStreamFailedException.class, () -> adapter.stream(request, event -> {
+            if (ChatStreamEvent.TYPE_TOOL_CALL.equals(event.type())) {
+                throw new AiStreamCancelledException();
+            }
+            events.add(event);
+        }));
+
+        assertTrue(error.getCauseException() instanceof AiStreamCancelledException, "原始取消原因需保留: " + error.getCauseException());
+        assertEquals(1, error.getModelCalls().size(), "模型调用已返回 usage，必须带出结算事实");
+        assertEquals(10, error.getModelCalls().get(0).promptTokens());
+        assertEquals(2, error.getModelCalls().get(0).completionTokens());
+        verify(feign, times(0)).getProductDetail(anyLong());
+        assertTrue(events.stream().noneMatch(event -> ChatStreamEvent.TYPE_TOOL_RESULT.equals(event.type())),
+                "工具未执行，不应补发 tool_result 或误记超时: " + events);
+    }
+
+    @Test
+    @DisplayName("工具上限 -1 表示不限次数：单工具 -1 / 总次数 4 时商品工具可用到总上限再移除定义")
+    void negativeToolLimitMeansUnlimitedNotZero() {
+        ProductFeignClient feign = mock(ProductFeignClient.class);
+        ProductDetailDTO product = new ProductDetailDTO();
+        product.setProductName("丹东草莓");
+        product.setStatus(1);
+        product.setStock(10L);
+        when(feign.getProductDetail(PRODUCT_ID)).thenReturn(Result.success(product));
+        ProductFactsTool productTool = productTool(feign);
+        ScriptedToolModel model = new ScriptedToolModel(java.util.Collections.nCopies(6,
+                new Step(ProductFactsTool.TOOL_NAME, "{}")));
+        ReactAgentConversationAdapter adapter = adapter(model, productTool, 30_000, 3000, 4);
+        ReflectionTestUtils.setField(adapter, "maxCallsPerTool", -1);
+        ChatTarget target = new ChatTarget(1L, "mock", "base-model", null, null, 150, 600);
+        ChatRunRequest request = new ChatRunRequest(USER, CONVERSATION_ID, TURN_ID, "这个商品怎么样",
+                PRODUCT_ID, SYSTEM_PROMPT, target, ConversationPolicy.defaults());
+
+        ChatRunResult result = adapter.stream(request, event -> { });
+
+        verify(feign, times(4)).getProductDetail(PRODUCT_ID);
+        assertEquals(4, result.toolCalls().size());
+        assertEquals("最终回答", result.answer());
+        assertEquals(List.of(true, true, true, true, false), model.toolsOffered,
+                "-1 不限单工具次数时按总次数 4 控制，达到总上限后移除工具定义");
+    }
+
+    @Test
+    @DisplayName("未注册工具产生的工具响应计入总次数预算：占满总额度后立即停止提供商品工具")
+    void unregisteredToolResponsesCountTowardTotalToolBudget() {
+        List<Step> steps = List.of(
+                new Step("unknownTool", "{}"),
+                new Step("unknownTool", "{}"),
+                new Step("unknownTool", "{}"),
+                new Step(ProductFactsTool.TOOL_NAME, "{}"),
+                new Step(ProductFactsTool.TOOL_NAME, "{}"),
+                new Step(ProductFactsTool.TOOL_NAME, "{}"));
+        Scenario scenario = runScenario(steps, ConversationPolicy.defaults(), true);
+
+        verify(scenario.feign, times(1)).getProductDetail(PRODUCT_ID);
+        assertEquals("最终回答", scenario.result.answer());
+        assertEquals(1, scenario.result.toolCalls().stream()
+                        .filter(call -> ProductFactsTool.TOOL_NAME.equals(call.getToolName())).count(),
+                "只有 1 次商品工具真正执行");
+        assertEquals(List.of(true, true, true, true, false), scenario.model.toolsOffered,
+                "未注册工具响应占满总次数预算后应立即移除商品工具定义");
+        assertEquals(5, scenario.model.prompts.size(), "不应出现框架反复拒绝商品调用的额外模型调用");
+    }
+
+    @Test
+    @DisplayName("商品工具达到调用上限后立即移除工具定义，模型不再发起被框架拒绝的无效调用")
+    void toolDefinitionRemovedOnceToolCallBudgetExhausted() {
+        List<Step> steps = List.of(
+                new Step(ProductFactsTool.TOOL_NAME, "{}"),
+                new Step(ProductFactsTool.TOOL_NAME, "{}"),
+                new Step(ProductFactsTool.TOOL_NAME, "{}"),
+                new Step(ProductFactsTool.TOOL_NAME, "{}"),
+                new Step(ProductFactsTool.TOOL_NAME, "{}"));
+        Scenario scenario = runScenario(steps, ConversationPolicy.defaults(), true);
+
+        verify(scenario.feign, times(2)).getProductDetail(PRODUCT_ID);
+        assertEquals("最终回答", scenario.result.answer());
+        assertEquals(2, scenario.result.toolCalls().size());
+        assertEquals(List.of(true, true, false), scenario.model.toolsOffered,
+                "两次工具调用后应立即去掉工具定义，由模型直接生成最终回答");
+        assertEquals(3, scenario.model.prompts.size());
+    }
+
+    @Test
+    @DisplayName("没有 productId 的轮次不提供商品工具定义，模型直接生成回答")
+    void noProductContextDoesNotOfferProductTool() {
+        ProductFeignClient feign = mock(ProductFeignClient.class);
+        ProductFactsTool productTool = productTool(feign);
+        ScriptedToolModel model = new ScriptedToolModel(List.of(new Step(ProductFactsTool.TOOL_NAME, "{}")));
+        ReactAgentConversationAdapter adapter = adapter(model, productTool, 30_000, 3000, 4);
+        ChatTarget target = new ChatTarget(1L, "mock", "base-model", null, null, 150, 600);
+        ChatRunRequest request = new ChatRunRequest(USER, CONVERSATION_ID, TURN_ID, "随便聊聊",
+                null, SYSTEM_PROMPT, target, ConversationPolicy.defaults());
+
+        ChatRunResult result = adapter.stream(request, event -> { });
+
+        verify(feign, times(0)).getProductDetail(anyLong());
+        assertEquals("最终回答", result.answer());
+        assertEquals(List.of(false), model.toolsOffered, "没有商品上下文的轮次不应向模型提供商品工具");
     }
 
     @Test

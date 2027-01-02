@@ -3,9 +3,13 @@ package com.youyu.ai.infrastructure.external.adapter.agent;
 import com.alibaba.cloud.ai.graph.agent.interceptor.ModelRequest;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.ToolResponseMessage;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.model.tool.ToolCallingChatOptions;
 import org.springframework.ai.tool.ToolCallback;
+import org.springframework.ai.tool.definition.ToolDefinition;
 
 import java.util.List;
 import java.util.Map;
@@ -13,6 +17,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class RequestContextInterceptorTest {
 
@@ -31,7 +36,7 @@ class RequestContextInterceptorTest {
                 .context(Map.of(RequestContextInterceptor.CONTEXT_SYSTEM_PROMPT, "系统提示"))
                 .build();
 
-        RequestContextInterceptor interceptor = new RequestContextInterceptor(fixed);
+        RequestContextInterceptor interceptor = new RequestContextInterceptor(fixed, 2, 4);
         AtomicReference<ModelRequest> captured = new AtomicReference<>();
         interceptor.interceptModel(request, req -> {
             captured.set(req);
@@ -52,7 +57,7 @@ class RequestContextInterceptorTest {
     void modelCallBudgetStripsToolsOnLastAllowedCall() {
         ToolCallback toolCallback = mock(ToolCallback.class);
         RequestContextInterceptor interceptor = new RequestContextInterceptor(ToolCallingChatOptions.builder()
-                .model("fixed-model").build());
+                .model("fixed-model").build(), 2, 4);
         RequestContextInterceptor.ModelCallBudget twoCalls = new RequestContextInterceptor.ModelCallBudget(2);
         ToolCallingChatOptions requestOptions = ToolCallingChatOptions.builder()
                 .model("agent-model").toolCallbacks(List.of(toolCallback)).build();
@@ -86,5 +91,97 @@ class RequestContextInterceptorTest {
             return null;
         });
         assertEquals(0, firstOnly.get().getOptions().getToolCallbacks().size(), "上限 1 时首次调用即不提供工具");
+    }
+
+    @Test
+    @DisplayName("商品工具：无商品上下文不提供；当前轮 ToolResponse 达到预算后移除，-1 表示不限次数")
+    void hidesProductToolWithoutContextOrWhenBudgetExhausted() {
+        ToolCallback productTool = productCallback();
+        ToolCallingChatOptions requestOptions = ToolCallingChatOptions.builder()
+                .model("agent-model").toolCallbacks(List.of(productTool)).build();
+
+        ToolCallingChatOptions noContext = optionsAfter(new RequestContextInterceptor(
+                ToolCallingChatOptions.builder().model("fixed-model").build(), 2, 4), requestOptions,
+                List.of(new UserMessage("这个商品怎么样")), contextWithoutProduct());
+        assertEquals(0, noContext.getToolCallbacks().size(), "没有 productId 的轮次不应提供商品工具");
+
+        RequestContextInterceptor interceptor = new RequestContextInterceptor(
+                ToolCallingChatOptions.builder().model("fixed-model").build(), 1, 4);
+        List<Message> oneProductResponse = List.of(
+                new UserMessage("这个商品怎么样"),
+                AssistantMessage.builder().toolCalls(List.of(
+                        new AssistantMessage.ToolCall("c1", "function", ProductFactsTool.TOOL_NAME, "{}"))).build(),
+                toolResponses("r1", ProductFactsTool.TOOL_NAME));
+        assertEquals(1, optionsAfter(interceptor, requestOptions,
+                List.of(new UserMessage("这个商品怎么样")), contextWithProduct()).getToolCallbacks().size());
+        assertEquals(0, optionsAfter(interceptor, requestOptions, oneProductResponse, contextWithProduct())
+                .getToolCallbacks().size(), "单工具额度耗尽后应立即移除商品工具");
+
+        // -1 不限单工具次数：单工具响应已达 2 次仍提供；但总次数 -1 时也不受总次数限制
+        RequestContextInterceptor unlimitedPerTool = new RequestContextInterceptor(
+                ToolCallingChatOptions.builder().model("fixed-model").build(), -1, 4);
+        List<Message> twoProductResponses = List.of(
+                new UserMessage("这个商品怎么样"),
+                toolResponses("r1", ProductFactsTool.TOOL_NAME),
+                toolResponses("r2", ProductFactsTool.TOOL_NAME));
+        assertEquals(1, optionsAfter(unlimitedPerTool, requestOptions, twoProductResponses, contextWithProduct())
+                .getToolCallbacks().size(), "-1 表示单工具不限次数，不应被转成 0");
+        RequestContextInterceptor unlimitedTotal = new RequestContextInterceptor(
+                ToolCallingChatOptions.builder().model("fixed-model").build(), 2, -1);
+        List<Message> manyOtherToolResponses = List.of(
+                new UserMessage("这个商品怎么样"),
+                toolResponses("u1", "otherTool"), toolResponses("u2", "otherTool"),
+                toolResponses("u3", "otherTool"), toolResponses("u4", "otherTool"));
+        assertEquals(1, optionsAfter(unlimitedTotal, requestOptions, manyOtherToolResponses, contextWithProduct())
+                .getToolCallbacks().size(), "-1 表示总次数不限，其他工具响应再多也不影响商品工具");
+
+        // 未注册工具产生的 ToolResponse 也计入总次数：3 个未注册工具响应 + 1 个商品工具响应后总次数达 4，移除工具
+        RequestContextInterceptor totalFour = new RequestContextInterceptor(
+                ToolCallingChatOptions.builder().model("fixed-model").build(), 2, 4);
+        List<Message> mixedResponses = List.of(
+                new UserMessage("这个商品怎么样"),
+                toolResponses("u1", "unknownTool"), toolResponses("u2", "unknownTool"),
+                toolResponses("u3", "unknownTool"), toolResponses("p1", ProductFactsTool.TOOL_NAME));
+        assertEquals(0, optionsAfter(totalFour, requestOptions, mixedResponses, contextWithProduct())
+                .getToolCallbacks().size(), "总次数预算应包含当前轮所有工具响应");
+    }
+
+    private static ToolResponseMessage toolResponses(String id, String toolName) {
+        return ToolResponseMessage.builder()
+                .responses(List.of(new ToolResponseMessage.ToolResponse(id, toolName, "ok")))
+                .build();
+    }
+
+    private static Map<String, Object> contextWithoutProduct() {
+        return Map.of(RequestContextInterceptor.CONTEXT_SYSTEM_PROMPT, "系统提示");
+    }
+
+    private static Map<String, Object> contextWithProduct() {
+        return Map.of(RequestContextInterceptor.CONTEXT_SYSTEM_PROMPT, "系统提示",
+                RequestContextInterceptor.CONTEXT_PRODUCT_ID, "888");
+    }
+
+    private static ToolCallingChatOptions optionsAfter(RequestContextInterceptor interceptor,
+                                                       ToolCallingChatOptions requestOptions, List<Message> messages,
+                                                       Map<String, Object> context) {
+        AtomicReference<ModelRequest> captured = new AtomicReference<>();
+        ModelRequest request = ModelRequest.builder()
+                .messages(messages)
+                .options(requestOptions)
+                .context(context)
+                .build();
+        interceptor.interceptModel(request, req -> {
+            captured.set(req);
+            return null;
+        });
+        return captured.get().getOptions();
+    }
+
+    private static ToolCallback productCallback() {
+        ToolCallback callback = mock(ToolCallback.class);
+        ToolDefinition definition = mock(ToolDefinition.class);
+        when(callback.getToolDefinition()).thenReturn(definition);
+        when(definition.name()).thenReturn(ProductFactsTool.TOOL_NAME);
+        return callback;
     }
 }
